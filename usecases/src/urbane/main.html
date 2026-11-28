@@ -1,59 +1,92 @@
 <!doctype html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Autark (Urbane)</title>
-    <link rel="stylesheet" href="./main.css">
+    <title>Urbane — Urban Development Explorer</title>
+    <link rel="stylesheet" href="./main.css" />
 </head>
-
 <body>
-    <div id="app">
-        <div id="loading-overlay" role="status" aria-live="polite">
-            <div id="loading-box">
-                <div id="loading-spinner"></div>
-                <h2 id="loading-title">Loading</h2>
-                <p id="loading-text"></p>
-                <p id="loading-note"></p>
-            </div>
-        </div>
-
-        <canvas></canvas>
-
-        <div id="controls">
-            <button id="levelBtn" title="Drill into buildings">
-                <svg id="levelBtnDown" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 40 40">
-                    <path d="M8 14 L20 26 L32 14" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-                </svg>
-                <svg id="levelBtnUp" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 40 40" style="display:none">
-                    <path d="M8 26 L20 14 L32 26" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-                </svg>
-            </button>
-
-            <select id="thematicSelect"></select>
-
-            <button id="plotToggle">
-                <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
-                    <path d="M 19 21 L 19 7 A 14 14 0 1 0 33 21 Z" fill="#666" />
-                    <path d="M 22 18 L 22 4 A 14 14 0 0 1 36 18 Z" fill="#666" />
-                </svg>
-            </button>
-        </div>
-
-        <div id="weightsPanel">
-            <div id="weightsPanelTitle">Dataset Weights</div>
-            <div id="weightsSliders"></div>
-        </div>
-
-        <div id="plot">
-            <div id="plotBar"></div>
-            <div id="plotBodyParallel"></div>
-            <div id="plotBodyTable"></div>
+    <div id="loading-overlay" role="status" aria-live="polite">
+        <div id="loading-box">
+            <div id="loading-spinner"></div>
+            <h2 id="loading-title">Preparing Manhattan</h2>
+            <p id="loading-text"></p>
+            <p id="loading-note"></p>
         </div>
     </div>
+    <header class="masthead">
+        <h1>Urbane</h1>
+        <nav class="tabs" aria-label="Analysis step">
+            <button id="backBtn" aria-current="step">Neighborhoods</button>
+            <button id="levelBtn" title="Select one or more neighborhoods first" disabled>Buildings</button>
+            <button id="proposalBtn" title="Select one building first" disabled>View impact</button>
+        </nav>
+        <span id="scope" title="Analysis area">Manhattan</span>
+    </header>
+    <main id="app">
+        <section class="map-panel" aria-label="Manhattan map">
+            <div class="toolbar map-toolbar">
+                <div class="map-tools" id="exploreTools">
+                    <label for="thematicSelect">Color by</label><select id="thematicSelect"></select>
+                    <details id="scoreMenu">
+                        <summary>Score weights</summary>
+                        <section id="weightsPanel" class="dock-controls" aria-label="Score weights">
+                            <div id="weightsSliders"></div>
+                            <button id="weightsCompute" class="primary">Recompute score</button>
+                            <p id="scoreStatus" class="chart-note" role="status"></p>
+                        </section>
+                    </details>
+                    <span id="selectionStatus" role="status"></span><button id="clearSelection">Clear</button>
+                </div>
+                <div class="segmented" id="impactViews" aria-label="Scenario view" hidden>
+                    <button data-view="existing">Existing</button><button data-view="proposed">Proposed</button><button data-view="difference">Difference</button>
+                </div>
+                <label class="basemap-toggle"><input id="showBasemap" type="checkbox" checked /> Light OSM</label>
+            </div>
+            <div class="map-stage">
+                <canvas aria-label="Interactive map of Manhattan"></canvas>
+                <div id="buildingsLoading" class="map-loading" hidden><span class="spinner" aria-hidden="true"></span><span>Preparing buildings…</span></div>
+                <span id="buildingsLoadingStatus" class="visually-hidden" role="status"></span>
+            </div>
+        </section>
+        <aside class="inspector" aria-label="Analysis dock">
+            <div id="impactContent">
+            <p id="operationStatus" role="status" hidden></p>
+            <section id="tablePanel" class="dock-table" aria-label="Data table">
+                <p id="tableHint" class="chart-note"></p>
+                <div id="plotBodyTable"></div>
+            </section>
+            <section id="designPanel" class="dock-controls" aria-label="Building design" hidden>
+                <div class="control-row"><p id="siteStatus" class="panel-title"></p><select id="proposalUse" aria-label="Starting design" title="Starting design"></select></div>
+                <p id="modelDetails" class="chart-note" title="Illustrative design, not a zoning limit"></p>
+                <form id="proposalForm">
+                    <div id="proposalBlocks"></div>
+                    <div class="actions"><button type="button" id="addBlock">Add block</button><button class="primary">Apply design</button></div>
+                </form>
+            </section>
+            <section id="impactPanel" class="dock-controls" aria-label="View impact" hidden>
+                <div class="control-row"><p id="targetStatus" class="panel-title"></p><button id="computeImpact" class="primary">Compute impact</button></div>
+                <p id="impactStatus" role="status"></p>
+                <p class="legend" aria-label="Map legend"><span class="site">Site</span><span class="target">Target</span><span class="loss">Loss</span><span class="gain">Gain</span><span class="neutral">No change</span><span class="unmeasured">Not analyzed</span></p>
+                <div id="impactResults"></div>
+            </section>
+            </div>
+            <section id="impactContext" aria-label="Impact overview" hidden>
+                <div class="impact-metrics" id="impactMetrics"></div>
+                <p id="impactLegend" class="legend" aria-label="Map legend"><span class="site">Site</span><span class="target">Target</span><span class="loss">Loss</span><span class="gain">Gain</span><span class="neutral">No change</span><span class="unmeasured">Not analyzed</span></p>
+                <p class="chart-note">Sampled visibility change, in percentage points.</p>
+            </section>
+        </aside>
+        <section class="compare-panel" aria-labelledby="compare-title">
+            <div class="toolbar compare-toolbar">
+                <h2 id="compare-title">Parallel coordinates</h2>
+                <details id="axisMenu"><summary>Axes</summary><div id="axisChoices"></div></details>
+                <button id="expandCompare" aria-pressed="false">Expand</button>
+            </div>
+            <div id="plotBodyParallel"></div>
+        </section>
+    </main>
+    <script type="module" src="./main.ts"></script>
 </body>
-
-<script type="module" src="./main.ts"></script>
-
 </html>

@@ -8,9 +8,10 @@ const mocks = vi.hoisted(() => ({
     niteroiPlot: { onSelection: vi.fn(), setSelection: vi.fn(), updateTimeseries: vi.fn() },
     urbaneData: { init: vi.fn(), loadBaseData: vi.fn(), getLayer: vi.fn(), updateLayer: vi.fn(),
         joinNeighborhoodSkyExposure: vi.fn(), getLayersMetadata: vi.fn(() => []), loadActiveBuildings: vi.fn(), removeLayer: vi.fn() },
-    score: vi.fn(),
-    urbaneMap: { init: vi.fn(), onSelection: vi.fn(), highlight: vi.fn(), updateThematic: vi.fn(), showBuildings: vi.fn(), showNeighborhoods: vi.fn() },
-    urbanePlots: { show: vi.fn(), updateCollection: vi.fn(), setSelection: vi.fn() },
+    score: vi.fn(), impact: vi.fn(),
+    urbaneMap: { init: vi.fn(), onSelection: vi.fn(), highlight: vi.fn(), updateThematic: vi.fn(), showBuildings: vi.fn(), showNeighborhoods: vi.fn(),
+        beginImpact: vi.fn(), showImpact: vi.fn(), endImpact: vi.fn(), highlightImpact: vi.fn() },
+    urbanePlots: { show: vi.fn(), setSelection: vi.fn() },
 }));
 
 vi.mock('../src/shadows/data', () => ({ ShadowsData: class {
@@ -30,7 +31,8 @@ vi.mock('../src/niteroi/map', () => ({ NiteroiMap: class { constructor() { retur
 vi.mock('../src/niteroi/plot', () => ({ NiteroiPlots: class { constructor() { return mocks.niteroiPlot; } } }));
 vi.mock('../src/urbane/data', () => ({ UrbaneData: class { constructor() { return mocks.urbaneData; } } }));
 vi.mock('../src/urbane/compute', () => ({ computeRoadSkyView: async (_buildings: FeatureCollection, roads: FeatureCollection) => roads, computeScore: mocks.score }));
-vi.mock('../src/urbane/map', () => ({ UrbaneMap: class { constructor() { return mocks.urbaneMap; } } }));
+vi.mock('../src/urbane/map', () => ({ IMPACT_CONTEXT: 'impact_context', UrbaneMap: class { constructor() { return mocks.urbaneMap; } } }));
+vi.mock('../src/urbane/impact', async importOriginal => ({ ...await importOriginal<typeof import('../src/urbane/impact')>(), computeImpact: mocks.impact }));
 vi.mock('../src/urbane/plot', () => ({ UrbanePlots: class { constructor() { return mocks.urbanePlots; } } }));
 
 import { ShadowsApp } from '../src/shadows/app';
@@ -129,11 +131,11 @@ describe('Niterói linked selection', () => {
 });
 
 describe('Urbane operation state', () => {
-    async function init() {
+    async function init(city = buildings()) {
         const neighborhoods: FeatureCollection = { type: 'FeatureCollection', features: [{
             type: 'Feature', geometry: { type: 'Point', coordinates: [0, 0] }, properties: { ntaname: 'Neighborhood' },
         }] };
-        mocks.urbaneData.getLayer.mockResolvedValue(neighborhoods);
+        mocks.urbaneData.getLayer.mockImplementation(async (name: string) => name === 'table_osm_buildings' ? city : neighborhoods);
         mocks.score.mockImplementation(async (data: FeatureCollection) => data);
         const app = new UrbaneApp();
         await app.init({ canvas, plotDivParallel: host, plotDivTable: host, onProgress });
@@ -148,9 +150,51 @@ describe('Urbane operation state', () => {
         await app.drillDown('none');
         expect(mocks.urbaneData.loadActiveBuildings).toHaveBeenCalledWith(app.datasets, ['Neighborhood'], 300);
         expect(mocks.urbaneMap.showBuildings).toHaveBeenCalledWith(selectedBuildings);
-        expect(mocks.urbanePlots.show).toHaveBeenLastCalledWith('active_buildings', app.datasets, selectedBuildings, expect.any(Function));
+        expect(mocks.urbanePlots.show).toHaveBeenLastCalledWith('active_buildings', app.datasets, selectedBuildings, expect.any(Function), app.dimensions);
         expect(mocks.urbaneMap.updateThematic).toHaveBeenLastCalledWith('active_buildings', selectedBuildings, 'none');
         expect(app.currentLevel).toBe('active_buildings');
+    });
+
+    it('keeps neighborhoods selected when returning from building exploration', async () => {
+        const app = await init();
+        mocks.urbaneData.loadActiveBuildings.mockResolvedValueOnce(buildings());
+        await app.drillDown('none');
+        await app.drillUp('none');
+        expect(app.currentLevel).toBe('neighborhoods');
+        expect(mocks.urbanePlots.setSelection).toHaveBeenLastCalledWith([0]);
+        expect(mocks.urbaneMap.highlight).toHaveBeenLastCalledWith('neighborhoods', [0]);
+    });
+
+    it('uses buildings outside the drill-down and discards results after the target changes', async () => {
+        const city = buildings();
+        city.features.forEach((feature, i) => { feature.id = String(i); });
+        city.features.push({ ...city.features[1], id: '2' });
+        const app = await init(city);
+        mocks.urbaneData.loadActiveBuildings.mockResolvedValueOnce({ ...city, features: [city.features[0]] });
+        await app.drillDown('none');
+        app.selectedBuildingIds = [0];
+        app.openProposal('office');
+        expect(mocks.urbaneMap.beginImpact).toHaveBeenCalledWith({ ...city, features: city.features.slice(1) }, city.features[0]);
+        app.setImpactTarget('1');
+        let finish!: (rows: []) => void;
+        mocks.impact.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+        const pending = app.runImpact();
+        expect(mocks.impact).toHaveBeenCalledWith(city, '0', '1', expect.anything());
+        app.setImpactTarget('2');
+        finish([]);
+        await pending;
+        expect(app.scenario?.targetId).toBe('2');
+        expect(app.scenario?.computed).toBe(false);
+        const before = app.scenario?.proposal;
+        expect(() => app.updateProposal('office', [])).toThrow(/one to six blocks/);
+        expect(app.scenario?.proposal).toBe(before);
+        app.updateProposal('office', [{ use: 'office', stories: 3, floorHeight: 4, width: 100, depth: 100 }]);
+        expect(app.scenario?.targetId).toBe('2');
+        expect(app.scenario?.proposal.properties?.parts[0].height).toBe(12);
+        app.closeProposal();
+        expect(mocks.urbaneMap.endImpact).toHaveBeenCalled();
+        expect(mocks.urbanePlots.setSelection).toHaveBeenLastCalledWith([0]);
+        expect(app.selectedBuildingIds).toEqual([0]);
     });
 
     it('failed drill-down preserves the level and permits retry', async () => {
@@ -182,6 +226,6 @@ describe('Urbane operation state', () => {
         await expect(app.updateWeights([0, 0, 0, 0, 0, 0, 1, 0], 'none')).rejects.toThrow('GPU failed');
         expect(app.weights).toEqual(original);
         await app.updateWeights([...original, 0], 'none');
-        expect(mocks.urbanePlots.updateCollection).toHaveBeenCalled();
+        expect(mocks.urbanePlots.show).toHaveBeenCalledTimes(2);
     });
 });

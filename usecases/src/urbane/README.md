@@ -1,6 +1,13 @@
-# Urbane — urban analytics dashboard
+# Urbane — Urban Development Explorer
 
-Rank Manhattan neighborhoods/buildings using weighted indicators and approximate road sky exposure.
+Explore Manhattan neighborhoods and buildings with linked indicators. Choose a development site, test a hypothetical replacement, and compare how it changes views of a building you choose.
+
+## Workflow
+
+1. Select neighborhoods on the map (double-click), in the table, or by brushing the parallel coordinates. The neighborhood map does not show buildings. The map occupies the left column; parallel coordinates and the table are stacked on the right. Change the default four axes or expand the chart in its dock. Use **Score weights → Recompute score** in the side dock to update the score. **Light OSM** is enabled by default and loads raster context from OpenStreetMap beneath the vector layers. Turn it off in the map toolbar to use only the bundled vector map.
+2. Open the **Buildings** tab to see building-level indicators in the selected neighborhoods. The map shows a loading indicator while building data is prepared. Neighborhood polygons are hidden at this level. The **Neighborhoods** tab restores the previous selection.
+3. Select one building and open **View impact**. In the **Design** dock, choose a residential, office, or mixed-use starting design, add or remove blocks and set each block’s use, stories, floor-to-floor height, and plate width and depth, then select **Apply design**. The base uses the original footprint. Upper plate dimensions are percentages of the original footprint bounds, and each plate is clipped to the one below it. The proposal replaces the original; switching **Existing / Proposed / Difference** keeps the camera fixed. The chart stays visible and **Data table** remains available in the dock. Return to **Buildings** to revert the scenario and restore the site selection.
+4. Double-click a different building as the **view target**, then open the **Impact** dock and choose **Compute impact**. This measures changes to views **of** the target from surrounding buildings. The calculation uses a bounded scene drawn from the underlying Manhattan buildings, not just the selected neighborhoods or chart selection. Click a result to locate the corresponding building.
 
 ## Pipeline
 
@@ -11,6 +18,7 @@ Rank Manhattan neighborhoods/buildings using weighted indicators and approximate
 5. `map.ts` renders neighborhoods/roads/buildings. `plot.ts` creates a linked table and parallel-coordinates plot. `app.ts` coordinates their selections.
 6. Drill-down derives `active_buildings` by checking those nested matches against the selected neighborhood names, retaining each building once even when it matches multiple selected neighborhoods. It counts nearby points within **300 m** of building centroids, joins nearby road sky exposure, and recomputes scores. The map and linked plots receive the same selected building collection.
 7. Recompute weights in place; drill-up removes the derived buildings layer and restores neighborhood selection.
+8. `impact.ts`: assemble matching baseline and proposal scenes, sample the target outward at six heights and sixteen azimuths, and compare WebGPU object sample-hit fractions. The original site is present only in the baseline; the target is excluded as an occluder. The two runs use the same cameras, and stale runs cannot overwrite a newer scenario.
 
 `config.ts` defines datasets/default weights. `ui.ts` creates sliders and controls, awaits operations, reports interaction errors and restores controls in `finally`. The app also rejects overlapping asynchronous operations; failed data/compute loading does not prematurely change the current level or weights.
 
@@ -28,7 +36,10 @@ Rank Manhattan neighborhoods/buildings using weighted indicators and approximate
 - Missing inputs default to zero; after inversion this means missing arrest/noise becomes 1. This is retained from the original model and should be reconsidered for scientific use.
 - The sky metric uses one sampled direction and a 64 px render tile. It is an approximate visible-sky class fraction, not a validated hemispherical sky-view factor.
 - Neighborhood exposure averages intersecting roads; building exposure averages roads within 300 m of centroids. These are proxies, not direct exposure calculations on building surfaces.
-- Selections use feature indices. Recomputing a score clears linked selections to avoid stale selection state.
+- Exploration selections use source indices; scenario joins use stable building IDs. Updating weights or changing the chart layout keeps the selected IDs, not the old brush ranges.
+- View impact is a percentage-point change in **sampled visibility**, not the percentage of a landmark visible from a window or the paper's pixel-count measure. Targets need usable geometry and height and must be within 1,500 projected map units of the site. The scene uses the bundled Manhattan geometry, so it can cross neighborhood boundaries but not the dataset's borough extent. Buildings without usable heights are not scored.
+- Proposals reuse the original ground-contact geometry, including courtyards and disconnected ground parts, and omit elevated-only parts. Upper plates are centered on the original footprint bounds, clipped to the supporting plate, and cannot overhang. The inputs are design assumptions, not verified parcel envelopes, FAR limits, or surveyed terrain. The results do not establish zoning compliance or legal view rights.
+- Exact metric parity with the [original Urbane system](https://ui.kpf.com/ieeevast-urbane) would require per-object pixel coverage from `ComputeRender`; the existing object API exposes sample-hit fractions. This app does not modify any `autk-*` package.
 - All weights must be finite and non-negative, with one value per dataset plus sky exposure.
 
 See [workspace instructions and browser checks](../../README.md).

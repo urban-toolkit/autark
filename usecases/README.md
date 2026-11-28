@@ -4,7 +4,7 @@ Four complete, browser-based examples demonstrating the published Autark workspa
 
 - [Niterói](src/niteroi/README.md): temperature regression and linked plots.
 - [Shadows](src/shadows/README.md): per-building shadow estimation on road segments.
-- [Urbane](src/urbane/README.md): weighted urban indicators and neighborhood/building drill-down.
+- [Urbane](src/urbane/README.md): linked neighborhood and building exploration, replacement models, and sampled view impact.
 - [Provenance](src/provenance/README.md): 24 linked autk-plot charts that paint only the part of each mark a selection produces, and Try it Yourself to write charts and transforms.
 
 ## Run
@@ -60,7 +60,7 @@ Run against **preview**, not just the dev server:
 1. Open each case from the index; loading must complete and no uncaught errors should appear.
 2. Niterói: switch years and regression-angle mode; brush the scatterplot, then pick a road before the debounce completes. The linechart must follow the latest selection.
 3. Shadows: select buildings rapidly, change months and switch all three modes. Results must follow the latest building/month. Clear the selection and verify computed values reset. Brush the monthly histogram to highlight roads.
-4. Urbane: select a neighborhood in the map/table/parallel coordinates, drill into buildings, recompute weights and return. Neighborhoods must be visible/selectable initially and after returning.
+4. Urbane: select a neighborhood in the map/table/parallel coordinates, drill into buildings, and check that neighborhood polygons are hidden. Select a building, test a replacement, choose a view target, and compute impact using nearby buildings beyond the drill-down. Revert and return; the neighborhood selection should be restored and building meshes hidden.
 5. On a failed interaction, show an error and restore controls so it can be retried; initial loading failures may keep the loading overlay visible.
 6. Toggle/drag panels and check browser resizing. Map controls supplied by Autark remain available.
 
