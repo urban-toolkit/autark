@@ -1,11 +1,13 @@
 import type { Feature, FeatureCollection } from 'geojson';
-import { computeRoadSkyView, computeScore } from './compute';
+import { computeRoadSkyView, computeScore, SCORE_FIELD } from './compute';
 import { UrbaneData } from './data';
+import { applyCsvIndicators, prepareCsvPoints } from './csv-indicators';
+import type { CsvAggregation, CsvIndicator, CsvTable } from './csv-indicators';
 import { IMPACT_CONTEXT, UrbaneMap } from './map';
 import { buildingId, buildProposal, computeImpact, defaultBlocks, IMPACT_RANGE, nearbyBuildings } from './impact';
 import type { ImpactView, ProposalBlock, ProposalUse, VisibilityChange } from './impact';
 import { UrbanePlots } from './plot';
-import { DATASETS, DEFAULT_DISTANCE, DEFAULT_WEIGHTS, type UrbaneLevel } from './config';
+import { DATASETS, DEFAULT_DISTANCE, DEFAULT_SKY_WEIGHT, DEFAULT_WEIGHTS, type UrbaneLevel } from './config';
 
 type Scenario = {
     site: Feature;
@@ -32,6 +34,46 @@ export class UrbaneApp {
     private impactRevision = 0;
     private neighborhoodsNeedScore = false;
 
+    private csvSequence = 0;
+    private csvIndicators: CsvIndicator[] = [];
+    public get activeDimensions(): string[] {
+        return this.activeFields();
+    }
+
+    private activeFields(): string[] {
+        const available = new Set(this.csvIndicators.map(indicator => `csv.${indicator.id}`));
+        const fields = this.dimensions.filter(field => !field.startsWith('csv.') || available.has(field));
+        return fields.length >= 2 ? fields : ['sjoin.avg.skyExposure', SCORE_FIELD];
+    }
+
+    public get uploadedIndicators(): readonly CsvIndicator[] {
+        return this.csvIndicators;
+    }
+
+    public async importCsv(table: CsvTable, aggregation: CsvAggregation, valueColumn: string, label: string) {
+        if (this.busy || this.scenario) throw new Error('Finish the current operation and close the proposal before importing data.');
+        if (!label.trim()) throw new Error('Provide an indicator label.');
+        const prepared = prepareCsvPoints(table, aggregation, valueColumn);
+        this.busy = true;
+        try {
+            const id = `upload${++this.csvSequence}`;
+            const { values, report } = await this.data.joinCsvIndicator(id, prepared.collection, aggregation, prepared.missingValues, this.distance);
+            const indicator: CsvIndicator = { id, label: label.trim(), values, weight: 0, lowerIsBetter: false };
+            const indicators = [...this.csvIndicators, indicator];
+            const neighborhoods = applyCsvIndicators(this.neighborhoods, indicators, 'neighborhoods');
+            const buildings = this.activeBuildings && applyCsvIndicators(this.activeBuildings, indicators, 'active_buildings');
+            this.csvIndicators = indicators;
+            this.neighborhoods = neighborhoods;
+            if (buildings) this.activeBuildings = buildings;
+            this.dimensions = [...this.dimensions, `csv.${id}`];
+            this.reloadPlots();
+            this.plots.setSelection(this.currentLevel === 'neighborhoods' ? this.selectedNeighIds : this.selectedBuildingIds);
+            this.updateThematic(`csv.${id}`);
+            return report;
+        } finally { this.busy = false; }
+    }
+
+    public thematicColumn = SCORE_FIELD;
     public scenario?: Scenario;
     public selectedBuildingIds: number[] = [];
     public dimensions = ['sjoin.count.subway', 'sjoin.count.noise', 'sjoin.avg.skyExposure', 'compute.score'];
@@ -42,7 +84,7 @@ export class UrbaneApp {
     public readonly distance = DEFAULT_DISTANCE;
     public readonly datasets = [...DATASETS];
     public weights = [...DEFAULT_WEIGHTS];
-    public skyExposureWeight = 0;
+    public skyExposureWeight = DEFAULT_SKY_WEIGHT;
 
     public async init(args: {
         canvas: HTMLCanvasElement;
@@ -61,12 +103,13 @@ export class UrbaneApp {
         args.onProgress('Joining sky exposure to neighborhoods...');
         await this.data.joinNeighborhoodSkyExposure();
         args.onProgress('Computing neighborhood scores...');
-        this.neighborhoods = await computeScore(await this.data.getLayer('neighborhoods'), this.datasets, this.weights, this.skyExposureWeight);
+        this.neighborhoods = await computeScore(await this.data.getLayer('neighborhoods'), this.datasets, this.weights, this.skyExposureWeight, [], this.activeDimensions);
         args.onProgress('Initializing map and plots...');
         this.map = new UrbaneMap(args.canvas);
         await this.map.init(this.data.getLayersMetadata(), (name) => this.data.getLayer(name), this.neighborhoods, roadsWithSky);
         this.plots = new UrbanePlots(args.plotDivParallel, args.plotDivTable);
         this.reloadPlots();
+        this.updateThematic(this.thematicColumn);
         this.map.onSelection((level, ids) => {
             if (this.busy) return;
             if (this.scenario) {
@@ -82,23 +125,44 @@ export class UrbaneApp {
         });
     }
 
+    public setRoads(visible: boolean): void {
+        this.map.setRoads(visible);
+    }
+
     public setBasemap(visible: boolean): void {
         this.map.setBasemap(visible);
     }
 
     public updateThematic(column: string): void {
+        if (column !== 'none' && (!this.activeDimensions.includes(column)
+            || (column.startsWith('csv.') && !this.uploadedIndicators.some(indicator => `csv.${indicator.id}` === column)))) {
+            column = this.activeDimensions.includes(SCORE_FIELD) ? SCORE_FIELD : this.activeDimensions.find(field => !field.startsWith('csv.')
+                || this.uploadedIndicators.some(indicator => `csv.${indicator.id}` === field)) ?? 'none';
+        }
+        this.thematicColumn = column;
         this.map.updateThematic(this.currentLevel, this.getCurrentCollection(), column);
+        this.plots.setColor(column);
+        this.onChange();
     }
 
-    public async updateWeights(newWeights: number[], thematicColumn: string): Promise<void> {
+    public async updateWeights(newWeights: number[], thematicColumn: string, csvDirections: boolean[] = this.uploadedIndicators.map(indicator => indicator.lowerIsBetter)): Promise<void> {
         if (this.busy) throw new Error('Please wait for the current operation to finish.');
         if (this.scenario) throw new Error('Close the proposal before changing weights.');
         this.busy = true;
         try {
-            if (newWeights.length !== this.datasets.length + 1) throw new Error('Provide a weight for each dataset and sky exposure.');
+            const uploaded = this.uploadedIndicators;
+            if (newWeights.length !== this.datasets.length + 1 + uploaded.length || csvDirections.length !== uploaded.length) {
+                throw new Error('Provide a weight for each dataset, sky exposure, and imported indicator.');
+            }
+            if (newWeights.some(weight => !Number.isFinite(weight) || weight < 0) || newWeights.reduce((sum, weight) => sum + weight, 0) > 1.000001) {
+                throw new Error('Weights must be finite, non-negative, and total at most 1.');
+            }
             const weights = newWeights.slice(0, this.datasets.length);
             const skyWeight = newWeights[this.datasets.length];
-            const scored = await computeScore(this.getCurrentCollection(), this.datasets, weights, skyWeight);
+            const updated = uploaded.map((indicator, index) => ({ ...indicator,
+                weight: newWeights[this.datasets.length + 1 + index], lowerIsBetter: csvDirections[index] }));
+            const scored = await computeScore(applyCsvIndicators(this.getCurrentCollection(), updated, this.currentLevel), this.datasets, weights, skyWeight, updated, this.activeDimensions);
+            this.csvIndicators = this.csvIndicators.map(indicator => updated.find(item => item.id === indicator.id) ?? indicator);
             this.weights = weights;
             this.skyExposureWeight = skyWeight;
             if (this.currentLevel === 'neighborhoods') this.neighborhoods = scored;
@@ -127,7 +191,8 @@ export class UrbaneApp {
         this.busy = true;
         try {
             const buildings = await this.data.loadActiveBuildings(this.datasets, names, this.distance);
-            const scored = await computeScore(buildings, this.datasets, this.weights, this.skyExposureWeight);
+            const indicators = this.csvIndicators;
+            const scored = await computeScore(applyCsvIndicators(buildings, indicators, 'active_buildings'), this.datasets, this.weights, this.skyExposureWeight, indicators, this.activeFields());
             this.map.showBuildings(scored);
             this.activeBuildings = scored;
             this.currentLevel = 'active_buildings';
@@ -142,7 +207,8 @@ export class UrbaneApp {
         this.busy = true;
         try {
             if (this.neighborhoodsNeedScore) {
-                this.neighborhoods = await computeScore(this.neighborhoods, this.datasets, this.weights, this.skyExposureWeight);
+                this.neighborhoods = await computeScore(applyCsvIndicators(this.neighborhoods, this.csvIndicators, 'neighborhoods'), this.datasets, this.weights, this.skyExposureWeight,
+                    this.csvIndicators, this.activeFields());
                 this.neighborhoodsNeedScore = false;
             }
             await this.data.removeLayer('active_buildings');
@@ -239,10 +305,28 @@ export class UrbaneApp {
         this.onChange();
     }
 
-    public setDimensions(dimensions: string[]): void {
-        this.dimensions = dimensions;
-        this.reloadPlots();
-        this.plots.setSelection(this.currentLevel === 'neighborhoods' ? this.selectedNeighIds : this.selectedBuildingIds);
+    public async setDimensions(dimensions: string[]): Promise<void> {
+        if (this.busy || this.scenario) throw new Error('Finish the current operation and close the proposal before changing active data.');
+        const known = new Set([...this.datasets.map(dataset => `sjoin.count.${dataset}`), 'sjoin.avg.skyExposure', SCORE_FIELD,
+            ...this.uploadedIndicators.map(indicator => `csv.${indicator.id}`)]);
+        if (new Set(dimensions).size < 2 || dimensions.some(field => !known.has(field))) {
+            throw new Error('Activate at least two available indicators.');
+        }
+        this.busy = true;
+        try {
+            const source = this.getCurrentCollection();
+            const copy: FeatureCollection = { ...source, features: source.features.map(feature => ({ ...feature, properties: {
+                ...feature.properties, sjoin: { ...feature.properties?.sjoin, avg: { ...feature.properties?.sjoin?.avg } },
+            } })) };
+            const scored = await computeScore(copy, this.datasets, this.weights, this.skyExposureWeight, this.uploadedIndicators, dimensions);
+            this.dimensions = [...new Set(dimensions)];
+            if (this.currentLevel === 'neighborhoods') this.neighborhoods = scored;
+            else this.activeBuildings = scored;
+            this.neighborhoodsNeedScore = true;
+            this.reloadPlots();
+            this.plots.setSelection(this.currentLevel === 'neighborhoods' ? this.selectedNeighIds : this.selectedBuildingIds);
+            this.updateThematic(this.thematicColumn);
+        } finally { this.busy = false; }
     }
 
     public clearSelection(): void {
@@ -252,11 +336,18 @@ export class UrbaneApp {
     }
 
     private reloadPlots(): void {
+        const available = new Set(this.uploadedIndicators.map(indicator => `csv.${indicator.id}`));
+        if (this.thematicColumn !== 'none' && (!this.activeDimensions.includes(this.thematicColumn)
+            || (this.thematicColumn.startsWith('csv.') && !available.has(this.thematicColumn)))) {
+            this.thematicColumn = this.activeDimensions.includes(SCORE_FIELD) ? SCORE_FIELD
+                : this.activeDimensions.find(field => !field.startsWith('csv.') || available.has(field)) ?? 'none';
+        }
+        const dimensions = this.activeDimensions;
         this.plots.show(this.currentLevel, this.datasets, this.getCurrentCollection(), (ids) => {
             if (this.scenario || this.busy) return;
             this.map.highlight(this.currentLevel, ids);
             this.updateSelection(ids);
-        }, this.dimensions);
+        }, dimensions, this.thematicColumn, column => this.updateThematic(column), this.uploadedIndicators);
     }
 
     private updateSelection(ids: number[]): void {

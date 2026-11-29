@@ -1,7 +1,7 @@
 import type { Feature, FeatureCollection } from 'geojson';
 import type { AutkDb } from '@urban-toolkit/autk-db';
 import { AutkMap, MapEvent, TILE_SOURCES } from '@urban-toolkit/autk-map';
-import { ColorMapDomainStrategy, computeBoundingBox } from '@urban-toolkit/autk-core';
+import { ColorMapDomainStrategy, computeBoundingBox, valueAtPath } from '@urban-toolkit/autk-core';
 import { ROAD_SKY_VIEW_FIELD, SKY_EXPOSURE_FIELD } from './compute';
 import type { UrbaneLevel } from './config';
 import { buildingId } from './impact';
@@ -35,7 +35,12 @@ export class UrbaneMap {
             domainSpec: { type: ColorMapDomainStrategy.PERCENTILE, params: [5, 95] },
         } });
         this.map.updateThematic('table_osm_roads', { collection: roadsWithSky, property: `properties.${ROAD_SKY_VIEW_FIELD}` });
-        this.map.updateRenderInfo('table_osm_roads', { isColorMap: true });
+        this.map.updateRenderInfo('table_osm_roads', { isColorMap: true, isSkip: true });
+        this.map.draw();
+    }
+
+    public setRoads(visible: boolean): void {
+        this.map.updateRenderInfo('table_osm_roads', { isSkip: !visible });
         this.map.draw();
     }
 
@@ -53,10 +58,18 @@ export class UrbaneMap {
     }
 
     public updateThematic(level: UrbaneLevel, collection: FeatureCollection, column: string): void {
-        if (column === 'none') {
+        const imported = column.startsWith('csv.');
+        const hasValues = !imported || collection.features.some(feature => {
+            const value = valueAtPath(feature.properties ?? {}, column);
+            return typeof value === 'number' && Number.isFinite(value);
+        });
+        if (column === 'none' || !hasValues) {
             this.map.updateRenderInfo(level, { isColorMap: false });
         } else {
-            this.map.updateColorMap(level, { colorMap: {
+            this.map.updateColorMap(level, { colorMap: imported ? {
+                type: 'sequential', colors: ['#eff3ff', '#6baed6', '#08519c'],
+                domainSpec: { type: ColorMapDomainStrategy.MIN_MAX },
+            } : {
                 domainSpec: column === SKY_EXPOSURE_FIELD || column === ROAD_SKY_VIEW_FIELD
                     ? { type: ColorMapDomainStrategy.PERCENTILE, params: [5, 95] }
                     : { type: ColorMapDomainStrategy.MIN_MAX },

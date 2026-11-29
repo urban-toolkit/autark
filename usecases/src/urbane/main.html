@@ -29,20 +29,14 @@
             <div class="toolbar map-toolbar">
                 <div class="map-tools" id="exploreTools">
                     <label for="thematicSelect">Color by</label><select id="thematicSelect"></select>
-                    <details id="scoreMenu">
-                        <summary>Score weights</summary>
-                        <section id="weightsPanel" class="dock-controls" aria-label="Score weights">
-                            <div id="weightsSliders"></div>
-                            <button id="weightsCompute" class="primary">Recompute score</button>
-                            <p id="scoreStatus" class="chart-note" role="status"></p>
-                        </section>
-                    </details>
-                    <span id="selectionStatus" role="status"></span><button id="clearSelection">Clear</button>
                 </div>
                 <div class="segmented" id="impactViews" aria-label="Scenario view" hidden>
                     <button data-view="existing">Existing</button><button data-view="proposed">Proposed</button><button data-view="difference">Difference</button>
                 </div>
-                <label class="basemap-toggle"><input id="showBasemap" type="checkbox" checked /> Light OSM</label>
+                <div class="map-layer-toggles">
+                    <label class="basemap-toggle"><input id="showBasemap" type="checkbox" checked /> Imagery</label>
+                    <label class="basemap-toggle"><input id="showRoads" type="checkbox" /> Roads</label>
+                </div>
             </div>
             <div class="map-stage">
                 <canvas aria-label="Interactive map of Manhattan"></canvas>
@@ -78,14 +72,41 @@
                 <p class="chart-note">Sampled visibility change, in percentage points.</p>
             </section>
         </aside>
-        <section class="compare-panel" aria-labelledby="compare-title">
-            <div class="toolbar compare-toolbar">
-                <h2 id="compare-title">Parallel coordinates</h2>
-                <details id="axisMenu"><summary>Axes</summary><div id="axisChoices"></div></details>
-                <button id="expandCompare" aria-pressed="false">Expand</button>
-            </div>
-            <div id="plotBodyParallel"></div>
-        </section>
+        <div class="analysis-column">
+            <section id="dataPanel" aria-labelledby="data-title">
+                <div class="toolbar data-toolbar"><h2 id="data-title">Data</h2>
+                    <div class="tabs" role="tablist" aria-label="Data controls">
+                        <button id="activeTab" role="tab" aria-selected="true" aria-controls="axisMenu" data-panel="axisMenu">Indicators</button>
+                        <button id="csvTab" role="tab" aria-selected="false" aria-controls="csvMenu" data-panel="csvMenu" tabindex="-1">Import CSV</button>
+                    </div>
+                </div>
+                <div class="data-controls">
+                    <div id="axisMenu" role="tabpanel" aria-labelledby="activeTab">
+                        <section id="weightsPanel" aria-label="Active indicators and score weights">
+                            <div id="axisChoices"><div id="weightsSliders"></div></div>
+                            <p id="scoreStatus" class="chart-note" role="status"></p>
+                        </section>
+                    </div>
+                    <div id="csvMenu" role="tabpanel" aria-labelledby="csvTab" hidden>
+                        <section id="csvPanel" aria-label="Import numeric indicators">
+                            <label><span class="csv-file-caption">CSV File <span id="csvFileHint" class="chart-note">Requires latitude and longitude in WGS84.</span></span><input id="csvFile" type="file" accept=".csv,text/csv" aria-describedby="csvFileHint" /></label>
+                            <label>Aggregate <select id="csvAggregation"><option value="count">Count observations</option><option value="avg">Average numeric values</option><option value="sum">Sum numeric values</option></select></label>
+                            <label>Numeric column <select id="csvValue"></select></label>
+                            <label>Indicator label <input id="csvLabel" type="text" maxlength="80" /></label>
+                            <div class="actions"><button id="csvPreview" disabled>Check data</button><button id="csvApply" disabled>Add indicator</button></div>
+                            <p id="csvReport" class="chart-note" role="status"></p>
+                        </section>
+                    </div>
+                </div>
+            </section>
+            <section class="compare-panel" aria-labelledby="compare-title">
+                <div class="toolbar compare-toolbar">
+                    <h2 id="compare-title">Parallel coordinates</h2>
+                    <button id="expandCompare" aria-pressed="false">Expand</button>
+                </div>
+                <div id="plotBodyParallel"></div>
+            </section>
+        </div>
     </main>
     <script type="module" src="./main.ts"></script>
 </body>

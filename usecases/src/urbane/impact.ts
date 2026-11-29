@@ -139,7 +139,7 @@ export function impactScene(buildings: FeatureCollection, siteId: string, target
     const existing = nearbyBuildings(buildings, target, IMPACT_RANGE);
     existing.features = existing.features.filter(feature => buildingId(feature) !== targetId);
     const proposed = { ...existing, features: existing.features.map(feature => buildingId(feature) === siteId ? proposal : feature) };
-    const viewpoints: FeatureCollection<Point> = { type: 'FeatureCollection', features: [0.15, 0.32, 0.5, 0.68, 0.85, 0.95].map(fraction => ({
+    const viewpoints: FeatureCollection<Point> = { type: 'FeatureCollection', features: Array.from({ length: VIEW_HEIGHTS }, (_, index) => 0.1 + 0.85 * index / (VIEW_HEIGHTS - 1)).map(fraction => ({
         type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [origin[0], origin[1], footprint.base + fraction * (footprint.height - footprint.base)] },
     })) };
     return { existing, proposed, viewpoints };
@@ -152,19 +152,23 @@ export function compareVisibility(ids: string[], existing: ReadonlyMap<string, n
     });
 }
 
+/** Camera samples per impact run: one per height, each looking out in every direction. */
+export const VIEW_HEIGHTS = 8;
+export const VIEW_DIRECTIONS = 36;
+
 export async function computeImpact(buildings: FeatureCollection, siteId: string, targetId: string, proposal: Feature): Promise<VisibilityChange[]> {
     const scene = impactScene(buildings, siteId, targetId, proposal);
-    const ids = scene.existing.features.flatMap(feature => {
-        const id = buildingId(feature);
-        return id && id !== siteId && mainFootprint(feature) ? [id] : [];
-    });
+    // Report every building present in either scene, including the site, so a change is never
+    // dropped for lacking a footprint or for being the development itself.
+    const ids = [...new Set([...scene.existing.features, ...scene.proposed.features]
+        .flatMap(feature => { const id = buildingId(feature); return id ? [id] : []; }))];
     const render = new ComputeRender();
     const measure = async (collection: FeatureCollection) => {
         const result = await render.run({
             layers: [{ id: 'buildings', type: 'buildings', collection: { ...collection, features: collection.features.map(feature => ({
                 ...feature, properties: { ...feature.properties, urbaneId: buildingId(feature) },
             })) }, objectIdProperty: 'urbaneId' }],
-            viewpoints: { collection: scene.viewpoints, sampling: { directions: 16 } },
+            viewpoints: { collection: scene.viewpoints, sampling: { directions: VIEW_DIRECTIONS } },
             camera: { fov: 45, clip: { near: 1, far: IMPACT_RANGE } },
             aggregation: { type: 'objects' }, tileSize: 96,
         });

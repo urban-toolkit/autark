@@ -90,13 +90,15 @@ export async function computeScore(
     datasets: string[],
     weights: number[],
     skyExposureWeight: number,
+    csvIndicators: readonly { id: string; weight: number }[] = [],
+    activeFields?: readonly string[],
 ): Promise<FeatureCollection> {
-    if (weights.length !== datasets.length || [...weights, skyExposureWeight].some((weight) => !Number.isFinite(weight) || weight < 0)) {
+    if (weights.length !== datasets.length || [...weights, skyExposureWeight, ...csvIndicators.map(indicator => indicator.weight)].some((weight) => !Number.isFinite(weight) || weight < 0)) {
         throw new Error('Provide one finite, non-negative weight per dataset and for sky exposure.');
     }
     decorateSkyExposureFields(geojson);
     const invertedDatasets = new Set(['arrest', 'noise']);
-    const inputLength = datasets.length + 1;
+    const inputLength = datasets.length + 1 + csvIndicators.length;
 
     for (const feature of geojson.features) {
         const properties = getProperties(feature);
@@ -105,14 +107,20 @@ export async function computeScore(
             return invertedDatasets.has(dataset) ? 1 - value : value;
         });
         values.push(properties?.sjoin?.avg?.skyExposure_norm ?? 0);
+        for (const indicator of csvIndicators) {
+            const normalized = properties.csvNormalized as Record<string, number> | undefined;
+            values.push(normalized?.[indicator.id] ?? 0);
+        }
         properties.scoreInputs = values;
     }
 
+    const scoreFields = [...datasets.map(dataset => `sjoin.count.${dataset}`), SKY_EXPOSURE_FIELD, ...csvIndicators.map(indicator => `csv.${indicator.id}`)];
+    const scoreWeights = [...weights, skyExposureWeight, ...csvIndicators.map(indicator => indicator.weight)];
     return new ComputeGpgpu().run({
         collection: geojson,
         variableMapping: { vals: 'scoreInputs' },
         attributeArrays: { vals: inputLength },
-        uniformArrays: { weights: [...weights, skyExposureWeight] },
+        uniformArrays: { weights: scoreWeights.map((weight, index) => !activeFields || activeFields.includes(scoreFields[index]) ? weight : 0) },
         resultField: 'score',
         wgslBody: scoreShader,
     });

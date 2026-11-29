@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Feature, FeatureCollection, Polygon } from 'geojson';
-import { buildProposal, impactScene, compareVisibility } from '../src/urbane/impact';
+
+const render = vi.hoisted(() => vi.fn());
+vi.mock('@urban-toolkit/autk-compute', () => ({ ComputeRender: class { run = render; }, ComputeGpgpu: class {} }));
+import { buildProposal, impactScene, compareVisibility, computeImpact, VIEW_DIRECTIONS, VIEW_HEIGHTS } from '../src/urbane/impact';
 
 function building(id: string, x: number): Feature<Polygon> {
     return { type: 'Feature', properties: { building_id: id, height: 30 }, geometry: {
@@ -22,6 +25,24 @@ describe('Urbane proposal and impact scenes', () => {
         expect(scene.existing.features).toEqual([site, outsideNeighborhood]);
         expect(scene.proposed.features).toEqual([model, outsideNeighborhood]);
         expect(scene.viewpoints.features.length).toBeGreaterThan(1);
+    });
+
+    it('reports every building in either scene, including the site and ones without a footprint', async () => {
+        const flat: Feature<Polygon> = { ...building('flat', 200), properties: { building_id: 'flat' } };
+        const sceneBuildings: FeatureCollection = { ...buildings, features: [...buildings.features, flat] };
+        render.mockImplementation(async ({ viewpoints }: { viewpoints: { collection: FeatureCollection } }) => ({ ...viewpoints.collection,
+            features: viewpoints.collection.features.map(feature => ({ ...feature, properties: { compute: { render: {
+                objects: { 'buildings:neighbor': { visible: true, sampleRatio: 0.5 } } } } } })) }));
+        render.mockClear();
+        const changes = await computeImpact(sceneBuildings, 'site', 'target', buildProposal(site, 'office'));
+        expect(changes.map(change => change.id)).toEqual(['site', 'neighbor', 'flat']);
+        expect(changes.find(change => change.id === 'neighbor')).toEqual({ id: 'neighbor', existing: 50, proposed: 50, delta: 0 });
+        const request = render.mock.calls[0][0];
+        expect(request.viewpoints.sampling).toEqual({ directions: VIEW_DIRECTIONS });
+        expect(request.viewpoints.collection.features).toHaveLength(VIEW_HEIGHTS);
+        const heights = request.viewpoints.collection.features.map((feature: Feature) => feature.geometry.type === 'Point' ? feature.geometry.coordinates[2] : 0);
+        expect(new Set(heights).size).toBe(VIEW_HEIGHTS);
+        expect(render).toHaveBeenCalledTimes(2);
     });
 
     it('rejects a target at the site or outside the supported analysis distance', () => {

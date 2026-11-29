@@ -9,6 +9,14 @@ vi.mock('@urban-toolkit/autk-db', () => ({ AutkDb: class {
 } }));
 
 import { UrbaneData } from '../src/urbane/data';
+import { DATASETS, DEFAULT_SKY_WEIGHT, DEFAULT_WEIGHTS } from '../src/urbane/config';
+
+it('starts built-in datasets and sky exposure with equal weights totaling one', () => {
+    expect(DEFAULT_WEIGHTS).toHaveLength(DATASETS.length);
+    const weights = [...DEFAULT_WEIGHTS, DEFAULT_SKY_WEIGHT];
+    expect(new Set(weights).size).toBe(1);
+    expect(weights.reduce((sum, weight) => sum + weight, 0)).toBeCloseTo(1);
+});
 
 it('loads the completed borough PBF by administrative name, not an island or bounding box', async () => {
     const data = new UrbaneData();

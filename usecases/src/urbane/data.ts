@@ -2,6 +2,8 @@ import type { FeatureCollection } from 'geojson';
 
 import { AutkDb } from '@urban-toolkit/autk-db';
 import { MANHATTAN_AREA, MANHATTAN_PBF } from './config';
+import { csvFeatureIdentity } from './csv-indicators';
+import type { CsvAggregation, CsvIndicator, CsvJoinReport } from './csv-indicators';
 
 const URL = import.meta.env.BASE_URL;
 
@@ -78,7 +80,7 @@ export class UrbaneData {
 
         await this.db.rawQuery({
             query: `
-                SELECT geometry, properties, building_id
+                SELECT geometry, properties, building_id, building_id AS id
                 FROM   table_osm_buildings
                 WHERE EXISTS (
                     SELECT 1
@@ -114,6 +116,46 @@ export class UrbaneData {
         });
 
         return this.getLayer('active_buildings');
+    }
+
+    /** Spatially aggregate an uploaded point collection at both levels without mutating the source tables. */
+    public async joinCsvIndicator(id: string, collection: FeatureCollection, aggregation: CsvAggregation, missingValues: number, distance: number) {
+        if (!/^upload\d+$/.test(id)) throw new Error('Invalid upload ID.');
+        const points = `urbane_csv_${id}`;
+        const temporary: string[] = [];
+        const values: CsvIndicator['values'] = { neighborhoods: new Map(), active_buildings: new Map() };
+        const report: CsvJoinReport = { rows: collection.features.length, missingValues,
+            neighborhoods: { matchedFeatures: 0, totalFeatures: 0 }, buildings: { matchedFeatures: 0, totalFeatures: 0 } };
+        try {
+            temporary.push(points);
+            await this.db.loadGeojson({ geojsonObject: collection, outputTableName: points, sourceCrs: 'EPSG:4326', layerType: 'points' });
+            for (const level of ['neighborhoods', 'active_buildings'] as const) {
+                const root = `${points}_${level}`;
+                temporary.push(root);
+                await this.db.rawQuery({ query: `SELECT * FROM ${level === 'neighborhoods' ? 'neighborhoods' : 'table_osm_buildings'}`,
+                    output: { type: 'CREATE_TABLE', tableName: root, source: 'osm', tableType: level === 'neighborhoods' ? 'polygons' : 'buildings' } });
+                await this.db.spatialQuery({ tableRootName: root, tableJoinName: points,
+                    ...(level === 'active_buildings' ? { near: { distance, useCentroid: true } } : {}),
+                    groupBy: [{ column: '*', aggregateFn: 'count' },
+                        ...(aggregation === 'count' ? [] : [{ column: 'value', aggregateFn: aggregation }])],
+                });
+                const joined = await this.db.getLayer(root);
+                const coverage = level === 'neighborhoods' ? report.neighborhoods : report.buildings;
+                coverage.totalFeatures = joined.features.length;
+                for (const feature of joined.features) {
+                    const count = Number(feature.properties?.sjoin?.count?.[points] ?? 0);
+                    if (count > 0) coverage.matchedFeatures++;
+                    const raw = aggregation === 'count' ? count : feature.properties?.sjoin?.[aggregation]?.[`${points}.value`];
+                    values[level].set(csvFeatureIdentity(feature, level), typeof raw === 'number' && Number.isFinite(raw) ? raw : null);
+                }
+            }
+            return { values, report };
+        } finally {
+            for (const name of temporary.reverse()) {
+                try { await this.db.removeLayer(name); }
+                catch (error) { console.warn(`Could not remove temporary CSV table ${name}.`, error); }
+            }
+        }
     }
 
     public async getLayer(name: string): Promise<FeatureCollection> {

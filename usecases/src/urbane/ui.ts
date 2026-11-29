@@ -1,4 +1,6 @@
 import type { UrbaneApp } from './app';
+import { parseIndicatorCsv, prepareCsvPoints } from './csv-indicators';
+import type { CsvAggregation, CsvTable } from './csv-indicators';
 import { SCORE_FIELD, SKY_EXPOSURE_FIELD } from './compute';
 import { buildingId, defaultBlocks, PROPOSAL_USES } from './impact';
 import type { ImpactView, ProposalBlock, ProposalUse } from './impact';
@@ -10,30 +12,45 @@ export function initUi(app: UrbaneApp): void {
     const proposalButton = query<HTMLButtonElement>('proposalBtn');
     const steps = [backButton, levelButton, proposalButton];
     const panels = { table: query('tablePanel'), design: query('designPanel'), impact: query('impactPanel') };
-    const scoreMenu = query<HTMLDetailsElement>('scoreMenu');
+    const dataPanel = query('dataPanel');
+    const dataTabs = [...dataPanel.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const selectDataTab = (tab: HTMLButtonElement) => {
+        for (const button of dataTabs) {
+            const selected = button === tab;
+            button.setAttribute('aria-selected', String(selected));
+            button.tabIndex = selected ? 0 : -1;
+            query(button.dataset.panel!).hidden = !selected;
+        }
+    };
+    dataTabs.forEach((tab, index) => {
+        tab.addEventListener('click', () => selectDataTab(tab));
+        tab.addEventListener('keydown', event => {
+            const next = event.key === 'ArrowRight' ? (index + 1) % dataTabs.length
+                : event.key === 'ArrowLeft' ? (index + dataTabs.length - 1) % dataTabs.length
+                    : event.key === 'Home' ? 0 : event.key === 'End' ? dataTabs.length - 1 : undefined;
+            if (next === undefined) return;
+            event.preventDefault();
+            selectDataTab(dataTabs[next]);
+            dataTabs[next].focus();
+        });
+    });
     const impactContext = query('impactContext');
     const impactMetrics = query('impactMetrics');
     const buildingLoader = query('buildingsLoading');
     const buildingLoaderStatus = query('buildingsLoadingStatus');
     const dock: keyof typeof panels = 'table';
-    const clearButton = query<HTMLButtonElement>('clearSelection');
     const expandChart = query<HTMLButtonElement>('expandCompare');
     const thematic = query<HTMLSelectElement>('thematicSelect');
     const basemap = query<HTMLInputElement>('showBasemap');
+    const roads = query<HTMLInputElement>('showRoads');
+    roads.addEventListener('change', () => void act(() => app.setRoads(roads.checked)));
     const scoreStatus = query('scoreStatus');
     const proposalUse = query<HTMLSelectElement>('proposalUse');
-    const applyWeights = query<HTMLButtonElement>('weightsCompute');
-    scoreMenu.addEventListener('click', event => {
-        const target = event.target;
-        if (target instanceof Element && target.closest('button') !== applyWeights) event.stopPropagation();
-    });
     const computeImpact = query<HTMLButtonElement>('computeImpact');
     const viewButtons = [...query('impactViews').querySelectorAll<HTMLButtonElement>('button')];
     const status = query('operationStatus');
-    const datasets = app.datasets.map(dataset => ({ value: `sjoin.count.${dataset}`, label: dataset.replace(/_/g, ' ') }));
-    const indicators = [{ value: SCORE_FIELD, label: 'Score' }, ...datasets, { value: SKY_EXPOSURE_FIELD, label: 'Sky exposure' }];
-    thematic.add(new Option('None', 'none'));
-    for (const { value, label } of indicators) thematic.add(new Option(label, value));
+    const datasets = app.datasets.map(dataset => ({ value: `sjoin.count.${dataset}`, label: dataset.replace(/_/g, ' ').replace(/\b\p{L}/gu, letter => letter.toUpperCase()) }));
+    const baseIndicators = [{ value: SCORE_FIELD, label: 'Score' }, ...datasets, { value: SKY_EXPOSURE_FIELD, label: 'Sky Exposure' }];
     thematic.addEventListener('change', () => void act(() => app.updateThematic(thematic.value)));
     const applyBasemap = () => void act(() => {
         try { app.setBasemap(basemap.checked); }
@@ -44,50 +61,168 @@ export function initUi(app: UrbaneApp): void {
     });
     basemap.addEventListener('change', applyBasemap);
 
-    const sliders = [...app.weights, app.skyExposureWeight].map((value, index) => {
-        const name = [...datasets.map(dataset => dataset.label), 'Sky exposure'][index];
-        const row = document.createElement('label');
-        row.className = 'weight-row';
-        const caption = document.createElement('span');
-        caption.textContent = name;
-        const slider = document.createElement('input');
-        slider.type = 'range';
-        slider.min = '0';
-        slider.max = '1';
-        slider.step = '0.01';
-        slider.value = String(value);
-        slider.setAttribute('aria-label', name);
-        const amount = document.createElement('span');
-        amount.textContent = value.toFixed(2);
-        slider.addEventListener('input', () => {
-            const remaining = Math.max(0, 1 - sliders.reduce((sum, item) => sum + (item === slider ? 0 : Number(item.value)), 0));
-            slider.value = String(Math.min(Number(slider.value), Number(remaining.toFixed(2))));
-            amount.textContent = Number(slider.value).toFixed(2);
-            scoreStatus.textContent = 'Not applied yet.';
+    let sliders: HTMLInputElement[] = [];
+    let axes: HTMLInputElement[] = [];
+    let directions: HTMLInputElement[] = [];
+    let indicatorSignature = '';
+    let importScope = '';
+    let scoreTimer: ReturnType<typeof setTimeout> | undefined;
+    /** Applies the current weights after a short pause, so a drag or rapid clicks run once. */
+    function applyScore(): void {
+        clearTimeout(scoreTimer);
+        const run = () => {
+            if (app.scenario) return;
+            scoreStatus.textContent = '';
+            void act(async () => {
+                try {
+                    await app.updateWeights(sliders.map(slider => app.activeDimensions.includes(slider.dataset.field!)
+                        ? Number(slider.value) : 0), thematic.value, directions.map(input => input.checked));
+                    scoreStatus.textContent = '';
+                } catch (error) {
+                    scoreStatus.textContent = '';
+                    throw error;
+                }
+            }, true);
+        };
+        scoreTimer = setTimeout(run, 250);
+    }
+    function refreshIndicators(): void {
+        const scope = app.uploadedIndicators.map(indicator => indicator.id).join(',') || 'base';
+        const scopeChanged = scope !== importScope;
+        importScope = scope;
+        const signature = `${scope}:${app.activeDimensions.join(',')}`;
+        if (signature === indicatorSignature) return;
+        indicatorSignature = signature;
+        const imported = app.uploadedIndicators.map(indicator => ({ ...indicator,
+            label: indicator.label.replace(/_/g, ' ').replace(/\b\p{L}/gu, letter => letter.toUpperCase()),
+        }));
+        const indicators = [...baseIndicators, ...imported.map(indicator => ({ value: `csv.${indicator.id}`, label: indicator.label }))];
+        thematic.replaceChildren(new Option('None', 'none'), ...indicators.filter(indicator => app.activeDimensions.includes(indicator.value))
+            .map(({ value, label }) => new Option(label, value)));
+        query('weightsSliders').replaceChildren();
+        directions = [];
+        sliders = [...app.weights, app.skyExposureWeight, ...imported.map(indicator => indicator.weight)].map((value, index) => {
+            const name = [...datasets.map(dataset => dataset.label), 'Sky Exposure', ...imported.map(indicator => indicator.label)][index];
+            const field = [...datasets.map(dataset => dataset.value), SKY_EXPOSURE_FIELD, ...imported.map(indicator => `csv.${indicator.id}`)][index];
+            const active = app.activeDimensions.includes(field);
+            const row = document.createElement('div');
+            row.className = 'weight-row';
+            row.dataset.field = field;
+            const caption = document.createElement('span');
+            caption.textContent = name;
+            const slider = document.createElement('input');
+            Object.assign(slider, { type: 'range', min: '0', max: '1', step: '0.001', value: String(value) });
+            slider.setAttribute('aria-label', name);
+            slider.dataset.field = field;
+            slider.disabled = !active;
+            const amount = document.createElement('span');
+            amount.textContent = value.toFixed(3);
+            slider.addEventListener('input', () => {
+                const remaining = Math.max(0, 1 - sliders.reduce((sum, item) => sum + (item === slider || !app.activeDimensions.includes(item.dataset.field!) ? 0 : Number(item.value)), 0));
+                slider.value = String(Math.min(Number(slider.value), Number(remaining.toFixed(3))));
+                amount.textContent = Number(slider.value).toFixed(3);
+                scoreStatus.textContent = '';
+                applyScore();
+            });
+            row.append(caption, slider, amount);
+            query('weightsSliders').appendChild(row);
+            const importedIndicator = imported[index - app.datasets.length - 1];
+            if (importedIndicator) {
+                const label = document.createElement('label');
+                const lower = document.createElement('input');
+                lower.type = 'checkbox';
+                lower.checked = importedIndicator.lowerIsBetter;
+                lower.dataset.direction = importedIndicator.id;
+                lower.addEventListener('change', () => { scoreStatus.textContent = ''; applyScore(); });
+                label.hidden = !active;
+                label.append(lower, `${name}: lower is better`);
+                query('weightsSliders').append(label);
+                directions.push(lower);
+            }
+            return slider;
         });
-        row.append(caption, slider, amount);
-        query('weightsSliders').appendChild(row);
-        return slider;
-    });
+        axes = indicators.map(({ value, label }) => {
+            const row = document.createElement('label');
+            const input = document.createElement('input');
+            Object.assign(input, { type: 'checkbox', value, checked: app.activeDimensions.includes(value) });
+            input.addEventListener('change', () => {
+                const selected = axes.filter(axis => axis.checked).map(axis => axis.value);
+                if (selected.length < 2) {
+                    input.checked = true;
+                    status.textContent = 'Keep at least two active indicators.';
+                    status.hidden = false;
+                } else void act(() => app.setDimensions(selected), true);
+            });
+            row.append(input, label);
+            const weightRow = [...query('weightsSliders').querySelectorAll<HTMLElement>('.weight-row')]
+                .find(item => item.dataset.field === value);
+            if (weightRow) weightRow.firstElementChild!.replaceChildren(row);
+            else {
+                const output = document.createElement('div');
+                output.className = 'weight-row';
+                const caption = document.createElement('span');
+                caption.append(row);
+                const note = document.createElement('span');
+                note.className = 'chart-note';
+                note.textContent = 'Computed';
+                output.append(caption, note);
+                query('weightsSliders').prepend(output);
+            }
+            return input;
+        });
+        if (scopeChanged) {
+            csvChecked = false;
+            csvApply.disabled = true;
+            csvReport.textContent = '';
+        }
+    }
 
-    const axes = indicators.map(({ value, label }) => {
-        const row = document.createElement('label');
-        const input = document.createElement('input');
-        input.type = 'checkbox';
-        input.value = value;
-        input.checked = app.dimensions.includes(value);
-        input.addEventListener('change', () => {
-            const selected = axes.filter(axis => axis.checked).map(axis => axis.value);
-            if (selected.length < 2) {
-                input.checked = true;
-                status.textContent = 'Keep at least two axes to compare indicators.';
-                status.hidden = false;
-            } else void act(() => app.setDimensions(selected));
-        });
-        row.append(input, label);
-        query('axisChoices').appendChild(row);
-        return input;
+    const csvFile = query<HTMLInputElement>('csvFile');
+    const csvAggregation = query<HTMLSelectElement>('csvAggregation');
+    const csvValue = query<HTMLSelectElement>('csvValue');
+    const csvLabel = query<HTMLInputElement>('csvLabel');
+    const csvPreview = query<HTMLButtonElement>('csvPreview');
+    const csvApply = query<HTMLButtonElement>('csvApply');
+    const csvReport = query('csvReport');
+    let csvTable: CsvTable | undefined;
+    let csvChecked = false;
+    csvFile.addEventListener('change', () => void act(async () => {
+        csvTable = undefined;
+        csvChecked = false;
+        csvPreview.disabled = true;
+        const file = csvFile.files?.[0];
+        if (!file) return;
+        if (file.size > 10 * 1024 * 1024) throw new Error('CSV files must be at most 10 MB.');
+        const parsed = parseIndicatorCsv(await file.text());
+        csvTable = parsed;
+        csvValue.replaceChildren(...parsed.headers.filter(header => !['latitude', 'longitude', 'key'].includes(header.toLowerCase()))
+            .map(header => new Option(header, header)));
+        csvAggregation.value = 'count';
+        csvLabel.value = file.name.replace(/\.csv$/i, '');
+        csvReport.textContent = `${parsed.rows.length.toLocaleString()} observations loaded. Latitude/longitude are used automatically at both levels.`;
+        csvPreview.disabled = false;
+    }, true));
+    for (const control of [csvAggregation, csvValue, csvLabel]) control.addEventListener('change', () => {
+        csvChecked = false;
+        csvApply.disabled = true;
+        if (control === csvValue && csvAggregation.value !== 'count') csvLabel.value = csvValue.value;
+        refresh();
     });
+    csvPreview.addEventListener('click', () => void act(() => {
+        csvChecked = false;
+        if (!csvTable) throw new Error('Choose a CSV file first.');
+        const prepared = prepareCsvPoints(csvTable, csvAggregation.value as CsvAggregation, csvValue.value);
+        if (!csvLabel.value.trim()) throw new Error('Provide an indicator label.');
+        csvReport.textContent = `${prepared.collection.features.length.toLocaleString()} valid point observations · ${prepared.missingValues.toLocaleString()} blank numeric values. Ready to join at both levels.`;
+        csvChecked = true;
+    }));
+    csvApply.addEventListener('click', () => void act(async () => {
+        if (!csvTable || !csvChecked) throw new Error('Check data before adding the indicator.');
+        csvReport.textContent = 'Joining points to neighborhoods and buildings…';
+        const report = await app.importCsv(csvTable, csvAggregation.value as CsvAggregation, csvValue.value, csvLabel.value);
+        csvReport.textContent = `Added ${csvLabel.value} at both levels: ${report.neighborhoods.matchedFeatures.toLocaleString()}/${report.neighborhoods.totalFeatures.toLocaleString()} neighborhoods and ${report.buildings.matchedFeatures.toLocaleString()}/${report.buildings.totalFeatures.toLocaleString()} buildings have nearby observations. Weight starts at 0.`;
+        csvChecked = false;
+    }, true));
 
     for (const [id, rule] of Object.entries(PROPOSAL_USES)) proposalUse.add(new Option(rule.label, id));
     proposalUse.value = 'mixedUse';
@@ -199,24 +334,11 @@ export function initUi(app: UrbaneApp): void {
             showBlocks(defaultBlocks(use));
         }
     }, true));
-    clearButton.addEventListener('click', () => app.clearSelection());
     expandChart.addEventListener('click', () => {
         const expanded = query('app').classList.toggle('compare-expanded');
         expandChart.textContent = expanded ? 'Compact' : 'Expand';
         expandChart.setAttribute('aria-pressed', String(expanded));
     });
-    applyWeights.addEventListener('click', () => void act(async () => {
-        scoreStatus.textContent = 'Recomputing score…';
-        try {
-            await app.updateWeights(sliders.map(slider => Number(slider.value)), thematic.value);
-            scoreStatus.textContent = 'Score updated.';
-            thematic.value = SCORE_FIELD;
-            app.updateThematic(SCORE_FIELD);
-        } catch (error) {
-            scoreStatus.textContent = 'Score unchanged.';
-            throw error;
-        }
-    }, true));
     proposalUse.addEventListener('change', () => void act(() => {
         const use = proposalUse.value as ProposalUse;
         const blocks = defaultBlocks(use);
@@ -227,6 +349,7 @@ export function initUi(app: UrbaneApp): void {
     for (const button of viewButtons) button.addEventListener('click', () => app.setImpactView(button.dataset.view as ImpactView));
 
     function refresh(): void {
+        refreshIndicators();
         const scenario = app.scenario;
         const neighborhoods = app.currentLevel === 'neighborhoods';
         const ids = neighborhoods ? app.selectedNeighIds : app.selectedBuildingIds;
@@ -246,15 +369,19 @@ export function initUi(app: UrbaneApp): void {
         proposalButton.title = scenario ? 'Show proposal controls' : 'Select one building to test a replacement';
         query('exploreTools').hidden = !!scenario;
         query('impactViews').hidden = !scenario;
-        query('selectionStatus').textContent = `${ids.length.toLocaleString()} selected`;
         query('tableHint').textContent = scenario ? 'Building indicators · site fixed' : neighborhoods
             ? '' : '';
-        clearButton.disabled = busy || !!scenario || !ids.length;
+        thematic.value = app.thematicColumn;
         thematic.disabled = busy || !!scenario;
         basemap.disabled = busy;
-        for (const control of [applyWeights, expandChart, ...sliders, ...axes]) control.disabled = busy;
-        scoreMenu.hidden = !!scenario;
-        if (scenario) scoreMenu.open = false;
+        for (const control of [expandChart, ...axes, ...directions]) control.disabled = busy;
+        for (const slider of sliders) slider.disabled = busy || !app.activeDimensions.includes(slider.dataset.field!);
+        for (const control of [csvFile, csvAggregation, csvValue, csvLabel]) control.disabled = busy || !!scenario;
+        csvValue.disabled = busy || !!scenario || csvAggregation.value === 'count';
+        csvPreview.disabled = busy || !!scenario || !csvTable;
+        csvApply.disabled = busy || !!scenario || !csvChecked;
+        for (const axis of axes) axis.checked = app.activeDimensions.includes(axis.value);
+        dataPanel.hidden = !!scenario;
         for (const [id, panel] of Object.entries(panels)) panel.hidden = scenario ? id === 'table' : id !== dock;
         query('app').classList.toggle('impact-mode', !!scenario);
         impactContext.hidden = !scenario;

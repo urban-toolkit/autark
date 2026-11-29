@@ -7,11 +7,11 @@ const mocks = vi.hoisted(() => ({
     niteroiMap: { init: vi.fn(), onSelection: vi.fn(), highlight: vi.fn(), updateThematic: vi.fn() },
     niteroiPlot: { onSelection: vi.fn(), setSelection: vi.fn(), updateTimeseries: vi.fn() },
     urbaneData: { init: vi.fn(), loadBaseData: vi.fn(), getLayer: vi.fn(), updateLayer: vi.fn(),
-        joinNeighborhoodSkyExposure: vi.fn(), getLayersMetadata: vi.fn(() => []), loadActiveBuildings: vi.fn(), removeLayer: vi.fn() },
+        joinNeighborhoodSkyExposure: vi.fn(), joinCsvIndicator: vi.fn(), getLayersMetadata: vi.fn(() => []), loadActiveBuildings: vi.fn(), removeLayer: vi.fn() },
     score: vi.fn(), impact: vi.fn(),
     urbaneMap: { init: vi.fn(), onSelection: vi.fn(), highlight: vi.fn(), updateThematic: vi.fn(), showBuildings: vi.fn(), showNeighborhoods: vi.fn(),
         beginImpact: vi.fn(), showImpact: vi.fn(), endImpact: vi.fn(), highlightImpact: vi.fn() },
-    urbanePlots: { show: vi.fn(), setSelection: vi.fn() },
+    urbanePlots: { show: vi.fn(), setSelection: vi.fn(), setColor: vi.fn() },
 }));
 
 vi.mock('../src/shadows/data', () => ({ ShadowsData: class {
@@ -30,7 +30,7 @@ vi.mock('../src/niteroi/compute', () => ({ computeLstRegression: async (data: Fe
 vi.mock('../src/niteroi/map', () => ({ NiteroiMap: class { constructor() { return mocks.niteroiMap; } } }));
 vi.mock('../src/niteroi/plot', () => ({ NiteroiPlots: class { constructor() { return mocks.niteroiPlot; } } }));
 vi.mock('../src/urbane/data', () => ({ UrbaneData: class { constructor() { return mocks.urbaneData; } } }));
-vi.mock('../src/urbane/compute', () => ({ computeRoadSkyView: async (_buildings: FeatureCollection, roads: FeatureCollection) => roads, computeScore: mocks.score }));
+vi.mock('../src/urbane/compute', () => ({ computeRoadSkyView: async (_buildings: FeatureCollection, roads: FeatureCollection) => roads, computeScore: mocks.score, SCORE_FIELD: 'compute.score' }));
 vi.mock('../src/urbane/map', () => ({ IMPACT_CONTEXT: 'impact_context', UrbaneMap: class { constructor() { return mocks.urbaneMap; } } }));
 vi.mock('../src/urbane/impact', async importOriginal => ({ ...await importOriginal<typeof import('../src/urbane/impact')>(), computeImpact: mocks.impact }));
 vi.mock('../src/urbane/plot', () => ({ UrbanePlots: class { constructor() { return mocks.urbanePlots; } } }));
@@ -38,6 +38,7 @@ vi.mock('../src/urbane/plot', () => ({ UrbanePlots: class { constructor() { retu
 import { ShadowsApp } from '../src/shadows/app';
 import { NiteroiApp } from '../src/niteroi/app';
 import { UrbaneApp } from '../src/urbane/app';
+import { parseIndicatorCsv } from '../src/urbane/csv-indicators';
 
 const canvas = {} as HTMLCanvasElement;
 const host = {} as HTMLElement;
@@ -143,6 +144,87 @@ describe('Urbane operation state', () => {
         return app;
     }
 
+    it('joins neighborhood CSV indicators without losing source selection or changing scores on import', async () => {
+        const app = await init();
+        const table = parseIndicatorCsv('latitude,longitude,value\n40.7,-74,25');
+        mocks.urbaneData.joinCsvIndicator.mockResolvedValueOnce({
+            values: { neighborhoods: new Map([['Neighborhood', 25]]), active_buildings: new Map() }, report: {},
+        });
+        const before = mocks.score.mock.calls.length;
+        await app.importCsv(table, 'avg', 'value', 'Income');
+        expect(mocks.urbaneData.joinCsvIndicator).toHaveBeenCalledWith('upload1', expect.anything(), 'avg', 0, 300);
+        expect(mocks.score.mock.calls).toHaveLength(before);
+        expect(app.uploadedIndicators).toHaveLength(1);
+        expect(app.uploadedIndicators[0].weight).toBe(0);
+        expect(app.thematicColumn).toBe('csv.upload1');
+        expect(app.selectedNeighIds).toEqual([0]);
+        expect(mocks.urbanePlots.show.mock.calls.at(-1)?.[2].features[0].properties.csv.upload1).toBe(25);
+        await app.updateWeights([...app.weights.map(() => 0), 0, 1], 'compute.score', [false]);
+        expect(mocks.score.mock.calls.at(-1)?.[4]).toMatchObject([{ id: 'upload1', weight: 1 }]);
+    });
+
+    it('installs an upload at both levels and retains it across drill-up and a fresh subset', async () => {
+        const city = buildings();
+        city.features.forEach((feature, i) => { feature.id = `b${i}`; });
+        const app = await init(city);
+        mocks.urbaneData.loadActiveBuildings.mockResolvedValue(city);
+        await app.drillDown('compute.score');
+        mocks.urbaneData.joinCsvIndicator.mockResolvedValueOnce({
+            values: { neighborhoods: new Map([['Neighborhood', 20]]), active_buildings: new Map([['b0', 10], ['b1', 30]]) }, report: {},
+        });
+        await app.importCsv(parseIndicatorCsv('latitude,longitude,value\n40.7,-74,10'), 'avg', 'value', 'Energy');
+        await app.drillUp('csv.upload1');
+        expect(app.thematicColumn).toBe('csv.upload1');
+        expect(app.uploadedIndicators).toHaveLength(1);
+        expect(mocks.urbanePlots.show.mock.calls.at(-1)?.[2].features[0].properties.csv.upload1).toBe(20);
+        mocks.urbaneData.loadActiveBuildings.mockResolvedValueOnce({ ...city, features: [city.features[1]] });
+        await app.drillDown('compute.score');
+        expect(app.uploadedIndicators).toHaveLength(1);
+        const joined = mocks.urbaneMap.showBuildings.mock.calls.at(-1)?.[0];
+        expect(joined.features[0].id).toBe('b1');
+        expect(joined.features[0].properties.csv.upload1).toBe(30);
+        expect(joined.features[0].properties.csvNormalized.upload1).toBe(0);
+    });
+
+    it('rejects invalid coordinates without installing any indicators', async () => {
+        const app = await init();
+        const before = mocks.urbanePlots.show.mock.calls.length;
+        await expect(app.importCsv(parseIndicatorCsv('latitude,longitude,value\n999,-74,1'), 'avg', 'value', 'Metric')).rejects.toThrow(/invalid latitude/);
+        expect(app.uploadedIndicators).toHaveLength(0);
+        expect(mocks.urbanePlots.show.mock.calls).toHaveLength(before);
+        expect(app.thematicColumn).toBe('compute.score');
+    });
+
+    it('does not install a partial indicator when one spatial join fails and permits retry', async () => {
+        const app = await init();
+        const table = parseIndicatorCsv('latitude,longitude\n40.7,-74');
+        const before = mocks.urbanePlots.show.mock.calls.length;
+        mocks.urbaneData.joinCsvIndicator.mockRejectedValueOnce(new Error('Spatial join failed'));
+        await expect(app.importCsv(table, 'count', '', 'Observations')).rejects.toThrow('Spatial join failed');
+        expect(app.uploadedIndicators).toHaveLength(0);
+        expect(mocks.urbanePlots.show.mock.calls).toHaveLength(before);
+        expect(app.thematicColumn).toBe('compute.score');
+        mocks.urbaneData.joinCsvIndicator.mockResolvedValueOnce({
+            values: { neighborhoods: new Map([['Neighborhood', 1]]), active_buildings: new Map() }, report: {},
+        });
+        await app.importCsv(table, 'count', '', 'Observations');
+        expect(app.uploadedIndicators).toHaveLength(1);
+    });
+
+    it('recomputes using only active indicators and restores the selected color on failure', async () => {
+        const app = await init();
+        await app.setDimensions(['sjoin.count.subway', 'sjoin.count.noise']);
+        expect(app.dimensions).toEqual(['sjoin.count.subway', 'sjoin.count.noise']);
+        expect(mocks.score.mock.calls.at(-1)?.[5]).toEqual(app.dimensions);
+        expect(app.thematicColumn).toBe('sjoin.count.subway');
+        expect(mocks.urbanePlots.setSelection).toHaveBeenLastCalledWith([0]);
+        mocks.score.mockRejectedValueOnce(new Error('GPU failed'));
+        await expect(app.setDimensions(['sjoin.count.subway', 'compute.score'])).rejects.toThrow('GPU failed');
+        expect(app.dimensions).toEqual(['sjoin.count.subway', 'sjoin.count.noise']);
+        expect(app.thematicColumn).toBe('sjoin.count.subway');
+        await expect(app.setDimensions(['compute.score'])).rejects.toThrow(/two/);
+    });
+
     it('shows the selected building collection in both the map and linked plots after drill-down', async () => {
         const app = await init();
         const selectedBuildings = buildings();
@@ -150,7 +232,8 @@ describe('Urbane operation state', () => {
         await app.drillDown('none');
         expect(mocks.urbaneData.loadActiveBuildings).toHaveBeenCalledWith(app.datasets, ['Neighborhood'], 300);
         expect(mocks.urbaneMap.showBuildings).toHaveBeenCalledWith(selectedBuildings);
-        expect(mocks.urbanePlots.show).toHaveBeenLastCalledWith('active_buildings', app.datasets, selectedBuildings, expect.any(Function), app.dimensions);
+        expect(mocks.urbanePlots.show).toHaveBeenLastCalledWith('active_buildings', app.datasets, selectedBuildings, expect.any(Function), app.dimensions,
+            expect.any(String), expect.any(Function), []);
         expect(mocks.urbaneMap.updateThematic).toHaveBeenLastCalledWith('active_buildings', selectedBuildings, 'none');
         expect(app.currentLevel).toBe('active_buildings');
     });

@@ -22,20 +22,20 @@ a { color: var(--accent); }
 .masthead { padding: 0.35rem 0.85rem; border-bottom: 1px solid var(--border); background: var(--surface); }
 .masthead h1 { font-size: 1.18rem; letter-spacing: -0.04em; margin-right: 0.35rem; }
 #scope { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#scope, .chart-note, #selectionStatus { color: var(--muted); font-size: 0.79rem; }
+#scope, .chart-note { color: var(--muted); font-size: 0.79rem; }
 #app {
     min-height: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr) clamp(380px, 39vw, 720px);
-    grid-template-rows: clamp(145px, 31dvh, 300px) minmax(0, 1fr);
+    grid-template-rows: clamp(360px, 65dvh, 720px) minmax(0, 1fr);
     grid-template-areas: 'map compare' 'map dock';
     padding: 0.55rem;
     gap: 0.55rem;
     overflow: hidden;
 }
-#app.compare-expanded { grid-template-rows: clamp(155px, 46dvh, 420px) minmax(0, 1fr); }
+#app.compare-expanded { grid-template-rows: clamp(420px, 76dvh, 860px) minmax(0, 1fr); }
 #app.impact-mode { grid-template-columns: minmax(0, 1fr) clamp(400px, 37vw, 650px); grid-template-rows: minmax(150px, 32%) minmax(0, 1fr); grid-template-areas: 'map compare' 'map dock'; }
-#app.impact-mode .compare-panel { display: none; }
+#app.impact-mode .analysis-column { display: none; }
 #app.impact-mode .inspector { grid-row: 1 / -1; }
 #impactContent { display: contents; }
 .impact-mode #impactContent { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow: auto; }
@@ -62,13 +62,15 @@ a { color: var(--accent); }
 }
 .map-panel { grid-area: map; overflow: hidden; }
 .inspector { grid-area: dock; overflow: hidden; }
-.compare-panel { grid-area: compare; position: relative; overflow: hidden; }
+.analysis-column { grid-area: compare; display: flex; flex-direction: column; gap: 0.55rem; min-width: 0; min-height: 0; }
+.compare-panel { position: relative; overflow: hidden; flex: 1 1 auto; }
 .toolbar { flex: none; padding: 0.25rem 0.6rem; border-bottom: 1px solid var(--border); }
 .compare-toolbar { justify-content: flex-end; border-bottom: 1px solid var(--border); }
 .compare-toolbar h2 { margin-right: auto; }
 .compare-toolbar button, .compare-toolbar summary { font-size: 0.8rem; }
 .toolbar h2 { font-size: 0.9rem; white-space: nowrap; }
-.map-toolbar { flex-wrap: wrap; justify-content: space-between; }
+.map-toolbar { position: relative; flex-wrap: wrap; justify-content: space-between; }
+.map-tools { flex-wrap: wrap; min-width: 0; }
 .map-tools, .segmented { display: flex; align-items: center; gap: 0.4rem; }
 .segmented { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
 .segmented button { border-radius: 0; }
@@ -76,13 +78,23 @@ a { color: var(--accent); }
 .segmented button:first-child { border-radius: 5px 0 0 5px; }
 .segmented button:last-child { border-radius: 0 5px 5px 0; }
 .map-toolbar label { font-size: 0.8rem; font-weight: 600; }
-#scoreMenu { position: relative; }
-#scoreMenu summary { font-size: 0.8rem; white-space: nowrap; }
-#scoreMenu #weightsPanel { position: absolute; left: 0; top: calc(100% + 0.35rem); z-index: 3; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; width: 19rem; max-width: calc(100vw - 2rem); max-height: 55dvh; overflow: auto; padding: 0.65rem; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 12px #3c3c4326; }
-#weightsCompute { justify-self: center; }
+#dataPanel { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; max-height: min(36dvh, 56%); border: 1px solid var(--border); border-radius: 8px; background: var(--surface); overflow: hidden; }
+.data-toolbar { justify-content: space-between; }
+.data-toolbar .tabs { flex-wrap: wrap; }
+.data-toolbar .tabs button { font-size: 0.8rem; }
+.data-toolbar [role="tab"][aria-selected="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+.data-controls { display: grid; flex: 0 1 auto; min-height: 0; overflow: auto; padding: 0.15rem 0.65rem 0.5rem; }
+/* Both tabs contribute to one shared row, so the taller content sets a stable height. */
+.data-controls > [role="tabpanel"] { grid-area: 1 / 1; align-self: start; min-width: 0; }
+.data-controls > [role="tabpanel"][hidden] { display: block !important; visibility: hidden; pointer-events: none; }
+#weightsPanel, #csvPanel { display: grid; gap: 0.55rem; padding: 0.45rem 0; }
+#csvPanel label { display: grid; gap: 0.25rem; }
+.csv-file-caption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.65rem; }
+#csvPanel :is(input, select) { min-width: 0; max-width: 100%; }
+#csvPanel p { margin: 0; }
+.map-layer-toggles { display: flex; align-items: center; gap: 0.75rem; margin-left: auto; }
 .basemap-toggle { display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap; }
 .basemap-toggle input { margin: 0; accent-color: var(--accent); }
-#selectionStatus { margin-left: auto; }
 .map-stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .map-loading { position: absolute; inset: 0; z-index: 11; display: flex; align-items: center; justify-content: center; gap: 0.55rem; background: rgb(255 255 255 / 78%); font-weight: 650; }
 .spinner { width: 1rem; height: 1rem; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
@@ -123,13 +135,16 @@ button.primary, #impactViews button[aria-pressed="true"] { background: var(--acc
 #plotBodyTable table :is(th, td) { white-space: nowrap; }
 #plotBodyTable table :is(th, td):first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); text-align: left !important; box-shadow: 1px 0 var(--border); }
 #plotBodyTable table th:first-child { z-index: 2; }
-#plotBodyTable table tr[style*="rgb("] td:first-child { background: inherit; }
-#axisMenu { position: relative; margin-left: auto; }
-#axisChoices { position: absolute; right: 0; top: calc(100% + 0.4rem); z-index: 2; width: 13rem; max-height: 38dvh; overflow: auto; display: grid; padding: 0.45rem 0.6rem; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 12px #3c3c4326; }
-#axisChoices label { white-space: nowrap; font-size: 0.83rem; }
+#plotBodyTable table tr[style*="background-color: rgb("] td:first-child { background-color: inherit; }
+#axisChoices { padding: 0.25rem 0; }
+#weightsSliders { width: 100%; }
+#axisChoices label { font-size: 0.83rem; }
 .weight-row { display: grid; grid-template-columns: minmax(0, 1fr) 8rem 3rem; gap: 0.4rem; align-items: center; font-size: 0.85rem; margin-bottom: 0.35rem; }
 .weight-row > span:last-child { text-align: right; }
-.weight-row input { width: 100%; accent-color: var(--accent); }
+.weight-row input[type="range"] { width: 100%; accent-color: var(--accent); }
+.weight-row input[type="checkbox"] { margin: 0; accent-color: var(--accent); }
+.weight-row label { display: inline-flex; align-items: center; gap: 0.35rem; }
+.weight-row input:disabled { opacity: 0.4; }
 #scoreStatus { margin: 0; text-align: center; }
 #scoreStatus:empty { display: none; }
 .legend { display: flex; flex-wrap: wrap; gap: 0.25rem 0.65rem; margin-top: 0.65rem; font-size: 0.78rem; }
@@ -148,8 +163,8 @@ button.primary, #impactViews button[aria-pressed="true"] { background: var(--acc
 #loading-overlay.error #loading-spinner { display: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (max-width: 760px) {
-    #app, #app.compare-expanded { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.25fr) minmax(0, 0.85fr) minmax(0, 0.9fr); grid-template-areas: 'map' 'compare' 'dock'; }
-    #app.compare-expanded { grid-template-rows: minmax(0, 1.05fr) minmax(0, 1.1fr) minmax(0, 0.85fr); }
+    #app, #app.compare-expanded { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 0.65fr); grid-template-areas: 'map' 'compare' 'dock'; }
+    #app.compare-expanded { grid-template-rows: minmax(0, 0.9fr) minmax(0, 1.6fr) minmax(0, 0.5fr); }
     #app.impact-mode { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'map' 'dock'; }
     #scope { display: none; }
     .masthead { padding-inline: 0.5rem; }

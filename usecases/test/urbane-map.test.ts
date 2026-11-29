@@ -32,6 +32,30 @@ describe('Urbane map modes', () => {
         expect(map.updateRenderInfo).toHaveBeenLastCalledWith('neighborhoods', { isSkip: false, isClick: true });
     });
 
+    it('hides roads initially and toggles them without replacing data', async () => {
+        const view = new UrbaneMap(canvas);
+        await view.init(layers, vi.fn(), collection, collection);
+        expect(map.updateRenderInfo).toHaveBeenCalledWith('table_osm_roads', expect.objectContaining({ isSkip: true }));
+        view.setRoads(true);
+        expect(map.updateRenderInfo).toHaveBeenLastCalledWith('table_osm_roads', { isSkip: false });
+        view.setRoads(false);
+        expect(map.updateRenderInfo).toHaveBeenLastCalledWith('table_osm_roads', { isSkip: true });
+    });
+
+    it('uses a null-aware numeric palette for CSV data and clears stale colors when a subset has no values', () => {
+        const view = new UrbaneMap(canvas);
+        const data: FeatureCollection = { type: 'FeatureCollection', features: [null, 10].map(value => ({
+            type: 'Feature', geometry: { type: 'Point', coordinates: [0, 0] }, properties: { csv: { upload1: value } },
+        })) };
+        view.updateThematic('neighborhoods', data, 'csv.upload1');
+        expect(map.updateColorMap).toHaveBeenCalledWith('neighborhoods', expect.objectContaining({
+            colorMap: expect.objectContaining({ type: 'sequential' }),
+        }));
+        expect(map.updateRenderInfo).toHaveBeenLastCalledWith('neighborhoods', { isColorMap: true });
+        view.updateThematic('neighborhoods', { ...data, features: data.features.slice(0, 1) }, 'csv.upload1');
+        expect(map.updateRenderInfo).toHaveBeenLastCalledWith('neighborhoods', { isColorMap: false });
+    });
+
     it('loads light imagery only on request and restores the opaque local surface when hidden', () => {
         const view = new UrbaneMap(canvas);
         map.getTileStats.mockReturnValue({ visible: true });
