@@ -50,7 +50,9 @@ function seriesLabels(config: PlotConfig): Partial<PlotConfig> {
 
 /** Draws the points and the line, and under them the area when `filled`. */
 function drawSeries(context: PlotDrawContext, filled: boolean): { highlight: Partial<Record<MarkKind, HighlightRule>>; series: PlotSeries[] } {
-    const { group, width, height, value, format, hasFormat, axisX, axisY, partRange, xTickLabel, scaleDomain, visibleRows, seriesGroups } = context;
+    const { group, width, height, value, format, hasFormat, axisX, axisY, partRange, xTickLabel, scaleDomain, visibleRows, seriesGroups, style } = context;
+    // Dense series (hundreds of buckets) read better without dots; 0 keeps the points for brushing but hides them.
+    const radius = Number.isFinite(style?.radius) && style!.radius! >= 0 ? style!.radius! : 5;
     const bucket = (row: AutkDatum) => String(value(row, 0));
     const amount = (row: AutkDatum) => Number(value(row, 1));
     context.setAnnotationObservations?.({ axes: ['y'], rows: context.rows.map(row => ({ y: amount(row) })) });
@@ -171,7 +173,7 @@ function drawSeries(context: PlotDrawContext, filled: boolean): { highlight: Par
             .attr('class', 'autkMark')
             .attr('cx', row => x(positionOf(row)))
             .attr('cy', row => y(amount(row)))
-            .attr('r', 5)
+            .attr('r', radius)
             .append('title')
             .text(row => `${seriesGroups ? `${input.key} · ` : ''}${label(bucket(row))}: ${d3.format('~s')(amount(row))}`);
     }

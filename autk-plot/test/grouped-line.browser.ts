@@ -196,3 +196,22 @@ describe('Grouped line charts', () => {
         expect(() => draw({ transform: { preset: 'binning-events' } })).toThrow(/series.*reduce-series/i);
     });
 });
+
+describe('Line chart point radius', () => {
+    const radii = (host: HTMLElement) => [...new Set(Array.from(host.querySelectorAll('circle.autkMark'), node => node.getAttribute('r')))];
+
+    it('keeps 5 px by default, follows style.radius, and hides points at 0 while brushing still selects them', () => {
+        expect(radii(draw().host)).toEqual(['5']);
+        expect(radii(draw({ style: { radius: 2 } }).host)).toEqual(['2']);
+        expect(radii(draw({ style: { radius: -1 } }).host)).toEqual(['5']);
+        expect(radii(draw({ type: 'areachart', attributes: { axis: ['monthly'] }, style: { radius: 0 } }).host)).toEqual(['0']);
+
+        const { host, plot } = draw({ style: { radius: 0 } });
+        expect(radii(host)).toEqual(['0']);
+        const proposal = point(host, [2, 4], months[1]);
+        const instance = plot.instance as unknown as { _brushBehaviors: Map<string, d3.BrushBehavior<unknown>> };
+        const x = proposal.cx.baseVal.value, y = proposal.cy.baseVal.value;
+        instance._brushBehaviors.get('0')!.move(d3.select(host.querySelector<SVGGElement>('.autkBrush')!), [[x - 6, y - 6], [x + 6, y + 6]]);
+        expect(plot.selection).toEqual([2, 4]);
+    });
+});
