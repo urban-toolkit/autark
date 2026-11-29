@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Autark — Count trips in named selections</title>
+    <link rel="stylesheet" href="../../example.css" />
+</head>
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-db/">Database guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Analytics</p>
+            <h1 id="example-title">Count trips in named selections</h1>
+            <p class="description">Build two named selections of taxi zones and count the trips that start, end, or travel between them.</p>
+        </section>
+        <div class="workspace">
+            <section class="map-panel" aria-labelledby="map-title">
+                <div class="panel-header">
+                    <h2 id="map-title">New York taxi zones</h2>
+                    <p id="map-status" class="map-status" role="status" data-example-status>Loading map…</p>
+                </div>
+                <div class="map-stage" aria-busy="true">
+                    <canvas aria-label="New York City taxi zones colored by the named selection they belong to" aria-describedby="map-help"></canvas>
+                </div>
+                <div class="panel-footer" id="map-help"><span>Double-click a zone to add it to or remove it from the active selection · Scroll to zoom</span></div>
+            </section>
+            <aside class="details-panel" aria-labelledby="details-title">
+                <div class="panel-header">
+                    <h2 id="details-title">Selections</h2>
+                </div>
+                <div class="details-body">
+                    <fieldset class="choice-group">
+                        <legend>Map picks go to</legend>
+                        <div>
+                            <button type="button" data-selection="0" aria-pressed="true">Selection A</button>
+                            <button type="button" data-selection="1" aria-pressed="false">Selection B</button>
+                        </div>
+                    </fieldset>
+                    <dl class="metric-list">
+                        <div><dt id="name-a">Selection A</dt><dd id="zones-a">No zones</dd></div>
+                        <div><dt id="name-b">Selection B</dt><dd id="zones-b">No zones</dd></div>
+                        <div><dt>Trips starting in A</dt><dd id="start-a">—</dd></div>
+                        <div><dt>Trips ending in A</dt><dd id="end-a">—</dd></div>
+                        <div><dt>Trips starting in B</dt><dd id="start-b">—</dd></div>
+                        <div><dt>Trips ending in B</dt><dd id="end-b">—</dd></div>
+                        <div><dt>From A to B</dt><dd id="a-to-b">—</dd></div>
+                        <div><dt>From B to A</dt><dd id="b-to-a">—</dd></div>
+                    </dl>
+                    <div class="selection-actions">
+                        <div>
+                            <button type="button" id="undo-selection" disabled>Undo</button>
+                            <button type="button" id="clear-selection" disabled>Clear</button>
+                        </div>
+                    </div>
+                </div>
+                <p class="data-note" id="query-status">Condition for A to B: <code id="a-to-b-sql">false</code></p>
+            </aside>
+        </div>
+        <p class="data-note">January 2024 yellow taxi trips from the airports and a few Manhattan zones to Midtown, so trips only start in some zones and end in others. From <a href="https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page">NYC TLC</a> (see the TaxiVis-inspired examples).</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./named-selection-sql.ts"></script>
+</body>
+</html>

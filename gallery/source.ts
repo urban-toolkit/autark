@@ -576,6 +576,37 @@ const samples = result.features.reduce((count, feature) =>
   count + Object.keys(feature.properties?.compute?.render?.objects ?? {}).length, 0);
 console.log(samples, 'building samples from', result.features.length, 'road viewpoints');
 map.draw();`;
+        case 'A09': return `import { NamedSelection } from '@urban-toolkit/autk-core';
+import { AutkDb, selectionSql } from '@urban-toolkit/autk-db';
+import type { TableLayout } from '@urban-toolkit/autk-db';
+import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
+
+const db = new AutkDb();
+await db.init();
+await db.loadCsv({ csvFileUrl: '/data/taxi-gallery-trips.csv', outputTableName: 'trips' });
+const trips: TableLayout = { pickup: { links: { zones: 'pickup' } }, dropoff: { links: { zones: 'dropoff' } } };
+
+const zones = await fetch('/data/taxi-gallery-zones.geojson').then(response => response.json());
+const map = new AutkMap(document.querySelector('canvas')!, { crs: 'EPSG:3857' });
+await map.init();
+map.loadCollection('zones', { collection: zones, sourceCrs: 'EPSG:4326' });
+map.updateRenderInfo('zones', { isClick: true, showBorders: true });
+map.fitBounds();
+map.draw();
+
+// Picks go into a named selection; every change recounts the trips that start there.
+const picked = new NamedSelection('Picked zones', '#1f77b4');
+picked.events.on('change', async selection => {
+  const where = selectionSql(selection, trips, { at: ['pickup'] });
+  const [{ n }] = await db.rawQuery({ query: \`SELECT count(*) AS n FROM trips WHERE \${where}\`, output: { type: 'RETURN_OBJECT' } }) as { n: number }[];
+  console.log(\`\${selection.places.length} zones, \${n} trips start there\`);
+});
+map.events.on(MapEvent.CLICK, ({ layerId, selection }) => {
+  if (layerId !== 'zones' || selection[0] === undefined) return;
+  map.setSelection('zones', []);   // the named selection holds the zones, not the map highlight
+  const zone = { kind: 'feature', layer: 'zones', id: zones.features[selection[0]].properties.id } as const;
+  if (!picked.removePlace(zone)) picked.addPlace(zone);
+});`;
         default: throw new Error(`Missing source excerpt for ${id}`);
     }
 }
