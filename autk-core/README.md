@@ -77,6 +77,7 @@ console.log(origin, geometry.length, components.length, camera.eye, colormap.len
 - **Transfer functions**: `DEFAULT_TRANSFER_FUNCTION`, `buildTransferContext`, `computeAlphaByte`
 - **Camera utilities**: `Camera`, `CameraMotion`, `CameraData`, `CameraProjection`, `CameraState`, `ViewProjectionParams`
 - **Events**: `EventEmitter`, `EventListener`, `SelectionData`
+- **Named selections**: `NamedSelection`, `Place`, `Flow`, `placeKey`, `samePlace`, `ringKey`, `pointInRing`, `pointInGeometry`
 - **Mesh types**: `LayerGeometry`, `LayerComponent`, `LayerBorder`, `LayerBorderComponent`
 - **Layer and buffer types**: `LayerType`, `BoundingBox`, `TypedArray`, `TypedArrayConstructor`
 - **Utilities**: `valueAtPath`, `isNumericLike`, `computeOrigin`, `computeGeometryCentroid`, `computeBoundingBox`, `isLayerType`, `mapGeometryTypeToLayerType`, `offsetPolyline`
@@ -97,6 +98,37 @@ The complete export list lives in [`src/index.ts`](./src/index.ts).
 `TriangulatorBuildings` preserves building identity across its original parts. Window triangulation uses original roofs/rings and component-aware window IDs, not a convex hull.
 
 Tests from the repository root: `npm test -- autk-core/test` (CPU only).
+
+## Named selections
+
+A `NamedSelection` is a set of places with a name and a color, built by picking and drawing and read by the
+map, the plots and the database. A place is a feature of a map layer (`{ kind: 'feature', layer, id }`) or a
+drawn region (`{ kind: 'region', ring }`, a closed ring of `[longitude, latitude]`). A flow pairs two places:
+items that start in one and end in the other.
+
+```ts
+import { NamedSelection } from '@urban-toolkit/autk-core';
+
+const downtown = new NamedSelection('Downtown', '#1f77b4');
+downtown.events.on('change', selection => refresh(selection));
+downtown.addPlace({ kind: 'feature', layer: 'neighborhoods', id: 7 });
+downtown.addPlace({ kind: 'region', ring: [[-74, 40.7], [-73.9, 40.7], [-73.9, 40.8], [-74, 40.7]] });
+downtown.addFlow({ from: { kind: 'feature', layer: 'neighborhoods', id: 7 }, to: { kind: 'feature', layer: 'neighborhoods', id: 12 }, a: [-74, 40.75], b: [-73.95, 40.78] });
+downtown.undo();          // takes back the flow
+downtown.color = '#d62728';   // emits change
+```
+
+`change` fires after every edit, `undo`, `clear`, and new name or color. `places` and `flows` are read-only
+views; edit through the methods so listeners hear about it. Places and flows are compared by value
+(`samePlace`): the same layer and id, or a ring with the same vertices to 1e-6 degrees. Adding a place or
+flow that is already there does nothing and returns `false`; `removePlace` and `removeFlow` use the same match.
+
+`pointInRing` and `pointInGeometry` count a point on a region's boundary as inside, the same rule `selectionSql`
+uses in the database (`ST_Covers`), so a drawn region selects the same points in the page and in a query.
+
+The selection is independent of any map or database. `autk-db` turns one into a SQL condition on a table
+(`selectionSql`), and `autk-map`'s `RegionDrawer` reports drawn regions and arrows to add to one. It is not
+`SelectionData`, the feature indices that map and plot events carry.
 
 ## Notes
 
