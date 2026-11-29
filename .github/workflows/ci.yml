@@ -35,11 +35,9 @@ jobs:
       - name: Lint
         run: make lint
 
-      - name: Test
-        run: make test
-
-      - name: Build and typecheck
-        run: make typecheck
+      # One Make invocation shares the build prerequisite between both targets.
+      - name: Build, test, and typecheck
+        run: make test typecheck
 
       - name: Validate package artifacts
         run: npm run validate:packages

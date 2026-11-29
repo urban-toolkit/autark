@@ -7,8 +7,9 @@ APP ?= gallery
 lint:
 	npm run lint
 
-test:
-	npm test
+# Invoke Vitest directly: the shared build prerequisite also serves typecheck in verify.
+test: build
+	npm exec -- vitest run
 
 typecheck: build
 	$(CONCURRENTLY) \

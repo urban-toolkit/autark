@@ -4,6 +4,7 @@
   "scripts": {
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
+    "pretest": "make build",
     "test": "vitest run",
     "validate:packages": "node .github/scripts/validate-packages.mjs",
     "pack:packages": "node .github/scripts/pack-packages.mjs",

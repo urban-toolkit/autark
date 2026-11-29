@@ -109,13 +109,15 @@ sudo apt-get install build-essential
 Run from the repository root:
 
 ```bash
-npm test                    # Vitest, package test directories
-npm test -- autk-core/test  # one package
-make verify                 # lint, tests, typecheck, build and package validation
+npm test                    # build packages, then run Vitest
+npm test -- autk-core/test   # build packages, then test one package
+make verify                 # lint, build, tests, typecheck and package validation
 make package-validate       # build and validate publishable artifacts
 npm run pack:packages       # produce local tarballs; never publishes
 npm run test:packages       # test those tarballs outside the workspace
 ```
+
+Both `npm test` and `make test` build all publishable workspace packages first, in dependency order. Vitest does not alias workspace packages to source: cross-package imports resolve through their actual package exports, while package-internal unit tests can import source directly. `make verify` and CI share one build between tests and typechecking. Run these entry points rather than invoking Vitest directly when package outputs may be missing or stale.
 
 Package validation rejects mismatched internal dependency versions, local dependency references, and relative `from` references in packed TypeScript declarations that escape the package directory. Published types must reference shared core APIs through `@urban-toolkit/autk-core`, not workspace source paths. Isolated consumer checks install all six tarballs outside the repository, typecheck without `skipLibCheck`, check Node imports and bundle browser imports, including the umbrella subpaths.
 
@@ -154,9 +156,10 @@ The `Makefile` provides several commands to help with the development process:
 | Command | Description |
 | :--- | :--- |
 | `make lint` | Runs ESLint. |
+| `make test` | Builds package outputs, then runs Vitest. |
 | `make typecheck` | Builds package outputs, then typechecks all workspaces. |
 | `make build` | Builds the publishable packages and the `autk` umbrella package. |
-| `make verify` | Runs lint, tests, typecheck, build and package validation. |
+| `make verify` | Runs lint, build, tests, typecheck and package validation, sharing one build. |
 | `make package-validate` | Builds packages and validates the publishable npm artifacts. |
 | `make docs` | Generates TypeDoc documentation for the core libraries. |
 | `make clean` | Removes `node_modules` and build artifacts, preserving the root lockfile. |
