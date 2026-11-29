@@ -1203,7 +1203,7 @@ export class AutkMap {
     }
 
     /**
-     * Replaces the highlighted selection of a pickable layer.
+     * Replaces the highlighted selection of a supported layer, independently of click-picking state.
      *
      * @param id Layer identifier.
      * @param selection Component ids to highlight; an empty array clears them.

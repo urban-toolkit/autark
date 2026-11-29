@@ -363,7 +363,8 @@ export abstract class Pipeline {
                 ColorMap.getSamplingDomain(scale, computedDomain),
             ),
             useColorMap: Boolean(layer.layerRenderInfo.isColorMap),
-            useHighlight: Boolean(layer.layerRenderInfo.isClick),
+            // Programmatic selection is independent of which layer receives pointer clicks.
+            useHighlight: layer.supportsHighlight,
             opacity: layer.layerRenderInfo.opacity,
         };
 
