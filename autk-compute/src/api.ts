@@ -120,6 +120,12 @@ export interface RenderPipelineParams {
     /** Optional camera controls. */
     camera?: RenderCameraOptions;
 
+    /**
+     * Shared x/y coordinate origin for mesh and camera precision. Defaults to the viewpoints' origin.
+     * Reuse the same origin when comparing scenes or different subsets of one viewpoint collection.
+     */
+    coordinateOrigin?: [number, number];
+
     /** Tile resolution in pixels; must be a multiple of 8. @default 64 */
     tileSize?: number;
 }

@@ -75,7 +75,7 @@ export class ComputeRender extends GpuPipeline {
      *
      * @param params Render pipeline parameters.
      * @returns A copied collection with per-feature render metrics at `feature.properties.compute.render`.
-     * @throws If no layers are provided, `tileSize` is not a multiple of 8, or layer/object limits are exceeded.
+     * @throws If no layers are provided, `coordinateOrigin` is invalid, `tileSize` is not a multiple of 8, or layer/object limits are exceeded.
      * @example
      * const render = new ComputeRender();
      * const result = await render.run({
@@ -92,6 +92,9 @@ export class ComputeRender extends GpuPipeline {
             camera,
             tileSize = 64,
         } = params;
+        if (params.coordinateOrigin && (params.coordinateOrigin.length !== 2 || !params.coordinateOrigin.every(Number.isFinite))) {
+            throw new Error('ComputeRender: coordinateOrigin must contain two finite coordinates.');
+        }
         const fov = camera?.fov ?? 90;
         const near = camera?.clip?.near ?? 1;
         const far = camera?.clip?.far ?? 5000;
@@ -113,7 +116,7 @@ export class ComputeRender extends GpuPipeline {
             return this.applyAggregation(resolvedCollection, samples, metadata, new Uint32Array(0), new Uint32Array(0), tileSize);
         }
 
-        const origin = computeOrigin(resolvedCollection);
+        const origin = params.coordinateOrigin ?? computeOrigin(resolvedCollection);
         const layerMeshes = layers
             .map((layer, layerIndex) => this.triangulateLayer(layer, origin, layerIndex))
             .filter((entry): entry is LayerMeshData => entry !== null);

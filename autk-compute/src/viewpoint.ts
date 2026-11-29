@@ -199,7 +199,8 @@ export function buildCameraMatrices(
             Camera.buildViewProjection({
                 eye,
                 lookAt,
-                up: [0, 0, 1],
+                // A vertical view needs a horizontal up vector; a parallel one collapses lookAt.
+                up: Math.hypot(lookAt[0] - eye[0], lookAt[1] - eye[1]) < 1e-6 ? [0, 1, 0] : [0, 0, 1],
                 fovDeg,
                 aspect: 1.0,
                 near,

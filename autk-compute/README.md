@@ -105,7 +105,7 @@ For actual GPU regression tests, run `npm run test:webgpu --workspace=@urban-too
 * `gpgpuPipeline(params)`: Runs a WGSL compute pass over feature properties and writes scalar or columnar results into `properties.compute`. Rejects with the GPU's message if the GPU rejects the pass.
 * `renderPipeline(params)`: Renders layer views from sampled viewpoints and writes visibility metrics into `properties.compute.render`.
 * `ComputeGpgpu`: Lower-level GPGPU pipeline class used by the engine; its `run(params)` resolves and rejects as `gpgpuPipeline` does.
-* `ComputeRender`: Lower-level render-analysis pipeline class used by the engine.
+* `ComputeRender`: Lower-level render-analysis pipeline class used by the engine. Render parameters accept an optional `coordinateOrigin: [x, y]` in the input CRS. Reuse one fixed origin when comparing scenes or viewpoint subsets so GPU mesh/camera rounding does not change simply because a subset has different bounds. When omitted, the origin is derived from the viewpoints as before.
 * `generateViewOrigins(...)`: Builds camera origins from viewpoint collections.
 * `expandCameraSamples(...)`: Expands origins into directional camera samples.
 * `buildCameraMatrices(...)`: Builds camera matrices for render sampling.
