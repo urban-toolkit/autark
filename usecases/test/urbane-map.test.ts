@@ -81,7 +81,9 @@ describe('Urbane map modes', () => {
     it('uses a separate picking layer for impact context and restores building exploration on revert', () => {
         const view = new UrbaneMap(canvas);
         view.showBuildings(collection);
+        map.fitBounds.mockClear();
         view.beginImpact(collection);
+        expect(map.fitBounds).not.toHaveBeenCalled();
         expect(map.updateRenderInfo).toHaveBeenCalledWith('active_buildings', { isSkip: true, isClick: false });
         expect(map.loadCollection).toHaveBeenLastCalledWith(IMPACT_CONTEXT, { collection, type: 'buildings' });
         expect(map.updateRenderInfo).toHaveBeenLastCalledWith(IMPACT_CONTEXT, expect.objectContaining({ isClick: true }));

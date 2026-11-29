@@ -34,7 +34,7 @@ a { color: var(--accent); }
     overflow: hidden;
 }
 #app.compare-expanded { grid-template-rows: clamp(420px, 76dvh, 860px) minmax(0, 1fr); }
-#app.impact-mode { grid-template-columns: minmax(0, 1fr) clamp(400px, 37vw, 650px); grid-template-rows: minmax(150px, 32%) minmax(0, 1fr); grid-template-areas: 'map compare' 'map dock'; }
+#app.impact-mode { grid-template-rows: minmax(150px, 32%) minmax(0, 1fr); grid-template-areas: 'map compare' 'map dock'; }
 #app.impact-mode .analysis-column { display: none; }
 #app.impact-mode .inspector { grid-row: 1 / -1; }
 #impactContent { display: contents; }
@@ -69,7 +69,8 @@ a { color: var(--accent); }
 .compare-toolbar h2 { margin-right: auto; }
 .compare-toolbar button, .compare-toolbar summary { font-size: 0.8rem; }
 .toolbar h2 { font-size: 0.9rem; white-space: nowrap; }
-.map-toolbar { position: relative; flex-wrap: wrap; justify-content: space-between; }
+.map-toolbar { position: relative; flex-wrap: nowrap; justify-content: space-between; min-height: 40px; overflow-x: auto; }
+.map-toolbar > * { flex-shrink: 0; }
 .map-tools { flex-wrap: wrap; min-width: 0; }
 .map-tools, .segmented { display: flex; align-items: center; gap: 0.4rem; }
 .segmented { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
@@ -165,7 +166,9 @@ button.primary, #impactViews button[aria-pressed="true"] { background: var(--acc
 @media (max-width: 760px) {
     #app, #app.compare-expanded { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 0.65fr); grid-template-areas: 'map' 'compare' 'dock'; }
     #app.compare-expanded { grid-template-rows: minmax(0, 0.9fr) minmax(0, 1.6fr) minmax(0, 0.5fr); }
-    #app.impact-mode { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'map' 'dock'; }
+    #app.impact-mode { grid-template-rows: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 0.65fr); grid-template-areas: 'map' 'dock' 'dock'; }
+    #app.impact-mode.compare-expanded { grid-template-rows: minmax(0, 0.9fr) minmax(0, 1.6fr) minmax(0, 0.5fr); }
+    #app.impact-mode .inspector { grid-row: 2 / -1; }
     #scope { display: none; }
     .masthead { padding-inline: 0.5rem; }
 }

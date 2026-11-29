@@ -257,7 +257,7 @@ describe('Urbane operation state', () => {
         await app.drillDown('none');
         app.selectedBuildingIds = [0];
         app.openProposal('office');
-        expect(mocks.urbaneMap.beginImpact).toHaveBeenCalledWith({ ...city, features: city.features.slice(1) }, city.features[0]);
+        expect(mocks.urbaneMap.beginImpact).toHaveBeenCalledWith({ ...city, features: city.features.slice(1) });
         app.setImpactTarget('1');
         let finish!: (rows: []) => void;
         mocks.impact.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));

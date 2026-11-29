@@ -234,7 +234,7 @@ export class UrbaneApp {
         const proposal = buildProposal(site, use, blocks);
         const context = nearbyBuildings(this.allBuildings, site, 2 * IMPACT_RANGE);
         context.features = context.features.filter(feature => buildingId(feature) !== siteId);
-        this.map.beginImpact(context, site);
+        this.map.beginImpact(context);
         this.scenario = { site, siteId, use, blocks, proposal, context, changes: [], view: 'proposed', running: false, computed: false };
         this.renderImpact();
     }

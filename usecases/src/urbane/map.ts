@@ -105,7 +105,7 @@ export class UrbaneMap {
         this.map.draw();
     }
 
-    public beginImpact(context: FeatureCollection, site?: Feature): void {
+    public beginImpact(context: FeatureCollection): void {
         this.impactContext = context;
         this.map.updateRenderInfo('active_buildings', { isSkip: true, isClick: false });
         this.map.loadCollection(IMPACT_CONTEXT, { collection: context, type: 'buildings' });
@@ -114,7 +114,6 @@ export class UrbaneMap {
             type: 'categorical', colors: ['#bf4225', '#2169ab', '#b6c0c4', '#687984', '#097b69'],
             domainSpec: { type: ColorMapDomainStrategy.USER, params: ['Loss', 'Gain', 'No measured change', 'Not analyzed', 'View target'] },
         } });
-        if (site) this.frameBuilding(site, 250);
     }
 
     public showImpact(site: Feature, proposal: Feature, targetId: string | undefined, view: ImpactView, changes: VisibilityChange[]): void {
