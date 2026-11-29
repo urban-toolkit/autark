@@ -9,6 +9,7 @@ const native = vi.hoisted(() => ({ db: undefined as AsyncDuckDB | undefined }));
 vi.mock('../../autk-db/src/duckdb', () => ({ loadDb: async () => native.db }));
 vi.mock('@urban-toolkit/autk-db', () => import('../../autk-db/src/db'));
 import { UrbaneData } from '../src/urbane/data';
+import { segmentRoadNetwork } from '../src/urbane/roads';
 
 let data: UrbaneData;
 let workspace = 0;
@@ -54,6 +55,22 @@ beforeEach(async () => {
     await data.db.loadGeojson({ outputTableName: 'table_osm_roads', sourceCrs: 'EPSG:3395', layerType: 'roads',
         geojsonObject: { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { compute: { skyViewFactor: 0.8 } },
             geometry: { type: 'LineString', coordinates: [[100, 150], [200, 150]] } }] } });
+});
+
+it('persists segmented roads as the baseline network used by neighborhood sky-exposure joins', async () => {
+    const network = segmentRoadNetwork({ type: 'FeatureCollection', features: [{ type: 'Feature', id: 'way',
+        properties: { compute: { skyViewFactor: 0.8 } }, geometry: { type: 'LineString', coordinates: [[100, 150], [800, 150]] },
+    }] });
+    expect(network.features.length).toBeGreaterThan(1);
+    await data.updateLayer('table_osm_roads', network);
+    const saved = await data.getLayer('table_osm_roads');
+    expect(saved.features).toHaveLength(network.features.length);
+    expect(new Set(saved.features.map(feature => feature.id)).size).toBe(network.features.length);
+    expect(saved.features.every(feature => feature.geometry.type === 'LineString')).toBe(true);
+    await data.joinNeighborhoodSkyExposure();
+    const neighborhoods = await data.getLayer('neighborhoods');
+    const chelsea = neighborhoods.features.find(feature => feature.properties?.ntaname === 'Chelsea')!;
+    expect(chelsea.properties?.sjoin.avg['table_osm_roads.compute.skyViewFactor']).toBeCloseTo(0.8);
 });
 
 it('spatially joins uploaded observations to both levels without changing source tables', async () => {

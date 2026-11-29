@@ -1,11 +1,16 @@
 import type { Feature, FeatureCollection, GeoJsonProperties, Geometry } from 'geojson';
 
 import { ComputeGpgpu, ComputeRender } from '@urban-toolkit/autk-compute';
+import { computeOrigin } from '@urban-toolkit/autk-core';
 import scoreShader from './score.wgsl?raw';
+import { roadViewpoints } from './roads';
+
+export const ROAD_SKY_SAMPLING = { directions: 1, pitchDeg: 90 } as const;
 
 export const SCORE_FIELD = 'compute.score';
 export const ROAD_SKY_VIEW_FIELD = 'compute.skyViewFactor';
 export const SKY_EXPOSURE_FIELD = 'sjoin.avg.skyExposure';
+export const DEFAULT_INVERTED_FIELDS = new Set(['sjoin.count.arrest', 'sjoin.count.noise']);
 const SKY_EXPOSURE_RAW_KEY = 'table_osm_roads.compute.skyViewFactor';
 const SKY_EXPOSURE_NORM_RAW_KEY = 'table_osm_roads.compute.skyViewFactor_norm';
 
@@ -36,6 +41,7 @@ function getProperties(feature: UrbaneFeature): UrbaneProperties {
 export async function computeRoadSkyView(
     buildings: FeatureCollection,
     roads: FeatureCollection,
+    coordinateOrigin: [number, number] = computeOrigin(buildings),
 ): Promise<FeatureCollection> {
     const roadsWithSkyClasses = await new ComputeRender().run({
         layers: [{
@@ -44,24 +50,35 @@ export async function computeRoadSkyView(
             type: 'buildings',
         }],
         viewpoints: {
-            collection: roads,
-            sampling: { directions: 1 },
+            collection: roadViewpoints(roads),
+            sampling: ROAD_SKY_SAMPLING,
         },
         aggregation: { type: 'classes', includeBackground: true, backgroundLayerType: 'sky' },
         tileSize: 64,
+        coordinateOrigin,
     });
 
+    const samples = new Map(roadsWithSkyClasses.features.map(feature => [feature.id, feature]));
+    if (samples.size !== roads.features.length || roadsWithSkyClasses.features.length !== roads.features.length) {
+        throw new Error('Road sky exposure returned incomplete or duplicate sample results.');
+    }
     return {
-        ...roadsWithSkyClasses,
-        features: roadsWithSkyClasses.features.map((road: UrbaneFeature) => {
-            const properties = getProperties(road);
+        ...roads,
+        features: roads.features.map((road: UrbaneFeature, index) => {
+            const sample = samples.get(index);
+            if (!sample) throw new Error('A road segment is missing its sky-exposure sample.');
+            const properties = getProperties(sample);
+            const skyViewFactor = properties.compute?.render?.classes?.sky;
+            if (typeof skyViewFactor !== 'number' || !Number.isFinite(skyViewFactor) || skyViewFactor < 0 || skyViewFactor > 1) {
+                throw new Error('A road segment is missing a valid sky-exposure result.');
+            }
             return {
                 ...road,
                 properties: {
                     ...properties,
                     compute: {
                         ...(properties.compute ?? {}),
-                        skyViewFactor: Number(properties.compute?.render?.classes?.sky ?? 0),
+                        skyViewFactor,
                     },
                 },
             };
@@ -92,21 +109,19 @@ export async function computeScore(
     skyExposureWeight: number,
     csvIndicators: readonly { id: string; weight: number }[] = [],
     activeFields?: readonly string[],
+    invertedFields: ReadonlySet<string> = DEFAULT_INVERTED_FIELDS,
 ): Promise<FeatureCollection> {
     if (weights.length !== datasets.length || [...weights, skyExposureWeight, ...csvIndicators.map(indicator => indicator.weight)].some((weight) => !Number.isFinite(weight) || weight < 0)) {
         throw new Error('Provide one finite, non-negative weight per dataset and for sky exposure.');
     }
     decorateSkyExposureFields(geojson);
-    const invertedDatasets = new Set(['arrest', 'noise']);
     const inputLength = datasets.length + 1 + csvIndicators.length;
+    const input = (field: string, value: number) => invertedFields.has(field) ? 1 - value : value;
 
     for (const feature of geojson.features) {
         const properties = getProperties(feature);
-        const values = datasets.map((dataset) => {
-            const value = properties.sjoin?.count?.[`${dataset}_norm`] ?? 0;
-            return invertedDatasets.has(dataset) ? 1 - value : value;
-        });
-        values.push(properties?.sjoin?.avg?.skyExposure_norm ?? 0);
+        const values = datasets.map(dataset => input(`sjoin.count.${dataset}`, properties.sjoin?.count?.[`${dataset}_norm`] ?? 0));
+        values.push(input(SKY_EXPOSURE_FIELD, properties?.sjoin?.avg?.skyExposure_norm ?? 0));
         for (const indicator of csvIndicators) {
             const normalized = properties.csvNormalized as Record<string, number> | undefined;
             values.push(normalized?.[indicator.id] ?? 0);

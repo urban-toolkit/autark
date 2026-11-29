@@ -2,8 +2,9 @@ import type { UrbaneApp } from './app';
 import { parseIndicatorCsv, prepareCsvPoints } from './csv-indicators';
 import type { CsvAggregation, CsvTable } from './csv-indicators';
 import { SCORE_FIELD, SKY_EXPOSURE_FIELD } from './compute';
-import { buildingId, defaultBlocks, PROPOSAL_USES } from './impact';
+import { buildingId, defaultBlocks, IMPACT_CHANGE_THRESHOLD, PROPOSAL_USES } from './impact';
 import type { ImpactView, ProposalBlock, ProposalUse } from './impact';
+import { ROAD_IMPACT_ID } from './sky-impact';
 
 export function initUi(app: UrbaneApp): void {
     const query = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -47,6 +48,8 @@ export function initUi(app: UrbaneApp): void {
     const scoreStatus = query('scoreStatus');
     const proposalUse = query<HTMLSelectElement>('proposalUse');
     const computeImpact = query<HTMLButtonElement>('computeImpact');
+    const impactAnalysis = query<HTMLSelectElement>('impactAnalysis');
+    impactAnalysis.addEventListener('change', () => app.setImpactAnalysis(impactAnalysis.value as 'view' | 'sky'));
     const viewButtons = [...query('impactViews').querySelectorAll<HTMLButtonElement>('button')];
     const status = query('operationStatus');
     const datasets = app.datasets.map(dataset => ({ value: `sjoin.count.${dataset}`, label: dataset.replace(/_/g, ' ').replace(/\b\p{L}/gu, letter => letter.toUpperCase()) }));
@@ -68,7 +71,7 @@ export function initUi(app: UrbaneApp): void {
     let importScope = '';
     let scoreTimer: ReturnType<typeof setTimeout> | undefined;
     /** Applies the current weights after a short pause, so a drag or rapid clicks run once. */
-    function applyScore(): void {
+    function applyScore(onError?: () => void): void {
         clearTimeout(scoreTimer);
         const run = () => {
             if (app.scenario) return;
@@ -80,6 +83,7 @@ export function initUi(app: UrbaneApp): void {
                     scoreStatus.textContent = '';
                 } catch (error) {
                     scoreStatus.textContent = '';
+                    onError?.();
                     throw error;
                 }
             }, true);
@@ -105,6 +109,8 @@ export function initUi(app: UrbaneApp): void {
             const name = [...datasets.map(dataset => dataset.label), 'Sky Exposure', ...imported.map(indicator => indicator.label)][index];
             const field = [...datasets.map(dataset => dataset.value), SKY_EXPOSURE_FIELD, ...imported.map(indicator => `csv.${indicator.id}`)][index];
             const active = app.activeDimensions.includes(field);
+            const importedIndicator = imported[index - app.datasets.length - 1];
+            const inverted = importedIndicator ? importedIndicator.lowerIsBetter : app.invertedFields.has(field);
             const row = document.createElement('div');
             row.className = 'weight-row';
             row.dataset.field = field;
@@ -116,6 +122,7 @@ export function initUi(app: UrbaneApp): void {
             slider.dataset.field = field;
             slider.disabled = !active;
             const amount = document.createElement('span');
+            amount.className = 'weight-amount';
             amount.textContent = value.toFixed(3);
             slider.addEventListener('input', () => {
                 const remaining = Math.max(0, 1 - sliders.reduce((sum, item) => sum + (item === slider || !app.activeDimensions.includes(item.dataset.field!) ? 0 : Number(item.value)), 0));
@@ -124,21 +131,23 @@ export function initUi(app: UrbaneApp): void {
                 scoreStatus.textContent = '';
                 applyScore();
             });
-            row.append(caption, slider, amount);
+            const directionLabel = document.createElement('label');
+            directionLabel.className = 'invert-toggle';
+            directionLabel.title = 'Invert score direction: lower values are better';
+            const direction = document.createElement('input');
+            direction.type = 'checkbox';
+            direction.checked = inverted;
+            direction.dataset.direction = field;
+            direction.setAttribute('aria-label', `${name}: lower is better`);
+            direction.addEventListener('change', () => {
+                const checked = direction.checked;
+                scoreStatus.textContent = '';
+                applyScore(() => { direction.checked = !checked; });
+            });
+            directionLabel.append(direction, 'Invert');
+            row.append(caption, slider, amount, directionLabel);
             query('weightsSliders').appendChild(row);
-            const importedIndicator = imported[index - app.datasets.length - 1];
-            if (importedIndicator) {
-                const label = document.createElement('label');
-                const lower = document.createElement('input');
-                lower.type = 'checkbox';
-                lower.checked = importedIndicator.lowerIsBetter;
-                lower.dataset.direction = importedIndicator.id;
-                lower.addEventListener('change', () => { scoreStatus.textContent = ''; applyScore(); });
-                label.hidden = !active;
-                label.append(lower, `${name}: lower is better`);
-                query('weightsSliders').append(label);
-                directions.push(lower);
-            }
+            directions.push(direction);
             return slider;
         });
         axes = indicators.map(({ value, label }) => {
@@ -358,10 +367,18 @@ export function initUi(app: UrbaneApp): void {
         query('scope').textContent = area;
         query('scope').title = area;
         const current = scenario ? proposalButton : neighborhoods ? backButton : levelButton;
-        for (const step of steps) {
+        const stepIndex = steps.indexOf(current);
+        for (const [index, step] of steps.entries()) {
+            step.dataset.stepState = index < stepIndex ? 'complete' : index === stepIndex ? 'current' : 'upcoming';
             if (step === current) step.setAttribute('aria-current', 'step');
             else step.removeAttribute('aria-current');
         }
+        const instructions = [
+            'Explore the map and charts to select a neighborhood that fits your goals.',
+            'Compare buildings across the views to select a development site.',
+            'Define the building design and compute its impact.',
+        ];
+        query('mapGuideText').textContent = instructions[stepIndex];
         backButton.disabled = busy;
         levelButton.disabled = busy || (neighborhoods && !ids.length);
         proposalButton.disabled = busy || (!scenario && (neighborhoods || ids.length !== 1));
@@ -374,7 +391,10 @@ export function initUi(app: UrbaneApp): void {
         thematic.value = app.thematicColumn;
         thematic.disabled = busy || !!scenario;
         basemap.disabled = busy;
-        for (const control of [expandChart, ...axes, ...directions]) control.disabled = busy;
+        roads.disabled = busy || scenario?.analysis === 'sky';
+        roads.title = scenario?.analysis === 'sky' ? 'Impact road segments are always shown during road sky-exposure analysis.' : '';
+        for (const control of [expandChart, ...axes]) control.disabled = busy;
+        for (const direction of directions) direction.disabled = busy || !app.activeDimensions.includes(direction.dataset.direction!);
         for (const slider of sliders) slider.disabled = busy || !app.activeDimensions.includes(slider.dataset.field!);
         for (const control of [csvFile, csvAggregation, csvValue, csvLabel]) control.disabled = busy || !!scenario;
         csvValue.disabled = busy || !!scenario || csvAggregation.value === 'count';
@@ -384,9 +404,15 @@ export function initUi(app: UrbaneApp): void {
         dataPanel.hidden = !!scenario;
         for (const [id, panel] of Object.entries(panels)) panel.hidden = scenario ? id === 'table' : id !== dock;
         query('app').classList.toggle('impact-mode', !!scenario);
+        query('impactContent').hidden = !scenario;
         impactContext.hidden = !scenario;
         impactMetrics.replaceChildren();
-        for (const [label, count, kind] of [['Loss', scenario?.changes.filter(row => row.delta < -1e-8).length ?? 0, 'lost'], ['Gain', scenario?.changes.filter(row => row.delta > 1e-8).length ?? 0, 'gained'], ['Analyzed', scenario?.changes.length ?? 0, 'analyzed']] as const) {
+        const sky = scenario?.analysis === 'sky';
+        const impactChanges = sky ? scenario?.skyChanges ?? [] : (scenario?.changes ?? []).filter(row => row.id !== scenario?.siteId);
+        const computed = sky ? scenario?.skyComputed : scenario?.computed;
+        query('impactMeasure').textContent = `${sky ? 'Sky-exposure' : 'Sampled visibility'} change · only absolute changes greater than ${IMPACT_CHANGE_THRESHOLD} percentage point are shown.`;
+        for (const legend of document.querySelectorAll<HTMLElement>('.legend .target')) legend.hidden = !!sky;
+        for (const [label, count, kind] of [['Loss', impactChanges.filter(row => row.delta < -IMPACT_CHANGE_THRESHOLD).length, 'lost'], ['Gain', impactChanges.filter(row => row.delta > IMPACT_CHANGE_THRESHOLD).length, 'gained'], ['No change', impactChanges.filter(row => Math.abs(row.delta) <= IMPACT_CHANGE_THRESHOLD).length, 'unchanged'], ['Analyzed', impactChanges.length, 'analyzed']] as const) {
             const metric = document.createElement('p');
             metric.className = kind;
             const value = document.createElement('strong');
@@ -396,6 +422,7 @@ export function initUi(app: UrbaneApp): void {
         }
         if (!scenario) return;
         proposalUse.value = scenario.use;
+        impactAnalysis.value = scenario.analysis;
 
         const title = (id: string) => {
             const feature = scenario.context.features.find(row => buildingId(row) === id);
@@ -406,24 +433,44 @@ export function initUi(app: UrbaneApp): void {
         const stories = scenario.blocks.reduce((sum, block) => sum + block.stories, 0);
         const height = scenario.blocks.reduce((sum, block) => sum + block.stories * block.floorHeight, 0);
         query('modelDetails').textContent = `${scenario.blocks.length} ${scenario.blocks.length === 1 ? 'block' : 'blocks'} · ${stories} stories · ${height.toFixed(1)} m tall`;
-        query('targetStatus').textContent = scenario.targetId ? `Target: ${title(scenario.targetId)}` : 'Double-click a target building';
-        computeImpact.disabled = !scenario.targetId || scenario.running;
+        query('targetStatus').textContent = sky ? `${scenario.roads.features.length} road segments within 300 m · no target needed`
+            : scenario.targetId ? `Target: ${title(scenario.targetId)}` : 'Double-click a target building';
+        computeImpact.disabled = scenario.running || (sky ? !scenario.roads.features.length : !scenario.targetId);
         for (const button of viewButtons) {
-            button.disabled = button.dataset.view === 'difference' && !scenario.computed;
+            button.disabled = button.dataset.view === 'difference' && !computed;
             button.setAttribute('aria-pressed', String(button.dataset.view === scenario.view));
         }
-        const changes = scenario.changes.filter(row => Math.abs(row.delta) > 1e-8);
-        query('impactStatus').textContent = scenario.running ? 'Computing sampled visibility…' : '';
+        const changes = impactChanges.filter(row => Math.abs(row.delta) > IMPACT_CHANGE_THRESHOLD);
+        query('impactStatus').textContent = scenario.running ? sky ? 'Computing sky exposure…' : 'Computing sampled visibility…'
+            : computed && !changes.length ? `No changes exceed ${IMPACT_CHANGE_THRESHOLD} percentage point.` : '';
         const results = query('impactResults');
         results.replaceChildren();
-        if (scenario.computed && changes.length) {
+        if (!computed || !changes.length) {
+            const empty = document.createElement('p');
+            empty.textContent = scenario.running ? 'The results will appear here when the analysis finishes.'
+                : computed ? 'No surrounding elements exceed the impact threshold.' : 'Compute an impact analysis to see the impacted elements.';
+            results.append(empty);
+        }
+        if (computed && changes.length) {
             const heading = document.createElement('p');
-            heading.textContent = 'Largest changes (percentage points)';
+            heading.textContent = `Impacted ${sky ? 'road segments' : 'buildings'} (${changes.length}) · percentage points`;
             const list = document.createElement('ol');
-            for (const row of changes.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)).slice(0, 20)) {
+            for (const row of changes.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))) {
                 const item = document.createElement('li');
                 const button = document.createElement('button');
-                button.textContent = `${title(row.id)} · ${row.existing.toFixed(1)}% → ${row.proposed.toFixed(1)}% (${row.delta >= 0 ? '+' : ''}${row.delta.toFixed(1)} pp)`;
+                const road = sky ? scenario.roads.features.find(feature => feature.properties?.[ROAD_IMPACT_ID] === row.id) : undefined;
+                const label = sky ? `${road?.properties?.name || 'Road'} · segment ${Number(row.id) + 1}` : title(row.id);
+                const name = document.createElement('strong');
+                name.textContent = label;
+                const values = document.createElement('span');
+                values.className = 'result-values';
+                const comparison = document.createElement('span');
+                comparison.textContent = `${row.existing.toFixed(1)}% → ${row.proposed.toFixed(1)}%`;
+                const delta = document.createElement('span');
+                delta.className = `result-delta ${row.delta < 0 ? 'loss' : 'gain'}`;
+                delta.textContent = `${row.delta >= 0 ? '+' : ''}${row.delta.toFixed(1)} percentage points`;
+                values.append(comparison, delta);
+                button.append(name, values);
                 button.addEventListener('click', () => app.highlightImpactResult(row.id));
                 item.append(button);
                 list.append(item);

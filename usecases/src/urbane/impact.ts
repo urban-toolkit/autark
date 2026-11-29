@@ -25,6 +25,8 @@ export function defaultBlocks(use: ProposalUse): ProposalBlock[] {
 }
 export type ImpactView = 'existing' | 'proposed' | 'difference';
 export type VisibilityChange = { id: string; existing: number; proposed: number; delta: number };
+/** Only absolute changes strictly greater than this many percentage points count as impacts. */
+export const IMPACT_CHANGE_THRESHOLD = 1;
 
 export function buildingId(feature: Feature | undefined): string | undefined {
     const id = feature?.properties?.building_id ?? feature?.id;

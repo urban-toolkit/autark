@@ -4,17 +4,23 @@ import { AutkMap, MapEvent, TILE_SOURCES } from '@urban-toolkit/autk-map';
 import { ColorMapDomainStrategy, computeBoundingBox, valueAtPath } from '@urban-toolkit/autk-core';
 import { ROAD_SKY_VIEW_FIELD, SKY_EXPOSURE_FIELD } from './compute';
 import type { UrbaneLevel } from './config';
-import { buildingId } from './impact';
+import { buildingId, IMPACT_CHANGE_THRESHOLD } from './impact';
 import type { ImpactView, VisibilityChange } from './impact';
+import { ROAD_IMPACT_ID } from './sky-impact';
 
 export const IMPACT_CONTEXT = 'impact_context';
 const IMPACT_SITE = 'impact_site';
+export const IMPACT_ROADS = 'impact_roads';
+const IMPACT_COLORS = ['#bf4225', '#2169ab', '#b6c0c4', '#687984', '#097b69'] as const;
+const IMPACT_CLASSES = ['Loss', 'Gain', 'No measured change', 'Not analyzed', 'View target'];
 
 export class UrbaneMap {
     private readonly map: AutkMap;
     private impactContext?: FeatureCollection;
     private renderedSite?: Feature;
     private basemapLoaded = false;
+    private roadsVisible = false;
+    private impactRoads?: FeatureCollection;
 
     public constructor(canvas: HTMLCanvasElement) { this.map = new AutkMap(canvas, { showUi: false }); }
 
@@ -40,7 +46,8 @@ export class UrbaneMap {
     }
 
     public setRoads(visible: boolean): void {
-        this.map.updateRenderInfo('table_osm_roads', { isSkip: !visible });
+        this.roadsVisible = visible;
+        this.map.updateRenderInfo('table_osm_roads', { isSkip: !!this.impactRoads || !visible });
         this.map.draw();
     }
 
@@ -111,8 +118,8 @@ export class UrbaneMap {
         this.map.loadCollection(IMPACT_CONTEXT, { collection: context, type: 'buildings' });
         this.map.updateRenderInfo(IMPACT_CONTEXT, { isClick: true, color: { r: 162, g: 175, b: 182, alpha: 1 } });
         this.map.updateColorMap(IMPACT_CONTEXT, { colorMap: {
-            type: 'categorical', colors: ['#bf4225', '#2169ab', '#b6c0c4', '#687984', '#097b69'],
-            domainSpec: { type: ColorMapDomainStrategy.USER, params: ['Loss', 'Gain', 'No measured change', 'Not analyzed', 'View target'] },
+            type: 'categorical', colors: IMPACT_COLORS,
+            domainSpec: { type: ColorMapDomainStrategy.USER, params: IMPACT_CLASSES },
         } });
     }
 
@@ -130,32 +137,67 @@ export class UrbaneMap {
             const id = buildingId(feature);
             const delta = view === 'difference' && id !== undefined ? byId.get(id) : undefined;
             return { ...feature, properties: { impact: id === targetId && targetId !== undefined ? 'View target'
-                : delta === undefined ? 'Not analyzed' : delta < -1e-8 ? 'Loss' : delta > 1e-8 ? 'Gain' : 'No measured change' } };
+                : delta === undefined ? 'Not analyzed' : delta < -IMPACT_CHANGE_THRESHOLD ? 'Loss' : delta > IMPACT_CHANGE_THRESHOLD ? 'Gain' : 'No measured change' } };
         });
         this.map.updateThematic(IMPACT_CONTEXT, { collection: { ...this.impactContext, features }, property: 'properties.impact' });
         this.map.updateRenderInfo(IMPACT_CONTEXT, { isColorMap: targetId !== undefined || view === 'difference' });
         this.map.draw();
     }
 
-    public highlightImpact(index: number, focus = false): void {
-        this.map.setSelection(IMPACT_CONTEXT, index < 0 ? [] : [index]);
-        const feature = this.impactContext?.features[index];
-        if (focus && feature) this.frameBuilding(feature, 160);
+    public showSkyImpact(roads: FeatureCollection | undefined, changes: VisibilityChange[], view: ImpactView, computed: boolean): void {
+        if (!roads) {
+            if (!this.impactRoads) return;
+            this.map.removeLayer(IMPACT_ROADS);
+            this.impactRoads = undefined;
+            this.map.updateRenderInfo('table_osm_roads', { isSkip: !this.roadsVisible });
+            this.map.updateRenderInfo(IMPACT_CONTEXT, { isClick: true });
+            this.map.draw();
+            return;
+        }
+        if (this.impactRoads !== roads) {
+            if (this.impactRoads) this.map.removeLayer(IMPACT_ROADS);
+            this.map.loadCollection(IMPACT_ROADS, { collection: roads, type: 'polylines' });
+            this.map.updateColorMap(IMPACT_ROADS, { colorMap: {
+                type: 'categorical', colors: IMPACT_COLORS,
+                domainSpec: { type: ColorMapDomainStrategy.USER, params: IMPACT_CLASSES },
+            } });
+            this.impactRoads = roads;
+        }
+        const byId = new Map(changes.map(change => [change.id, change.delta]));
+        const features = roads.features.map(feature => {
+            const delta = computed && view === 'difference' ? byId.get(feature.properties?.[ROAD_IMPACT_ID]) : undefined;
+            return { ...feature, properties: { impact: delta === undefined ? 'Not analyzed'
+                : delta < -IMPACT_CHANGE_THRESHOLD ? 'Loss' : delta > IMPACT_CHANGE_THRESHOLD ? 'Gain' : 'No measured change' } };
+        });
+        this.map.updateRenderInfo('table_osm_roads', { isSkip: true });
+        this.map.updateThematic(IMPACT_ROADS, { collection: { ...roads, features }, property: 'properties.impact' });
+        this.map.updateRenderInfo(IMPACT_CONTEXT, { isClick: false });
+        this.map.updateRenderInfo(IMPACT_ROADS, { isColorMap: true, polylinesWidth: 6, isClick: true });
+        this.map.draw();
     }
 
-    private frameBuilding(feature: Feature, margin: number): void {
-        const bounds = computeBoundingBox(feature.geometry);
-        if (!bounds) return;
-        this.map.fitBounds([bounds.minLon - margin, bounds.minLat - margin, bounds.maxLon + margin, bounds.maxLat + margin]);
-        const camera = this.map.camera;
-        const [x, y, z] = camera.getLookAt();
-        const distance = camera.getEye()[2] - z;
-        camera.resetCamera([0, 0, 1], [x, y, z], [x + distance * 0.35, y - distance * 0.55, z + distance], camera.getFar(), camera.getNear());
+    public highlightSkyImpact(index: number): void {
+        this.map.setSelection(IMPACT_SITE, []);
+        this.map.setSelection(IMPACT_CONTEXT, []);
+        this.map.setSelection(IMPACT_ROADS, [index]);
+        this.map.draw();
+    }
+
+    public highlightImpactSite(): void {
+        this.map.setSelection(IMPACT_CONTEXT, []);
+        this.map.setSelection(IMPACT_SITE, [0]);
+        this.map.draw();
+    }
+
+    public highlightImpact(index: number): void {
+        this.map.setSelection(IMPACT_SITE, []);
+        this.map.setSelection(IMPACT_CONTEXT, index < 0 ? [] : [index]);
         this.map.draw();
     }
 
     public endImpact(): void {
         if (!this.impactContext) return;
+        this.showSkyImpact(undefined, [], 'existing', false);
         this.map.removeLayer(IMPACT_CONTEXT);
         if (this.renderedSite) this.map.removeLayer(IMPACT_SITE);
         this.impactContext = undefined;

@@ -27,7 +27,7 @@ describe('Urbane CSV controls', () => {
         const uploaded: CsvIndicator[] = [];
         const updateWeights = vi.fn(async () => {});
         const app = {
-            datasets: ['subway'], weights: [1], skyExposureWeight: 0, currentLevel: 'neighborhoods',
+            datasets: ['subway'], weights: [1], skyExposureWeight: 0, invertedFields: new Set<string>(), currentLevel: 'neighborhoods',
             dimensions: ['sjoin.count.subway', 'compute.score'], thematicColumn: 'compute.score',
             selectedNeighIds: [], selectedBuildingIds: [], neighborhoodNames: [], uploadedIndicators: uploaded,
             get activeDimensions() { return this.dimensions; },
@@ -95,11 +95,11 @@ describe('Urbane CSV controls', () => {
         const base = document.querySelector<HTMLInputElement>('#weightsSliders input[aria-label="Subway"]')!;
         base.value = '0'; base.dispatchEvent(new Event('input'));
         weight.value = '1'; weight.dispatchEvent(new Event('input'));
-        const lower = document.querySelector<HTMLInputElement>('#weightsSliders input[data-direction]')!;
+        const lower = document.querySelector<HTMLInputElement>('#weightsSliders input[data-direction="csv.upload1"]')!;
         lower.checked = true;
         expect(document.querySelector('#weightsCompute')).toBeNull();
         await new Promise(resolve => setTimeout(resolve, 320));
-        expect(updateWeights).toHaveBeenCalledWith([0, 0, 1], 'csv.upload1', [true]);
+        expect(updateWeights).toHaveBeenCalledWith([0, 0, 1], 'csv.upload1', [false, false, true]);
         // Every weight or direction change recomputes on its own.
         const calls = updateWeights.mock.calls.length;
         document.querySelector<HTMLInputElement>('#weightsSliders input[aria-label="Subway"]')!.value = '0';
@@ -108,12 +108,12 @@ describe('Urbane CSV controls', () => {
         await new Promise(resolve => setTimeout(resolve, 320));
         expect(updateWeights.mock.calls.length).toBe(calls + 1);
         expect(updateWeights.mock.calls.at(-1)![0]).toEqual([0, 0, 0.5]);
-        const direction = document.querySelector<HTMLInputElement>('#weightsSliders input[data-direction]')!;
+        const direction = document.querySelector<HTMLInputElement>('#weightsSliders input[data-direction="csv.upload1"]')!;
         direction.checked = true;
         direction.dispatchEvent(new Event('change'));
         await new Promise(resolve => setTimeout(resolve, 320));
         expect(updateWeights.mock.calls.length).toBe(calls + 2);
-        expect(updateWeights.mock.calls.at(-1)![2]).toEqual([true]);
+        expect(updateWeights.mock.calls.at(-1)![2]).toEqual([false, false, true]);
         document.querySelector<HTMLButtonElement>('#activeTab')!.click();
         const importedAxis = document.querySelector<HTMLInputElement>('#axisChoices input[value="csv.upload1"]')!;
         importedAxis.click();

@@ -27,6 +27,10 @@ it('keeps the Urbane map viewport fixed when entering impact mode', async () => 
             explore.hidden = false;
             views.hidden = true;
             const before = stage.getBoundingClientRect();
+            const guide = doc.querySelector<HTMLElement>('#mapGuide')!.getBoundingClientRect();
+            expect(guide.left).toBeGreaterThanOrEqual(before.left);
+            expect(guide.right).toBeLessThanOrEqual(before.right);
+            expect(doc.querySelector('#mapGuide .workflow-steps')).not.toBeNull();
             app.classList.add('impact-mode');
             explore.hidden = true;
             views.hidden = false;

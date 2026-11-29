@@ -1,11 +1,13 @@
 import type { Feature, FeatureCollection } from 'geojson';
-import { computeRoadSkyView, computeScore, SCORE_FIELD } from './compute';
+import { computeRoadSkyView, computeScore, DEFAULT_INVERTED_FIELDS, SCORE_FIELD, SKY_EXPOSURE_FIELD } from './compute';
 import { UrbaneData } from './data';
 import { applyCsvIndicators, prepareCsvPoints } from './csv-indicators';
 import type { CsvAggregation, CsvIndicator, CsvTable } from './csv-indicators';
 import { IMPACT_CONTEXT, UrbaneMap } from './map';
 import { buildingId, buildProposal, computeImpact, defaultBlocks, IMPACT_RANGE, nearbyBuildings } from './impact';
 import type { ImpactView, ProposalBlock, ProposalUse, VisibilityChange } from './impact';
+import { computeSkyImpact, nearbyRoads, ROAD_IMPACT_ID } from './sky-impact';
+import { segmentRoadNetwork } from './roads';
 import { UrbanePlots } from './plot';
 import { DATASETS, DEFAULT_DISTANCE, DEFAULT_SKY_WEIGHT, DEFAULT_WEIGHTS, type UrbaneLevel } from './config';
 
@@ -21,6 +23,10 @@ type Scenario = {
     changes: VisibilityChange[];
     running: boolean;
     computed: boolean;
+    analysis: 'view' | 'sky';
+    roads: FeatureCollection;
+    skyChanges: VisibilityChange[];
+    skyComputed: boolean;
 };
 
 export class UrbaneApp {
@@ -30,6 +36,7 @@ export class UrbaneApp {
     private neighborhoods!: FeatureCollection;
     private activeBuildings!: FeatureCollection;
     private allBuildings!: FeatureCollection;
+    private baselineRoads!: FeatureCollection;
     private busy = false;
     private impactRevision = 0;
     private neighborhoodsNeedScore = false;
@@ -48,6 +55,12 @@ export class UrbaneApp {
 
     public get uploadedIndicators(): readonly CsvIndicator[] {
         return this.csvIndicators;
+    }
+
+    public get scoreDirections(): boolean[] {
+        return [...this.datasets.map(dataset => this.invertedFields.has(`sjoin.count.${dataset}`)),
+            this.invertedFields.has(SKY_EXPOSURE_FIELD),
+            ...this.uploadedIndicators.map(indicator => indicator.lowerIsBetter)];
     }
 
     public async importCsv(table: CsvTable, aggregation: CsvAggregation, valueColumn: string, label: string) {
@@ -85,6 +98,7 @@ export class UrbaneApp {
     public readonly datasets = [...DATASETS];
     public weights = [...DEFAULT_WEIGHTS];
     public skyExposureWeight = DEFAULT_SKY_WEIGHT;
+    public invertedFields = new Set(DEFAULT_INVERTED_FIELDS);
 
     public async init(args: {
         canvas: HTMLCanvasElement;
@@ -96,14 +110,16 @@ export class UrbaneApp {
         await this.data.init();
         args.onProgress('Loading Manhattan datasets...', 'Importing local OSM, neighborhoods and point datasets.');
         await this.data.loadBaseData(this.datasets);
-        args.onProgress('Computing road sky view...', 'Running render-based GPU analysis.');
+        args.onProgress('Computing road sky view...', 'Segmenting roads to approximately 125 m and sampling the sky straight upward.');
         this.allBuildings = await this.data.getLayer('table_osm_buildings');
-        const roadsWithSky = await computeRoadSkyView(this.allBuildings, await this.data.getLayer('table_osm_roads'));
+        const roadNetwork = segmentRoadNetwork(await this.data.getLayer('table_osm_roads'));
+        const roadsWithSky = await computeRoadSkyView(this.allBuildings, roadNetwork);
+        this.baselineRoads = roadsWithSky;
         await this.data.updateLayer('table_osm_roads', roadsWithSky);
         args.onProgress('Joining sky exposure to neighborhoods...');
         await this.data.joinNeighborhoodSkyExposure();
         args.onProgress('Computing neighborhood scores...');
-        this.neighborhoods = await computeScore(await this.data.getLayer('neighborhoods'), this.datasets, this.weights, this.skyExposureWeight, [], this.activeDimensions);
+        this.neighborhoods = await computeScore(await this.data.getLayer('neighborhoods'), this.datasets, this.weights, this.skyExposureWeight, [], this.activeDimensions, this.invertedFields);
         args.onProgress('Initializing map and plots...');
         this.map = new UrbaneMap(args.canvas);
         await this.map.init(this.data.getLayersMetadata(), (name) => this.data.getLayer(name), this.neighborhoods, roadsWithSky);
@@ -113,7 +129,7 @@ export class UrbaneApp {
         this.map.onSelection((level, ids) => {
             if (this.busy) return;
             if (this.scenario) {
-                if (level !== IMPACT_CONTEXT || !ids.length) return;
+                if (this.scenario.analysis !== 'view' || level !== IMPACT_CONTEXT || !ids.length) return;
                 const id = buildingId(this.scenario.context.features[ids[ids.length - 1]]);
                 this.map.highlightImpact(-1);
                 if (id) this.setImpactTarget(id);
@@ -145,24 +161,27 @@ export class UrbaneApp {
         this.onChange();
     }
 
-    public async updateWeights(newWeights: number[], thematicColumn: string, csvDirections: boolean[] = this.uploadedIndicators.map(indicator => indicator.lowerIsBetter)): Promise<void> {
+    public async updateWeights(newWeights: number[], thematicColumn: string, directions: boolean[] = this.scoreDirections): Promise<void> {
         if (this.busy) throw new Error('Please wait for the current operation to finish.');
         if (this.scenario) throw new Error('Close the proposal before changing weights.');
         this.busy = true;
         try {
             const uploaded = this.uploadedIndicators;
-            if (newWeights.length !== this.datasets.length + 1 + uploaded.length || csvDirections.length !== uploaded.length) {
-                throw new Error('Provide a weight for each dataset, sky exposure, and imported indicator.');
+            if (newWeights.length !== this.datasets.length + 1 + uploaded.length || directions.length !== newWeights.length) {
+                throw new Error('Provide a weight and direction for each dataset, sky exposure, and imported indicator.');
             }
             if (newWeights.some(weight => !Number.isFinite(weight) || weight < 0) || newWeights.reduce((sum, weight) => sum + weight, 0) > 1.000001) {
                 throw new Error('Weights must be finite, non-negative, and total at most 1.');
             }
             const weights = newWeights.slice(0, this.datasets.length);
             const skyWeight = newWeights[this.datasets.length];
+            const builtInFields = [...this.datasets.map(dataset => `sjoin.count.${dataset}`), SKY_EXPOSURE_FIELD];
+            const invertedFields = new Set(builtInFields.filter((_, index) => directions[index]));
             const updated = uploaded.map((indicator, index) => ({ ...indicator,
-                weight: newWeights[this.datasets.length + 1 + index], lowerIsBetter: csvDirections[index] }));
-            const scored = await computeScore(applyCsvIndicators(this.getCurrentCollection(), updated, this.currentLevel), this.datasets, weights, skyWeight, updated, this.activeDimensions);
+                weight: newWeights[builtInFields.length + index], lowerIsBetter: directions[builtInFields.length + index] }));
+            const scored = await computeScore(applyCsvIndicators(this.getCurrentCollection(), updated, this.currentLevel), this.datasets, weights, skyWeight, updated, this.activeDimensions, invertedFields);
             this.csvIndicators = this.csvIndicators.map(indicator => updated.find(item => item.id === indicator.id) ?? indicator);
+            this.invertedFields = invertedFields;
             this.weights = weights;
             this.skyExposureWeight = skyWeight;
             if (this.currentLevel === 'neighborhoods') this.neighborhoods = scored;
@@ -192,7 +211,7 @@ export class UrbaneApp {
         try {
             const buildings = await this.data.loadActiveBuildings(this.datasets, names, this.distance);
             const indicators = this.csvIndicators;
-            const scored = await computeScore(applyCsvIndicators(buildings, indicators, 'active_buildings'), this.datasets, this.weights, this.skyExposureWeight, indicators, this.activeFields());
+            const scored = await computeScore(applyCsvIndicators(buildings, indicators, 'active_buildings'), this.datasets, this.weights, this.skyExposureWeight, indicators, this.activeFields(), this.invertedFields);
             this.map.showBuildings(scored);
             this.activeBuildings = scored;
             this.currentLevel = 'active_buildings';
@@ -208,7 +227,7 @@ export class UrbaneApp {
         try {
             if (this.neighborhoodsNeedScore) {
                 this.neighborhoods = await computeScore(applyCsvIndicators(this.neighborhoods, this.csvIndicators, 'neighborhoods'), this.datasets, this.weights, this.skyExposureWeight,
-                    this.csvIndicators, this.activeFields());
+                    this.csvIndicators, this.activeFields(), this.invertedFields);
                 this.neighborhoodsNeedScore = false;
             }
             await this.data.removeLayer('active_buildings');
@@ -235,14 +254,16 @@ export class UrbaneApp {
         const context = nearbyBuildings(this.allBuildings, site, 2 * IMPACT_RANGE);
         context.features = context.features.filter(feature => buildingId(feature) !== siteId);
         this.map.beginImpact(context);
-        this.scenario = { site, siteId, use, blocks, proposal, context, changes: [], view: 'proposed', running: false, computed: false };
+        this.scenario = { site, siteId, use, blocks, proposal, context, changes: [], view: 'proposed', running: false, computed: false,
+            analysis: 'view', roads: nearbyRoads(this.baselineRoads, site), skyChanges: [], skyComputed: false };
         this.renderImpact();
     }
 
     public updateProposal(use: ProposalUse, blocks: ProposalBlock[]): void {
         if (!this.scenario) return;
         const proposal = buildProposal(this.scenario.site, use, blocks);
-        this.scenario = { ...this.scenario, use, blocks, proposal, changes: [], view: 'proposed', running: false, computed: false };
+        this.scenario = { ...this.scenario, use, blocks, proposal, changes: [], skyChanges: [], skyComputed: false,
+            view: 'proposed', running: false, computed: false };
         this.impactRevision++;
         this.renderImpact();
     }
@@ -254,17 +275,32 @@ export class UrbaneApp {
         this.renderImpact();
     }
 
+    public setImpactAnalysis(analysis: Scenario['analysis']): void {
+        if (!this.scenario || this.scenario.analysis === analysis) return;
+        this.impactRevision++;
+        const computed = analysis === 'sky' ? this.scenario.skyComputed : this.scenario.computed;
+        this.scenario = { ...this.scenario, analysis, running: false, view: computed ? 'difference' : 'proposed' };
+        this.renderImpact();
+    }
+
     public async runImpact(): Promise<void> {
         const scenario = this.scenario;
-        if (!scenario?.targetId || scenario.running) return;
+        if (!scenario || scenario.running || (scenario.analysis === 'view' && !scenario.targetId)) return;
         const revision = ++this.impactRevision;
         scenario.running = true;
         this.onChange();
         try {
-            const changes = await computeImpact(this.allBuildings, scenario.siteId, scenario.targetId, scenario.proposal);
+            const changes = scenario.analysis === 'sky'
+                ? await computeSkyImpact(this.allBuildings, scenario.siteId, scenario.proposal, scenario.roads)
+                : await computeImpact(this.allBuildings, scenario.siteId, scenario.targetId!, scenario.proposal);
             if (revision !== this.impactRevision) return;
-            scenario.changes = changes;
-            scenario.computed = true;
+            if (scenario.analysis === 'sky') {
+                scenario.skyChanges = changes;
+                scenario.skyComputed = true;
+            } else {
+                scenario.changes = changes;
+                scenario.computed = true;
+            }
             scenario.view = 'difference';
             this.renderImpact();
         } catch (error) {
@@ -278,14 +314,23 @@ export class UrbaneApp {
     }
 
     public setImpactView(view: ImpactView): void {
-        if (!this.scenario || (view === 'difference' && !this.scenario.computed)) return;
+        if (!this.scenario || (view === 'difference' && !(this.scenario.analysis === 'sky' ? this.scenario.skyComputed : this.scenario.computed))) return;
         this.scenario.view = view;
         this.renderImpact();
     }
 
     public highlightImpactResult(id: string): void {
+        if (this.scenario?.analysis === 'sky') {
+            const index = this.scenario.roads.features.findIndex(feature => feature.properties?.[ROAD_IMPACT_ID] === id);
+            if (index >= 0) this.map.highlightSkyImpact(index);
+            return;
+        }
+        if (id === this.scenario?.siteId) {
+            this.map.highlightImpactSite();
+            return;
+        }
         const index = this.scenario?.context.features.findIndex(feature => buildingId(feature) === id);
-        if (index !== undefined && index >= 0) this.map.highlightImpact(index, true);
+        if (index !== undefined && index >= 0) this.map.highlightImpact(index);
     }
 
     public closeProposal(): void {
@@ -300,8 +345,9 @@ export class UrbaneApp {
 
     private renderImpact(): void {
         if (!this.scenario) return;
-        const { site, proposal, targetId, view, changes } = this.scenario;
-        this.map.showImpact(site, proposal, targetId, view, changes);
+        const { site, proposal, targetId, view, changes, analysis, roads, skyChanges, skyComputed } = this.scenario;
+        this.map.showImpact(site, proposal, analysis === 'view' ? targetId : undefined, view, analysis === 'view' ? changes : []);
+        this.map.showSkyImpact(analysis === 'sky' ? roads : undefined, skyChanges, view, skyComputed);
         this.onChange();
     }
 
@@ -318,7 +364,7 @@ export class UrbaneApp {
             const copy: FeatureCollection = { ...source, features: source.features.map(feature => ({ ...feature, properties: {
                 ...feature.properties, sjoin: { ...feature.properties?.sjoin, avg: { ...feature.properties?.sjoin?.avg } },
             } })) };
-            const scored = await computeScore(copy, this.datasets, this.weights, this.skyExposureWeight, this.uploadedIndicators, dimensions);
+            const scored = await computeScore(copy, this.datasets, this.weights, this.skyExposureWeight, this.uploadedIndicators, dimensions, this.invertedFields);
             this.dimensions = [...new Set(dimensions)];
             if (this.currentLevel === 'neighborhoods') this.neighborhoods = scored;
             else this.activeBuildings = scored;

@@ -17,11 +17,6 @@
     </div>
     <header class="masthead">
         <h1>Urbane</h1>
-        <nav class="tabs" aria-label="Analysis step">
-            <button id="backBtn" aria-current="step">Neighborhoods</button>
-            <button id="levelBtn" title="Select one or more neighborhoods first" disabled>Buildings</button>
-            <button id="proposalBtn" title="Select one building first" disabled>View impact</button>
-        </nav>
         <span id="scope" title="Analysis area">Manhattan</span>
     </header>
     <main id="app">
@@ -40,37 +35,53 @@
             </div>
             <div class="map-stage">
                 <canvas aria-label="Interactive map of Manhattan"></canvas>
+                <div id="mapGuide" class="map-guide">
+                    <nav class="tabs workflow-steps" aria-label="Analysis steps">
+                        <button id="backBtn" aria-label="Step 1: Neighborhoods" aria-current="step"><span class="step-number" aria-hidden="true">1</span>Neighborhoods</button>
+                        <svg class="step-arrow" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 10h12m-5-5 5 5-5 5" /></svg>
+                        <button id="levelBtn" aria-label="Step 2: Buildings" title="Select one or more neighborhoods first" disabled><span class="step-number" aria-hidden="true">2</span>Buildings</button>
+                        <svg class="step-arrow" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 10h12m-5-5 5 5-5 5" /></svg>
+                        <button id="proposalBtn" aria-label="Step 3: Impact analysis" title="Select one building first" disabled><span class="step-number" aria-hidden="true">3</span>Impact analysis</button>
+                    </nav>
+                    <p id="mapGuideText" role="status" aria-live="polite">Explore the map and charts to select a neighborhood that fits your goals.</p>
+                </div>
                 <div id="buildingsLoading" class="map-loading" hidden><span class="spinner" aria-hidden="true"></span><span>Preparing buildings…</span></div>
                 <span id="buildingsLoadingStatus" class="visually-hidden" role="status"></span>
             </div>
         </section>
         <aside class="inspector" aria-label="Analysis dock">
-            <div id="impactContent">
             <p id="operationStatus" role="status" hidden></p>
             <section id="tablePanel" class="dock-table" aria-label="Data table">
                 <p id="tableHint" class="chart-note"></p>
                 <div id="plotBodyTable"></div>
             </section>
-            <section id="designPanel" class="dock-controls" aria-label="Building design" hidden>
-                <div class="control-row"><p id="siteStatus" class="panel-title"></p><select id="proposalUse" aria-label="Starting design" title="Starting design"></select></div>
-                <p id="modelDetails" class="chart-note" title="Illustrative design, not a zoning limit"></p>
-                <form id="proposalForm">
-                    <div id="proposalBlocks"></div>
-                    <div class="actions"><button type="button" id="addBlock">Add block</button><button class="primary">Apply design</button></div>
-                </form>
-            </section>
-            <section id="impactPanel" class="dock-controls" aria-label="View impact" hidden>
-                <div class="control-row"><p id="targetStatus" class="panel-title"></p><button id="computeImpact" class="primary">Compute impact</button></div>
-                <p id="impactStatus" role="status"></p>
-                <p class="legend" aria-label="Map legend"><span class="site">Site</span><span class="target">Target</span><span class="loss">Loss</span><span class="gain">Gain</span><span class="neutral">No change</span><span class="unmeasured">Not analyzed</span></p>
-                <div id="impactResults"></div>
-            </section>
+            <div id="impactContent" hidden>
+                <section id="designPanel" class="scenario-card" aria-labelledby="designTitle" hidden>
+                    <h2 id="designTitle">Building parameters</h2>
+                    <div class="control-row"><p id="siteStatus" class="panel-title"></p><select id="proposalUse" aria-label="Starting design" title="Starting design"></select></div>
+                    <p id="modelDetails" class="chart-note" title="Illustrative design, not a zoning limit"></p>
+                    <form id="proposalForm">
+                        <div id="proposalBlocks"></div>
+                        <div class="actions"><button type="button" id="addBlock">Add block</button><button class="primary">Apply design</button></div>
+                    </form>
+                </section>
+                <section id="impactPanel" class="scenario-card" aria-labelledby="impactTitle" hidden>
+                    <h2 id="impactTitle">Impact analysis</h2>
+                    <div class="control-row"><label for="impactAnalysis">Analysis</label><select id="impactAnalysis"><option value="view">View impact</option><option value="sky">Sky exposure</option></select></div>
+                    <p id="targetStatus" class="chart-note"></p>
+                    <button id="computeImpact" class="primary">Compute impact</button>
+                    <p id="impactStatus" role="status"></p>
+                </section>
+                <section id="resultPanel" class="scenario-card" aria-labelledby="resultsTitle">
+                    <h2 id="resultsTitle">Results</h2>
+                    <div id="impactContext" hidden>
+                        <div class="impact-metrics" id="impactMetrics"></div>
+                        <p id="impactLegend" class="legend" aria-label="Map legend"><span class="site">Site</span><span class="target">Target</span><span class="loss">Loss</span><span class="gain">Gain</span><span class="neutral">No change</span><span class="unmeasured">Not analyzed</span></p>
+                        <p id="impactMeasure" class="chart-note">Sampled visibility change, in percentage points.</p>
+                    </div>
+                    <div id="impactResults" aria-live="polite"></div>
+                </section>
             </div>
-            <section id="impactContext" aria-label="Impact overview" hidden>
-                <div class="impact-metrics" id="impactMetrics"></div>
-                <p id="impactLegend" class="legend" aria-label="Map legend"><span class="site">Site</span><span class="target">Target</span><span class="loss">Loss</span><span class="gain">Gain</span><span class="neutral">No change</span><span class="unmeasured">Not analyzed</span></p>
-                <p class="chart-note">Sampled visibility change, in percentage points.</p>
-            </section>
         </aside>
         <div class="analysis-column">
             <section id="dataPanel" aria-labelledby="data-title">
@@ -89,11 +100,11 @@
                     </div>
                     <div id="csvMenu" role="tabpanel" aria-labelledby="csvTab" hidden>
                         <section id="csvPanel" aria-label="Import numeric indicators">
-                            <label><span class="csv-file-caption">CSV File <span id="csvFileHint" class="chart-note">Requires latitude and longitude in WGS84.</span></span><input id="csvFile" type="file" accept=".csv,text/csv" aria-describedby="csvFileHint" /></label>
+                            <label><span class="csv-file-caption">CSV file <span id="csvFileHint" class="chart-note">Requires latitude and longitude in WGS84.</span></span><input id="csvFile" type="file" accept=".csv,text/csv" aria-describedby="csvFileHint" /></label>
                             <label>Aggregate <select id="csvAggregation"><option value="count">Count observations</option><option value="avg">Average numeric values</option><option value="sum">Sum numeric values</option></select></label>
                             <label>Numeric column <select id="csvValue"></select></label>
                             <label>Indicator label <input id="csvLabel" type="text" maxlength="80" /></label>
-                            <div class="actions"><button id="csvPreview" disabled>Check data</button><button id="csvApply" disabled>Add indicator</button></div>
+                            <div class="actions"><button id="csvPreview" disabled>Check data</button><button id="csvApply" class="primary" disabled>Add indicator</button></div>
                             <p id="csvReport" class="chart-note" role="status"></p>
                         </section>
                     </div>

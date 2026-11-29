@@ -23,6 +23,7 @@ it('keeps Urbane sticky names opaque when unselected and retains selection color
     })) };
     const plot = new AutkPlot(host, { type: 'table', collection, width: 200,
         attributes: { axis: ['label', 'a', 'b'] }, events: [PlotEvent.CLICK] });
+    expect(getComputedStyle(host.querySelector('table')!).fontFamily).toBe(getComputedStyle(document.body).fontFamily);
     const row = host.querySelector<HTMLTableRowElement>('tbody tr')!;
     const cell = row.querySelector<HTMLTableCellElement>('td')!;
     const scroller = host.querySelector<HTMLElement>('.autk-table-container')!;

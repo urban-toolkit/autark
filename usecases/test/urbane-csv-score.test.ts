@@ -5,7 +5,7 @@ import type { CsvIndicator } from '../src/urbane/csv-indicators';
 
 const run = vi.hoisted(() => vi.fn());
 vi.mock('@urban-toolkit/autk-compute', () => ({ ComputeGpgpu: class { run = run; }, ComputeRender: class {} }));
-import { computeScore } from '../src/urbane/compute';
+import { computeScore, SKY_EXPOSURE_FIELD } from '../src/urbane/compute';
 
 beforeEach(() => {
     run.mockImplementation(async ({ collection }) => collection);
@@ -28,4 +28,16 @@ it('sends imported normalized values and weights into the existing GPU score cal
     await computeScore(applyCsvIndicators(source, [indicator], 'neighborhoods'), ['noise'], [0.25], 0.25, [indicator], ['csv.upload1', 'compute.score']);
     expect(run.mock.calls.at(-1)![0].uniformArrays.weights).toEqual([0, 0, 0.5]);
     await expect(computeScore(source, ['noise'], [0], 0, [{ ...indicator, weight: NaN }])).rejects.toThrow(/finite/);
+});
+
+it('applies configured inversions to built-in score inputs', async () => {
+    const source: FeatureCollection = { type: 'FeatureCollection', features: [{
+        type: 'Feature', geometry: { type: 'Point', coordinates: [0, 0] },
+        properties: { sjoin: { count: { tree_norm: 0.25, noise_norm: 0.2 }, avg: { skyExposure_norm: 0.3 } } },
+    }] };
+    await computeScore(source, ['tree', 'noise'], [0.5, 0.5], 0, [], undefined,
+        new Set(['sjoin.count.tree', SKY_EXPOSURE_FIELD]));
+    expect(run.mock.calls.at(-1)![0].collection.features[0].properties.scoreInputs).toEqual([0.75, 0.2, 0.7]);
+    await computeScore(source, ['tree', 'noise'], [0.5, 0.5], 0, [], undefined, new Set());
+    expect(run.mock.calls.at(-1)![0].collection.features[0].properties.scoreInputs).toEqual([0.25, 0.2, 0.3]);
 });

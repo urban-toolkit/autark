@@ -3,10 +3,10 @@ import type { FeatureCollection } from 'geojson';
 import type { AutkDb } from '@urban-toolkit/autk-db';
 
 const map = vi.hoisted(() => ({ init: vi.fn(), loadCollection: vi.fn(), updateRenderInfo: vi.fn(), updateColorMap: vi.fn(),
-    updateThematic: vi.fn(), removeLayer: vi.fn(), draw: vi.fn(), fitBounds: vi.fn(), loadTiles: vi.fn(), getTileStats: vi.fn() }));
+    updateThematic: vi.fn(), removeLayer: vi.fn(), draw: vi.fn(), fitBounds: vi.fn(), setSelection: vi.fn(), loadTiles: vi.fn(), getTileStats: vi.fn() }));
 vi.mock('@urban-toolkit/autk-map', () => ({ AutkMap: class { constructor() { return map; } }, MapEvent: { CLICK: 'click' }, TILE_SOURCES: { osmLight: 'light' } }));
 
-import { IMPACT_CONTEXT, UrbaneMap } from '../src/urbane/map';
+import { IMPACT_CONTEXT, IMPACT_ROADS, UrbaneMap } from '../src/urbane/map';
 
 const canvas = {} as HTMLCanvasElement;
 const collection: FeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -76,6 +76,70 @@ describe('Urbane map modes', () => {
         map.getTileStats.mockReturnValue(null);
         expect(() => view.setBasemap(true)).toThrow(/vector map is still available/);
         expect(map.updateRenderInfo).not.toHaveBeenCalled();
+    });
+
+    it('colors road losses, gains, and unchanged segments with the building-impact palette and restores the roads toggle', () => {
+        const view = new UrbaneMap(canvas);
+        view.beginImpact(collection);
+        const roads: FeatureCollection = { type: 'FeatureCollection', features: ['0', '1', '2'].map(id => ({
+            type: 'Feature', properties: { urbaneRoadId: id }, geometry: { type: 'LineString', coordinates: [[0, 0], [10, 10]] },
+        })) };
+        const changes = [-25, 25, 0].map((delta, i) => ({ id: String(i), existing: 50, proposed: 50 + delta, delta }));
+        view.showSkyImpact(roads, changes, 'difference', true);
+        expect(map.updateRenderInfo).toHaveBeenLastCalledWith(IMPACT_ROADS, expect.objectContaining({ isClick: true }));
+        expect(map.updateRenderInfo).toHaveBeenCalledWith(IMPACT_CONTEXT, { isClick: false });
+        expect(map.updateThematic).toHaveBeenLastCalledWith(IMPACT_ROADS, expect.objectContaining({ collection: {
+            ...roads, features: roads.features.map((feature, i) => ({ ...feature, properties: { impact: ['Loss', 'Gain', 'No measured change'][i] } })),
+        } }));
+        const palettes = map.updateColorMap.mock.calls.filter(([id]) => [IMPACT_CONTEXT, IMPACT_ROADS].includes(id));
+        expect(palettes[0][1]).toEqual(palettes[1][1]);
+        expect(map.fitBounds).not.toHaveBeenCalled();
+        view.setRoads(true);
+        expect(map.updateRenderInfo).toHaveBeenLastCalledWith('table_osm_roads', { isSkip: true });
+        view.endImpact();
+        expect(map.removeLayer).toHaveBeenCalledWith(IMPACT_ROADS);
+        expect(map.updateRenderInfo).toHaveBeenCalledWith('table_osm_roads', { isSkip: false });
+        view.beginImpact(collection);
+        view.setRoads(false);
+        view.showSkyImpact(roads, changes, 'proposed', true);
+        expect(map.updateThematic.mock.calls.at(-1)?.[1].collection.features.every((feature: { properties: { impact: string } }) => feature.properties.impact === 'Not analyzed')).toBe(true);
+        view.showSkyImpact(undefined, [], 'existing', false);
+        expect(map.updateRenderInfo).toHaveBeenCalledWith('table_osm_roads', { isSkip: true });
+        expect(map.updateRenderInfo).toHaveBeenLastCalledWith(IMPACT_CONTEXT, { isClick: true });
+    });
+
+    it('applies a strict one-percentage-point threshold to both building and road map colors', () => {
+        const deltas = [-1.01, -1, -0.9, 0, 0.9, 1, 1.01];
+        const expected = ['Loss', ...Array(5).fill('No measured change'), 'Gain'];
+        const buildings: FeatureCollection = { type: 'FeatureCollection', features: deltas.map((_, i) => ({
+            type: 'Feature', properties: { building_id: String(i), urbaneRoadId: String(i) },
+            geometry: { type: 'Polygon', coordinates: [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]] },
+        })) };
+        const changes = deltas.map((delta, i) => ({ id: String(i), existing: 50, proposed: 50 + delta, delta }));
+        const view = new UrbaneMap(canvas);
+        view.beginImpact(buildings);
+        view.showImpact(buildings.features[0], buildings.features[0], undefined, 'difference', changes);
+        expect(map.updateThematic.mock.calls.at(-1)?.[1].collection.features.map((feature: { properties: { impact: string } }) => feature.properties.impact)).toEqual(expected);
+        const roads: FeatureCollection = { ...buildings, features: buildings.features.map(feature => ({ ...feature,
+            geometry: { type: 'LineString', coordinates: [[0, 0], [10, 10]] },
+        })) };
+        view.showSkyImpact(roads, changes, 'difference', true);
+        expect(map.updateThematic.mock.calls.at(-1)?.[1].collection.features.map((feature: { properties: { impact: string } }) => feature.properties.impact)).toEqual(expected);
+        expect(changes.map(change => change.delta)).toEqual(deltas);
+    });
+
+    it('highlights impacted buildings and roads without reframing the camera', () => {
+        const view = new UrbaneMap(canvas);
+        view.beginImpact(collection);
+        view.highlightImpact(0);
+        expect(map.setSelection).toHaveBeenLastCalledWith(IMPACT_CONTEXT, [0]);
+        view.highlightSkyImpact(1);
+        expect(map.setSelection).toHaveBeenLastCalledWith(IMPACT_ROADS, [1]);
+        view.highlightImpactSite();
+        expect(map.setSelection).toHaveBeenLastCalledWith('impact_site', [0]);
+        expect(map.setSelection).toHaveBeenCalledWith(IMPACT_CONTEXT, []);
+        expect(map.fitBounds).not.toHaveBeenCalled();
+        expect(map.draw).toHaveBeenCalledTimes(3);
     });
 
     it('uses a separate picking layer for impact context and restores building exploration on revert', () => {
