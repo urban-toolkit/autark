@@ -42,7 +42,7 @@ export const parallelCoordinates: PlotDefinition = {
             const domain = values.length === 0 ? scaleDomain?.('dimension', 'either', field) : undefined;
             if (domain ? typeof domain[0] === 'number' : values.every(v => !isNaN(Number(v)))) {
                 const extent = scaleDomain?.('dimension', 'numeric', field)
-                    ?? d3.extent(rows, row => Number(value(row, index)) || 0) as [number, number];
+                    ?? (values.length ? d3.extent(values, v => Number(v)) as [number, number] : [0, 1]);
                 return [field, { numeric: true, scale: d3.scaleLinear(extent, [height, 0]) }];
             }
             const manual = scaleDomain?.('dimension', 'categorical', field);
@@ -55,9 +55,11 @@ export const parallelCoordinates: PlotDefinition = {
         const x = d3.scalePoint(fields, [0, width]).padding(0.1);
         const yOf = (row: AutkDatum, field: string, index: number) => {
             const axis = scales.get(field)!;
-            return axis.numeric ? axis.scale(Number(value(row, index)) || 0) : axis.scale(String(value(row, index))) ?? 0;
+            const v = value(row, index);
+            if (v === null || v === undefined) return NaN;
+            return axis.numeric ? axis.scale(Number(v) || 0) : axis.scale(String(v)) ?? 0;
         };
-        const line = d3.line<[number, number]>();
+        const line = d3.line<[number, number]>().defined(([, y]) => Number.isFinite(y));
 
         group.selectAll('path.autkMark')
             .data(shown)
@@ -68,7 +70,7 @@ export const parallelCoordinates: PlotDefinition = {
             .append('title')
             .text(row => fields.map((field, index) => {
                 const v = value(row, index);
-                return `${axisLabels[index] ?? field}: ${scales.get(field)!.numeric ? d3.format('~s')(Number(v) || 0) : String(v)}`;
+                return `${axisLabels[index] ?? field}: ${v === null || v === undefined ? 'No data' : scales.get(field)!.numeric ? d3.format('~s')(Number(v) || 0) : String(v)}`;
             }).join('\n'));
 
         // One axis per attribute, each its own brush area.

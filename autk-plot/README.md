@@ -156,6 +156,8 @@ Compact scatterplots, bar charts, and line charts request fewer numeric ticks by
 
 For bar, line, and area charts, `ticks.x.label` receives the raw category or bucket key and overrides the default label and numeric format. Return `''` to leave a bar tick unlabeled or to omit a line or area tick. For example, `ticks: { x: { label: key => key === '2024-03-02' ? 'Launch day' : '' } }` labels only the launch bucket. Without a callback, date and timestamp buckets use short UTC labels such as `Mar 2`; timestamp spans of four days or less also show the hour, such as `Mar 2 06h`. Month and year buckets retain their keys. Labels do not change the data or selection keys.
 
+Parallel coordinates keep `null` and `undefined` axis values as gaps in a row's path, rather than placing them at zero. Missing values are excluded from the numeric domain and identified as **No data** in the tooltip.
+
 ### Manual scale domains
 
 Plots infer domains by default. Set `scales` to override only the channels you need. For example, this bar chart orders its categories and fixes the Y axis to `[0, 1]`:
