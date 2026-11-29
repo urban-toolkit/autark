@@ -73,6 +73,9 @@ export type { TileCredit, TileAttribution } from './attribution';
 /** Statistics types returned by `AutkMap.getTileStats` and `AutkMap.renderStats`. */
 export type { TileLayerStats } from './layer-tiles';
 export type { FrameStatsSnapshot } from './frame-stats';
+/** A drawing tool over the map: polygons, rectangles and arrows, reported as longitude and latitude. */
+export { RegionDrawer } from './region-drawer';
+export type { DrawTool, RegionDrawerOptions, RegionDrawerEvents } from './region-drawer';
 
 /** Layer state and configuration types exposed by the map API. */
 export type {

@@ -86,7 +86,7 @@ import { Renderer } from './renderer';
 import { Layer } from './layer';
 import { LayerManager } from './layer-manager';
 import { initialTileView } from './tile-view';
-import { crsToLonLat, isSupportedCrs } from '@urban-toolkit/autk-core';
+import { crsToLonLat, isSupportedCrs, lonLatToCrs } from '@urban-toolkit/autk-core';
 import { FrameStats } from './frame-stats';
 import type { FrameStatsSnapshot } from './frame-stats';
 import { TileLayer } from './layer-tiles';
@@ -277,6 +277,55 @@ export class AutkMap {
     /** Backing WebGPU canvas element. */
     get canvas(): HTMLCanvasElement {
         return this._canvas;
+    }
+
+    /**
+     * The longitude and latitude under a position on the canvas, where the view ray meets the ground plane
+     * (elevation 0; terrain is not followed). For tools that work on the map, such as drawing a region.
+     *
+     * @param px - Pixels from the canvas's left edge as displayed (`clientX - rect.left`).
+     * @param py - Pixels from the canvas's top edge as displayed (`clientY - rect.top`).
+     * @returns `[longitude, latitude]` in degrees, or `null` where the ray misses the ground: above the horizon of a
+     *   tilted view, or past the far plane.
+     * @example
+     * canvas.addEventListener('click', event => {
+     *     const rect = canvas.getBoundingClientRect();
+     *     console.log(map.screenToLonLat(event.clientX - rect.left, event.clientY - rect.top) ?? 'sky');
+     * });
+     */
+    screenToLonLat(px: number, py: number): [number, number] | null {
+        const rect = this._canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return null;
+        const x = px / rect.width, y = 1 - py / rect.height;
+        // A ray that does not point down never meets the ground; getGroundPoint would return a capped point instead.
+        const direction = this._camera.getWorldRayDirection(x, y);
+        if (!(direction[2] < -1e-6)) return null;
+        if (this._camera.getProjection() === 'perspective' && -this._camera.getEye()[2] / direction[2] > this._camera.getFar()) return null;
+        const [gx, gy] = this._camera.getGroundPoint(x, y, Number.MAX_VALUE);
+        const [ox, oy] = this._layerManager.origin;
+        const lonLat = crsToLonLat(this._workspaceCrs, gx + ox, gy + oy);
+        return lonLat.every(Number.isFinite) ? lonLat : null;
+    }
+
+    /**
+     * The position on the canvas of a longitude and latitude on the ground plane (elevation 0): the inverse of
+     * {@link screenToLonLat}. Tools use it to draw geographic points over the map as the view changes.
+     *
+     * @param longitude - Degrees.
+     * @param latitude - Degrees.
+     * @returns `[px, py]` in pixels from the canvas's top-left corner as displayed, possibly outside the canvas, or
+     *   `null` for a point behind the camera.
+     */
+    lonLatToScreen(longitude: number, latitude: number): [number, number] | null {
+        const rect = this._canvas.getBoundingClientRect();
+        const [wx, wy] = lonLatToCrs(this._workspaceCrs, longitude, latitude);
+        const [ox, oy] = this._layerManager.origin;
+        const x = wx - ox, y = wy - oy;
+        const m = this._camera.getViewProjectionMatrix();   // column-major
+        const cx = m[0] * x + m[4] * y + m[12], cy = m[1] * x + m[5] * y + m[13], cw = m[3] * x + m[7] * y + m[15];
+        if (!(cw > 1e-9)) return null;
+        const screen: [number, number] = [(cx / cw + 1) / 2 * rect.width, (1 - cy / cw) / 2 * rect.height];
+        return screen.every(Number.isFinite) ? screen : null;
     }
 
     /** Map UI controller. */
