@@ -163,6 +163,25 @@ const step = (time: number) => {
   if (t < 1) requestAnimationFrame(step);
 };
 requestAnimationFrame(step);`;
+        case 'I04': return `import { AutkMap, RegionDrawer } from '@urban-toolkit/autk-map';
+
+const canvas = document.querySelector('canvas')!;   // inside a position: relative element
+const map = new AutkMap(canvas, { crs: 'EPSG:3857' });
+await map.init();
+const zones = await fetch('/data/taxi-gallery-zones.geojson').then(response => response.json());
+map.loadCollection('zones', { collection: zones, sourceCrs: 'EPSG:4326' });
+map.fitBounds();
+map.draw();
+
+const drawer = new RegionDrawer(map, canvas.parentElement!, { color: () => '#c2410c' });
+drawer.events.on('region', ({ ring }) => {
+  map.loadCollection(\`region-\${Date.now()}\`, {
+    collection: { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } }] },
+    sourceCrs: 'EPSG:4326',
+  });
+  map.draw();
+});
+drawer.setTool('polygon');   // click vertices; double-click, Enter, or the first vertex finishes`;
         case 'S01': return `${DB_MAP.replace("import { AutkMap }", "import { ColorMapDomainStrategy, ColorMapInterpolator } from '@urban-toolkit/autk-core';\nimport { AutkMap }")}
 await db.loadGeojson({ geojsonFileUrl: '/data/berlin-ortsteile.geojson', outputTableName: 'ortsteile' });
 const ortsteile = await db.getLayer('ortsteile');

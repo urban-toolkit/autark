@@ -60,6 +60,12 @@ const step = () => {
   requestAnimationFrame(step);
 };
 requestAnimationFrame(step);`;
+        case 'I04': return `const drawer = new RegionDrawer(map, canvas.parentElement!);
+drawer.events.on('region', ({ ring }) => console.log('region', ring));   // [[lon, lat], ...]
+drawer.events.on('arrow', ({ from, to }) => console.log('arrow', from, to));
+drawer.setTool('polygon');   // 'none' gives the pointer back to the map
+
+const [lon, lat] = map.screenToLonLat(120, 80);   // any canvas position`;
         case 'S01': return variant === 'category'
             ? `// Explicit color per category, in domain order.
 map.updateColorMap('ortsteile', { colorMap: {
