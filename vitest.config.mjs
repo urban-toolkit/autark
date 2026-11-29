@@ -7,6 +7,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@urban-toolkit/autk-core': fileURLToPath(new URL('./autk-core/src/index.ts', import.meta.url)),
+      // Tests run before any package build in CI: resolve this package from source too.
+      '@urban-toolkit/autk-compute': fileURLToPath(new URL('./autk-compute/src/index.ts', import.meta.url)),
     },
   },
   test: {
