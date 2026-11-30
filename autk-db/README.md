@@ -24,6 +24,8 @@ The toolkit is available as the umbrella package `@urban-toolkit/autk` or as ind
 * `@urban-toolkit/autk-map`: WebGPU-based 2D/3D vector map visualization library.
 * `@urban-toolkit/autk-plot`: D3.js-based plotting library for linked urban data views.
 
+ESM, CommonJS, and classic browser-script builds are supported. See [package formats and loading instructions](https://github.com/urban-toolkit/autark/blob/main/.doc/PACKAGE-FORMATS.md). For browser scripts, load `autk-core.umd.cjs` before `autk-db.umd.cjs`, and deploy the DuckDB WASM/worker sidecars with DB; the globals are `autkCore` and `autkDb`.
+
 ## @urban-toolkit/autk-db
 
 `@urban-toolkit/autk-db` provides an in-browser spatial database built on DuckDB-Wasm and its spatial extension. It helps applications load urban datasets, organize them into workspaces, run spatial joins and custom SQL queries, and export layers as GeoJSON for use with `autk-map`, `autk-plot`, or other tools.

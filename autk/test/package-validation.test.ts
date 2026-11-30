@@ -17,12 +17,25 @@ beforeEach(() => {
       version: '1.0.0',
       files: ['dist'],
       types: './dist/index.d.ts',
-      exports: { '.': { types: './dist/index.d.ts', default: './dist/index.js' } },
+      exports: { '.': { types: './dist/index.d.ts', default: './dist/index.js' }, './umd': `./dist/${name}.umd.cjs` },
+      dependencies: {
+        ...(name !== 'autk' ? { '@types/geojson': '^7946.0.16' } : {}),
+        ...(name !== 'autk-core' && name !== 'autk' ? { '@urban-toolkit/autk-core': '1.0.0' } : {}),
+        ...(name === 'autk-db' ? { '@duckdb/duckdb-wasm': '1.33.1-dev57.0', 'apache-arrow': '^17.0.0' } : {}),
+      },
     }));
     writeFileSync(resolve(dir, 'dist/index.js'), 'export {};\n');
     writeFileSync(resolve(dir, 'dist/index.d.ts'), 'export {};\n');
+    writeFileSync(resolve(dir, 'dist', `${name}.js`), "export * from '@urban-toolkit/autk-core';\n");
+    writeFileSync(resolve(dir, 'dist', `${name}.umd.cjs`), "module.exports = require('@urban-toolkit/autk-core');\n");
     if (name === 'autk-db') {
-      for (const asset of ['browser.js', 'duckdb-mvp.wasm', 'duckdb-browser-mvp.worker.js', 'duckdb-eh.wasm', 'duckdb-browser-eh.worker.js']) {
+      writeFileSync(resolve(dir, 'dist/browser.js'), "export * from '@urban-toolkit/autk-core';\n");
+      writeFileSync(resolve(dir, 'dist/node.js'), "export * from '@urban-toolkit/autk-core';\n");
+      const duckdb = resolve(dir, 'node_modules/@duckdb/duckdb-wasm');
+      mkdirSync(resolve(duckdb, 'dist'), { recursive: true });
+      writeFileSync(resolve(duckdb, 'package.json'), JSON.stringify({ main: './dist/duckdb-node.cjs', dependencies: { 'apache-arrow': '^17.0.0' } }));
+      writeFileSync(resolve(duckdb, 'dist/duckdb-node.cjs'), '');
+      for (const asset of ['duckdb-mvp.wasm', 'duckdb-browser-mvp.worker.js', 'duckdb-eh.wasm', 'duckdb-browser-eh.worker.js']) {
         writeFileSync(resolve(dir, 'dist', asset), '');
       }
     }
@@ -34,6 +47,56 @@ afterEach(() => {
 });
 
 describe('published package dependencies', () => {
+  it('requires a browser-script export', () => {
+    const file = resolve(root, 'autk-core/package.json');
+    const manifest = JSON.parse(readFileSync(file, 'utf8'));
+    delete manifest.exports['./umd'];
+    writeFileSync(file, JSON.stringify(manifest));
+    const result = spawnSync(process.execPath, [validator], { cwd: root, encoding: 'utf8' });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('missing browser-script entry');
+  });
+
+  it('requires direct public GeoJSON type dependencies', () => {
+    const file = resolve(root, 'autk-core/package.json');
+    const manifest = JSON.parse(readFileSync(file, 'utf8'));
+    delete manifest.dependencies['@types/geojson'];
+    writeFileSync(file, JSON.stringify(manifest));
+    const result = spawnSync(process.execPath, [validator], { cwd: root, encoding: 'utf8' });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('direct @types/geojson dependency');
+  });
+
+  it.each(['autk-map.js', 'autk-map.umd.cjs'])('rejects %s without external core', file => {
+    writeFileSync(resolve(root, 'autk-map/dist', file), 'export {};');
+    const result = spawnSync(process.execPath, [validator], { cwd: root, encoding: 'utf8' });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain(`${file} must reference external shared core`);
+  }, 30_000);
+
+  it.each([
+    ['@duckdb/duckdb-wasm', '^1.33.1-dev57.0', 'exact reviewed version'],
+    ['apache-arrow', '^21.2.0', 'direct Arrow major must match DuckDB'],
+  ])('rejects incompatible %s metadata', (dependency, version, message) => {
+    const file = resolve(root, 'autk-db/package.json');
+    const manifest = JSON.parse(readFileSync(file, 'utf8'));
+    manifest.dependencies[dependency] = version;
+    writeFileSync(file, JSON.stringify(manifest));
+    const result = spawnSync(process.execPath, [validator], { cwd: root, encoding: 'utf8' });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain(message);
+  }, 30_000);
+
+  it('rejects dependencies between functional packages', () => {
+    const file = resolve(root, 'autk-map/package.json');
+    const manifest = JSON.parse(readFileSync(file, 'utf8'));
+    manifest.dependencies['@urban-toolkit/autk-db'] = '1.0.0';
+    writeFileSync(file, JSON.stringify(manifest));
+    const result = spawnSync(process.execPath, [validator], { cwd: root, encoding: 'utf8' });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('functional packages must remain independent');
+  }, 30_000);
+
   it.each(['0.9.0', 'workspace:*', 'file:../autk-core'])('rejects mismatched internal dependency %s', version => {
     const file = resolve(root, 'autk-map/package.json');
     const manifest = JSON.parse(readFileSync(file, 'utf8'));

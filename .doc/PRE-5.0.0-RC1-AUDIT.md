@@ -4,7 +4,7 @@
 
 **Date:** November 29, 2026 (follow-up codebase verification added November 30, 2026).
 
-**Decision:** **No-go for RC publication until the three remaining Must fix findings below (R1, R2, R4) are resolved.**
+**Decision:** **No-go for RC publication until the two remaining Must fix findings below (R2, R4) are resolved.**
 
 **Maintenance:** Resolved findings and merged PRs have been removed from the outstanding work below. Original finding IDs are retained; the verification results describe the original audit unless stated otherwise.
 
@@ -18,9 +18,8 @@ The existing engineering checks are strong: builds, types, unit/integration test
 
 Nevertheless, green tests currently miss important public-release problems:
 
-1. Built modules duplicate shared core runtime state and all declared dependencies: a custom CRS registered through core is rejected by the built map package, while manifests double-list bundled dependencies and miss direct `@types/geojson` declarations.
-2. The release machinery intentionally accepts only stable versions, cannot safely publish an RC under a separate tag, and has `HEAD^` and late release-notes validation hazards.
-3. SQL identifiers, expressions, and raw-query boundaries across `autk-db` are broadly unquoted or bypassable; an injected workspace name executed additional statements in a disposable database, and even documented hyphenated names fail to parse.
+1. The release machinery intentionally accepts only stable versions, cannot safely publish an RC under a separate tag, and has `HEAD^` and late release-notes validation hazards.
+2. SQL identifiers, expressions, and raw-query boundaries across `autk-db` are broadly unquoted or bypassable; an injected workspace name executed additional statements in a disposable database, and even documented hyphenated names fail to parse.
 
 Other concrete issues involve database resource ownership and global raster-store collisions, raster nullability, plot state mutation and listener leaks, missing public type exports across all five source packages, deployment-specific asset loading, error contracts, Node.js runtime failures (`HttpCache` and worker module mode), and `AutkMap` GPU device-loss poisoning and teardown races.
 
@@ -43,42 +42,11 @@ Environment: Node **26.13.0**, npm **12.2.2**, macOS, Chrome **158.0.8127.37**, 
 | `tsc --noUnusedLocals --noUnusedParameters --noEmit --skipLibCheck` for each source package | Passed for core, db, map, compute, plot |
 | Static relative-import/re-export reachability from source entry points | 253 TypeScript files scanned; only `duckdb-node.ts` outside the ordinary index graph, intentionally selected by the Node build |
 | `npm audit --json` against the installed lockfile | **0 known advisories**; not a complete security or license audit |
-| Targeted probes | Confirmed the CRS split, SQL identifier issue, compute type-export gap, failed plot-update behavior, and Node invocation limitation described below |
+| Targeted probes | Confirmed the SQL identifier issue, compute type-export gap, failed plot-update behavior, and Node invocation limitation described below |
 
 The expected DuckDB `TopologyException` printed by the precision regression remained a passing negative test, not a failure. Browser/GPU coverage above is not an assertion that every map-specific GPU fixture or every gallery page was visually exercised during this audit.
 
 ## Must fix before RC publication
-
-### R1 — Shared core and runtime dependencies are bundled into dependent packages, splitting runtime registries and duplicating manifests
-
-**Priority:** P1. **Confidence:** reproduced in built artifacts.
-
-**Evidence:** `autk-map/vite.config.js` aliases core to sibling source and does not externalize it. The compute (`autk-compute/vite.config.ts`) and plot (`autk-plot/vite.config.js`) configurations likewise alias core; the DB build (`autk-db/vite.config.ts:78`) externalizes only `@duckdb/duckdb-wasm`, not core. `autk-core/src/crs.ts:19–36` owns the registration state through its bundled Proj4 instance. `autk-map/src/api.ts:104–108` explicitly promises names registered through core's `registerCrs()`.
-
-Follow-up packaging checks confirmed that this extends to **all** runtime `dependencies` across the five source packages:
-
-- `autk-core`, `autk-map`, `autk-plot`, and `autk-compute` have zero external imports in `dist/` (bundling `proj4`, `@turf/turf`, `d3`, `gl-matrix`, `earcut`, `rbush`, `@kninnug/constrainautor`, and `@urban-toolkit/autk-core`) while still listing them in `package.json` `dependencies`. `autk-plot/dist/autk-plot.js` is already 553 kB.
-- `autk-db` bundles `@urban-toolkit/autk-core`, `@osmix/pbf`, `@turf/turf`, `apache-arrow`, and `geotiff` while declaring them in `dependencies`, and copies 75.4 MB of DuckDB WASM/worker assets into `dist/` while also depending on `@duckdb/duckdb-wasm`.
-- `autk-db/package.json:48–52` pins `"@duckdb/duckdb-wasm": "^1.33.1-dev57.0"` (a caret-ranged `dev` prerelease) and `"apache-arrow": "^21.2.0"` while `@duckdb/duckdb-wasm` depends on `apache-arrow@^17.0.0`.
-- All five source packages import `'geojson'` in reachable published `.d.ts` files, yet none lists `@types/geojson` in `dependencies` (and `autk-plot/package.json` omits it even from `devDependencies`). CI currently masks this because `test-packages.mjs` installs all six tarballs into one flat `node_modules` where `@turf/turf` hoists `@types/geojson`; strict package managers (pnpm, Yarn PnP) or single-package installs can fail typechecking.
-- `autk-core`, `autk-map`, `autk-plot`, and `autk-compute` emit UMD bundles with hyphenated `lib.name` (`'autk-map'`, etc.) and no `rollupOptions.output.globals`; externalizing `@urban-toolkit/autk-core` requires either configuring explicit UMD globals or aligning on ESM-only builds like `autk-db` and `autk`.
-
-The following probe succeeded in core and failed in the built map:
-
-```js
-import { registerCrs, createCoordinateTransform } from './autk-core/dist/autk-core.js';
-import { AutkMap } from './autk-map/dist/autk-map.js';
-registerCrs('AUTARK:AUDIT_LOCAL', '+proj=utm +zone=18 +datum=WGS84 +units=m +no_defs');
-createCoordinateTransform('EPSG:4326', 'AUTARK:AUDIT_LOCAL')([-74, 40.7]); // succeeds
-new AutkMap({}, { crs: 'AUTARK:AUDIT_LOCAL', showUi: false });
-// Unsupported workspace CRS. Validation fails before the dummy canvas is used.
-```
-
-**Impact:** consumers follow the documented API but different modules disagree about registered coordinate systems (and cross-package `instanceof` checks such as `Camera`/`EventEmitter` can diverge). Double-shipping bundled dependencies bloats installs and risks version splits, while missing `@types/geojson` breaks strict-layout consumers. Workspace/source-alias tests and flat import-only consumer tests do not catch these failures.
-
-**Required action:** establish one runtime ownership policy for core and its dependencies. Externalize `@urban-toolkit/autk-core` (and align bundled vs declared `dependencies`) in published module builds; add `@types/geojson` to `dependencies` wherever published `.d.ts` files import `'geojson'`; review the `@duckdb/duckdb-wasm` prerelease pin and Arrow v17/v21 split; and explicitly decide/document the standalone UMD loading contract (globals vs ESM-only). Preserve correct declarations and test all supported entry formats and isolated single-package installs.
-
-**Acceptance:** install the six tarballs outside the monorepo (both together and per-package under strict dependency isolation); register a custom CRS once through core/umbrella, then ingest data and initialize the map with it successfully. Include both named and PROJ/WKT paths. Verify the umbrella does not create another registry.
 
 ### R2 — Stable-only release automation cannot produce the requested RC safely
 
@@ -95,7 +63,7 @@ new AutkMap({}, { crs: 'AUTARK:AUDIT_LOCAL', showUi: false });
 - Follow-up checks also identified additional release-pipeline hazards:
   - `release.mjs:167` and `.github/scripts/resolve-release-run.mjs:15,21` compare `head_sha` only against `head_sha^`. A multi-commit push to `main` (e.g., version bump followed by a release-notes or fixup commit) makes `selectReleasePackages` see no version diff and silently skip the release.
   - `release.mjs:192` reads `.doc/RELEASE-${version}.md` only during `finalize` — *after* all six packages have already been approved with 2FA and become immutable on npm.
-  - `.github/scripts/validate-packages.mjs:77,86–93` scans only `dist/browser.js` for Node built-in leaks (skipping the 30+ code-split `dist/db-vendor-*.js` chunks) and only matches `from '...'` in `.d.ts` escape checks (missing inline `import('...')` types and `/// <reference path="..." />`).
+  - `.github/scripts/validate-packages.mjs:77,86–93` scans only `dist/browser.js` for Node built-in leaks, not other browser artifacts such as UMD output or emitted chunks and only matches `from '...'` in `.d.ts` escape checks (missing inline `import('...')` types and `/// <reference path="..." />`).
   - `.github/scripts/esm-declarations.mjs:19` uses `!extname(path)`, which would skip rewriting relative imports for dotted filenames such as `./foo.types`.
 
 **Impact:** changing versions by hand is insufficient. Bypassing the initial guard still leaves incorrect dist-tag/finalization behavior. A candidate must not replace the stable release that normal npm users install, and a missing release-notes file or multi-commit push can silently abort or break finalization after npm publication.
@@ -269,12 +237,12 @@ These are public-contract decisions to settle before freezing 5.0.0, not all imp
 | Collection updates | Plot `updateCollection`; map load/update thematic/raster; DB table replacement | Define replacement versus value-only update and failure atomicity; do not pretend these operations are interchangeable |
 | Identifier/config shape | DB uses `outputTableName`/`layerType`/`geojsonObject`; map uses layer `id`/`type`/`collection`; plot and compute use `collection` | Publish a shared terminology table; converge new APIs where meanings actually match, not by silently renaming established fields |
 | Attribute paths | DB aggregate columns omit the properties prefix; map thematic examples use `properties.*`; plot bindings are properties-relative | Explicitly document path roots with equivalent examples; use distinct types/names if needed. Similar strings are not currently universally interchangeable |
-| CRS | DB GeoJSON input defaults and map workspace-coordinate defaults differ intentionally | Preserve the useful DB→map workflow, clearly mark raw WGS84 input, and repair registry identity (R1) |
+| CRS | DB GeoJSON input defaults and map workspace-coordinate defaults differ intentionally | Preserve the useful DB→map workflow and clearly mark raw WGS84 input; keep cross-package registry and ingestion regressions in the consumer gates |
 | Layer preparation | Polygon/building builders are shared, but polyline representations and mesh assembly remain separate in map and compute | Preserve cross-module default-geometry parity tests; consolidate genuinely common preparation incrementally without changing public APIs. Default-width agreement does not imply identical joins/caps or support for map-only building fallbacks, width overrides, or terrain in compute |
 | Rasters | Null-geometry compact collections are intentional | Fix the DB return type (R6); preserve extent/band semantics rather than inferring vector geometry |
 | Return/error behavior | DB metadata/results, map imperative void, compute returned collections, plot instance mutation | Standardize terminology and failure guarantees, not all return values (R7/R10) |
 | Advanced surfaces | Map exports renderer/layer manager/layer/UI; plot exports base classes and registration/provenance utilities | Decide stability tiers and ownership responsibilities before 5.0.0. No evidence establishes that these exports are dead code |
-| Supported environments | Root pins modern tooling; consumer manifests lack an explicit supported runtime policy | Separate build-tool minimums from browser, Node, TypeScript, UMD, worker, WASM, and CSP compatibility claims; test the chosen matrix |
+| Supported environments | Build tooling and consumer runtimes have separate documented requirements in `.doc/PACKAGE-FORMATS.md` | Keep browser, Node, TypeScript, UMD, worker, WASM, and CSP compatibility claims aligned with the tested matrix |
 
 ## Legacy and dead-code findings
 
@@ -322,7 +290,6 @@ The four remaining PRs below were reviewed in the November 30, 2026 snapshot aga
 ### Cross-PR dependencies and interactions with audit findings
 
 - **Branch stacking (`#151` includes `#150`):** PR `#151` has 3 commits and embeds PR `#150`'s entire 4-file `autk-core` diff verbatim. Squash-merging or revising `#150` will create conflicts in `#151` unless `#151` is rebased afterward; merging `#151` directly supersedes `#150`. Both `#151` and `#152` also touch `gallery/catalog.ts`, `gallery/code.ts`, and `gallery/source.ts` (different hunks, clean today).
-- **Interaction with R1 (bundled `autk-core`):** PR `#152` adds `AutkMap.screenToLonLat` / `lonLatToScreen` calling `crsToLonLat` / `lonLatToCrs` from `@urban-toolkit/autk-core`, and `RegionDrawer` imports `EventEmitter` from `autk-core`. Until R1 externalizes `autk-core`, custom CRSs registered via core will still fail in those new map methods in built artifacts. (`#151` uses `import type` only from `autk-core`, so it avoids runtime class duplication.)
 - **Interaction with R4 (`rawQuery` & SQL quoting):** PR `#151` explicitly follows R4 by quoting column names with `sqlIdentifier`, **but** introduces a direct clash with `RawQueryUseCase.validateQuery()` (`autk-db/src/use-cases/raw-query/use-case.ts:54–55`): any layout column whose name matches the 8-word denylist (`update`, `delete`, `create`, `insert`, `alter`, `drop`, `truncate`, `replace`) is quoted by `selectionSql` (e.g., `"delete" IN (1)`) and then **rejected by `db.rawQuery()` with `NonSelectQueryError`**. PR `#151`'s DuckDB tests ran against `conn.query()` directly rather than `AutkDb.rawQuery()`, so this clash was not caught.
 - **Interaction with R5 (DB cleanup):** Gallery example `A09` (`gallery/src/autk-map/named-selection-sql.ts:923`) instantiates `new AutkDb()` with no disposal hook, matching the missing lifecycle contract in R5.
 
@@ -388,10 +355,10 @@ The four remaining PRs below were reviewed in the November 30, 2026 snapshot aga
 
 Use **`5.0.0-rc.1`** as the npm version and **RC01** as the human-readable label. `5.0.0-rc.01` is invalid SemVer because a numeric prerelease identifier cannot have a leading zero.
 
-1. **Resolve release blockers:** R1, R2, and R4, plus explicit decisions/owners for R5–R11 and R14–R15. Prefer fixing DB lifecycle/raster-store isolation (R5), nullability (R6), plot rollback/leaks (R7), Node `HttpCache` (R11), and map device-loss/teardown races (R14) before broad candidate testing.
+1. **Resolve release blockers:** R2 and R4, plus explicit decisions/owners for R5–R11 and R14–R15. Prefer fixing DB lifecycle/raster-store isolation (R5), nullability (R6), plot rollback/leaks (R7), Node `HttpCache` (R11), and map device-loss/teardown races (R14) before broad candidate testing.
 2. **Triage remaining PRs (`#150`–`#152`, `#154`) and freeze public contracts:** merge `#154` once its `style.radius: 0` contract is confirmed before RC01; hold `#150`–`#152` until their API disagreements (ID types, CRS/geometry-column model, `rawQuery` denylist clash, event/lifecycle conventions) and implementation bugs (`samePlace` hash equality, 60fps rAF polling, input/camera edge cases) are resolved—or defer them to post-5.0.0 minor releases. Freeze shared terminology, stable exports, environment support, error/state guarantees, lifecycle, and migration examples. Record breaking changes in `.doc/RELEASE-5.0.0-rc.1.md` and the eventual stable release notes.
 3. **Implement the prerelease lane:** all six versions/internal references exactly `5.0.0-rc.1`; a non-latest npm tag; a GitHub prerelease using the umbrella tag; retain provenance, manual approval, integrity checks, and verified artifact reuse. Validate release notes existence before staging and remove the fragile `HEAD^`-only release diff assumption. Keep release authorization disabled until explicitly approved.
-4. **Extend consumer regressions:** custom CRS across package boundaries and strict per-package installs (`@types/geojson`); nullable raster typing; exported option/return types across all five packages; actual Node DB startup, `HttpCache` (without shimming `self`), and cleanup; rejected-update rollback and hover/listener cleanup; map device-loss and `init()`/`destroy()` races; non-local browser assets; CommonJS/ESM promises matching supported formats.
+4. **Extend consumer regressions:** nullable raster typing; exported option/return types across all five packages; actual Node DB startup, `HttpCache` (without shimming `self`), and cleanup; rejected-update rollback and hover/listener cleanup; map device-loss and `init()`/`destroy()` races; non-local browser assets; CommonJS/ESM promises matching supported formats.
 5. **Verify the exact candidate from a clean environment:** CI-pinned tool versions, clean install, lint/types/build, full Vitest, full plot browser suite, compute and relevant map GPU fixtures, all six packed tarballs, and isolated consumers with no aliases or workspace links.
 6. **Manually exercise representative applications:** installation through umbrella and independent packages, cold-start gallery, CSV import, linked selections, imagery/terrain, raster data, and Urbane baseline/proposal comparisons. Test rejected operations, reload/disposal, and constrained network/CSP conditions as well as happy paths.
 7. **Publish only after explicit authorization:** stage/approve the exact verified tarballs; verify all six registry versions, prerelease tag, Git tags, integrity, provenance, and GitHub prerelease status. Do not move stable `latest`.

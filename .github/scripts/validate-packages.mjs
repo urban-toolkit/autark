@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import semver from 'semver';
 import path from 'node:path';
 
 const rootDir = process.cwd();
@@ -36,8 +38,32 @@ for (const dir of packageDirs) {
     if (manifests.has(name) && version !== manifests.get(name).version) {
       fail(`${dir}: ${name} must match workspace version ${manifests.get(name).version}, got ${version}`);
     }
+    if (manifests.has(name) && dir !== 'autk' && (name !== '@urban-toolkit/autk-core' || dir === 'autk-core')) {
+      fail(`${dir}: functional packages must remain independent; only dependencies on shared core are allowed`);
+    }
     if (/^(?:file:|link:|workspace:)/.test(version)) {
       fail(`${dir}: dependency ${name} uses unpublished local reference ${version}`);
+    }
+  }
+  if (!manifest.exports?.['./umd']) fail(`${dir}: missing browser-script entry`);
+  if (dir !== 'autk' && !manifest.dependencies?.['@types/geojson']) {
+    fail(`${dir}: published GeoJSON declarations require a direct @types/geojson dependency`);
+  }
+  if (dir !== 'autk' && dir !== 'autk-core') {
+    const files = dir === 'autk-db' ? ['browser.js', 'node.js', 'autk-db.umd.cjs'] : [`${dir}.js`, `${dir}.umd.cjs`];
+    for (const file of files) {
+      const code = readFileSync(path.join(packageDir, 'dist', file), 'utf8');
+      if (!/(?:from\s*|require\()(['"])@urban-toolkit\/autk-core\1/.test(code)) {
+        fail(`${dir}: ${file} must reference external shared core`);
+      }
+    }
+  }
+  if (dir === 'autk-db') {
+    if (!semver.valid(manifest.dependencies['@duckdb/duckdb-wasm'])) fail('autk-db: DuckDB must use an exact reviewed version');
+    const require = createRequire(manifestPath);
+    const duckdb = JSON.parse(readFileSync(path.resolve(path.dirname(require.resolve('@duckdb/duckdb-wasm')), '../package.json'), 'utf8'));
+    if (semver.minVersion(manifest.dependencies['apache-arrow']).major !== semver.minVersion(duckdb.dependencies['apache-arrow']).major) {
+      fail('autk-db: direct Arrow major must match DuckDB');
     }
   }
   const exportTargets = [...collectTargets(manifest.exports)];

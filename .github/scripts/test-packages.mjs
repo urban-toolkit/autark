@@ -3,9 +3,11 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { build } from 'vite';
+import { testPackageIsolation } from './test-package-isolation.mjs';
+import { testBrowserPackages } from './test-package-browser.mjs';
 
 const root = process.cwd();
-const artifacts = resolve(process.argv[2] ?? '.cache/npm-release');
+const artifacts = resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? '.cache/npm-release');
 const manifest = JSON.parse(readFileSync(resolve(artifacts, 'manifest.json'), 'utf8'));
 const consumer = mkdtempSync(resolve(tmpdir(), 'autark-consumer-'));
 try {
@@ -44,12 +46,13 @@ try {
         // @ts-expect-error A broken re-export can silently turn the enum into any.
         const untyped: symbol = ColorMapDomainStrategy;
     `);
+    writeFileSync(resolve(consumer, 'commonjs.cts'), specifiers.map((name, i) => `import pkg${i} = require('${name}'); export { pkg${i} };`).join('\n'));
     for (const [module, moduleResolution] of [['ESNext', 'Bundler'], ['Node16', 'Node16'], ['NodeNext', 'NodeNext']]) {
         console.log(`Checking isolated package types with ${moduleResolution} resolution.`);
         writeFileSync(resolve(consumer, 'tsconfig.json'), JSON.stringify({
             compilerOptions: { target: 'ES2022', module, moduleResolution, strict: true,
                 noEmit: true, skipLibCheck: false, types: [], ignoreDeprecations: '6.0' },
-            include: ['index.ts', 'types.ts'],
+            include: ['index.ts', 'types.ts', ...(moduleResolution === 'Bundler' ? [] : ['commonjs.cts'])],
         }));
         execFileSync(process.execPath, [resolve(root, 'node_modules/typescript/bin/tsc'), '-p', resolve(consumer, 'tsconfig.json')], {
             cwd: consumer, stdio: 'inherit',
@@ -57,6 +60,13 @@ try {
     }
     writeFileSync(resolve(consumer, 'node.mjs'), `
         import { strict as assert } from 'node:assert';
+        import { createRequire } from 'node:module';
+        const require = createRequire(import.meta.url);
+        for (const name of ${JSON.stringify(specifiers)}) {
+            const imported = await import(name);
+            const required = require(name);
+            for (const key of Object.keys(imported)) assert.equal(imported[key], required[key], name + ': ' + key);
+        }
         import { ColorMap } from '@urban-toolkit/autk-core';
         import { AutkDb } from '@urban-toolkit/autk-db';
         import { ComputeGpgpu } from '@urban-toolkit/autk-compute';
@@ -69,8 +79,24 @@ try {
         assert.equal(core.ColorMap, ColorMap);
         assert.equal(db.AutkDb, AutkDb);
         assert.equal(compute.ComputeGpgpu, ComputeGpgpu);
+        core.registerCrs('AUTARK:CONSUMER', '+proj=utm +zone=18 +datum=WGS84 +units=m +no_defs');
+        assert.equal(require('@urban-toolkit/autk-core').isSupportedCrs('AUTARK:CONSUMER'), true);
+        assert(core.reprojectPosition([-74, 40.7], 'EPSG:4326', 'AUTARK:CONSUMER').every(Number.isFinite));
+        const instance = new AutkDb();
+        try {
+            await instance.init();
+            await instance.setWorkspace('consumer', { crs: '+proj=utm +zone=18 +datum=WGS84 +units=m +no_defs', precisionGrid: 0.01 });
+            await instance.loadGeojson({ outputTableName: 'points', sourceCrs: 'EPSG:4326', layerType: 'points',
+                geojsonObject: { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [-74, 40.7] } }] } });
+            const output = await instance.getLayer('points');
+            const expected = core.reprojectPosition([-74, 40.7], 'EPSG:4326', 'AUTARK:CONSUMER');
+            assert(output.features[0].geometry.coordinates.every((value, i) => Math.abs(value - expected[i]) < 0.1));
+        } finally {
+            await instance.conn?.close();
+            await instance.db?.terminate();
+        }
     `);
-    execFileSync(process.execPath, [resolve(consumer, 'node.mjs')], { cwd: consumer, stdio: 'inherit' });
+    execFileSync(process.env.AUTK_TEST_NODE ?? process.execPath, [resolve(consumer, 'node.mjs')], { cwd: consumer, stdio: 'inherit' });
     const bundle = await build({ root: consumer, configFile: false,
         build: {
             outDir: resolve(consumer, 'dist'),
@@ -78,6 +104,7 @@ try {
             rolldownOptions: {
                 input: resolve(consumer, 'index.ts'),
                 output: {
+                    strictExecutionOrder: true,
                     codeSplitting: {
                         groups: [{ name: 'dependencies', test: /[\\/]node_modules[\\/]/,
                             maxSize: 350_000, entriesAware: true }],
@@ -93,7 +120,9 @@ try {
             }
         }
     }
-    console.log('Isolated package types, Node imports, and browser bundle passed.');
+    if (process.argv.includes('--browser')) await testBrowserPackages(root, consumer, manifest);
+    console.log('Isolated ESM/CommonJS types, shared runtime, DB startup, and browser bundle passed.');
 } finally {
     rmSync(consumer, { recursive: true, force: true });
 }
+testPackageIsolation(root, artifacts, manifest, process.argv.includes('--pnpm') ? 'pnpm' : 'npm');

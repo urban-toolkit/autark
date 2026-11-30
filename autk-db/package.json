@@ -16,27 +16,35 @@
     "dist",
     "README.md"
   ],
+  "main": "./dist/node.cjs",
+  "engines": { "node": ">=22.14.0" },
   "module": "./dist/browser.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "browser": "./dist/browser.js",
-      "node": "./dist/node.js",
-      "import": "./dist/browser.js",
+      "browser": {
+        "import": { "types": "./dist/index.d.ts", "default": "./dist/browser.js" },
+        "require": { "types": "./dist/index.d.cts", "default": "./dist/browser.cjs" }
+      },
+      "node": {
+        "import": { "types": "./dist/index.d.ts", "default": "./dist/node.js" },
+        "require": { "types": "./dist/index.d.cts", "default": "./dist/node.cjs" }
+      },
+      "import": { "types": "./dist/index.d.ts", "default": "./dist/browser.js" },
+      "require": { "types": "./dist/index.d.cts", "default": "./dist/browser.cjs" },
       "default": "./dist/browser.js"
-    }
+    },
+    "./umd": "./dist/autk-db.umd.cjs"
   },
   "scripts": {
     "dev": "vite",
-    "dev-build": "tsc && vite build --watch",
-    "build": "tsc && vite build && AUTK_DB_TARGET=node vite build",
+    "dev-build": "node ../.github/scripts/build-package.mjs --watch",
+    "build": "node ../.github/scripts/build-package.mjs",
     "preview": "vite preview",
     "format": "prettier --write .",
     "doc": "typedoc --options typedoc.json"
   },
   "devDependencies": {
-    "@types/geojson": "^7946.0.16",
     "prettier": "^3.9.10",
     "typedoc": "^0.28.20",
     "typedoc-plugin-markdown": "^4.14.0",
@@ -45,12 +53,13 @@
     "vite-plugin-dts": "^5.1.2"
   },
   "dependencies": {
+    "@types/geojson": "^7946.0.16",
     "@types/emscripten": "^1.41.6",
-    "@duckdb/duckdb-wasm": "^1.33.1-dev57.0",
+    "@duckdb/duckdb-wasm": "1.33.1-dev57.0",
     "@osmix/pbf": "^0.0.10",
     "@turf/turf": "^7.4.0",
     "@urban-toolkit/autk-core": "4.1.1",
-    "apache-arrow": "^21.2.0",
+    "apache-arrow": "^17.0.0",
     "geotiff": "^3.0.5"
   }
 }

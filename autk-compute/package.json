@@ -17,31 +17,32 @@
     "dist",
     "README.md"
   ],
-  "main": "./dist/autk-compute.umd.cjs",
+  "main": "./dist/autk-compute.cjs",
+  "engines": { "node": ">=22.14.0" },
   "module": "./dist/autk-compute.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/autk-compute.js",
-      "require": "./dist/autk-compute.umd.cjs",
+      "import": { "types": "./dist/index.d.ts", "default": "./dist/autk-compute.js" },
+      "require": { "types": "./dist/index.d.cts", "default": "./dist/autk-compute.cjs" },
       "default": "./dist/autk-compute.js"
-    }
+    },
+    "./umd": "./dist/autk-compute.umd.cjs"
   },
   "scripts": {
     "dev": "vite",
-    "dev-build": "tsc && vite build --watch",
-    "build": "tsc && vite build",
+    "dev-build": "node ../.github/scripts/build-package.mjs --watch",
+    "build": "node ../.github/scripts/build-package.mjs",
     "preview": "vite preview",
     "test:webgpu": "node test/run-webgpu.mjs",
     "format": "prettier --write .",
     "doc": "typedoc --options typedoc.json"
   },
   "dependencies": {
+    "@types/geojson": "^7946.0.16",
     "@urban-toolkit/autk-core": "4.1.1"
   },
   "devDependencies": {
-    "@types/geojson": "^7946.0.16",
     "@webgpu/types": "^0.1.74",
     "prettier": "^3.9.10",
     "typedoc": "^0.28.20",

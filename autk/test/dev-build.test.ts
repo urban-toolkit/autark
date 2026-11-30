@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { loadConfigFromFile } from 'vite';
+import { loadConfigFromFile, resolveConfig } from 'vite';
 import { describe, expect, it } from 'vitest';
 
 it('cleans every workspace without installed tools and preserves sources and the lockfile', () => {
@@ -59,18 +59,28 @@ describe('workspace library watch builds', () => {
     ['autk-compute', 'vite.config.ts'],
     ['autk-map', 'vite.config.js'],
     ['autk-plot', 'vite.config.js'],
+    ['autk-db', 'vite.config.ts'],
+    ['autk', 'vite.config.ts'],
   ])('preserves published exports and declarations during %s watch startup', async (pkg, file) => {
     const argv = process.argv;
+    const first = process.env.AUTK_BUILD_FIRST;
     try {
+      process.env.AUTK_BUILD_FIRST = '1';
       process.argv = [...argv, '--watch'];
       const root = resolve(pkg);
-      const watch = await loadConfigFromFile({ command: 'build', mode: 'production' }, resolve(root, file), root);
-      expect(watch?.config.build?.emptyOutDir).toBe(false);
+      const options = { root, configFile: resolve(root, file), configLoader: 'native' as const };
+      const watch = await resolveConfig(options, 'build', 'production');
+      expect(watch.build.emptyOutDir).toBe(false);
       process.argv = argv.filter(arg => arg !== '--watch');
-      const build = await loadConfigFromFile({ command: 'build', mode: 'production' }, resolve(root, file), root);
-      expect(build?.config.build?.emptyOutDir).toBe(true);
+      const build = await resolveConfig(options, 'build', 'production');
+      expect(build.build.emptyOutDir).toBe(true);
+      process.env.AUTK_BUILD_FIRST = '0';
+      const subsequentFormat = await resolveConfig(options, 'build', 'production');
+      expect(subsequentFormat.build.emptyOutDir).toBe(false);
     } finally {
       process.argv = argv;
+      if (first === undefined) delete process.env.AUTK_BUILD_FIRST;
+      else process.env.AUTK_BUILD_FIRST = first;
     }
   });
 });

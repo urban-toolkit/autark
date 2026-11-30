@@ -25,6 +25,8 @@ The toolkit is available as the umbrella package `@urban-toolkit/autk` or as ind
 * `@urban-toolkit/autk-map`: WebGPU-based 2D/3D vector map visualization library.
 * `@urban-toolkit/autk-plot`: D3.js-based plotting library for linked urban data views.
 
+ESM, CommonJS, and classic browser-script builds are supported. See [package formats and loading instructions](https://github.com/urban-toolkit/autark/blob/main/.doc/PACKAGE-FORMATS.md). Node imports and requires share one core runtime; dependent packages never embed private core copies.
+
 ## @urban-toolkit/autk-core
 
 `@urban-toolkit/autk-core` contains the shared low-level building blocks used by the other Autark packages. It is useful when you want direct access to color mapping helpers, camera primitives, triangulators, event utilities, or shared type definitions without going through the higher-level map, compute, db, or plot packages.

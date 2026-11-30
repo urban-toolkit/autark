@@ -24,6 +24,8 @@ The toolkit is available as the umbrella package `@urban-toolkit/autk` or as ind
 * `@urban-toolkit/autk-map`: WebGPU-based 2D/3D vector map visualization library.
 * `@urban-toolkit/autk-plot`: D3.js-based plotting library for linked urban data views.
 
+ESM, CommonJS, and classic browser-script builds are supported. See [package formats and loading instructions](https://github.com/urban-toolkit/autark/blob/main/.doc/PACKAGE-FORMATS.md). For browser scripts, load `autk-core.umd.cjs` before `autk-map.umd.cjs`; the globals are `autkCore` and `autkMap`.
+
 ## @urban-toolkit/autk-map
 
 `@urban-toolkit/autk-map` is a WebGPU-based vector map visualization library for rendering urban layers. It can display GeoJSON-derived points, polylines, polygons, buildings, parks, water, roads, and GeoTIFF-derived raster data, with support for thematic color mapping, picking, highlighting, layer visibility, and map UI controls.

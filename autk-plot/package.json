@@ -12,21 +12,22 @@
     "dist",
     "README.md"
   ],
-  "main": "./dist/autk-plot.umd.cjs",
+  "main": "./dist/autk-plot.cjs",
+  "engines": { "node": ">=22.14.0" },
   "module": "./dist/autk-plot.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/autk-plot.js",
-      "require": "./dist/autk-plot.umd.cjs",
+      "import": { "types": "./dist/index.d.ts", "default": "./dist/autk-plot.js" },
+      "require": { "types": "./dist/index.d.cts", "default": "./dist/autk-plot.cjs" },
       "default": "./dist/autk-plot.js"
-    }
+    },
+    "./umd": "./dist/autk-plot.umd.cjs"
   },
   "scripts": {
     "dev": "vite",
-    "dev-build": "tsc && vite build --watch",
-    "build": "tsc && vite build",
+    "dev-build": "node ../.github/scripts/build-package.mjs --watch",
+    "build": "node ../.github/scripts/build-package.mjs",
     "preview": "vite preview",
     "format": "prettier --write .",
     "doc": "typedoc --options typedoc.json",
@@ -42,6 +43,7 @@
     "vite-plugin-dts": "^5.1.2"
   },
   "dependencies": {
+    "@types/geojson": "^7946.0.16",
     "@types/d3": "^7.4.3",
     "@urban-toolkit/autk-core": "4.1.1",
     "d3": "^7.9.0"

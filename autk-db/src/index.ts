@@ -47,9 +47,9 @@ export {
   isRasterTable,
 } from './interfaces';
 
-export type { LoadGeoTiffParams } from './use-cases/load-geotiff';
-export type { GetTableOutput } from './use-cases/get-table';
-export type { GetLayerOptions } from './use-cases/get-layer';
+export type { LoadGeoTiffParams } from './use-cases/load-geotiff/interfaces';
+export type { GetTableOutput } from './use-cases/get-table/interfaces';
+export type { GetLayerOptions } from './use-cases/get-layer/interfaces';
 export type {
   LoadingPhase,
   OnLoadingProgress,
@@ -61,10 +61,10 @@ export type {
   OsmBoundingBoxArea,
   OsmTagSet,
   OsmTagFilter,
-} from './use-cases/load-osm-overpass';
-export { isBoundingBoxArea } from './use-cases/load-osm-overpass';
-export type { SpatialQueryParams, AggregateFunction, NearConfig } from './use-cases/spatial-join';
-export type { BuildHeatmapParams, HeatmapAggregateFunction, HeatmapGroupBy } from './use-cases/build-heatmap';
+} from './use-cases/load-osm-overpass/interfaces';
+export { isBoundingBoxArea } from './use-cases/load-osm-overpass/interfaces';
+export type { SpatialQueryParams, AggregateFunction, NearConfig } from './use-cases/spatial-join/interfaces';
+export type { BuildHeatmapParams, HeatmapAggregateFunction, HeatmapGroupBy } from './use-cases/build-heatmap/interfaces';
 export type {
   CsvDefaultLatLngGeometryColumns,
   CsvLatLngGeometryColumns,
@@ -72,8 +72,8 @@ export type {
   CsvGeometryColumns,
   CsvGeometryLayerType,
   LoadCsvParams,
-} from './use-cases/load-csv';
-export type { LoadGeojsonParams } from './use-cases/load-geojson';
+} from './use-cases/load-csv/interfaces';
+export type { LoadGeojsonParams } from './use-cases/load-geojson/interfaces';
 export type {
   JsonDefaultLatLngGeometryColumns,
   JsonLatLngGeometryColumns,
@@ -81,8 +81,8 @@ export type {
   JsonGeometryColumns,
   JsonGeometryLayerType,
   LoadJsonParams,
-} from './use-cases/load-json';
-export type { RawQueryParams, RawQueryOutput } from './use-cases/raw-query';
-export type { UpdateTableParams, UpdateStrategy } from './use-cases/update-table';
+} from './use-cases/load-json/interfaces';
+export type { RawQueryParams, RawQueryOutput } from './use-cases/raw-query/interfaces';
+export type { UpdateTableParams, UpdateStrategy } from './use-cases/update-table/interfaces';
 
 export * from './db';

@@ -28,25 +28,36 @@ import {
 import { DropTableUseCase } from './use-cases/drop-table';
 import { GetLayerBboxUseCase } from './use-cases/get-layer-bbox';
 import { GetOsmBboxUseCase } from './internal/get-osm-bbox/use-case';
-import { BuildHeatmapParams, BuildHeatmapUseCase } from './use-cases/build-heatmap';
+import { BuildHeatmapUseCase } from './use-cases/build-heatmap';
+import type { BuildHeatmapParams } from './use-cases/build-heatmap/interfaces';
 import { GetLayerUseCase } from './use-cases/get-layer';
-import type { GetLayerOptions } from './use-cases/get-layer';
+import type { GetLayerOptions } from './use-cases/get-layer/interfaces';
 import { GetRasterUseCase } from './use-cases/get-raster';
-import { GetTableOutput, GetTableUseCase } from './use-cases/get-table';
-import { LoadCsvParams, LoadCsvUseCase } from './use-cases/load-csv';
-import { LoadGeojsonParams, LoadGeojsonUseCase } from './use-cases/load-geojson';
-import { LoadGeoTiffParams, LoadGeoTiffUseCase } from './use-cases/load-geotiff';
+import { GetTableUseCase } from './use-cases/get-table';
+import type { GetTableOutput } from './use-cases/get-table/interfaces';
+import { LoadCsvUseCase } from './use-cases/load-csv';
+import type { LoadCsvParams } from './use-cases/load-csv/interfaces';
+import { LoadGeojsonUseCase } from './use-cases/load-geojson';
+import type { LoadGeojsonParams } from './use-cases/load-geojson/interfaces';
+import { LoadGeoTiffUseCase } from './use-cases/load-geotiff';
+import type { LoadGeoTiffParams } from './use-cases/load-geotiff/interfaces';
 import { deleteRasterPayload } from './raster-store';
-import { LoadJsonParams, LoadJsonUseCase } from './use-cases/load-json';
-import { LoadOsmLayerParams, LoadOsmLayerUseCase } from './use-cases/load-osm-layer';
-import { LoadOsmFromOverpassApiUseCase, LoadOsmParams, OsmLoadTimings } from './use-cases/load-osm-overpass';
+import { LoadJsonUseCase } from './use-cases/load-json';
+import type { LoadJsonParams } from './use-cases/load-json/interfaces';
+import { LoadOsmLayerUseCase } from './use-cases/load-osm-layer';
+import type { LoadOsmLayerParams } from './use-cases/load-osm-layer/interfaces';
+import { LoadOsmFromOverpassApiUseCase } from './use-cases/load-osm-overpass';
+import type { LoadOsmParams, OsmLoadTimings } from './use-cases/load-osm-overpass/interfaces';
 import { checkTagSets } from './use-cases/load-osm-overpass/interfaces';
 import { LoadOsmFromPbfUseCase } from './use-cases/load-osm-pbf';
 import { OsmProcessingPipeline } from './internal/process-osm/pipeline';
 import { PolygonizeOsmSurfaceUseCase } from './internal/process-osm-surface/use-case';
-import { RawQueryParams, RawQueryUseCase, RawQueryOutput } from './use-cases/raw-query';
-import { SpatialJoinUseCase, SpatialQueryParams } from './use-cases/spatial-join';
-import { UpdateTableParams, UpdateTableUseCase } from './use-cases/update-table';
+import { RawQueryUseCase } from './use-cases/raw-query';
+import type { RawQueryParams, RawQueryOutput } from './use-cases/raw-query/interfaces';
+import { SpatialJoinUseCase } from './use-cases/spatial-join';
+import type { SpatialQueryParams } from './use-cases/spatial-join/interfaces';
+import { UpdateTableUseCase } from './use-cases/update-table';
+import type { UpdateTableParams } from './use-cases/update-table/interfaces';
 
 /**
  * DuckDB-backed spatial database for loading, querying, and managing urban datasets.

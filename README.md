@@ -55,6 +55,8 @@ npm install @urban-toolkit/autk-plot
 npm install @urban-toolkit/autk-map
 ```
 
+All packages support ESM imports, CommonJS requires (Node.js 22.14+), and browser-script UMD builds. Each functional package works independently and uses its declared shared-core dependency rather than embedding another copy. See [package formats and loading instructions](.doc/PACKAGE-FORMATS.md) for script order, runtime ownership, migration notes, and verification.
+
 ### Web apps and notebooks
 
 In an npm-based web app, import from the package as usual:
@@ -119,12 +121,14 @@ npm test -- autk-core/test   # build packages, then test one package
 make verify                 # lint, build, tests, typecheck and package validation
 make package-validate       # build and validate publishable artifacts
 npm run pack:packages       # produce local tarballs; never publishes
-npm run test:packages       # test those tarballs outside the workspace
+npm run test:packages       # test combined and independent nested npm installs
+npm run test:packages -- --pnpm    # repeat with non-hoisted pnpm (requires pnpm)
+npm run test:packages -- --browser # real ESM/UMD browser, WASM/worker and GPU checks
 ```
 
 Both `npm test` and `make test` build all publishable workspace packages first, in dependency order. Vitest does not alias workspace packages to source: cross-package imports resolve through their actual package exports, while package-internal unit tests can import source directly. `make verify` and CI share one build between tests and typechecking. Run these entry points rather than invoking Vitest directly when package outputs may be missing or stale.
 
-Package validation rejects mismatched internal dependency versions, local dependency references, and relative `from` references in packed TypeScript declarations that escape the package directory. Published types must reference shared core APIs through `@urban-toolkit/autk-core`, not workspace source paths. Isolated consumer checks install all six tarballs outside the repository, typecheck without `skipLibCheck`, check Node imports and bundle browser imports, including the umbrella subpaths.
+Package validation rejects mismatched internal dependency versions, local dependency references, and relative `from` references in packed TypeScript declarations that escape the package directory. Published types must reference shared core APIs through `@urban-toolkit/autk-core`, not workspace source paths. Isolated consumer checks install all six tarballs outside the repository and each package independently, typecheck ESM/CommonJS without `skipLibCheck`, verify mixed-format runtime identity and real Node DB startup/ingestion, and bundle browser imports, including the umbrella subpaths. CI also uses non-hoisted pnpm on the minimum consumer Node version. Run the optional browser package check before releases to exercise packed UMD and ESM artifacts with real workers, WASM, and WebGPU.
 
 Vitest requires a supported Node release (22.14+ within 22.x, 24.x, or 26+). DB integration tests use real DuckDB-WASM in Node and load the spatial extension; extension access is required. CI runs the complete Vitest suite and isolated package checks. Before approving a release, run `npm run test:webgpu --workspace=@urban-toolkit/autk-compute` locally with WebGPU-enabled Chrome and visually check the gallery. The GPU runner reports browser/adapter information and fails if GPU execution is unavailable; CI shader tests do not replace this hardware check. `autk-plot` transform baselines run in Vitest; its plot tests draw in a browser, so run `npm run test:browser --workspace=@urban-toolkit/autk-plot` locally with Chrome before approving a release.
 

@@ -1,19 +1,11 @@
 import { resolve } from 'path';
 import { defineConfig } from 'vite';
 import dts from 'vite-plugin-dts';
-
-const isWatch = process.argv.includes('--watch');
-
-const externalPackages = [
-  '@urban-toolkit/autk-core',
-  '@urban-toolkit/autk-map',
-  '@urban-toolkit/autk-db',
-  '@urban-toolkit/autk-compute',
-  '@urban-toolkit/autk-plot',
-];
+import { packageFormats } from '../.github/scripts/package-formats.mjs';
+import { writePackageDeclarations } from '../.github/scripts/package-declarations.mjs';
 
 export default defineConfig({
-  plugins: [dts()],
+  plugins: [packageFormats(import.meta.dirname), (!process.env.AUTK_BUILD_FORMAT || process.env.AUTK_BUILD_FORMAT === 'es') && dts({ afterBuild: writePackageDeclarations })],
   build: {
     lib: {
       entry: {
@@ -24,13 +16,8 @@ export default defineConfig({
         compute: resolve(import.meta.dirname, 'src/compute.ts'),
         plot: resolve(import.meta.dirname, 'src/plot.ts'),
       },
-      formats: ['es'],
     },
     copyPublicDir: false,
-    emptyOutDir: !isWatch,
     sourcemap: true,
-    rollupOptions: {
-      external: externalPackages,
-    },
   },
 });

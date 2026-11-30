@@ -24,6 +24,8 @@ The toolkit is available as the umbrella package `@urban-toolkit/autk` or as ind
 * `@urban-toolkit/autk-map`: WebGPU-based 2D/3D vector map visualization library.
 * `@urban-toolkit/autk-plot`: D3.js-based plotting library for linked urban data views.
 
+ESM, CommonJS, and classic browser-script builds are supported. See [package formats and loading instructions](https://github.com/urban-toolkit/autark/blob/main/.doc/PACKAGE-FORMATS.md). For browser scripts, load `autk-core.umd.cjs` before `autk-compute.umd.cjs`; the globals are `autkCore` and `autkCompute`. Actual GPU execution still requires WebGPU.
+
 ## @urban-toolkit/autk-compute
 
 `@urban-toolkit/autk-compute` provides WebGPU pipelines for running analysis over GeoJSON feature collections. It includes a GPGPU pipeline for custom WGSL expressions over feature attributes and a render pipeline for visibility-style metrics from sampled viewpoints. Results are written back to `feature.properties.compute` on the returned collection.

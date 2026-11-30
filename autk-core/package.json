@@ -13,26 +13,28 @@
     "dist",
     "README.md"
   ],
-  "main": "./dist/autk-core.umd.cjs",
+  "main": "./dist/autk-core.cjs",
+  "engines": { "node": ">=22.14.0" },
   "module": "./dist/autk-core.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/autk-core.js",
-      "require": "./dist/autk-core.umd.cjs",
+      "import": { "types": "./dist/index.d.ts", "default": "./dist/autk-core.js" },
+      "require": { "types": "./dist/index.d.cts", "default": "./dist/autk-core.cjs" },
       "default": "./dist/autk-core.js"
-    }
+    },
+    "./umd": "./dist/autk-core.umd.cjs"
   },
   "scripts": {
     "dev": "vite",
-    "dev-build": "tsc && vite build --watch",
-    "build": "tsc && vite build",
+    "dev-build": "node ../.github/scripts/build-package.mjs --watch",
+    "build": "node ../.github/scripts/build-package.mjs",
     "preview": "vite preview",
     "format": "prettier --write .",
     "doc": "typedoc --options typedoc.json"
   },
   "dependencies": {
+    "@types/geojson": "^7946.0.16",
     "@turf/turf": "^7.4.0",
     "d3-color": "^3.1.0",
     "d3-format": "^3.1.2",
@@ -45,7 +47,6 @@
   },
   "devDependencies": {
     "@types/d3": "^7.4.3",
-    "@types/geojson": "^7946.0.16",
     "@types/rbush": "^4.0.0",
     "prettier": "^3.9.10",
     "typedoc": "^0.28.20",

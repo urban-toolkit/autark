@@ -48,6 +48,14 @@ jobs:
       - name: Test isolated npm consumers
         run: npm run test:packages
 
+      - name: Setup minimum consumer Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.14.0
+
+      - name: Test strict pnpm consumers on minimum Node
+        run: npm exec --yes --package=pnpm@12.4.2 -- node .github/scripts/test-packages.mjs --pnpm
+
       - name: Upload tested release artifacts
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4

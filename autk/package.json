@@ -18,44 +18,46 @@
     "dist",
     "README.md"
   ],
-  "main": "./dist/index.js",
+  "main": "./dist/index.cjs",
+  "engines": { "node": ">=22.14.0" },
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
+      "import": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+      "require": { "types": "./dist/index.d.cts", "default": "./dist/index.cjs" },
       "default": "./dist/index.js"
     },
     "./core": {
-      "types": "./dist/core.d.ts",
-      "import": "./dist/core.js",
+      "import": { "types": "./dist/core.d.ts", "default": "./dist/core.js" },
+      "require": { "types": "./dist/core.d.cts", "default": "./dist/core.cjs" },
       "default": "./dist/core.js"
     },
     "./map": {
-      "types": "./dist/map.d.ts",
-      "import": "./dist/map.js",
+      "import": { "types": "./dist/map.d.ts", "default": "./dist/map.js" },
+      "require": { "types": "./dist/map.d.cts", "default": "./dist/map.cjs" },
       "default": "./dist/map.js"
     },
     "./db": {
-      "types": "./dist/db.d.ts",
-      "import": "./dist/db.js",
+      "import": { "types": "./dist/db.d.ts", "default": "./dist/db.js" },
+      "require": { "types": "./dist/db.d.cts", "default": "./dist/db.cjs" },
       "default": "./dist/db.js"
     },
     "./compute": {
-      "types": "./dist/compute.d.ts",
-      "import": "./dist/compute.js",
+      "import": { "types": "./dist/compute.d.ts", "default": "./dist/compute.js" },
+      "require": { "types": "./dist/compute.d.cts", "default": "./dist/compute.cjs" },
       "default": "./dist/compute.js"
     },
     "./plot": {
-      "types": "./dist/plot.d.ts",
-      "import": "./dist/plot.js",
+      "import": { "types": "./dist/plot.d.ts", "default": "./dist/plot.js" },
+      "require": { "types": "./dist/plot.d.cts", "default": "./dist/plot.cjs" },
       "default": "./dist/plot.js"
-    }
+    },
+    "./umd": "./dist/autk.umd.cjs"
   },
   "scripts": {
-    "dev-build": "tsc && vite build --watch",
-    "build": "tsc && vite build",
+    "dev-build": "node ../.github/scripts/build-package.mjs --watch",
+    "build": "node ../.github/scripts/build-package.mjs",
     "format": "prettier --write ."
   },
   "dependencies": {

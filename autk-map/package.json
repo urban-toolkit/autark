@@ -17,28 +17,28 @@
     "dist",
     "README.md"
   ],
-  "main": "./dist/autk-map.umd.cjs",
+  "main": "./dist/autk-map.cjs",
+  "engines": { "node": ">=22.14.0" },
   "module": "./dist/autk-map.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/autk-map.js",
-      "require": "./dist/autk-map.umd.cjs",
+      "import": { "types": "./dist/index.d.ts", "default": "./dist/autk-map.js" },
+      "require": { "types": "./dist/index.d.cts", "default": "./dist/autk-map.cjs" },
       "default": "./dist/autk-map.js"
-    }
+    },
+    "./umd": "./dist/autk-map.umd.cjs"
   },
   "scripts": {
     "doc": "typedoc --options typedoc.json",
     "dev": "vite",
-    "dev-build": "tsc && vite build --watch",
-    "build": "tsc && vite build",
+    "dev-build": "node ../.github/scripts/build-package.mjs --watch",
+    "build": "node ../.github/scripts/build-package.mjs",
     "preview": "vite preview",
     "format": "prettier --write ."
   },
   "devDependencies": {
     "@types/d3": "^7.4.3",
-    "@types/geojson": "^7946.0.16",
     "@webgpu/types": "^0.1.74",
     "prettier": "^3.9.10",
     "typedoc": "^0.28.20",
@@ -49,6 +49,7 @@
     "vite-plugin-glsl": "^1.6.2"
   },
   "dependencies": {
+    "@types/geojson": "^7946.0.16",
     "@kninnug/constrainautor": "^4.1.0",
     "@urban-toolkit/autk-core": "4.1.1",
     "d3": "^7.9.0"

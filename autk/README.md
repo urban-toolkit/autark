@@ -25,6 +25,8 @@ The toolkit is available as a complete package `@urban-toolkit/autk` or as indiv
 * `@urban-toolkit/autk-map`: WebGPU-based 2D/3D vector map visualization library.
 * `@urban-toolkit/autk-plot`: D3.js-based plotting library for linked urban data views.
 
+ESM imports and CommonJS requires are supported for the root and every module subpath. A classic-script `autk.umd.cjs` build exposes the `autk` namespace after all five source-package scripts are loaded. See [package formats and loading instructions](https://github.com/urban-toolkit/autark/blob/main/.doc/PACKAGE-FORMATS.md).
+
 ## Complete package
 
 `@urban-toolkit/autk` re-exports the Autark modules from a single package. Use it when you want the full toolkit available through one dependency while still keeping module boundaries clear through namespace and subpath imports.
