@@ -113,7 +113,10 @@ export type PlotConfig = {
     };
     /** Appearance overrides for this plot. */
     style?: {
-        /** Fixed scatterplot point radius in pixels; defaults to 5. */
+        /**
+         * Point radius in pixels for scatterplots, line charts and area charts; defaults to 5. A line or area chart
+         * takes 0 to hide its points, as dense series need, while brushing still selects them.
+         */
         radius?: number;
         /** Bar chart band padding from 0 to 1; defaults to 0.25. */
         barPadding?: number;
