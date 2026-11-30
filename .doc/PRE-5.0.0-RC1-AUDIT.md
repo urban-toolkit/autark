@@ -4,9 +4,11 @@
 
 **Date:** November 29, 2026 (follow-up codebase verification added November 30, 2026).
 
-**Decision:** **No-go for RC publication until the six Must fix findings below (R1–R4, R12–R13) are resolved.**
+**Decision:** **No-go for RC publication until the four remaining Must fix findings below (R1, R2, R4, R12) are resolved.**
 
-This is a repository-wide static/API/packaging review with targeted runtime reproductions, not a claim that every algorithm has been formally verified or that every line received a security review. No library code, package versions, release gates, Git tags, or registry state were changed. Only this report is intended as a tracked change.
+**Maintenance:** Resolved findings and merged PRs have been removed from the outstanding work below. Original finding IDs are retained; the verification results describe the original audit unless stated otherwise.
+
+This is a repository-wide static/API/packaging review with targeted runtime reproductions, not a claim that every algorithm has been formally verified or that every line received a security review. The original audit changed only this report, not library code, package versions, release gates, Git tags, or registry state.
 
 The product has four functional modules (`db`, `compute`, `map`, `plot`), but a coordinated release comprises **six npm packages**, including `autk-core` and the `autk` umbrella. All six currently declare version `4.1.1`; that does not mean current main is identical to the published 4.1.1 artifacts.
 
@@ -18,14 +20,12 @@ Nevertheless, green tests currently miss important public-release problems:
 
 1. Built modules duplicate shared core runtime state and all declared dependencies: a custom CRS registered through core is rejected by the built map package, while manifests double-list bundled dependencies and miss direct `@types/geojson` declarations.
 2. The release machinery intentionally accepts only stable versions, cannot safely publish an RC under a separate tag, and has `HEAD^` and late release-notes validation hazards.
-3. No repository license file or package license metadata was found.
-4. SQL identifiers, expressions, and raw-query boundaries across `autk-db` are broadly unquoted or bypassable; an injected workspace name executed additional statements in a disposable database, and even documented hyphenated names fail to parse.
-5. `ComputeRender.uploadLayerToGpu()` misclassifies 2D polygons/polylines whose vertex count is a multiple of 3 as 3D geometry, corrupting object-level visibility aggregation.
-6. `autk-plot`'s provenance path view renders dataset column names and custom transform metadata through unescaped `.html(...)`, creating a DOM XSS vector.
+3. SQL identifiers, expressions, and raw-query boundaries across `autk-db` are broadly unquoted or bypassable; an injected workspace name executed additional statements in a disposable database, and even documented hyphenated names fail to parse.
+4. `ComputeRender.uploadLayerToGpu()` misclassifies 2D polygons/polylines whose vertex count is a multiple of 3 as 3D geometry, corrupting object-level visibility aggregation.
 
 Other concrete issues involve database resource ownership and global raster-store collisions, raster nullability, plot state mutation and listener leaks, missing public type exports across all five source packages, deployment-specific asset loading, error contracts, Node.js runtime failures (`HttpCache` and worker module mode), and `AutkMap` GPU device-loss poisoning and teardown races.
 
-**Open PRs snapshot:** Five open PRs (`#150`–`#154`, all passing CI and currently unreviewed) were evaluated against the 5.0.0 release bar. `#153` is a clean bug fix ready to merge; `#154` is low risk once its `style.radius: 0` cross-plot contract is confirmed; the three-PR named-selection/drawing series (`#150`, `#151`, `#152`) introduces meaningful API disagreements, CRS/geometry mismatches, and interactive/SQL edge cases that should be settled before shipping in 5.0.0.
+**Remaining PRs from the audit snapshot:** `#154` is low risk once its `style.radius: 0` cross-plot contract is confirmed; the three-PR named-selection/drawing series (`#150`, `#151`, `#152`) introduces meaningful API disagreements, CRS/geometry mismatches, and interactive/SQL edge cases that should be settled before shipping in 5.0.0.
 
 **Dead-code result:** no confirmed obsolete source module suitable for immediate deletion was found. Strict unused-symbol checks passed for all five source packages. Removing code merely because a gallery does not call it would be unsafe.
 
@@ -105,18 +105,6 @@ new AutkMap({}, { crs: 'AUTARK:AUDIT_LOCAL', showUi: false });
 
 **Acceptance:** dry-run/test `5.0.0-rc.1` end to end against mocked registry/GitHub responses (including multi-commit push and missing-notes negative tests); npm tag `next` (or another explicitly chosen prerelease tag), GitHub `prerelease: true`, and no promotion of stable `latest`/GitHub Latest. Promotion to 5.0.0 must require a separately authorized stable release.
 
-### R3 — Public usage rights are unspecified in repository and npm metadata
-
-**Priority:** release-policy blocker. **Confidence:** confirmed inventory; legal interpretation requires the owner.
-
-**Evidence:** no root/package `LICENSE` or `LICENCE` file was found. None of the six package manifests has a `license` field. Their `files` lists contain `dist` and `README.md`, with no project license file available for automatic inclusion.
-
-**Impact:** a public repository and downloadable package do not themselves establish an explicit reusable software license. This can block external institutional/company adoption even if the code works.
-
-**Required action:** the maintainers must choose the license and copyright notice, add the actual license text and appropriate SPDX metadata, and inspect the packed tarballs. Review third-party code, bundled dependencies, and separately distributed data/imagery rights independently. Do not infer a project license from a dependency's license.
-
-**Acceptance:** each of the six tarballs contains the intended license/notice and metadata, and documentation explains any separate asset/data obligations. This report is not legal advice.
-
 ### R4 — SQL identifiers, expressions, and raw-query boundaries across `autk-db` are unquoted or bypassable
 
 **Priority:** P1, data-integrity/security boundary. **Confidence:** reproduced with the built Node DB and confirmed across all `autk-db` use cases.
@@ -166,26 +154,6 @@ Related `autk-compute` defects found in the same pass:
 **Required action:** use explicit layer dimensionality (`layerMesh.layer.type === 'buildings' ? 3 : 2`) in `uploadLayerToGpu()`, skip 0-index features consistently, wrap `ComputeRender.run()` in `submitInErrorScopes()`, reject `tileSize <= 0`, track GPU allocations incrementally for `finally` cleanup, and guard zero-sized array/matrix bindings in `ComputeGpgpu`.
 
 **Acceptance:** unit and WebGPU regression tests cover 2D polygons/polylines with 3, 6, and 9 vertices under `aggregation.type === 'objects'`, invalid `tileSize` values, empty `attributeMatrices`, and GPU error-scope propagation.
-
-### R13 — DOM XSS in `autk-plot` provenance path view
-
-**Priority:** P1, client-side security boundary. **Confidence:** confirmed in source with concrete built-in taint path.
-
-**Evidence:** `autk-plot/src/provenance/path-view.ts:163–186, 204–206` renders provenance stage names and labels via D3 `.html(...)` (`innerHTML`):
-
-```ts
-.html((d) => d.kind === 'stage'
-    ? `<strong style="color:${PlotStyle.provenanceStroke}">${stageName(d.text)}</strong><span>${d.detail}</span>`
-    : `<span>${d.text}</span><span style="font-size:10px">${d.detail}</span>`);
-```
-
-`stageName()` only replaces `^D(\d+)$` with `D<sub>$1</sub>` and performs no HTML escaping. In the built-in `hierarchy` preset (`treemap`, `sunburst`, `stackedbar`), `autk-plot/src/transforms/presets/hierarchy.ts:126` passes dataset column names directly as `levelLabels` into `hierarchyProvenance` (`transforms/provenance.ts:338`), flowing unmodified into `step.label` → `d.detail` → `.html(...)`. Custom transforms (`registerTransform`) similarly pass `stage.name`, `stage.label`, and `relation.source` unescaped.
-
-**Impact:** opening the provenance panel on a dataset with untrusted/user-uploaded column names (e.g., CSV headers) or custom transform labels containing HTML markup injects arbitrary HTML/script into the host application DOM.
-
-**Required action:** replace `.html(...)` in `path-view.ts` (lines `139` and `183–185`) with safe DOM/D3 `.append()` and `.text()` node construction (creating a `<sub>` element programmatically when `/^D(\d+)$/` matches).
-
-**Acceptance:** browser test renders a hierarchy plot with column names containing `<img src=x onerror=...>` and verifies the provenance panel displays literal escaped text with no injected elements.
 
 ## Should fix before broad 5.0.0 exposure
 
@@ -367,11 +335,10 @@ Generate and review a declaration/export diff for each package as an explicit ga
 
 ## Open pull requests review
 
-Snapshot taken November 30, 2026 against `main` (`08010e4053913ccd6ca4cb270f7169aad0d35696`). Five open PRs exist, all authored by `ctsilva`, all targeting `main`, all passing CI (`Lint, test, typecheck, build, and validate packages`), and all currently unreviewed with `mergeable: true`:
+The four remaining PRs below were reviewed in the November 30, 2026 snapshot against `main` (`08010e4053913ccd6ca4cb270f7169aad0d35696`). At that snapshot, all were authored by `ctsilva`, targeted `main`, passed CI (`Lint, test, typecheck, build, and validate packages`), and were unreviewed with `mergeable: true`. Recheck their current status before integration.
 
 | PR | Packages / scope | Summary | RC01 disposition |
 | --- | --- | --- | --- |
-| `#153` | `autk-core` (+31/−7, 2 files) | Fix `reprojectFeatureCollection` double-transforming shared coordinate array references | **Merge before RC01** (real bug fix, low risk) |
 | `#154` | `autk-plot`, `usecases` (+30/−6, 5 files) | Apply `style.radius` (including `0`) to line and area chart points | **Merge after confirming `radius: 0` contract** |
 | `#150` | `autk-core` (+374/−0, 4 files) | Add `NamedSelection`, `Place`, `Flow`, and ring/polygon containment helpers | **Hold for API alignment & correctness fixes** |
 | `#151` | `autk-db`, `gallery`, + `#150` (+895/−0, 13 files) | Add `selectionSql`, `regionPredicate`, `sqlIdentifier`, and gallery `A09` | **Hold (stacked on `#150`); resolve API/CRS/`rawQuery` issues** |
@@ -435,11 +402,6 @@ Snapshot taken November 30, 2026 against `main` (`08010e4053913ccd6ca4cb270f7169
   - `lonLatToScreen` does not check `if (!rect.width || !rect.height) return null` (returns `[0, 0]` on hidden/zero-size canvas), does not check clip-space depth `cz` for orthographic cameras (where `cw === 1`, failing its *"or `null` for a point behind the camera"* contract), and throws instead of returning `null` for out-of-domain inputs on custom Proj4 CRSs.
 - **Gallery doc snippet bug:** `gallery/code.ts:502` destructures `const [lon, lat] = map.screenToLonLat(120, 80);` without handling the `| null` return type.
 
-### PR #153 — `fix(core): reproject a position shared by two vertices once per vertex`
-
-- **Assessment:** Genuine, high-value bug fix (`structuredClone` preserved shared coordinate array references such as `[...ring, ring[0]]`, causing `coordEach` to mutate and reproject the closing vertex twice). Clean diff, clear regression test, no API disagreements.
-- **Minor edge case:** `reprojectCoordinates` (`autk-core/src/reproject-geojson.ts:14`) checks `typeof coordinates[0] === 'number'`, so an empty `Point` (`coordinates: []`) silently passes through as `[]` instead of failing validation in `transform()`, and a malformed non-numeric coordinate tuple like `['bad', 0]` recurses awkwardly. Checking `Array.isArray(coordinates[0])` (or dispatching by `geometry.type`) is slightly safer, though not a blocker.
-
 ### PR #154 — `fix(plot): let style.radius size line and area chart points`
 
 - **Assessment:** Clean, focused usability fix with good browser test coverage and properly regenerated `usecases/src/provenance/lab-builtin-templates.ts`.
@@ -451,10 +413,10 @@ Snapshot taken November 30, 2026 against `main` (`08010e4053913ccd6ca4cb270f7169
 
 Use **`5.0.0-rc.1`** as the npm version and **RC01** as the human-readable label. `5.0.0-rc.01` is invalid SemVer because a numeric prerelease identifier cannot have a leading zero.
 
-1. **Resolve release blockers:** R1–R4 and R12–R13, plus explicit decisions/owners for R5–R11 and R14–R15. Prefer fixing DB lifecycle/raster-store isolation (R5), nullability (R6), plot rollback/leaks (R7), Node `HttpCache` (R11), and map device-loss/teardown races (R14) before broad candidate testing.
-2. **Triage open PRs (`#150`–`#154`) and freeze public contracts:** merge `#153` (and `#154` once its `style.radius: 0` contract is confirmed) before RC01; hold `#150`–`#152` until their API disagreements (ID types, CRS/geometry-column model, `rawQuery` denylist clash, event/lifecycle conventions) and implementation bugs (`samePlace` hash equality, 60fps rAF polling, input/camera edge cases) are resolved—or defer them to post-5.0.0 minor releases. Freeze shared terminology, stable exports, environment support, error/state guarantees, lifecycle, and migration examples. Record breaking changes in `.doc/RELEASE-5.0.0-rc.1.md` and the eventual stable release notes.
+1. **Resolve release blockers:** R1, R2, R4, and R12, plus explicit decisions/owners for R5–R11 and R14–R15. Prefer fixing DB lifecycle/raster-store isolation (R5), nullability (R6), plot rollback/leaks (R7), Node `HttpCache` (R11), and map device-loss/teardown races (R14) before broad candidate testing.
+2. **Triage remaining PRs (`#150`–`#152`, `#154`) and freeze public contracts:** merge `#154` once its `style.radius: 0` contract is confirmed before RC01; hold `#150`–`#152` until their API disagreements (ID types, CRS/geometry-column model, `rawQuery` denylist clash, event/lifecycle conventions) and implementation bugs (`samePlace` hash equality, 60fps rAF polling, input/camera edge cases) are resolved—or defer them to post-5.0.0 minor releases. Freeze shared terminology, stable exports, environment support, error/state guarantees, lifecycle, and migration examples. Record breaking changes in `.doc/RELEASE-5.0.0-rc.1.md` and the eventual stable release notes.
 3. **Implement the prerelease lane:** all six versions/internal references exactly `5.0.0-rc.1`; a non-latest npm tag; a GitHub prerelease using the umbrella tag; retain provenance, manual approval, integrity checks, and verified artifact reuse. Validate release notes existence before staging and remove the fragile `HEAD^`-only release diff assumption. Keep release authorization disabled until explicitly approved.
-4. **Extend consumer regressions:** custom CRS across package boundaries and strict per-package installs (`@types/geojson`); nullable raster typing; exported option/return types across all five packages; actual Node DB startup, `HttpCache` (without shimming `self`), and cleanup; 2D object-aggregation polygons with 3/6/9 vertices; provenance XSS escaping; rejected-update rollback and hover/listener cleanup; map device-loss and `init()`/`destroy()` races; non-local browser assets; CommonJS/ESM promises matching supported formats.
+4. **Extend consumer regressions:** custom CRS across package boundaries and strict per-package installs (`@types/geojson`); nullable raster typing; exported option/return types across all five packages; actual Node DB startup, `HttpCache` (without shimming `self`), and cleanup; 2D object-aggregation polygons with 3/6/9 vertices; rejected-update rollback and hover/listener cleanup; map device-loss and `init()`/`destroy()` races; non-local browser assets; CommonJS/ESM promises matching supported formats.
 5. **Verify the exact candidate from a clean environment:** CI-pinned tool versions, clean install, lint/types/build, full Vitest, full plot browser suite, compute and relevant map GPU fixtures, all six packed tarballs, and isolated consumers with no aliases or workspace links.
 6. **Manually exercise representative applications:** installation through umbrella and independent packages, cold-start gallery, CSV import, linked selections, imagery/terrain, raster data, and Urbane baseline/proposal comparisons. Test rejected operations, reload/disposal, and constrained network/CSP conditions as well as happy paths.
 7. **Publish only after explicit authorization:** stage/approve the exact verified tarballs; verify all six registry versions, prerelease tag, Git tags, integrity, provenance, and GitHub prerelease status. Do not move stable `latest`.

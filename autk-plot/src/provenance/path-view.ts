@@ -43,12 +43,11 @@ const MAX_TOOLTIP_IDS = 40;
  * The inline size wins over page rules such as `svg { width: 100% }`, which
  * the Autark gallery uses to stretch the plot SVG.
  */
-const ICON = '<svg width="14" height="14" style="width:14px;height:14px;flex:none"'
-    + ' viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"'
-    + ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
-    + '<path d="M14 4.1 12 6"/><path d="m5.1 8-2.9-.8"/><path d="m6 12-1.9 2"/><path d="M7.2 2.2 8 5.1"/>'
-    + '<path d="M9.037 9.69a.498.498 0 0 1 .653-.653l11 4.5a.5.5 0 0 1-.074.949l-4.349 1.041a1 1 0 0 0-.74.739'
-    + 'l-1.04 4.35a.5.5 0 0 1-.95.074z"/></svg>';
+const ICON_PATHS = [
+    'M14 4.1 12 6', 'm5.1 8-2.9-.8', 'm6 12-1.9 2', 'M7.2 2.2 8 5.1',
+    'M9.037 9.69a.498.498 0 0 1 .653-.653l11 4.5a.5.5 0 0 1-.074.949l-4.349 1.041a1 1 0 0 0-.74.739'
+        + 'l-1.04 4.35a.5.5 0 0 1-.95.074z',
+];
 
 /** Swaps the sides of a cardinality, for relations read backwards. */
 function transposeCardinality(cardinality: ProvenanceCardinality): ProvenanceCardinality {
@@ -116,7 +115,7 @@ export function renderProvenancePathView(host: HTMLElement, state: ProvenancePat
 
     // ---- Toggle bar ---------------------------------------------------------
     // As wide as the plot.
-    root.selectAll<HTMLButtonElement, ProvenancePathViewState>('.autk-provenance-toggle')
+    const toggle = root.selectAll<HTMLButtonElement, ProvenancePathViewState>('.autk-provenance-toggle')
         .data([state])
         .join('button')
         .attr('class', 'autk-provenance-toggle')
@@ -136,8 +135,19 @@ export function renderProvenancePathView(host: HTMLElement, state: ProvenancePat
         .style('color', active ? PlotStyle.provenanceStroke : '#8c959f')
         .style('font', 'inherit')
         .style('cursor', 'pointer')
-        .html(`${ICON}<span>Provenance</span><span style="color:#8c959f">${summary}</span>`)
         .on('click', (_event, s) => s.onToggle());
+
+    toggle.selectAll('*').remove();
+    toggle.append('svg')
+        .attr('width', 14).attr('height', 14)
+        .style('width', '14px').style('height', '14px').style('flex', 'none')
+        .attr('viewBox', '0 0 24 24').attr('fill', 'none')
+        .attr('stroke', 'currentColor').attr('stroke-width', 2)
+        .attr('stroke-linecap', 'round').attr('stroke-linejoin', 'round')
+        .attr('aria-hidden', 'true').attr('focusable', 'false')
+        .selectAll('path').data(ICON_PATHS).join('path').attr('d', d => d);
+    toggle.append('span').text('Provenance');
+    toggle.append('span').style('color', '#8c959f').text(summary);
 
     // ---- Path panel ---------------------------------------------------------
     // Stage chips first, then notes and mark parts.
@@ -180,9 +190,21 @@ export function renderProvenancePathView(host: HTMLElement, state: ProvenancePat
         .style('border', (d) => d.kind === 'stage' ? '1px solid #e1e4e8' : 'none')
         .style('border-radius', '3px')
         .style('background', (d) => d.kind === 'stage' && (d.ids?.length ?? 0) > 0 ? '#f6f8fa' : 'transparent')
-        .html((d) => d.kind === 'stage'
-            ? `<strong style="color:${PlotStyle.provenanceStroke}">${stageName(d.text)}</strong><span>${d.detail}</span>`
-            : `<span>${d.text}</span><span style="font-size:10px">${d.detail}</span>`);
+        .each(function (d) {
+            const item = d3.select(this);
+            item.selectAll('*').remove();
+            if (d.kind === 'stage') {
+                const name = item.append('strong').style('color', PlotStyle.provenanceStroke);
+                const index = /^D(\d+)$/.exec(d.text);
+                name.text(index ? 'D' : d.text);
+                if (index) name.append('sub').text(index[1]);
+            } else {
+                item.append('span').text(d.text);
+            }
+            item.append('span')
+                .style('font-size', () => d.kind === 'step' ? '10px' : null)
+                .text(d.detail ?? '');
+        });
 
     const lines = active ? [...state.notes, ...(state.parts.length > 0 ? [state.parts.join(' · ')] : [])]
         : ['Select marks here or in a linked view.'];
@@ -193,14 +215,4 @@ export function renderProvenancePathView(host: HTMLElement, state: ProvenancePat
         .style('margin-top', '4px')
         .style('color', (_d, i) => i < (active ? state.notes.length : 0) ? '#9a6700' : '#8c959f')
         .text((d) => d);
-}
-
-/**
- * Formats a stage name with its index as a subscript, e.g. `D0` → D₀.
- *
- * @param name Stage name such as `D0`, `D12`, or `M`.
- * @returns HTML for the stage name.
- */
-function stageName(name: string): string {
-    return name.replace(/^D(\d+)$/, 'D<sub>$1</sub>');
 }
