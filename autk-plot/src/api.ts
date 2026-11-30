@@ -114,8 +114,9 @@ export type PlotConfig = {
     /** Appearance overrides for this plot. */
     style?: {
         /**
-         * Point radius in pixels for scatterplots, line charts and area charts; defaults to 5. A line or area chart
-         * takes 0 to hide its points, as dense series need, while brushing still selects them.
+         * Point radius in pixels for scatterplots, line charts and area charts; defaults to 5. `0` hides the point
+         * marks: brushing and programmatic selection still reach their data, but individual marks are no longer
+         * hit-testable. A negative or nonfinite value keeps the default.
          */
         radius?: number;
         /** Bar chart band padding from 0 to 1; defaults to 0.25. */

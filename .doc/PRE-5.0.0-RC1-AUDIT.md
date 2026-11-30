@@ -21,9 +21,9 @@ Nevertheless, green tests currently miss important public-release problems:
 1. The release machinery intentionally accepts only stable versions, cannot safely publish an RC under a separate tag, and has `HEAD^` and late release-notes validation hazards.
 2. SQL identifiers, expressions, and raw-query boundaries across `autk-db` are broadly unquoted or bypassable; an injected workspace name executed additional statements in a disposable database, and even documented hyphenated names fail to parse.
 
-Other concrete issues involve database resource ownership and global raster-store collisions, raster nullability, plot state mutation and listener leaks, missing public type exports across all five source packages, deployment-specific asset loading, error contracts, Node.js runtime failures (`HttpCache` and worker module mode), and `AutkMap` GPU device-loss poisoning and teardown races.
+Other concrete issues involve database resource ownership and global raster-store collisions, raster nullability, plot state mutation and listener leaks, missing public type exports across all five source packages, deployment-specific asset loading, error contracts, Node.js runtime failures (`HttpCache` and worker module mode), and `AutkMap` GPU device-loss poisoning and teardown races. `style.radius` now governs scatterplot, line and area chart points, but `cumulativechart`, `densitychart`, and `radar` still hardcode their point radii and ignore it.
 
-**Remaining PRs from the audit snapshot:** `#154` is low risk once its `style.radius: 0` cross-plot contract is confirmed; the three-PR named-selection/drawing series (`#150`, `#151`, `#152`) introduces meaningful API disagreements, CRS/geometry mismatches, and interactive/SQL edge cases that should be settled before shipping in 5.0.0.
+**Remaining PRs from the audit snapshot:** the three-PR named-selection/drawing series (`#150`, `#151`, `#152`) introduces meaningful API disagreements, CRS/geometry mismatches, and interactive/SQL edge cases that should be settled before shipping in 5.0.0.
 
 **Dead-code result:** no confirmed obsolete source module suitable for immediate deletion was found. Strict unused-symbol checks passed for all five source packages. Removing code merely because a gallery does not call it would be unsafe.
 
@@ -278,11 +278,10 @@ Generate and review a declaration/export diff for each package as an explicit ga
 
 ## Open pull requests review
 
-The four remaining PRs below were reviewed in the November 30, 2026 snapshot against `main` (`08010e4053913ccd6ca4cb270f7169aad0d35696`). At that snapshot, all were authored by `ctsilva`, targeted `main`, passed CI (`Lint, test, typecheck, build, and validate packages`), and were unreviewed with `mergeable: true`. Recheck their current status before integration.
+The three remaining PRs below were reviewed in the November 30, 2026 snapshot against `main` (`08010e4053913ccd6ca4cb270f7169aad0d35696`). At that snapshot, all were authored by `ctsilva`, targeted `main`, passed CI (`Lint, test, typecheck, build, and validate packages`), and were unreviewed with `mergeable: true`. Recheck their current status before integration.
 
 | PR | Packages / scope | Summary | RC01 disposition |
 | --- | --- | --- | --- |
-| `#154` | `autk-plot`, `usecases` (+30/−6, 5 files) | Apply `style.radius` (including `0`) to line and area chart points | **Merge after confirming `radius: 0` contract** |
 | `#150` | `autk-core` (+374/−0, 4 files) | Add `NamedSelection`, `Place`, `Flow`, and ring/polygon containment helpers | **Hold for API alignment & correctness fixes** |
 | `#151` | `autk-db`, `gallery`, + `#150` (+895/−0, 13 files) | Add `selectionSql`, `regionPredicate`, `sqlIdentifier`, and gallery `A09` | **Hold (stacked on `#150`); resolve API/CRS/`rawQuery` issues** |
 | `#152` | `autk-map`, `gallery` (+593/−1, 10 files) | Add `AutkMap.screenToLonLat`/`lonLatToScreen`, `RegionDrawer`, and gallery `I04` | **Hold; fix rAF polling loop, input/camera edge cases & API** |
@@ -344,19 +343,12 @@ The four remaining PRs below were reviewed in the November 30, 2026 snapshot aga
   - `lonLatToScreen` does not check `if (!rect.width || !rect.height) return null` (returns `[0, 0]` on hidden/zero-size canvas), does not check clip-space depth `cz` for orthographic cameras (where `cw === 1`, failing its *"or `null` for a point behind the camera"* contract), and throws instead of returning `null` for out-of-domain inputs on custom Proj4 CRSs.
 - **Gallery doc snippet bug:** `gallery/code.ts:502` destructures `const [lon, lat] = map.screenToLonLat(120, 80);` without handling the `| null` return type.
 
-### PR #154 — `fix(plot): let style.radius size line and area chart points`
-
-- **Assessment:** Clean, focused usability fix with good browser test coverage and properly regenerated `usecases/src/provenance/lab-builtin-templates.ts`.
-- **Minor API consistency notes:**
-  - `style.radius: 0` hides points on `linechart` and `areachart` (`r = 0`), whereas on `scatterplot` it falls back to `5`. Both behaviors are documented in `api.ts` and `README.md`, but confirm whether this per-chart asymmetry is intended for 5.0.0.
-  - At `r = 0`, brushing and series-path partial highlighting continue to work, but individual point hover/click and SVG `<title>` tooltips become unreachable (0-radius circles cannot be hit-tested). Other point-bearing series plots (`cumulativechart`, `densitychart`, `radar`) still hardcode point radii rather than reading `style.radius`.
-
 ## RC01 proposal and acceptance gates
 
 Use **`5.0.0-rc.1`** as the npm version and **RC01** as the human-readable label. `5.0.0-rc.01` is invalid SemVer because a numeric prerelease identifier cannot have a leading zero.
 
 1. **Resolve release blockers:** R2 and R4, plus explicit decisions/owners for R5–R11 and R14–R15. Prefer fixing DB lifecycle/raster-store isolation (R5), nullability (R6), plot rollback/leaks (R7), Node `HttpCache` (R11), and map device-loss/teardown races (R14) before broad candidate testing.
-2. **Triage remaining PRs (`#150`–`#152`, `#154`) and freeze public contracts:** merge `#154` once its `style.radius: 0` contract is confirmed before RC01; hold `#150`–`#152` until their API disagreements (ID types, CRS/geometry-column model, `rawQuery` denylist clash, event/lifecycle conventions) and implementation bugs (`samePlace` hash equality, 60fps rAF polling, input/camera edge cases) are resolved—or defer them to post-5.0.0 minor releases. Freeze shared terminology, stable exports, environment support, error/state guarantees, lifecycle, and migration examples. Record breaking changes in `.doc/RELEASE-5.0.0-rc.1.md` and the eventual stable release notes.
+2. **Triage remaining PRs (`#150`–`#152`) and freeze public contracts:** hold `#150`–`#152` until their API disagreements (ID types, CRS/geometry-column model, `rawQuery` denylist clash, event/lifecycle conventions) and implementation bugs (`samePlace` hash equality, 60fps rAF polling, input/camera edge cases) are resolved—or defer them to post-5.0.0 minor releases. Freeze shared terminology, stable exports, environment support, error/state guarantees, lifecycle, and migration examples. Record breaking changes in `.doc/RELEASE-5.0.0-rc.1.md` and the eventual stable release notes.
 3. **Implement the prerelease lane:** all six versions/internal references exactly `5.0.0-rc.1`; a non-latest npm tag; a GitHub prerelease using the umbrella tag; retain provenance, manual approval, integrity checks, and verified artifact reuse. Validate release notes existence before staging and remove the fragile `HEAD^`-only release diff assumption. Keep release authorization disabled until explicitly approved.
 4. **Extend consumer regressions:** nullable raster typing; exported option/return types across all five packages; actual Node DB startup, `HttpCache` (without shimming `self`), and cleanup; rejected-update rollback and hover/listener cleanup; map device-loss and `init()`/`destroy()` races; non-local browser assets; CommonJS/ESM promises matching supported formats.
 5. **Verify the exact candidate from a clean environment:** CI-pinned tool versions, clean install, lint/types/build, full Vitest, full plot browser suite, compute and relevant map GPU fixtures, all six packed tarballs, and isolated consumers with no aliases or workspace links.

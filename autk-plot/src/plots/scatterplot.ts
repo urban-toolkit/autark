@@ -19,7 +19,7 @@ import type { AutkDatum } from '../types-plot';
 
 import type { PlotDefinition, PlotDrawContext } from './registered';
 
-/** Radius of a point mark in pixels. */
+/** Default radius of a point mark in pixels. */
 const POINT_RADIUS = 5;
 
 /** Points of two numeric attributes (`axis[0]` on x, `axis[1]` on y). */
@@ -39,7 +39,9 @@ export const scatterplot: PlotDefinition = {
     draw(context) {
         const { group, rows, value, style } = context;
         const [x, y] = gridAxes(context);
-        const radius = style?.radius ?? POINT_RADIUS;
+        // 0 hides the points, as a dense scatter needs; a negative or nonfinite radius is invalid and keeps the default.
+        const requested = style?.radius;
+        const radius = typeof requested === 'number' && Number.isFinite(requested) && requested >= 0 ? requested : POINT_RADIUS;
 
         group.selectAll('circle.autkMark')
             .data(rows)
@@ -47,7 +49,7 @@ export const scatterplot: PlotDefinition = {
             .attr('class', 'autkMark')
             .attr('cx', row => x(Number(value(row, 0)) || 0))
             .attr('cy', row => y(Number(value(row, 1)) || 0))
-            .attr('r', Number.isFinite(radius) && radius > 0 ? radius : POINT_RADIUS)
+            .attr('r', radius)
             .append('title')
             .text(pointTitle(context, 2));
     },

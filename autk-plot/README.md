@@ -186,7 +186,7 @@ For bubbles, `scales.size.domain` must be nonnegative. Values outside it use the
 
 ### Plot appearance
 
-Use `style` for per-plot appearance overrides. `style.radius` sets a fixed point radius in pixels for scatterplots, line charts, and area charts; the default is 5 px. On a scatterplot, a nonpositive or nonfinite value keeps the default. On a line or area chart, `0` hides the points while brushing still selects them, and a negative or nonfinite value keeps the default. It does not affect bubble sizes. Use `style.columnFormats` on tables to set D3 number formats by column field. `style.barPadding` controls bar-chart band spacing from `0` (no padding) to `1` (full padding); the default is `0.25` and invalid values fall back to it.
+Use `style` for per-plot appearance overrides. `style.radius` sets a fixed point radius in pixels for scatterplots, line charts, and area charts; the default is 5 px. A `0` hides the point marks: brushing and programmatic selection still reach their data, but individual marks are no longer hit-testable, so their hover and click do nothing. That suits dense views; a negative or nonfinite value keeps the default. It does not affect bubble sizes. Use `style.columnFormats` on tables to set D3 number formats by column field. `style.barPadding` controls bar-chart band spacing from `0` (no padding) to `1` (full padding); the default is `0.25` and invalid values fall back to it.
 
 `style.colorMap` accepts the same object as `map.updateColorMap(layerId, { colorMap })`. Keep the data field in `attributes.color`:
 

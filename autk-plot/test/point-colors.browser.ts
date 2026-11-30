@@ -127,8 +127,27 @@ describe('Plot style options', () => {
         })).toThrow('Invalid custom colormap');
     });
 
-    it('keeps the default radius for invalid values', () => {
-        for (const radius of [undefined, -1, 0, NaN, Infinity]) {
+    it('honors a zero radius and keeps the default for invalid values', () => {
+        // 0 is a value the caller chose, so it hides the marks instead of silently restoring the default.
+        const hidden = host();
+        new AutkPlot(hidden, {
+            type: 'scatterplot', collection, attributes: { axis: ['x', 'y'], color: 'v' },
+            style: { radius: 0 },
+        });
+        expect(hidden.querySelector('circle.autkMark')?.getAttribute('r')).toBe('0');
+
+        // Hiding the marks must not break the plot: a selection still applies.
+        const selectedHost = host();
+        const plot = new AutkPlot(selectedHost, {
+            type: 'scatterplot', collection, attributes: { axis: ['x', 'y'], color: 'v' },
+            style: { radius: 0 },
+        });
+        plot.setSelection([1]);
+        expect(plot.selection).toEqual([1]);
+        expect(selectedHost.querySelector('circle.autkMark')?.getAttribute('r')).toBe('0');
+
+        // A negative or nonfinite radius is not a size, so it keeps the default.
+        for (const radius of [undefined, -1, NaN, Infinity]) {
             const div = host();
             new AutkPlot(div, {
                 type: 'scatterplot', collection, attributes: { axis: ['x', 'y'], color: 'v' },
