@@ -78,6 +78,7 @@ export class ComputeRender extends GpuPipeline {
      * @param params Render pipeline parameters.
      * @returns A copied collection with per-feature render metrics at `feature.properties.compute.render`.
      * @throws If no layers are provided, `coordinateOrigin` is invalid, `tileSize` is not a positive integer multiple of 8, or layer/object limits are exceeded.
+     * @throws If the GPU rejects setup or a render/count pass; the message includes the GPU error type and message.
      * @example
      * const render = new ComputeRender();
      * const result = await render.run({
@@ -134,25 +135,24 @@ export class ComputeRender extends GpuPipeline {
         const createdBuffers: GPUBuffer[] = [];
 
         try {
-            const draws = metadata.includeObjects
-                ? layerMeshes.flatMap((entry) =>
-                    this.uploadLayerToGpu(device, entry, metadata.featureMetaByLayer[entry.layerIndex])
-                )
-                : layerMeshes.flatMap((entry) =>
-                    this.uploadMergedLayerToGpu(device, entry, metadata.layerTypeIndexByLayer[entry.layerIndex] ?? 0)
+            const { draws, renderPipeline, camBGL, countPipeline, countBGL, idBGs } = await this.submitInErrorScopes(device, 'ComputeRender', () => {
+                const draws = metadata.includeObjects
+                    ? layerMeshes.flatMap((entry) =>
+                        this.uploadLayerToGpu(device, entry, metadata.featureMetaByLayer[entry.layerIndex], createdBuffers)
+                    )
+                    : layerMeshes.flatMap((entry) =>
+                        this.uploadMergedLayerToGpu(device, entry, metadata.layerTypeIndexByLayer[entry.layerIndex] ?? 0, createdBuffers)
+                    );
+                const { renderPipeline, camBGL, idBGL } = this.getRenderPipeline(device);
+                const { countPipeline, countBGL } = this.getCountPipeline(device);
+                const idBGs = draws.map((draw) =>
+                    device.createBindGroup({
+                        layout: idBGL,
+                        entries: [{ binding: 0, resource: { buffer: draw.idBuf } }],
+                    })
                 );
-            for (const draw of draws) {
-                createdBuffers.push(draw.vBuf, draw.iBuf, draw.idBuf);
-            }
-
-            const { renderPipeline, camBGL, idBGL } = this.getRenderPipeline(device);
-            const { countPipeline, countBGL } = this.getCountPipeline(device);
-            const idBGs = draws.map((draw) =>
-                device.createBindGroup({
-                    layout: idBGL,
-                    entries: [{ binding: 0, resource: { buffer: draw.idBuf } }],
-                })
-            );
+                return { draws, renderPipeline, camBGL, countPipeline, countBGL, idBGs };
+            });
 
             const rawClasses = metadata.includeClasses
                 ? new Uint32Array(resolvedCollection.features.length * metadata.layerTypes.length)
@@ -168,60 +168,67 @@ export class ComputeRender extends GpuPipeline {
                 const texSize = batchGridSize * tileSize;
                 const batchCameraData = cameras.subarray(batchStart * 16, (batchStart + batchCount) * 16);
 
-                const tileTexture = this.createTileTexture(device, texSize);
-                const depthTexture = this.createDepthTexture(device, texSize);
-                const cameraBuf = this.buildCameraBuffer(device, batchCameraData, batchCount, alignment).cameraBuf;
-                const countBuffers = this.buildCountBuffers(
-                    device,
-                    resolvedCollection.features.length,
-                    batchCount,
-                    batchGridSize,
-                    tileSize,
-                    batchSamples,
-                    metadata
-                );
-                let classStage: GPUBuffer | null = null;
-                let objectStage: GPUBuffer | null = null;
-
+                const batchResources: (GPUBuffer | GPUTexture)[] = [];
                 try {
-                    const tileView = tileTexture.createView();
-                    const depthView = depthTexture.createView();
-                    const countBG = this.buildCountBindGroup(device, countBGL, tileView, countBuffers);
-                    const camBG = device.createBindGroup({
-                        layout: camBGL,
-                        entries: [{ binding: 0, resource: { buffer: cameraBuf, offset: 0, size: 64 } }],
+                    const { classStage, objectStage } = await this.submitInErrorScopes(device, 'ComputeRender', () => {
+                        const tileTexture = this.createTileTexture(device, texSize);
+                        batchResources.push(tileTexture);
+                        const depthTexture = this.createDepthTexture(device, texSize);
+                        batchResources.push(depthTexture);
+                        const cameraBuf = this.buildCameraBuffer(device, batchCameraData, batchCount, alignment).cameraBuf;
+                        batchResources.push(cameraBuf);
+                        const countBuffers = this.buildCountBuffers(
+                            device,
+                            resolvedCollection.features.length,
+                            batchCount,
+                            batchGridSize,
+                            tileSize,
+                            batchSamples,
+                            metadata,
+                            batchResources,
+                        );
+                        const tileView = tileTexture.createView();
+                        const depthView = depthTexture.createView();
+                        const countBG = this.buildCountBindGroup(device, countBGL, tileView, countBuffers);
+                        const camBG = device.createBindGroup({
+                            layout: camBGL,
+                            entries: [{ binding: 0, resource: { buffer: cameraBuf, offset: 0, size: 64 } }],
+                        });
+
+                        const encoder = device.createCommandEncoder();
+                        this.encodeRenderPasses(
+                            encoder,
+                            batchCount,
+                            batchGridSize,
+                            tileSize,
+                            tileView,
+                            depthView,
+                            renderPipeline,
+                            camBG,
+                            cameraStride,
+                            draws,
+                            idBGs,
+                        );
+                        this.encodeCountPass(encoder, countPipeline, countBG, tileSize, batchCount);
+
+                        const classStage = countBuffers.layerTypeSize > 0
+                            ? this.createStagingBuffer(device, countBuffers.layerTypeSize)
+                            : null;
+                        if (classStage) batchResources.push(classStage);
+                        const objectStage = countBuffers.objectSize > 0
+                            ? this.createStagingBuffer(device, countBuffers.objectSize)
+                            : null;
+                        if (objectStage) batchResources.push(objectStage);
+
+                        if (classStage) {
+                            encoder.copyBufferToBuffer(countBuffers.layerTypeBuf, 0, classStage, 0, countBuffers.layerTypeSize);
+                        }
+                        if (objectStage) {
+                            encoder.copyBufferToBuffer(countBuffers.objectBuf, 0, objectStage, 0, countBuffers.objectSize);
+                        }
+                        device.queue.submit([encoder.finish()]);
+                        return { classStage, objectStage };
                     });
-
-                    const encoder = device.createCommandEncoder();
-                    this.encodeRenderPasses(
-                        encoder,
-                        batchCount,
-                        batchGridSize,
-                        tileSize,
-                        tileView,
-                        depthView,
-                        renderPipeline,
-                        camBG,
-                        cameraStride,
-                        draws,
-                        idBGs,
-                    );
-                    this.encodeCountPass(encoder, countPipeline, countBG, tileSize, batchCount);
-
-                    classStage = countBuffers.layerTypeSize > 0
-                        ? this.createStagingBuffer(device, countBuffers.layerTypeSize)
-                        : null;
-                    objectStage = countBuffers.objectSize > 0
-                        ? this.createStagingBuffer(device, countBuffers.objectSize)
-                        : null;
-
-                    if (classStage) {
-                        encoder.copyBufferToBuffer(countBuffers.layerTypeBuf, 0, classStage, 0, countBuffers.layerTypeSize);
-                    }
-                    if (objectStage) {
-                        encoder.copyBufferToBuffer(countBuffers.objectBuf, 0, objectStage, 0, countBuffers.objectSize);
-                    }
-                    device.queue.submit([encoder.finish()]);
 
                     const batchClasses = classStage
                         ? await this.mapReadBuffer(classStage, Uint32Array)
@@ -244,19 +251,16 @@ export class ComputeRender extends GpuPipeline {
                         );
                     }
                 } finally {
-                    classStage?.destroy();
-                    objectStage?.destroy();
-                    depthTexture.destroy();
-                    tileTexture.destroy();
-                    cameraBuf.destroy();
-                    countBuffers.layerTypeBuf.destroy();
-                    countBuffers.objectBuf.destroy();
-                    countBuffers.sampleSourcesBuf.destroy();
-                    countBuffers.paramsBuf.destroy();
+                    for (const resource of batchResources) resource.destroy();
                 }
             }
 
             return this.applyAggregation(resolvedCollection, samples, metadata, rawClasses, objectVisibleCounts, tileSize);
+        } catch (error) {
+            // A rejected pipeline must not poison later runs on the shared device.
+            this.renderPipelineCache.delete(device);
+            this.countPipelineCache.delete(device);
+            throw error;
         } finally {
             for (const buffer of createdBuffers) {
                 buffer.destroy();
@@ -480,6 +484,7 @@ export class ComputeRender extends GpuPipeline {
         device: GPUDevice,
         layerMesh: LayerMeshData,
         featureMeta: LayerFeatureMeta[],
+        createdBuffers: GPUBuffer[],
     ): GpuFeatureDraw[] {
         const dimension = layerMesh.layer.type === 'buildings' ? 3 : 2;
         const grouped = new Map<number, LayerGeometry[]>();
@@ -539,18 +544,21 @@ export class ComputeRender extends GpuPipeline {
                 GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
                 positions
             );
+            createdBuffers.push(vBuf);
             const iBuf = this.createBuffer(
                 device,
                 indices.byteLength,
                 GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST,
                 indices
             );
+            createdBuffers.push(iBuf);
             const idBuf = this.createBuffer(
                 device,
                 16,
                 GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
                 this.encodeIds(meta.layerTypeIndex, meta.objectIndex)
             );
+            createdBuffers.push(idBuf);
 
             draws.push({
                 vBuf,
@@ -574,6 +582,7 @@ export class ComputeRender extends GpuPipeline {
         device: GPUDevice,
         layerMesh: LayerMeshData,
         layerTypeIndex: number,
+        createdBuffers: GPUBuffer[],
     ): GpuFeatureDraw[] {
         const dimension = layerMesh.layer.type === 'buildings' ? 3 : 2;
 
@@ -634,18 +643,21 @@ export class ComputeRender extends GpuPipeline {
             GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
             mesh.positions
         );
+        createdBuffers.push(vBuf);
         const iBuf = this.createBuffer(
             device,
             mesh.indices.byteLength,
             GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST,
             mesh.indices
         );
+        createdBuffers.push(iBuf);
         const idBuf = this.createBuffer(
             device,
             16,
             GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
             this.encodeIds(layerTypeIndex, 0)
         );
+        createdBuffers.push(idBuf);
 
         return [{
             vBuf,
@@ -733,6 +745,7 @@ export class ComputeRender extends GpuPipeline {
         tileSize: number,
         samples: CameraSample[],
         metadata: RenderMetadata,
+        resources: (GPUBuffer | GPUTexture)[],
     ): CountBuffers {
         const layerTypeSize = metadata.includeClasses ? collectionCount * metadata.layerTypes.length * 4 : 0;
         const objectSize = metadata.includeObjects ? sampleCount * metadata.objectKeys.length * 4 : 0;
@@ -742,16 +755,19 @@ export class ComputeRender extends GpuPipeline {
             size: Math.max(4, layerTypeSize),
             usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
         });
+        resources.push(layerTypeBuf);
         const objectBuf = device.createBuffer({
             size: Math.max(4, objectSize),
             usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
         });
+        resources.push(objectBuf);
         const sampleSourcesBuf = this.createBuffer(
             device,
             sampleSourcesSize,
             GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
             new Uint32Array(samples.map(sample => sample.collectionIndex))
         );
+        resources.push(sampleSourcesBuf);
 
         const paramsData = new ArrayBuffer(32);
         const pv = new DataView(paramsData);
@@ -767,6 +783,7 @@ export class ComputeRender extends GpuPipeline {
             GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
             new Uint8Array(paramsData)
         );
+        resources.push(paramsBuf);
 
         return {
             layerTypeBuf,

@@ -126,7 +126,7 @@ export interface RenderPipelineParams {
      */
     coordinateOrigin?: [number, number];
 
-    /** Tile resolution in pixels; must be a multiple of 8. @default 64 */
+    /** Tile resolution in pixels; must be a positive integer multiple of 8. @default 64 */
     tileSize?: number;
 }
 

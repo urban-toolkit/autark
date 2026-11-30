@@ -39,7 +39,7 @@ export abstract class GpuPipeline {
      * @param usage Buffer usage flags.
      * @param data Optional initial contents.
      * @returns Created GPU buffer.
-     * @throws If the device cannot allocate a buffer of the requested size.
+     * @throws If buffer allocation or initial upload fails; an allocated buffer is destroyed if upload throws.
      * @example
      * const buf = this.createBuffer(device, 1024, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
      */
@@ -50,15 +50,20 @@ export abstract class GpuPipeline {
         data?: ArrayBufferView,
     ): GPUBuffer {
         const buffer = device.createBuffer({ size, usage });
-        if (data) {
-            device.queue.writeBuffer(
-                buffer, 0,
-                data.buffer as ArrayBuffer,
-                data.byteOffset,
-                data.byteLength
-            );
+        try {
+            if (data) {
+                device.queue.writeBuffer(
+                    buffer, 0,
+                    data.buffer as ArrayBuffer,
+                    data.byteOffset,
+                    data.byteLength
+                );
+            }
+            return buffer;
+        } catch (error) {
+            buffer.destroy();
+            throw error;
         }
-        return buffer;
     }
 
     /**
@@ -111,7 +116,7 @@ export abstract class GpuPipeline {
      * @param work Synchronous function that creates resources and encodes and submits commands.
      * @returns Promise resolving to the value returned by `work` once no scope caught an error.
      * @throws If a scope caught a GPU error; the message names the error type and includes the GPU's message.
-     * @throws If `work` throws; the scopes are popped first.
+     * @throws If `work` throws; the scopes are popped and their results awaited first.
      * @example
      * await this.submitInErrorScopes(device, 'ComputeGpgpu', () => device.queue.submit([encoder.finish()]));
      */
@@ -119,10 +124,15 @@ export abstract class GpuPipeline {
         for (const filter of GPU_ERROR_FILTERS) {
             device.pushErrorScope(filter);
         }
-        let value: T;
+        let value!: T;
+        let failed = false;
+        let failure: unknown;
         let popped: Promise<(GPUError | null)[]>;
         try {
             value = work();
+        } catch (error) {
+            failed = true;
+            failure = error;
         } finally {
             // Scopes form a stack: the first pop returns the last filter pushed.
             popped = Promise.all(GPU_ERROR_FILTERS.map(() => device.popErrorScope()).reverse());
@@ -130,6 +140,7 @@ export abstract class GpuPipeline {
         const messages = (await popped).flatMap((error, i) =>
             error ? [`GPU ${GPU_ERROR_FILTERS[i]} error: ${error.message}`] : []
         );
+        if (failed) throw failure;
         if (messages.length > 0) {
             throw new Error(`${label}: ${messages.join('\n')}`);
         }

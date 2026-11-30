@@ -51,6 +51,41 @@ export async function runWebGpuCases() {
         if (validationError) throw new Error(`${fixture.name}: GPU validation: ${validationError.message}`);
         passed.push(fixture.name);
     }
+    const failureParams: RenderPipelineParams = {
+        layers: [{ id: 'mesh', type: 'polygons', collection: { type: 'FeatureCollection', features: [
+            { type: 'Feature', properties: {}, geometry: cases[0].geometry },
+        ] } }],
+        viewpoints: { collection: { type: 'FeatureCollection', features: [
+            { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [0, 0, 50] } },
+        ] }, sampling: { pitchDeg: -90 } },
+        aggregation: { type: 'objects' }, tileSize: 32,
+    };
+    for (const tileSize of [0, -8]) {
+        try {
+            await new ComputeRender().run({ ...failureParams, tileSize });
+            throw new Error('Invalid tile size was accepted');
+        } catch (error) {
+            if (!(error instanceof Error) || !error.message.includes('tileSize must be a positive integer multiple of 8')) throw error;
+        }
+        passed.push(`invalid-tile-size-${tileSize}`);
+    }
+    const invalid = new ComputeRender();
+    const getPipeline = invalid['getRenderPipeline'].bind(invalid);
+    invalid['getRenderPipeline'] = gpu => {
+        gpu.createShaderModule({ code: '@vertex fn main() -> @builtin(position) vec4f { return undefined_render_symbol; }' });
+        return getPipeline(gpu);
+    };
+    try {
+        await invalid.run(failureParams);
+        throw new Error('Invalid render shader resolved with zero metrics');
+    } catch (error) {
+        if (!(error instanceof Error) || !error.message.includes('ComputeRender: GPU validation error') || !error.message.includes('undefined_render_symbol')) throw error;
+        passed.push('render-gpu-validation-error-rejected');
+    }
+    invalid['getRenderPipeline'] = getPipeline;
+    const recovered = await invalid.run(failureParams);
+    if (!recovered.features[0].properties!.compute.render.objects['mesh:0']?.visible) throw new Error('Render did not recover after a GPU validation error');
+    passed.push('render-recovery-after-gpu-error');
     await device.queue.onSubmittedWorkDone();
     if (uncaptured.length) throw new Error(`Uncaptured GPU errors: ${uncaptured.join('; ')}`);
     const info = device.adapterInfo;

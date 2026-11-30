@@ -120,7 +120,7 @@ For actual GPU regression tests, run `npm run test:webgpu --workspace=@urban-too
 
 ### Render geometry and map agreement
 
-Render `tileSize` must be a positive integer multiple of 8; invalid values reject before GPU work.
+Render `tileSize` must be a positive integer multiple of 8; invalid values reject before GPU work. `renderPipeline` and `ComputeRender.run` reject GPU validation, out-of-memory, and internal errors with a `ComputeRender: GPU ... error` message rather than resolving with zero metrics. Per-run buffers and textures are released on success and failure, including partial allocation/upload and readback failures. Error scopes enclose synchronous setup/submission only, so concurrent runs on the shared device do not capture each other's errors.
 
 Render analysis supports `buildings`, `polygons`, `surface`, `water`, `parks`, `roads`, and `polylines`. Buildings use XYZ meshes; the other supported layers use XY meshes padded with zero elevation for analysis. Points, rasters, tiles, and map terrain are not rendered by this pipeline. Layers and viewpoints must already use the same planar CRS; compute does not apply the map's input reprojection or terrain elevation.
 

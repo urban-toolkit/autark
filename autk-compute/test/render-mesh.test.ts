@@ -24,7 +24,7 @@ describe('render mesh uploads', () => {
             const mesh: LayerMeshData = { layer: { id: 'planar', type, collection }, layerIndex: 0, geometries: [geometry, geometry] };
             const expected = Array.from({ length: 2 }, () => Array.from({ length: vertexCount }, (_, i) => [positions[i * 2], positions[i * 2 + 1], 0]).flat()).flat();
 
-            const draws = render['uploadLayerToGpu']({} as GPUDevice, mesh, featureMeta);
+            const draws = render['uploadLayerToGpu']({} as GPUDevice, mesh, featureMeta, []);
             expect(draws).toHaveLength(1);
             expect(draws[0].indexCount).toBe(6);
             expect(upload.mock.calls[0][3]).toEqual(new Float32Array(expected));
@@ -32,7 +32,7 @@ describe('render mesh uploads', () => {
             const objectPositions = upload.mock.calls[0][3];
             const objectIndices = upload.mock.calls[1][3];
             upload.mockClear();
-            render['uploadMergedLayerToGpu']({} as GPUDevice, mesh, 0);
+            render['uploadMergedLayerToGpu']({} as GPUDevice, mesh, 0, []);
             expect(upload.mock.calls[0][3]).toEqual(objectPositions);
             expect(upload.mock.calls[1][3]).toEqual(objectIndices);
         });
@@ -44,7 +44,7 @@ describe('render mesh uploads', () => {
         const geometry: LayerGeometry = { position: new Float32Array([1, 2, 3, 4, 5, 6, 7, 8, 9]), indices: new Uint32Array([0, 1, 2]), featureIndex: 0 };
         render['uploadLayerToGpu']({} as GPUDevice, {
             layer: { id: 'buildings', type: 'buildings', collection }, layerIndex: 0, geometries: [geometry, geometry],
-        }, featureMeta);
+        }, featureMeta, []);
         expect(upload.mock.calls[0][3]).toEqual(new Float32Array([...geometry.position, ...geometry.position]));
         expect(upload.mock.calls[1][3]).toEqual(new Uint32Array([0, 1, 2, 3, 4, 5]));
     });
@@ -57,13 +57,13 @@ describe('render mesh uploads', () => {
             geometries: [{ position: new Float32Array([1, 2, 3, 4]), indices: new Uint32Array(0), featureIndex: 0 }],
         };
         const empty = aggregation === 'objects'
-            ? render['uploadLayerToGpu']({} as GPUDevice, mesh, featureMeta)
-            : render['uploadMergedLayerToGpu']({} as GPUDevice, mesh, 0);
+            ? render['uploadLayerToGpu']({} as GPUDevice, mesh, featureMeta, [])
+            : render['uploadMergedLayerToGpu']({} as GPUDevice, mesh, 0, []);
         expect(empty).toEqual([]);
         expect(upload).not.toHaveBeenCalled();
         mesh.geometries.push({ position: new Float32Array([10, 20, 30, 40, 50, 60]), indices: new Uint32Array([0, 1, 2]), featureIndex: 0 });
-        if (aggregation === 'objects') render['uploadLayerToGpu']({} as GPUDevice, mesh, featureMeta);
-        else render['uploadMergedLayerToGpu']({} as GPUDevice, mesh, 0);
+        if (aggregation === 'objects') render['uploadLayerToGpu']({} as GPUDevice, mesh, featureMeta, []);
+        else render['uploadMergedLayerToGpu']({} as GPUDevice, mesh, 0, []);
         expect(upload.mock.calls[0][3]).toEqual(new Float32Array([10, 20, 0, 30, 40, 0, 50, 60, 0]));
         expect(upload.mock.calls[1][3]).toEqual(new Uint32Array([0, 1, 2]));
     });
@@ -75,7 +75,7 @@ describe('render mesh uploads', () => {
             layer: { id: 'invalid', type, collection }, layerIndex: 0,
             geometries: [{ position: new Float32Array(5), indices: new Uint32Array([0, 1, 2]), featureIndex: 0 }],
         };
-        expect(() => render['uploadLayerToGpu']({} as GPUDevice, mesh, featureMeta)).toThrow(/invalid position data/);
+        expect(() => render['uploadLayerToGpu']({} as GPUDevice, mesh, featureMeta, [])).toThrow(/invalid position data/);
         expect(upload).not.toHaveBeenCalled();
     });
 });
