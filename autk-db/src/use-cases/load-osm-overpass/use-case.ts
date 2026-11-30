@@ -513,7 +513,7 @@ export class LoadOsmFromOverpassApiUseCase {
   /** Select the named boundary relation inside the region, then derive its area. */
   private namedAreaLines(areaName: string, i: number): string[] {
     return [
-      `relation["name"="${areaName}"]["boundary"](area.areaMain)->.rel${i};`,
+      `relation["name"=${JSON.stringify(areaName)}]["boundary"](area.areaMain)->.rel${i};`,
       `.rel${i} map_to_area->.area${i};`,
     ];
   }
@@ -524,7 +524,7 @@ export class LoadOsmFromOverpassApiUseCase {
    * inline geometry via `out geom qt`.
    */
   private buildBoundariesQuery(queryArea: { geocodeArea: string; areas: string[] }): string {
-    const geocodeLine = `area["name"="${queryArea.geocodeArea}"]["boundary"]->.areaMain;`;
+    const geocodeLine = `area["name"=${JSON.stringify(queryArea.geocodeArea)}]["boundary"]->.areaMain;`;
     const areaLines: string[] = [];
     const relSelectors: string[] = [];
     const boundaryWaySelectors: string[] = [];
@@ -596,7 +596,7 @@ export class LoadOsmFromOverpassApiUseCase {
     if (tagSelectors.way.length === 0 && tagSelectors.relation.length === 0) return null;
     if (isBoundingBoxArea(queryArea)) return this.buildBoundingBoxQuery(boundingBoxOf(queryArea), tagSelectors);
 
-    const geocodeLine = `area["name"="${queryArea.geocodeArea}"]["boundary"]->.areaMain;`;
+    const geocodeLine = `area["name"=${JSON.stringify(queryArea.geocodeArea)}]["boundary"]->.areaMain;`;
     const areaLines: string[] = [];
     const dataWaySelectors: string[] = [];
     const dataRelationSelectors: string[] = [];
@@ -727,7 +727,7 @@ export class LoadOsmFromOverpassApiUseCase {
           queries.push(this.buildBoundingBoxQuery({ south, north, west, east }, this.getTagSelectorsForLayers(['buildings'])));
           continue;
         }
-        const geocodeLine = `area["name"="${queryArea.geocodeArea}"]["boundary"]->.areaMain;`;
+        const geocodeLine = `area["name"=${JSON.stringify(queryArea.geocodeArea)}]["boundary"]->.areaMain;`;
         const areaLines: string[] = [];
         const dataWaySelectors: string[] = [];
         const dataRelationSelectors: string[] = [];

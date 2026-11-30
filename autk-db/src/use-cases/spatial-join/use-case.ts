@@ -17,6 +17,15 @@ export class SpatialJoinUseCase {
    */
   async exec(params: SpatialQueryParams, tables: Table[], workspace: string,
     configuration: Partial<WorkspaceConfiguration> = {}): Promise<Table> {
+    if (params.near && (typeof params.near.distance !== 'number' || !Number.isFinite(params.near.distance) || params.near.distance < 0)) {
+      throw new Error('Spatial join near distance must be a finite nonnegative number.');
+    }
+    const aggregateFunctions = new Set(['sum', 'avg', 'count', 'min', 'max', 'weighted', 'collect']);
+    for (const group of params.groupBy ?? []) {
+      if (group.aggregateFn !== undefined && (typeof group.aggregateFn !== 'string' || !aggregateFunctions.has(group.aggregateFn))) {
+        throw new Error(`Unsupported spatial join aggregate function: ${String(group.aggregateFn)}.`);
+      }
+    }
     const tableRoot = tables.find(table => table.name === params.tableRootName);
     if (!tableRoot) throw new TableNotFoundError(params.tableRootName);
     const tableJoin = tables.find(table => table.name === params.tableJoinName);

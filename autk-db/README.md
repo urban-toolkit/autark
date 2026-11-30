@@ -50,6 +50,8 @@ console.log(db.tables, buildings);
 
 ### Workspace CRS and precision
 
+Spatial join aggregate functions must be one of `sum`, `avg`, `count`, `min`, `max`, `weighted`, or `collect`; NEAR distances must be finite and nonnegative. Update `idColumn` values name a column or a `properties.*` key, not an SQL expression. Overpass named-area values are encoded as string literals.
+
 Workspace names must start with an ASCII letter or underscore and contain only ASCII letters, digits, and underscores (for example, `my_analysis`). Other names, including hyphens, quotes, and semicolons, are rejected until identifier quoting is applied throughout the DB operations. Existing clients should rename unsupported workspace names before switching to this version. SQL reserved words may still be unsupported by downstream operations; prefer descriptive non-keyword names.
 
 Every workspace defaults to `{ crs: 'EPSG:3395', precisionGrid: 0.01 }`; the grid is one centimetre because the default CRS is metric. Inspect it with `db.getWorkspaceConfiguration()`.

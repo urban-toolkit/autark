@@ -1,6 +1,6 @@
 import { FeatureCollection } from 'geojson';
 import { Table, Column } from '../../interfaces';
-import { quoteJsonPathKey } from '../../utils';
+import { quoteJsonPathKey, quoteSqlIdentifier } from '../../utils';
 
 /**
  * Strategy for replacing or updating an existing table.
@@ -60,14 +60,14 @@ export interface UpdateTableResult {
 /**
  * Parses an `idColumn` specification into a SQL-ready expression.
  *
- * Converts `'properties.building_id'` into `properties->>'$."building_id"'` for DuckDB JSON access, with the key quoted so that DuckDB never reads it as a path, or passes through plain column names unchanged.
+ * Converts `'properties.building_id'` into `properties->>'$."building_id"'` for DuckDB JSON access, with the key quoted so that DuckDB never reads it as a path, or quotes a plain column name as one SQL identifier.
  *
  * @param idColumn - column reference such as `'id'` or `'properties.building_id'`.
  * @returns object containing the resolved SQL expression and whether the reference targets a nested property.
- * @throws No runtime errors — returns a pure parsing result.
+ * @throws If a direct column name is empty or contains NUL.
  * @example
  * parseIdColumn('id');
- * // { isPropertiesPath: false, columnName: 'id', sqlExpression: 'id' }
+ * // { isPropertiesPath: false, columnName: 'id', sqlExpression: '"id"' }
  * @example
  * parseIdColumn('properties.building_id');
  * // { isPropertiesPath: true, columnName: 'building_id', sqlExpression: `properties->>'$."building_id"'` }
@@ -90,6 +90,6 @@ export function parseIdColumn(idColumn: string): {
   return {
     isPropertiesPath: false,
     columnName: idColumn,
-    sqlExpression: idColumn,
+    sqlExpression: quoteSqlIdentifier(idColumn),
   };
 }
