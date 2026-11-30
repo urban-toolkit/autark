@@ -22,15 +22,19 @@ function updateBounds(geojson: FeatureCollection<Geometry | null> | Feature<Geom
     geojson.bbox = [...minimum.slice(0, dimensions), ...maximum.slice(0, dimensions)] as BBox;
 }
 
+type Coordinates = Position | Coordinates[];
+
+/** New arrays all the way down: a position that two vertices share in the input is transformed once for each. */
+function reprojectCoordinates(coordinates: Coordinates, transform: (position: Position) => Position): Coordinates {
+    // The transform returns a new position and keeps trailing values such as Z.
+    if (typeof coordinates[0] === 'number') return transform(coordinates as Position);
+    return (coordinates as Coordinates[]).map(child => reprojectCoordinates(child, transform));
+}
+
 function reprojectGeometry(geometry: Geometry, transform: (position: Position) => Position): Geometry {
-    const projected = geometry.type === 'GeometryCollection'
+    const projected: Geometry = geometry.type === 'GeometryCollection'
         ? { ...geometry, geometries: geometry.geometries.map(child => reprojectGeometry(child, transform)) }
-        : structuredClone(geometry);
-    if (projected.type !== 'GeometryCollection') coordEach(projected, coordinate => {
-        const [x, y] = transform(coordinate);
-        coordinate[0] = x;
-        coordinate[1] = y;
-    });
+        : (({ coordinates, ...members }) => ({ ...structuredClone(members), coordinates: reprojectCoordinates(coordinates, transform) }) as Geometry)(geometry);
     updateBounds(projected);
     return projected;
 }

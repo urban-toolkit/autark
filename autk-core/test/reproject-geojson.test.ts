@@ -56,6 +56,26 @@ describe('shared CRS transformations', () => {
         expect(rounded).toEqual(original);
     });
 
+    it('transforms a position shared by two vertices once, as GeoJSON built in code often has', () => {
+        // A ring closed with its first array, not a copy of it.
+        const first = [-74, 40.7, 15];
+        const ring = [first, [-73.9, 40.7], [-73.9, 40.8], first];
+        const shared: FeatureCollection = { type: 'FeatureCollection', features: [
+            { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } },
+            { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [first, [-73.9, 40.8]] } },
+        ] };
+        const projected = reprojectFeatureCollection(shared, 'EPSG:4326', 'EPSG:3857');
+        const expected = reprojectPosition(first, 'EPSG:4326', 'EPSG:3857');
+        const [polygon, line] = projected.features.map(feature => feature.geometry as Geometry & { coordinates: number[][] | number[][][] });
+        const out = (polygon.coordinates as number[][][])[0];
+        for (const position of [out[0], out[3], (line.coordinates as number[][])[0]]) {
+            expect(position[0]).toBeCloseTo(expected[0], 6);
+            expect(position[1]).toBeCloseTo(expected[1], 6);
+            expect(position[2]).toBe(15);
+        }
+        expect(first).toEqual([-74, 40.7, 15]);
+    });
+
     it('does not copy or transform data that already uses the target CRS', () => {
         expect(reprojectFeatureCollection(collection, 'EPSG:3395', 'EPSG:3395')).toBe(collection);
     });
