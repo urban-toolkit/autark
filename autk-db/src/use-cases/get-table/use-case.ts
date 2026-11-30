@@ -2,7 +2,7 @@ import { AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 
 import { GetTableOutput } from './interfaces';
 import { DEFAULT_WORKSPACE_NAME } from '../../consts';
-import { toPlain } from '../../utils';
+import { quoteSqlIdentifier, toPlain } from '../../utils';
 
 /**
  * Reads rows from any DuckDB table as plain JavaScript objects.
@@ -37,7 +37,7 @@ export class GetTableUseCase {
    * console.log(rows.length);
    */
   async exec(tableName: string, workspace: string = DEFAULT_WORKSPACE_NAME): Promise<GetTableOutput> {
-    const qualifiedTableName = `${workspace}.${tableName}`;
+    const qualifiedTableName = `${quoteSqlIdentifier(workspace)}.${quoteSqlIdentifier(tableName)}`;
     const result = await this.conn.query(`SELECT * FROM ${qualifiedTableName}`);
     return result.toArray().map((row) => toPlain(row.toJSON())) as GetTableOutput;
   }

@@ -1,17 +1,18 @@
 import { Table } from '../../interfaces';
 import type { LayerType } from '@urban-toolkit/autk-core';
 import { OSM_ELEMENT_METADATA_COLUMN } from '../../consts';
+import { quoteSqlIdentifier } from '../../utils';
 
 /**
  * Exports one GeoJSON feature per stored row, including multipart buildings.
  * Raster layers remain a single feature with raster metadata.
  */
 export const GET_LAYER_AS_GEOJSON_QUERY = (layerTable: Table & { type: LayerType }, workspace: string) => {
-  const qualifiedTableName = `${workspace}.${layerTable.name}`;
+  const qualifiedTableName = `${quoteSqlIdentifier(workspace)}.${quoteSqlIdentifier(layerTable.name)}`;
   const propertiesExpression = buildPropertiesExpression(layerTable);
   const idColumn = layerTable.columns?.find(c => c.name === 'geojson_id')
     ?? layerTable.columns?.find(c => c.name === 'id');
-  const featureId = idColumn ? `'id', ${quoteIdentifier(idColumn.name)},` : '';
+  const featureId = idColumn ? `'id', ${quoteSqlIdentifier(idColumn.name)},` : '';
 
   if (layerTable.type === 'raster') {
     return `
@@ -52,7 +53,7 @@ export const GET_LAYER_AS_GEOJSON_QUERY = (layerTable: Table & { type: LayerType
 
 /** Exports preserved OSM source records against their current, normalized component geometries. */
 export const GET_LAYER_OSM_ELEMENTS_QUERY = (table: Table & { type: LayerType }, workspace: string) => {
-  const qualifiedTable = `${quoteIdentifier(workspace)}.${quoteIdentifier(table.name)}`;
+  const qualifiedTable = `${quoteSqlIdentifier(workspace)}.${quoteSqlIdentifier(table.name)}`;
   const buildings = table.type === 'buildings';
   const geometry = buildings
     ? `source_geometry->'geometries'->CAST(element.value->>'geometryIndex' AS INTEGER)`
@@ -82,11 +83,6 @@ function buildPropertiesExpression(layerTable: Table & { type: LayerType }): str
   const propertyColumns = layerTable.columns.filter(column => column.type !== 'GEOMETRY' && column.name !== 'geojson_id' && column.name !== OSM_ELEMENT_METADATA_COLUMN);
   if (propertyColumns.length === 0) return `'{}'::JSON`;
   return `json_object(${propertyColumns
-    .map(column => `'${column.name.replace(/'/g, "''")}', ${quoteIdentifier(column.name)}`)
+    .map(column => `'${column.name.replace(/'/g, "''")}', ${quoteSqlIdentifier(column.name)}`)
     .join(', ')})`;
-}
-
-/** Quotes a column identifier for DuckDB. */
-function quoteIdentifier(identifier: string): string {
-  return `"${identifier.replace(/"/g, '""')}"`;
 }

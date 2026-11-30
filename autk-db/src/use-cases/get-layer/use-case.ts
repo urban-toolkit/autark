@@ -6,6 +6,7 @@ import type { GetLayerOptions } from './interfaces';
 import { Table } from '../../interfaces';
 import type { LayerType } from '@urban-toolkit/autk-core';
 import { DEFAULT_WORKSPACE_NAME, OSM_ELEMENT_METADATA_COLUMN } from '../../consts';
+import { quoteSqlIdentifier } from '../../utils';
 
 /**
  * Exports a layer table as a GeoJSON FeatureCollection.
@@ -40,7 +41,7 @@ export class GetLayerUseCase {
       && table.columns.some(column => column.name === OSM_ELEMENT_METADATA_COLUMN && column.type === 'JSON')
       && (table.type !== 'buildings' || table.columns.some(column => column.name === 'building_id')));
     if (osmElements) {
-      const missing = await this.conn.query(`SELECT 1 FROM "${workspace.replace(/"/g, '""')}"."${table.name.replace(/"/g, '""')}"
+      const missing = await this.conn.query(`SELECT 1 FROM ${quoteSqlIdentifier(workspace)}.${quoteSqlIdentifier(table.name)}
         WHERE ${OSM_ELEMENT_METADATA_COLUMN} IS NULL LIMIT 1`);
       osmElements = missing.numRows === 0;
     }

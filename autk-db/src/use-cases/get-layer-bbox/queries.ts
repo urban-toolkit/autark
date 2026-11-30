@@ -1,3 +1,5 @@
+import { quoteSqlIdentifier } from '../../utils';
+
 /**
  * Generates SQL to compute the bounding box of a layer's geometry column.
  *
@@ -8,7 +10,7 @@
  * const sql = GET_BOUNDING_BOX_FROM_LAYER_QUERY('osm_roads', 'autk');
  */
 export const GET_BOUNDING_BOX_FROM_LAYER_QUERY = (layerTableName: string, workspace: string) => {
-  const qualifiedTableName = `${workspace}.${layerTableName}`;
+  const qualifiedTableName = `${quoteSqlIdentifier(workspace)}.${quoteSqlIdentifier(layerTableName)}`;
   return `
     WITH geometry_bounds AS (
       SELECT 

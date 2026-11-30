@@ -1,3 +1,5 @@
+import { quoteSqlIdentifier } from '../../utils';
+
 /**
  * Builds a SQL statement to drop a table if it exists.
  *
@@ -6,6 +8,6 @@
  * @returns The `DROP TABLE IF EXISTS` SQL string with a qualified table name.
  */
 export const DROP_TABLE_QUERY = (tableName: string, workspace: string): string => {
-  const qualifiedTableName = `${workspace}.${tableName}`;
+  const qualifiedTableName = `${quoteSqlIdentifier(workspace)}.${quoteSqlIdentifier(tableName)}`;
   return `DROP TABLE IF EXISTS ${qualifiedTableName};`;
 };
