@@ -1,5 +1,13 @@
 import { Column } from './interfaces';
 
+/** Quotes one DuckDB identifier, preserving embedded quotes and preventing additional statements. */
+export function quoteSqlIdentifier(identifier: string): string {
+  if (typeof identifier !== 'string' || identifier.length === 0 || identifier.includes('\0')) {
+    throw new Error('SQL identifier must be a nonempty string without NUL characters.');
+  }
+  return `"${identifier.replace(/"/g, '""')}"`;
+}
+
 /**
  * Internal shape of one row returned by DuckDB `DESCRIBE` queries.
  *

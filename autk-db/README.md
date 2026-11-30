@@ -50,6 +50,8 @@ console.log(db.tables, buildings);
 
 ### Workspace CRS and precision
 
+Workspace names must start with an ASCII letter or underscore and contain only ASCII letters, digits, and underscores (for example, `my_analysis`). Other names, including hyphens, quotes, and semicolons, are rejected until identifier quoting is applied throughout the DB operations. Existing clients should rename unsupported workspace names before switching to this version. SQL reserved words may still be unsupported by downstream operations; prefer descriptive non-keyword names.
+
 Every workspace defaults to `{ crs: 'EPSG:3395', precisionGrid: 0.01 }`; the grid is one centimetre because the default CRS is metric. Inspect it with `db.getWorkspaceConfiguration()`.
 
 To use another CRS, configure **both** values atomically when creating or selecting an empty workspace. Autark refuses a CRS/grid change after the workspace has tables, because existing geometries cannot be silently reprojected.

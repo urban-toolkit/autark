@@ -2,6 +2,7 @@ import { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import { FeatureCollection } from 'geojson';
 
 import { loadDb } from './duckdb';
+import { quoteSqlIdentifier } from './utils';
 
 import {
     CsvTable,
@@ -217,12 +218,12 @@ export class AutkDb {
      *
      * Updates both the active DuckDB schema and the in-memory workspace registry used by this instance.
      *
-     * @param name - The name of the workspace to activate.
+     * @param name - Workspace identifier: starts with a letter or underscore; remaining characters are letters, digits, or underscores.
      * @param configuration - Optional CRS and precision grid. Both values are required together.
      * @returns Resolves when the workspace has been created if necessary and set as active.
      * @throws If the database has not been initialized, configuration is invalid, or existing tables would change CRS.
      * @example
-     * await db.setWorkspace('my-analysis', { crs: 'EPSG:3395', precisionGrid: 0.01 });
+     * await db.setWorkspace('my_analysis', { crs: 'EPSG:3395', precisionGrid: 0.01 });
      * await db.loadCsv({ csvFileUrl: '/data.csv', outputTableName: 'points' });
      */
     async setWorkspace(name: string, configuration?: WorkspaceConfiguration): Promise<void> {
@@ -230,30 +231,32 @@ export class AutkDb {
             throw new Error('Database not initialized. Please call init() first.');
         }
         if (configuration) this.validateWorkspaceConfiguration(configuration);
-
+        // Other DB use cases still interpolate workspace names; reject unsafe names until all are quoted.
+        if (typeof name !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+            throw new Error('Workspace identifier must start with a letter or underscore and contain only letters, digits, and underscores.');
+        }
+        const identifier = quoteSqlIdentifier(name);
         const existing = this.workspaces.get(name);
+        const changed = existing && configuration && (configuration.crs !== existing.crs || configuration.precisionGrid !== existing.precisionGrid);
+        if (changed && existing.tables.length > 0) {
+            throw new Error(`Cannot change the CRS or precision grid of non-empty workspace '${name}'. Create a new workspace or reload its layers.`);
+        }
+        if (!existing) await this.conn.query(`CREATE SCHEMA IF NOT EXISTS ${identifier}`);
+        await this.conn.query(`USE ${identifier}`);
+
         if (!existing) {
-            await this.conn.query(`CREATE SCHEMA IF NOT EXISTS ${name}`);
             this.workspaces.set(name, {
                 tables: [],
-                ...(configuration ?? {
-                    crs: DEFAULT_WORKSPACE_CRS,
-                    precisionGrid: DEFAULT_WORKSPACE_PRECISION_GRID,
-                }),
+                ...(configuration ?? { crs: DEFAULT_WORKSPACE_CRS, precisionGrid: DEFAULT_WORKSPACE_PRECISION_GRID }),
                 workspaceBoundingBox: undefined,
                 workspaceCropLayer: null,
             });
-        } else if (configuration && (configuration.crs !== existing.crs || configuration.precisionGrid !== existing.precisionGrid)) {
-            if (existing.tables.length > 0) {
-                throw new Error(`Cannot change the CRS or precision grid of non-empty workspace '${name}'. Create a new workspace or reload its layers.`);
-            }
+        } else if (changed) {
             existing.crs = configuration.crs;
             existing.precisionGrid = configuration.precisionGrid;
             existing.workspaceBoundingBox = undefined;
             existing.workspaceCropLayer = null;
         }
-
-        await this.conn.query(`USE ${name}`);
         this.currentWorkspace = name;
     }
 

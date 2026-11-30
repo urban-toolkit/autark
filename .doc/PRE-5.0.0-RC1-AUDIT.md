@@ -76,6 +76,8 @@ The expected DuckDB `TopologyException` printed by the precision regression rema
 
 **Priority:** P1, data-integrity/security boundary. **Confidence:** reproduced with the built Node DB and confirmed across all `autk-db` use cases.
 
+**Partial mitigation:** `setWorkspace()` now validates a restrictive identifier grammar, quotes schema identifiers, and updates the in-memory registry only after `USE` succeeds. This blocks the demonstrated workspace injection but intentionally rejects hyphenated names until all downstream SQL is fixed. It does not secure table/column names, raw queries, SQL expressions, or Overpass QL; R4 remains open.
+
 **Evidence:** `autk-db/src/db.ts:217–246` interpolates `name` into both `CREATE SCHEMA ... ${name}` and `USE ${name}` without quoting or validation (breaking even its own JSDoc example `db.setWorkspace('my-analysis', ...)` at `db.ts:214`).
 
 In a new disposable in-memory DB:
