@@ -208,7 +208,7 @@ console.log(parcels.type); // 'polygons'
 * `getTableData(params)`: Reads table data for inspection or UI display.
 * `updateTable(params)`: Updates a table using the supported update strategies.
 * `spatialQuery(params)`: Runs spatial joins and aggregations from a vector root against vector features or compact raster cell centers.
-* `rawQuery(params)`: Executes custom SQL against the current workspace.
+* `rawQuery(params)`: Executes one `SELECT` or `WITH` query against the current workspace. SQL strings, quoted identifiers, comments, and a trailing semicolon are supported; multiple statements and mutation keywords outside quoted text are rejected. `CREATE_TABLE` output names currently must start with an ASCII letter or underscore and contain only ASCII letters, digits, and underscores. **This is not a security sandbox:** SELECT expressions and table functions can access external resources or have side effects. Never pass SQL from an untrusted user; control DuckDB extensions, filesystem/network access, and database permissions separately.
 * `buildHeatmap(params)`: Creates a grid internally and builds aggregated heatmap outputs. Set `smoothingSigma` to apply a Gaussian blur to each output band. Sigma is expressed in grid cells (0–32, default 0), and the blur runs after aggregation and optional normalization. Smoothed values may be fractional, including counts. Use a higher sigma on a finer grid to retain the same smoothing distance.
 * `removeLayer(tableName)`: Drops a table from the current workspace.
 

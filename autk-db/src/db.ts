@@ -927,11 +927,12 @@ export class AutkDb {
     }
 
     /**
-     * Executes arbitrary SQL against the current workspace.
+     * Executes one SELECT/CTE query against the current workspace. This is not a sandbox for untrusted SQL;
+     * SELECT expressions and table functions can access external resources or have side effects.
      *
      * @param params - SQL query string and optional output configuration to create a table from the result.
      * @returns The raw query result, or a Table if `output.type` is `'CREATE_TABLE'`.
-     * @throws If the database is not initialized.
+     * @throws If the database is not initialized, the SQL is not an accepted single query, or the output table identifier is invalid.
      * @example
      * const result = await db.rawQuery({
      *   query: 'SELECT COUNT(*) as cnt FROM manhattan_buildings',
@@ -942,6 +943,7 @@ export class AutkDb {
             throw new Error('Database not initialized. Please call init() first.');
 
         if (params.output.type === 'CREATE_TABLE') {
+            this.rawQueryUseCase.validate(params);
             return this.loadVectorTable(async () => await this.rawQueryUseCase!.exec(params, this.currentWorkspace) as Table, false);
         }
         return await this.rawQueryUseCase.exec(params, this.currentWorkspace) as unknown as T;

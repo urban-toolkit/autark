@@ -1,9 +1,9 @@
 import { AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 
 import { RawQueryParams, RawQueryOutput } from './interfaces';
-import { NonSelectQueryError } from './errors';
 import { Table } from '../../interfaces';
-import { getColumnsFromDuckDbTableDescribe, toPlain } from '../../utils';
+import { getColumnsFromDuckDbTableDescribe, quoteSqlIdentifier, toPlain } from '../../utils';
+import { validateRawQuery } from './validate-query';
 
 /**
  * Executes a raw SQL query with safety validation against mutation statements.
@@ -15,21 +15,28 @@ export class RawQueryUseCase {
     this.conn = conn;
   }
 
+  validate(params: RawQueryParams): string {
+    const query = validateRawQuery(params.query);
+    if (params.output.type === 'CREATE_TABLE') {
+      const tableName = params.output.tableName;
+      // Remaining DB use cases do not yet quote table names consistently.
+      if (typeof tableName !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(tableName)) {
+        throw new Error('Output table identifier must start with a letter or underscore and contain only letters, digits, and underscores.');
+      }
+    }
+    return query;
+  }
+
   async exec(params: RawQueryParams, workspace: string): Promise<Table | RawQueryOutput> {
-    this.validateQuery(params.query);
-    await this.conn.query(`USE ${workspace}`);
+    const query = this.validate(params);
+    const schema = quoteSqlIdentifier(workspace);
+    await this.conn.query(`USE ${schema}`);
 
     if (params.output.type === 'CREATE_TABLE') {
-      if (!params.output.tableName) {
-        throw new Error('output.tableName must be provided when output.type is "CREATE_TABLE"');
-      }
-
-      const tableName = params.output.tableName;
-      const qualifiedTableName = `${workspace}.${tableName}`;
-
-      const createTableQuery = `CREATE OR REPLACE TABLE ${qualifiedTableName} AS\n${params.query};\n\nDESCRIBE ${qualifiedTableName};`;
-
-      const describeResult = await this.conn.query(createTableQuery);
+      const tableName = params.output.tableName!;
+      const qualifiedTableName = `${schema}.${quoteSqlIdentifier(tableName)}`;
+      await this.conn.query(`CREATE OR REPLACE TABLE ${qualifiedTableName} AS\n${query}\n`);
+      const describeResult = await this.conn.query(`DESCRIBE ${qualifiedTableName}`);
 
       const table = {
         source: params.output.source || 'user',
@@ -41,21 +48,8 @@ export class RawQueryUseCase {
       return table;
     }
 
-    const res = await this.conn.query(params.query);
+    const res = await this.conn.query(query);
     return res.toArray().map((row) => toPlain(row.toJSON())) as RawQueryOutput;
   }
 
-  private validateQuery(query: string) {
-    const q = query.trim().toLowerCase();
-
-    // Allow queries that start with SELECT or WITH (CTE followed by SELECT)
-    const isSelectLike = q.startsWith('select') || q.startsWith('with');
-
-    const forbidden = ['insert', 'update', 'delete', 'create', 'alter', 'drop', 'truncate', 'replace'];
-    const hasForbidden = forbidden.some((word) => new RegExp(`\\b${word}\\b`, 'i').test(q));
-
-    if (!isSelectLike || hasForbidden) {
-      throw new NonSelectQueryError();
-    }
-  }
 }
