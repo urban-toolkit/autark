@@ -21,7 +21,7 @@ Nevertheless, green tests currently miss important public-release problems:
 1. Built modules duplicate shared core runtime state and all declared dependencies: a custom CRS registered through core is rejected by the built map package, while manifests double-list bundled dependencies and miss direct `@types/geojson` declarations.
 2. The release machinery intentionally accepts only stable versions, cannot safely publish an RC under a separate tag, and has `HEAD^` and late release-notes validation hazards.
 3. SQL identifiers, expressions, and raw-query boundaries across `autk-db` are broadly unquoted or bypassable; an injected workspace name executed additional statements in a disposable database, and even documented hyphenated names fail to parse.
-4. `ComputeRender.uploadLayerToGpu()` misclassifies 2D polygons/polylines whose vertex count is a multiple of 3 as 3D geometry, corrupting object-level visibility aggregation.
+4. Compute render passes lack GPU error-scope propagation, allocation-failure cleanup, and positive tile-size validation; empty per-feature matrices can also generate invalid WGSL.
 
 Other concrete issues involve database resource ownership and global raster-store collisions, raster nullability, plot state mutation and listener leaks, missing public type exports across all five source packages, deployment-specific asset loading, error contracts, Node.js runtime failures (`HttpCache` and worker module mode), and `AutkMap` GPU device-loss poisoning and teardown races.
 
@@ -130,30 +130,22 @@ A systematic follow-up inventory across `autk-db/src/` confirmed there is no sha
 
 **Acceptance:** ordinary supported names work consistently; reserved words/hyphens are safely quoted or rejected clearly; semicolons/quotes cannot execute additional statements in workspaces, tables, columns, joins, updates, or `rawQuery`; registry state and active schema remain unchanged on failure.
 
-### R12 — `ComputeRender.uploadLayerToGpu()` misclassifies 2D geometry as 3D, corrupting object-level visibility
+### R12 — Compute GPU error handling, allocation cleanup, and input validation remain unsafe
 
-**Priority:** P1, silent numerical/data corruption. **Confidence:** confirmed in source.
+**Priority:** P1, silent failure/resource leaks. **Confidence:** confirmed in source.
 
-**Evidence:** `autk-compute/src/compute-render.ts:495,507` determines vertex dimensionality in `uploadLayerToGpu()` (used when `aggregation.type === 'objects'`) via:
-
-```ts
-const is2D = g.position.length % 2 === 0 && g.position.length % 3 !== 0;
-```
-
-In contrast, `uploadMergedLayerToGpu()` (`compute-render.ts:571`, used for `aggregation.type === 'classes'`) explicitly uses `const dimension = layerMesh.layer.type === 'buildings' ? 3 : 2;`. `TriangulatorPolygons` and `TriangulatorPolylines` always emit 2D `[x, y, ...]` arrays (`autk-core/src/triangulator-polygons.ts:92`, `triangulator-polylines.ts:102`).
-
-Related `autk-compute` defects found in the same pass:
+**Evidence:** remaining `autk-compute` defects from the original audit:
 
 - `ComputeRender.run()` (`compute-render.ts:146–223`) never wraps GPU work in `submitInErrorScopes()` (unlike `ComputeGpgpu.runCompute()` at `compute-gpgpu.ts:145`), so WebGPU validation/OOM errors silently resolve with all-zero metrics.
 - `ComputeRender.run()` (`compute-render.ts:105–107`) only checks `tileSize % 8 !== 0`, letting `tileSize <= 0` (`0`, `-8`) pass and produce `Infinity`/negative texture dimensions.
 - `ComputeRender.run()` (`compute-render.ts:135–184`) and `createBuffer()` (`compute-pipeline.ts:46–62`) leak `GPUBuffer`s / `GPUTexture`s if an upload or allocation throws before entering the cleanup `try/finally` block.
 - `ComputeGpgpu` (`compute-gpgpu.ts:489–527, 691–728`) emits illegal `array<f32, 0>` WGSL and 0-byte storage buffers when `attributeMatrices` (`rows: 'auto'`) receives all-empty arrays (or non-positive fixed dimensions).
 
-**Impact:** any 2D polygon or polyline feature whose vertex count is a multiple of 3 (3, 6, 9, … vertices → 6, 12, 18 floats) has `length % 3 === 0`, so `is2D` evaluates to `false`. Coordinates are copied verbatim as XYZ triples instead of padded `(x, y, 0)` vertices, scrambling geometry and corrupting `vertexCount` index rebasing during object-level visibility analysis.
+**Impact:** failed GPU work can appear to succeed with zero metrics, allocation failures can leak GPU resources, and invalid dimensions can produce invalid GPU allocations or shaders.
 
-**Required action:** use explicit layer dimensionality (`layerMesh.layer.type === 'buildings' ? 3 : 2`) in `uploadLayerToGpu()`, skip 0-index features consistently, wrap `ComputeRender.run()` in `submitInErrorScopes()`, reject `tileSize <= 0`, track GPU allocations incrementally for `finally` cleanup, and guard zero-sized array/matrix bindings in `ComputeGpgpu`.
+**Required action:** wrap `ComputeRender.run()` in `submitInErrorScopes()`, reject `tileSize <= 0`, track GPU allocations incrementally for `finally` cleanup, and guard zero-sized array/matrix bindings in `ComputeGpgpu`.
 
-**Acceptance:** unit and WebGPU regression tests cover 2D polygons/polylines with 3, 6, and 9 vertices under `aggregation.type === 'objects'`, invalid `tileSize` values, empty `attributeMatrices`, and GPU error-scope propagation.
+**Acceptance:** unit and WebGPU regression tests cover invalid `tileSize` values, empty `attributeMatrices`, GPU error-scope propagation, and resource cleanup after allocation/upload failure.
 
 ## Should fix before broad 5.0.0 exposure
 
@@ -416,7 +408,7 @@ Use **`5.0.0-rc.1`** as the npm version and **RC01** as the human-readable label
 1. **Resolve release blockers:** R1, R2, R4, and R12, plus explicit decisions/owners for R5–R11 and R14–R15. Prefer fixing DB lifecycle/raster-store isolation (R5), nullability (R6), plot rollback/leaks (R7), Node `HttpCache` (R11), and map device-loss/teardown races (R14) before broad candidate testing.
 2. **Triage remaining PRs (`#150`–`#152`, `#154`) and freeze public contracts:** merge `#154` once its `style.radius: 0` contract is confirmed before RC01; hold `#150`–`#152` until their API disagreements (ID types, CRS/geometry-column model, `rawQuery` denylist clash, event/lifecycle conventions) and implementation bugs (`samePlace` hash equality, 60fps rAF polling, input/camera edge cases) are resolved—or defer them to post-5.0.0 minor releases. Freeze shared terminology, stable exports, environment support, error/state guarantees, lifecycle, and migration examples. Record breaking changes in `.doc/RELEASE-5.0.0-rc.1.md` and the eventual stable release notes.
 3. **Implement the prerelease lane:** all six versions/internal references exactly `5.0.0-rc.1`; a non-latest npm tag; a GitHub prerelease using the umbrella tag; retain provenance, manual approval, integrity checks, and verified artifact reuse. Validate release notes existence before staging and remove the fragile `HEAD^`-only release diff assumption. Keep release authorization disabled until explicitly approved.
-4. **Extend consumer regressions:** custom CRS across package boundaries and strict per-package installs (`@types/geojson`); nullable raster typing; exported option/return types across all five packages; actual Node DB startup, `HttpCache` (without shimming `self`), and cleanup; 2D object-aggregation polygons with 3/6/9 vertices; rejected-update rollback and hover/listener cleanup; map device-loss and `init()`/`destroy()` races; non-local browser assets; CommonJS/ESM promises matching supported formats.
+4. **Extend consumer regressions:** custom CRS across package boundaries and strict per-package installs (`@types/geojson`); nullable raster typing; exported option/return types across all five packages; actual Node DB startup, `HttpCache` (without shimming `self`), and cleanup; compute invalid dimensions, GPU errors, and allocation-failure cleanup; rejected-update rollback and hover/listener cleanup; map device-loss and `init()`/`destroy()` races; non-local browser assets; CommonJS/ESM promises matching supported formats.
 5. **Verify the exact candidate from a clean environment:** CI-pinned tool versions, clean install, lint/types/build, full Vitest, full plot browser suite, compute and relevant map GPU fixtures, all six packed tarballs, and isolated consumers with no aliases or workspace links.
 6. **Manually exercise representative applications:** installation through umbrella and independent packages, cold-start gallery, CSV import, linked selections, imagery/terrain, raster data, and Urbane baseline/proposal comparisons. Test rejected operations, reload/disposal, and constrained network/CSP conditions as well as happy paths.
 7. **Publish only after explicit authorization:** stage/approve the exact verified tarballs; verify all six registry versions, prerelease tag, Git tags, integrity, provenance, and GitHub prerelease status. Do not move stable `latest`.

@@ -477,8 +477,10 @@ export class ComputeRender extends GpuPipeline {
         layerMesh: LayerMeshData,
         featureMeta: LayerFeatureMeta[],
     ): GpuFeatureDraw[] {
+        const dimension = layerMesh.layer.type === 'buildings' ? 3 : 2;
         const grouped = new Map<number, LayerGeometry[]>();
         for (const geometry of layerMesh.geometries) {
+            if (!geometry.indices?.length) continue;
             const featureIndex = geometry.featureIndex ?? 0;
             if (!grouped.has(featureIndex)) grouped.set(featureIndex, []);
             grouped.get(featureIndex)!.push(geometry);
@@ -492,8 +494,10 @@ export class ComputeRender extends GpuPipeline {
             let totalVerts = 0;
             let totalIndices = 0;
             for (const g of geometries) {
-                const is2D = g.position.length % 2 === 0 && g.position.length % 3 !== 0;
-                totalVerts += (is2D ? g.position.length / 2 : g.position.length / 3) * 3;
+                if (g.position.length % dimension !== 0) {
+                    throw new Error(`ComputeRender: layer '${layerMesh.layer.id}' has invalid position data for ${dimension}D geometry.`);
+                }
+                totalVerts += (g.position.length / dimension) * 3;
                 totalIndices += g.indices?.length ?? 0;
             }
 
@@ -504,8 +508,7 @@ export class ComputeRender extends GpuPipeline {
             let vertexCount = 0;
 
             for (const g of geometries) {
-                const is2D = g.position.length % 2 === 0 && g.position.length % 3 !== 0;
-                if (is2D) {
+                if (dimension === 2) {
                     for (let i = 0, j = 0; i < g.position.length; i += 2, j += 3) {
                         positions[vOffset + j] = g.position[i];
                         positions[vOffset + j + 1] = g.position[i + 1];
@@ -521,7 +524,7 @@ export class ComputeRender extends GpuPipeline {
                     iOffset += g.indices.length;
                 }
 
-                const vertsAdded = is2D ? g.position.length / 2 : g.position.length / 3;
+                const vertsAdded = g.position.length / dimension;
                 vOffset += vertsAdded * 3;
                 vertexCount += vertsAdded;
             }
@@ -573,6 +576,7 @@ export class ComputeRender extends GpuPipeline {
         let totalVerts = 0;
         let totalIndices = 0;
         for (const geometry of layerMesh.geometries) {
+            if (!geometry.indices?.length) continue;
             if (geometry.position.length % dimension !== 0) {
                 throw new Error(
                         `ComputeRender: layer '${layerMesh.layer.id}' has invalid position data for ${dimension}D geometry.`
@@ -591,6 +595,7 @@ export class ComputeRender extends GpuPipeline {
         let vertexCount = 0;
 
         for (const geometry of layerMesh.geometries) {
+            if (!geometry.indices?.length) continue;
             const vertsAdded = geometry.position.length / dimension;
 
             if (dimension === 2) {

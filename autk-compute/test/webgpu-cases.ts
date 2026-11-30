@@ -4,6 +4,7 @@ import type { Geometry } from 'geojson';
 import type { GpgpuPipelineParams } from '../src/api';
 import { ROAD_LENGTH_WGSL } from '../../gallery/src/autk-map/road-length';
 import shadowWgsl from '../../usecases/src/shadows/shadow.wgsl?raw';
+import { runWebGpuCases as runRenderCases } from './render-webgpu-cases';
 
 /** Actual GPU checks; run with node autk-compute/test/run-webgpu.mjs (not Vitest's Node mocks). */
 export async function runWebGpuCases() {
@@ -119,6 +120,7 @@ export async function runWebGpuCases() {
     });
     if (polygonResult.features[0].properties?.compute.holes !== 1) throw new Error('Unexpected polygon hole count');
     passed.push('multipolygon-ring-ownership');
+    passed.push(...(await runRenderCases()).passed);
     await device.queue.onSubmittedWorkDone();
     if (uncaptured.length) throw new Error(`Uncaptured GPU errors: ${uncaptured.join('; ')}`);
     const info = device.adapterInfo;
