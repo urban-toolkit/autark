@@ -1,6 +1,7 @@
 {
   "name": "@urban-toolkit/autk",
   "version": "4.1.1",
+  "license": "MIT",
   "keywords": [
     "urban",
     "visualization",

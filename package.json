@@ -1,6 +1,7 @@
 {
   "name": "autark",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",

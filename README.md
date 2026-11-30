@@ -32,6 +32,11 @@ Autark is available as a single package or as individual modules:
 
 For demonstration and documentation purposes, we created a large collection of examples illustrating the core functionality of each module in the `example/` directory. We also provide more complex examples in the `usecases/` folder.
 
+## License
+
+Autark is licensed under the [MIT License](LICENSE). Copyright (c) 2026 Autark.
+Third-party dependencies, datasets, imagery, and other third-party assets remain subject to their respective licenses and attribution requirements.
+
 ## Installation
 
 Autark packages are available on npm. Install the complete package when you want the full toolkit:

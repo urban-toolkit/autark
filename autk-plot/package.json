@@ -1,6 +1,7 @@
 {
   "name": "@urban-toolkit/autk-plot",
   "version": "4.1.1",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "https://github.com/urban-toolkit/autark",
