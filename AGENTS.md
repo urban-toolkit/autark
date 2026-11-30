@@ -53,5 +53,6 @@
 - Create it only after all six npm packages and their matching Git tags are verified. See `.doc/NPM-RELEASE.md`.
 
 ## GIT
-- Never commit or push the code if I did not explicitly ask you to do that.
+- Commit each completed, verified PR integration or release fix without asking again. For other work, commit only when explicitly requested.
+- Never push unless explicitly requested.
 - Always commit the code using git best practices (https://www.conventionalcommits.org/en/v1.0.0/)
