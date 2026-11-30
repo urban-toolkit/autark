@@ -28,6 +28,17 @@ export async function runWebGpuCases() {
     cases.push({ name: 'scalar-only', globals: { uniforms: { scale: 2 } }, body: 'return h * scale;', expected: [2, 4] });
     cases.push({ name: 'empty-globals', globals: { uniformArrays: { empty: [] }, uniformMatrices: { matrix: { data: [], cols: 2 } } },
         body: 'return h + f32(empty_length + matrix_rows);', expected: [1, 2] });
+    cases.push({ name: 'empty-feature-matrices-and-arrays', globals: {
+        variableMapping: { h: 'properties.h', matrix: 'properties.matrix', values: 'properties.values' },
+        attributeMatrices: { matrix: { rows: 'auto', cols: 2 } }, attributeArrays: { values: 0 },
+    }, body: 'return h + f32(matrix_rows + values_length + matrix_cols) - 2.0;', expected: [1, 2] });
+    cases.push({ name: 'mixed-empty-feature-matrices', globals: {
+        collection: { type: 'FeatureCollection', features: [[], [[1, 2], [3]]].map((matrix, i) => ({
+            type: 'Feature', properties: { h: i + 1, matrix }, geometry: null,
+        })) },
+        variableMapping: { h: 'properties.h', matrix: 'properties.matrix' },
+        attributeMatrices: { matrix: { rows: 'auto', cols: 2 } },
+    }, body: 'if (matrix_rows == 0u) { return h; } return h + matrix[0] + matrix[3];', expected: [1, 3] });
     const limit = device.limits.maxStorageBuffersPerShaderStage;
     const globals = Object.fromEntries(Array.from({ length: limit - 2 }, (_, i) => [`g${i}`, [i + 1]]));
     cases.push({ name: 'storage-binding-limit', globals: { uniformArrays: globals },

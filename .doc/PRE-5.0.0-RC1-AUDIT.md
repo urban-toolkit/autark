@@ -21,7 +21,7 @@ Nevertheless, green tests currently miss important public-release problems:
 1. Built modules duplicate shared core runtime state and all declared dependencies: a custom CRS registered through core is rejected by the built map package, while manifests double-list bundled dependencies and miss direct `@types/geojson` declarations.
 2. The release machinery intentionally accepts only stable versions, cannot safely publish an RC under a separate tag, and has `HEAD^` and late release-notes validation hazards.
 3. SQL identifiers, expressions, and raw-query boundaries across `autk-db` are broadly unquoted or bypassable; an injected workspace name executed additional statements in a disposable database, and even documented hyphenated names fail to parse.
-4. Compute render passes lack GPU error-scope propagation, allocation-failure cleanup, and positive tile-size validation; empty per-feature matrices can also generate invalid WGSL.
+4. Compute render passes lack GPU error-scope propagation and allocation-failure cleanup.
 
 Other concrete issues involve database resource ownership and global raster-store collisions, raster nullability, plot state mutation and listener leaks, missing public type exports across all five source packages, deployment-specific asset loading, error contracts, Node.js runtime failures (`HttpCache` and worker module mode), and `AutkMap` GPU device-loss poisoning and teardown races.
 
@@ -130,22 +130,20 @@ A systematic follow-up inventory across `autk-db/src/` confirmed there is no sha
 
 **Acceptance:** ordinary supported names work consistently; reserved words/hyphens are safely quoted or rejected clearly; semicolons/quotes cannot execute additional statements in workspaces, tables, columns, joins, updates, or `rawQuery`; registry state and active schema remain unchanged on failure.
 
-### R12 — Compute GPU error handling, allocation cleanup, and input validation remain unsafe
+### R12 — Compute GPU error handling and allocation cleanup remain unsafe
 
 **Priority:** P1, silent failure/resource leaks. **Confidence:** confirmed in source.
 
 **Evidence:** remaining `autk-compute` defects from the original audit:
 
 - `ComputeRender.run()` (`compute-render.ts:146–223`) never wraps GPU work in `submitInErrorScopes()` (unlike `ComputeGpgpu.runCompute()` at `compute-gpgpu.ts:145`), so WebGPU validation/OOM errors silently resolve with all-zero metrics.
-- `ComputeRender.run()` (`compute-render.ts:105–107`) only checks `tileSize % 8 !== 0`, letting `tileSize <= 0` (`0`, `-8`) pass and produce `Infinity`/negative texture dimensions.
 - `ComputeRender.run()` (`compute-render.ts:135–184`) and `createBuffer()` (`compute-pipeline.ts:46–62`) leak `GPUBuffer`s / `GPUTexture`s if an upload or allocation throws before entering the cleanup `try/finally` block.
-- `ComputeGpgpu` (`compute-gpgpu.ts:489–527, 691–728`) emits illegal `array<f32, 0>` WGSL and 0-byte storage buffers when `attributeMatrices` (`rows: 'auto'`) receives all-empty arrays (or non-positive fixed dimensions).
 
-**Impact:** failed GPU work can appear to succeed with zero metrics, allocation failures can leak GPU resources, and invalid dimensions can produce invalid GPU allocations or shaders.
+**Impact:** failed GPU work can appear to succeed with zero metrics, and allocation failures can leak GPU resources.
 
-**Required action:** wrap `ComputeRender.run()` in `submitInErrorScopes()`, reject `tileSize <= 0`, track GPU allocations incrementally for `finally` cleanup, and guard zero-sized array/matrix bindings in `ComputeGpgpu`.
+**Required action:** wrap `ComputeRender.run()` in `submitInErrorScopes()` and track GPU allocations incrementally for `finally` cleanup.
 
-**Acceptance:** unit and WebGPU regression tests cover invalid `tileSize` values, empty `attributeMatrices`, GPU error-scope propagation, and resource cleanup after allocation/upload failure.
+**Acceptance:** unit and WebGPU regression tests cover GPU error-scope propagation and resource cleanup after allocation/upload failure.
 
 ## Should fix before broad 5.0.0 exposure
 

@@ -142,10 +142,10 @@ export interface GpgpuPipelineParams<G extends Geometry | null = Geometry> {
     /** Maps WGSL names to feature paths. Use `geometry` to bind GeoJSON positions and topology automatically. */
     variableMapping: Record<string, string>;
 
-    /** Per-feature fixed-length arrays keyed by WGSL variable name. */
+    /** Per-feature fixed-length arrays keyed by WGSL variable name; lengths must be nonnegative integers. */
     attributeArrays?: Record<string, number>;
 
-    /** Per-feature matrices keyed by WGSL variable name. */
+    /** Per-feature matrices; dimensions must be positive integers, or rows: 'auto' (empty matrices report zero rows). */
     attributeMatrices?: Record<string, { rows: number | 'auto'; cols: number }>;
 
     /** Global scalar constants shared across the dispatch, backed by uniform buffers. */

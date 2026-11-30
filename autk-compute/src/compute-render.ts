@@ -77,7 +77,7 @@ export class ComputeRender extends GpuPipeline {
      *
      * @param params Render pipeline parameters.
      * @returns A copied collection with per-feature render metrics at `feature.properties.compute.render`.
-     * @throws If no layers are provided, `coordinateOrigin` is invalid, `tileSize` is not a multiple of 8, or layer/object limits are exceeded.
+     * @throws If no layers are provided, `coordinateOrigin` is invalid, `tileSize` is not a positive integer multiple of 8, or layer/object limits are exceeded.
      * @example
      * const render = new ComputeRender();
      * const result = await render.run({
@@ -104,8 +104,8 @@ export class ComputeRender extends GpuPipeline {
         if (layers.length === 0) {
             throw new Error('ComputeRender: at least one layer is required.');
         }
-        if (tileSize % 8 !== 0) {
-            throw new Error('ComputeRender: tileSize must be a multiple of 8.');
+        if (!Number.isSafeInteger(tileSize) || tileSize <= 0 || tileSize % 8 !== 0) {
+            throw new Error('ComputeRender: tileSize must be a positive integer multiple of 8.');
         }
 
         const resolvedViewpoints = resolveRenderViewpoints(viewpoints);

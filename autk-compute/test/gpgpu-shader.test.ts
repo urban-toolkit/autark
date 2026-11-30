@@ -74,6 +74,47 @@ describe('global storage arrays and matrices (#105)', () => {
     });
 });
 
+describe('per-feature array and matrix dimensions', () => {
+    it('pads all-empty auto matrices without changing their logical row counts', async () => {
+        const { shader, inputs } = await dispatched({
+            variableMapping: { matrix: 'properties.matrix' },
+            attributeMatrices: { matrix: { rows: 'auto', cols: 2 } },
+        });
+        expect(shader).toContain('alias matrix_Matrix = array<f32, 1>;');
+        expect(shader).not.toContain('array<f32, 0>');
+        expect(shader).toContain('let matrix_offset: u32 = idx * 1u;');
+        expect(Array.from(inputs.matrix.data)).toEqual([0, 0]);
+        expect(Array.from(inputs.matrix__varrows.data)).toEqual([0, 0]);
+    });
+
+    it('pads zero-length attribute arrays while keeping their logical length zero', async () => {
+        const { shader, inputs } = await dispatched({ variableMapping: { values: 'properties.values' }, attributeArrays: { values: 0 } });
+        expect(shader).toContain('alias values_Array = array<f32, 1>;');
+        expect(shader).toContain('compute_value(values, 0u)');
+        expect(Array.from(inputs.values.data)).toEqual([0, 0]);
+    });
+
+    it('keeps mixed empty/nonempty auto matrices aligned by the maximum row count', async () => {
+        const { shader, inputs } = await dispatched({
+            collection: { type: 'FeatureCollection', features: [[], [[1, 2], [3]]].map(matrix => ({ type: 'Feature', properties: { matrix }, geometry: null })) },
+            variableMapping: { matrix: 'properties.matrix' }, attributeMatrices: { matrix: { rows: 'auto', cols: 2 } },
+        });
+        expect(shader).toContain('alias matrix_Matrix = array<f32, 4>;');
+        expect(Array.from(inputs.matrix.data)).toEqual([0, 0, 0, 0, 1, 2, 3, 0]);
+        expect(Array.from(inputs.matrix__varrows.data)).toEqual([0, 2]);
+    });
+
+    it.each([0, -1, 1.5, NaN, Infinity])('rejects invalid matrix dimensions %s before dispatch', async size => {
+        await expect(dispatched({ attributeMatrices: { h: { rows: size, cols: 2 } } })).rejects.toThrow(/positive integer/);
+        await expect(dispatched({ attributeMatrices: { h: { rows: 'auto', cols: size } } })).rejects.toThrow(/positive integer/);
+        await expect(dispatched({ uniformMatrices: { matrix: { data: [], cols: size } } })).rejects.toThrow(/positive integer/);
+    });
+
+    it.each([-1, 1.5, NaN, Infinity])('rejects invalid attribute array length %s before dispatch', async size => {
+        await expect(dispatched({ attributeArrays: { h: size } })).rejects.toThrow(/nonnegative integer/);
+    });
+});
+
 describe('inferred geometry bindings', () => {
     it('binds compact integer topology and positions alongside numeric inputs', async () => {
         const { inputs, shader } = await dispatched({ variableMapping: { road: 'geometry', h: 'properties.h' } });

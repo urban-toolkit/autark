@@ -75,11 +75,10 @@ export class ComputeGpgpu extends GpuPipeline {
 
         const features = collection.features ?? [];
         const featureCount = features.length;
+        this.validateShaderConfiguration(params);
         if (featureCount === 0) {
             return collection;
         }
-
-        this.validateShaderIdentifiers(params);
 
         const mappings = Object.entries(variableMapping);
         const geometryVars = mappings.filter(([, path]) => path === 'geometry').map(([name]) => name);
@@ -277,11 +276,11 @@ export class ComputeGpgpu extends GpuPipeline {
     }
 
     /**
-     * Validates user-facing WGSL names before shader generation.
+     * Validates user-facing WGSL names and array/matrix dimensions before shader generation.
      *
      * @param params Pipeline parameters to validate.
      */
-    private validateShaderIdentifiers(params: GpgpuPipelineParams<Geometry | null>): void {
+    private validateShaderConfiguration(params: GpgpuPipelineParams<Geometry | null>): void {
         const {
             variableMapping,
             attributeArrays = {},
@@ -290,6 +289,22 @@ export class ComputeGpgpu extends GpuPipeline {
             uniformArrays = {},
             uniformMatrices = {},
         } = params;
+
+        for (const [name, length] of Object.entries(attributeArrays)) {
+            if (!Number.isSafeInteger(length) || length < 0) {
+                throw new Error(`ComputeGpgpu: attributeArrays.${name} must be a nonnegative integer.`);
+            }
+        }
+        for (const [name, { rows, cols }] of Object.entries(attributeMatrices)) {
+            if (!Number.isSafeInteger(cols) || cols <= 0 || (rows !== 'auto' && (!Number.isSafeInteger(rows) || rows <= 0))) {
+                throw new Error(`ComputeGpgpu: attributeMatrices.${name} requires positive integer dimensions or rows: 'auto'.`);
+            }
+        }
+        for (const [name, { cols }] of Object.entries(uniformMatrices)) {
+            if (!Number.isSafeInteger(cols) || cols <= 0) {
+                throw new Error(`ComputeGpgpu: uniformMatrices.${name}.cols must be a positive integer.`);
+            }
+        }
 
         const featureNames = Object.keys(variableMapping);
         const globalNames = [
@@ -507,13 +522,13 @@ export class ComputeGpgpu extends GpuPipeline {
                 inputArrays[acc.varName] = new Float32Array(featureCount);
                 scalarVars.push(acc.varName);
             } else if (acc.kind === 'array') {
-                inputArrays[acc.varName] = new Float32Array(featureCount * acc.length);
+                inputArrays[acc.varName] = new Float32Array(featureCount * Math.max(1, acc.length));
                 arrayVars.push({ name: acc.varName, length: acc.length });
             } else if (acc.kind === 'matrix_fixed') {
                 inputArrays[acc.varName] = new Float32Array(featureCount * acc.rows * acc.cols);
                 matrixVars.push({ name: acc.varName, rows: acc.rows, cols: acc.cols });
             } else if (acc.kind === 'matrix_auto') {
-                inputArrays[acc.varName] = new Float32Array(featureCount * acc.maxRows * acc.cols);
+                inputArrays[acc.varName] = new Float32Array(featureCount * Math.max(1, acc.maxRows * acc.cols));
                 const rowsVarName = `${acc.varName}__varrows`;
                 inputArrays[rowsVarName] = acc.actualRows;
                 matrixVars.push({
@@ -692,11 +707,12 @@ export class ComputeGpgpu extends GpuPipeline {
             bufferDecls.push(
                 `@group(0) @binding(${bindingIdx++}) var<storage, read> ${name}Buf: ArrayF32;`
             );
-            arrayTypeDecls.push(`alias ${name}_Array = array<f32, ${length}>;`);
-            locals.push(`  let ${name}_offset: u32 = idx * ${length}u;`);
+            const storageLength = Math.max(1, length);
+            arrayTypeDecls.push(`alias ${name}_Array = array<f32, ${storageLength}>;`);
+            locals.push(`  let ${name}_offset: u32 = idx * ${storageLength}u;`);
             arrayCopyCode.push(`  var ${name}: ${name}_Array;`);
             arrayCopyCode.push(
-                `  for (var i = 0u; i < ${length}u; i++) { ${name}[i] = ${name}Buf.data[${name}_offset + i]; }`
+                `  for (var i = 0u; i < ${storageLength}u; i++) { ${name}[i] = ${name}Buf.data[${name}_offset + i]; }`
             );
             computeFunctionParams.push(`${name}: ${name}_Array`, `${name}_length: u32`);
             computeFunctionArgs.push(name, `${length}u`);
@@ -712,7 +728,7 @@ export class ComputeGpgpu extends GpuPipeline {
                 );
                 locals.push(`  let ${name}_rows: u32 = u32(${rowsVarName}Buf.data[idx]);`);
             }
-            const matrixSize = rows * cols;
+            const matrixSize = Math.max(1, rows * cols);
             arrayTypeDecls.push(`alias ${name}_Matrix = array<f32, ${matrixSize}>;`);
             locals.push(`  let ${name}_offset: u32 = idx * ${matrixSize}u;`);
             arrayCopyCode.push(`  var ${name}: ${name}_Matrix;`);

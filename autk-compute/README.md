@@ -54,7 +54,7 @@ If the GPU rejects the pass, `gpgpuPipeline` (and `ComputeGpgpu.run`) rejects wi
 
 `uniforms` contains scalar constants in uniform buffers. Despite their historical names, `uniformArrays` and `uniformMatrices` are **global read-only storage buffers**, shared by every feature. Large globals are read in place rather than copied into function-local arrays or passed by value. This avoids the uniform-buffer size limit and large-array compiler stack issues; it is not a promise of faster computation.
 
-Inside `wgslBody`, access an array as `weights[index]`, with `weights_length: u32`. Matrices are flattened row-major: `matrix[row * matrix_cols + col]`, with `matrix_rows` and `matrix_cols` of type `u32`. Empty globals report zero logical length/rows; avoid indexing outside the logical dimensions. Per-feature `attributeArrays` and `attributeMatrices` are for numeric data.
+Inside `wgslBody`, access an array as `weights[index]`, with `weights_length: u32`. Matrices are flattened row-major: `matrix[row * matrix_cols + col]`, with `matrix_rows` and `matrix_cols` of type `u32`. Empty globals report zero logical length/rows; avoid indexing outside the logical dimensions. Per-feature `attributeArrays` and `attributeMatrices` are for numeric data. Array lengths must be nonnegative integers; zero-length arrays report a logical length of zero. Matrix dimensions must be positive integers, with `rows: 'auto'` additionally allowing zero logical rows for empty/missing matrices. Empty per-feature inputs use nonzero physical storage without changing their logical sizes. Global matrix column counts must also be positive integers. Invalid dimensions reject before GPU work.
 
 ### GeoJSON geometry in WGSL
 
@@ -119,6 +119,8 @@ For actual GPU regression tests, run `npm run test:webgpu --workspace=@urban-too
 * Viewpoints can be derived using strategies such as centroids or building windows, with configurable direction sampling.
 
 ### Render geometry and map agreement
+
+Render `tileSize` must be a positive integer multiple of 8; invalid values reject before GPU work.
 
 Render analysis supports `buildings`, `polygons`, `surface`, `water`, `parks`, `roads`, and `polylines`. Buildings use XYZ meshes; the other supported layers use XY meshes padded with zero elevation for analysis. Points, rasters, tiles, and map terrain are not rendered by this pipeline. Layers and viewpoints must already use the same planar CRS; compute does not apply the map's input reprojection or terrain elevation.
 
