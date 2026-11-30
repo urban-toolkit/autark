@@ -118,6 +118,16 @@ For actual GPU regression tests, run `npm run test:webgpu --workspace=@urban-too
 * Render layers use `id`, `collection`, `type`, and optional `objectIdProperty` values.
 * Viewpoints can be derived using strategies such as centroids or building windows, with configurable direction sampling.
 
+### Render geometry and map agreement
+
+Render analysis supports `buildings`, `polygons`, `surface`, `water`, `parks`, `roads`, and `polylines`. Buildings use XYZ meshes; the other supported layers use XY meshes padded with zero elevation for analysis. Points, rasters, tiles, and map terrain are not rendered by this pipeline. Layers and viewpoints must already use the same planar CRS; compute does not apply the map's input reprojection or terrain elevation.
+
+Polygon and building meshes use the same core builders as `AutkMap`. With default loading options, building parts without valid height metadata are skipped in both modules. The map-only `loadConfig.buildingsZeroHeight` option can assign random fallback heights; compute does not apply it. For reproducible agreement, supply explicit building height metadata in the collection used by both modules instead of relying on that fallback.
+
+Road widths use the shared OSM `highway` resolver, including its 7-unit full-width fallback. Generic polylines use a 12-unit full width, matching the map default. **Result correction:** render analysis previously used a generic 10-unit width for both roads and polylines; correcting the widths can change visibility metrics without changing request or result shapes.
+
+This is default-geometry agreement, not a shared rendering pipeline: map lines use shader-expanded centerlines, while compute lines use buffered triangles, so joins and caps can differ. Map `renderInfo` width overrides, hidden/skipped features, and other interactive render state are not automatically transferred to compute. Cross-module tests compare default widths and polygon/building meshes to guard against drift while the preparation paths remain separate.
+
 ## Resources
 
 - [Documentation](https://autarkjs.org/introduction.html)

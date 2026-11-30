@@ -55,6 +55,8 @@ const MAX_ENCODED_OBJECT_ID_COUNT = (1 << (ENCODED_OBJECT_ID_BYTE_COUNT * 8)) - 
 const ENCODED_BYTE_MASK = 0xff;
 const OBJECT_VISIBILITY_COUNT_BYTES_PER_ENTRY = Uint32Array.BYTES_PER_ELEMENT;
 const MAX_CPU_OBJECT_VISIBILITY_ACCUMULATION_BYTES = 256 * 1024 * 1024;
+// Half of autk-map's default 12-unit polyline width; guarded by cross-module parity tests.
+const DEFAULT_POLYLINE_HALF_WIDTH = 6;
 
 /**
  * Computes render-derived metrics for a feature collection.
@@ -454,8 +456,10 @@ export class ComputeRender extends GpuPipeline {
                 [geometries] = TriangulatorPolygons.buildMesh(layer.collection, origin);
                 break;
             case 'roads':
+                [geometries] = TriangulatorPolylines.buildMesh(layer.collection, origin, TriangulatorPolylines.resolveRoadHalfWidth);
+                break;
             case 'polylines':
-                [geometries] = TriangulatorPolylines.buildMesh(layer.collection, origin);
+                [geometries] = TriangulatorPolylines.buildMesh(layer.collection, origin, () => DEFAULT_POLYLINE_HALF_WIDTH);
                 break;
             default:
                 console.warn(`ComputeRender: unsupported layer type "${layer.type}", skipping.`);
