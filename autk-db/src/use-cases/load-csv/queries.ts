@@ -1,4 +1,5 @@
 import { DEFAULT_GEO_COLUMN_NAME } from '../../consts';
+import { quoteSqlIdentifier, quoteSqlLiteral } from '../../utils';
 
 /**
  * Builds the SQL used to load a non-spatial CSV table into a workspace.
@@ -16,12 +17,12 @@ import { DEFAULT_GEO_COLUMN_NAME } from '../../consts';
  * console.log(sql.includes('CREATE OR REPLACE TABLE main.cities')); // true
  */
 export const LOAD_CSV_ON_TABLE_QUERY = (csvFileUrl: string, tableName: string, delimiter: string, workspace: string) => {
-  const qualifiedTableName = `${workspace}.${tableName}`;
+  const qualifiedTableName = `${quoteSqlIdentifier(workspace)}.${quoteSqlIdentifier(tableName)}`;
   return `
         CREATE OR REPLACE TABLE ${qualifiedTableName} AS
             SELECT * FROM READ_CSV(
-                '${csvFileUrl}',
-                delim='${delimiter}',
+                ${quoteSqlLiteral(csvFileUrl)},
+                delim=${quoteSqlLiteral(delimiter)},
                 HEADER=TRUE,
                 AUTO_DETECT=TRUE
             );
@@ -130,20 +131,20 @@ export const LOAD_CSV_ON_TABLE_WITH_COORDINATES_QUERY = ({
   targetCrs,
   workspace,
 }: LoadCsvOnTableWithCoordinatesParams) => {
-  const qualifiedTableName = `${workspace}.${tableName}`;
+  const qualifiedTableName = `${quoteSqlIdentifier(workspace)}.${quoteSqlIdentifier(tableName)}`;
   return `
     CREATE TABLE ${qualifiedTableName} AS
       SELECT
           *,
           ST_Transform(
-              ST_Point(CAST(${longColumnName} AS DOUBLE), CAST(${latColumnName} AS DOUBLE)),
-              '${sourceCrs}',
-              '${targetCrs}',
+              ST_Point(CAST(${quoteSqlIdentifier(longColumnName)} AS DOUBLE), CAST(${quoteSqlIdentifier(latColumnName)} AS DOUBLE)),
+              ${quoteSqlLiteral(sourceCrs)},
+              ${quoteSqlLiteral(targetCrs)},
               always_xy := true
           ) AS ${DEFAULT_GEO_COLUMN_NAME}
       FROM READ_CSV(
-          '${csvFileUrl}',
-          delim='${delimiter}',
+          ${quoteSqlLiteral(csvFileUrl)},
+          delim=${quoteSqlLiteral(delimiter)},
           HEADER=TRUE,
           AUTO_DETECT=TRUE
       );
@@ -181,20 +182,20 @@ export const LOAD_CSV_ON_TABLE_WITH_WKT_QUERY = ({
   targetCrs,
   workspace,
 }: LoadCsvOnTableWithWktParams) => {
-  const qualifiedTableName = `${workspace}.${tableName}`;
+  const qualifiedTableName = `${quoteSqlIdentifier(workspace)}.${quoteSqlIdentifier(tableName)}`;
   return `
     CREATE TABLE ${qualifiedTableName} AS
       SELECT
           *,
           ST_Transform(
-              ST_GeomFromText(CAST(${wktColumnName} AS VARCHAR)),
-              '${sourceCrs}',
-              '${targetCrs}',
+              ST_GeomFromText(CAST(${quoteSqlIdentifier(wktColumnName)} AS VARCHAR)),
+              ${quoteSqlLiteral(sourceCrs)},
+              ${quoteSqlLiteral(targetCrs)},
               always_xy := true
           ) AS ${DEFAULT_GEO_COLUMN_NAME}
       FROM READ_CSV(
-          '${csvFileUrl}',
-          delim='${delimiter}',
+          ${quoteSqlLiteral(csvFileUrl)},
+          delim=${quoteSqlLiteral(delimiter)},
           HEADER=TRUE,
           AUTO_DETECT=TRUE
       );

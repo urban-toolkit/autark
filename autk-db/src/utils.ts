@@ -8,6 +8,12 @@ export function quoteSqlIdentifier(identifier: string): string {
   return `"${identifier.replace(/"/g, '""')}"`;
 }
 
+/** Quotes a DuckDB string literal without allowing a quote to terminate it. */
+export function quoteSqlLiteral(value: string): string {
+  if (typeof value !== 'string' || value.includes('\0')) throw new Error('SQL literal must be a string without NUL characters.');
+  return `'${value.replace(/'/g, "''")}'`;
+}
+
 /**
  * Internal shape of one row returned by DuckDB `DESCRIBE` queries.
  *

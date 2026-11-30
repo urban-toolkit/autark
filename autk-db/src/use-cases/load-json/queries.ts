@@ -1,4 +1,5 @@
 import { DEFAULT_GEO_COLUMN_NAME } from '../../consts';
+import { quoteSqlIdentifier, quoteSqlLiteral } from '../../utils';
 
 /**
  * Parameters for building a SQL query that creates geometry from lat/lng columns.
@@ -40,10 +41,10 @@ interface LoadJsonOnTableWithWktParams {
  * // Creates table main.places and describes its schema.
  */
 export const LOAD_JSON_ON_TABLE_QUERY = (jsonFileUrl: string, tableName: string, workspace: string) => {
-  const qualifiedTableName = `${workspace}.${tableName}`;
+  const qualifiedTableName = `${quoteSqlIdentifier(workspace)}.${quoteSqlIdentifier(tableName)}`;
   return `
         CREATE OR REPLACE TABLE ${qualifiedTableName} AS
-            SELECT * FROM read_json_auto('${jsonFileUrl}');
+            SELECT * FROM read_json_auto(${quoteSqlLiteral(jsonFileUrl)});
 
         DESCRIBE ${qualifiedTableName};
   `;
@@ -75,18 +76,18 @@ export const LOAD_JSON_ON_TABLE_WITH_COORDINATES_QUERY = ({
   targetCrs,
   workspace,
 }: LoadJsonOnTableWithCoordinatesParams) => {
-  const qualifiedTableName = `${workspace}.${tableName}`;
+  const qualifiedTableName = `${quoteSqlIdentifier(workspace)}.${quoteSqlIdentifier(tableName)}`;
   return `
     CREATE TABLE ${qualifiedTableName} AS
       SELECT
           *,
           ST_Transform(
-              ST_Point(CAST(${longColumnName} AS DOUBLE), CAST(${latColumnName} AS DOUBLE)),
-              '${sourceCrs}',
-              '${targetCrs}',
+              ST_Point(CAST(${quoteSqlIdentifier(longColumnName)} AS DOUBLE), CAST(${quoteSqlIdentifier(latColumnName)} AS DOUBLE)),
+              ${quoteSqlLiteral(sourceCrs)},
+              ${quoteSqlLiteral(targetCrs)},
               always_xy := true
           ) AS ${DEFAULT_GEO_COLUMN_NAME}
-      FROM read_json_auto('${jsonFileUrl}');
+      FROM read_json_auto(${quoteSqlLiteral(jsonFileUrl)});
 
     DESCRIBE ${qualifiedTableName};
   `;
@@ -116,18 +117,18 @@ export const LOAD_JSON_ON_TABLE_WITH_WKT_QUERY = ({
   targetCrs,
   workspace,
 }: LoadJsonOnTableWithWktParams) => {
-  const qualifiedTableName = `${workspace}.${tableName}`;
+  const qualifiedTableName = `${quoteSqlIdentifier(workspace)}.${quoteSqlIdentifier(tableName)}`;
   return `
     CREATE TABLE ${qualifiedTableName} AS
       SELECT
           *,
           ST_Transform(
-              ST_GeomFromText(CAST(${wktColumnName} AS VARCHAR)),
-              '${sourceCrs}',
-              '${targetCrs}',
+              ST_GeomFromText(CAST(${quoteSqlIdentifier(wktColumnName)} AS VARCHAR)),
+              ${quoteSqlLiteral(sourceCrs)},
+              ${quoteSqlLiteral(targetCrs)},
               always_xy := true
           ) AS ${DEFAULT_GEO_COLUMN_NAME}
-      FROM read_json_auto('${jsonFileUrl}');
+      FROM read_json_auto(${quoteSqlLiteral(jsonFileUrl)});
 
     DESCRIBE ${qualifiedTableName};
   `;
