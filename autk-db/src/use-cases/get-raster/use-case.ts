@@ -2,7 +2,7 @@ import { AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import { FeatureCollection } from 'geojson';
 
 import { DEFAULT_WORKSPACE_NAME } from '../../consts';
-import { getRasterPayload } from '../../raster-store';
+import { RasterStore } from '../../raster-store';
 import { qualifySqlTable } from '../../utils';
 
 /**
@@ -11,14 +11,17 @@ import { qualifySqlTable } from '../../utils';
 export class GetRasterUseCase {
   /** DuckDB connection used to validate raster table metadata. */
   private conn: AsyncDuckDBConnection;
+  private rasterStore: RasterStore;
 
   /**
    * Creates a new instance bound to the given DuckDB connection.
    *
    * @param conn - Open connection used to execute SQL queries.
+   * @param rasterStore - Instance-scoped raster store owning compact band payloads.
    */
-  constructor(conn: AsyncDuckDBConnection) {
+  constructor(conn: AsyncDuckDBConnection, rasterStore: RasterStore = new RasterStore()) {
     this.conn = conn;
+    this.rasterStore = rasterStore;
   }
 
   /**
@@ -34,7 +37,7 @@ export class GetRasterUseCase {
     const metadata = metadataResult.toArray()[0] as Record<string, unknown> | undefined;
     if (!metadata) throw new Error(`No data found in raster table ${tableName}.`);
 
-    const payload = getRasterPayload(workspace, tableName);
+    const payload = this.rasterStore.get(workspace, tableName);
     if (!payload) {
       throw new Error(`Raster payload for table ${tableName} is not available in memory.`);
     }

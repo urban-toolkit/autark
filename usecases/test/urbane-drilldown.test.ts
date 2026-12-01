@@ -22,8 +22,7 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-    await (data?.db as unknown as { conn?: { close(): Promise<void> } })?.conn?.close();
-    await native.db?.terminate();
+    await data?.db?.destroy();
     vi.unstubAllGlobals();
 });
 

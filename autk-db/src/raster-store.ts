@@ -22,20 +22,31 @@ export interface CompactRasterPayload {
   values: Record<string, Float32Array>;
 }
 
-const rasterStore = new Map<string, CompactRasterPayload>();
-
 export function getRasterStoreKey(workspace: string, tableName: string): string {
   return JSON.stringify([workspace, tableName]);
 }
 
-export function setRasterPayload(workspace: string, tableName: string, payload: CompactRasterPayload): void {
-  rasterStore.set(getRasterStoreKey(workspace, tableName), payload);
-}
+/** Per-instance storage for compact raster payloads owned by a single `AutkDb` instance. */
+export class RasterStore {
+  private readonly store = new Map<string, CompactRasterPayload>();
 
-export function getRasterPayload(workspace: string, tableName: string): CompactRasterPayload | undefined {
-  return rasterStore.get(getRasterStoreKey(workspace, tableName));
-}
+  set(workspace: string, tableName: string, payload: CompactRasterPayload): void {
+    this.store.set(getRasterStoreKey(workspace, tableName), payload);
+  }
 
-export function deleteRasterPayload(workspace: string, tableName: string): void {
-  rasterStore.delete(getRasterStoreKey(workspace, tableName));
+  get(workspace: string, tableName: string): CompactRasterPayload | undefined {
+    return this.store.get(getRasterStoreKey(workspace, tableName));
+  }
+
+  delete(workspace: string, tableName: string): boolean {
+    return this.store.delete(getRasterStoreKey(workspace, tableName));
+  }
+
+  clear(): void {
+    this.store.clear();
+  }
+
+  get size(): number {
+    return this.store.size;
+  }
 }

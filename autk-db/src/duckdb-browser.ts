@@ -63,11 +63,15 @@ export async function loadDb() {
       type: 'text/javascript',
     }),
   );
+  let worker: Worker | undefined;
   try {
-    const worker = new Worker(workerBlobUrl);
+    worker = new Worker(workerBlobUrl);
     const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker);
     await db.instantiate(bundle.mainModule);
     return db;
+  } catch (error) {
+    worker?.terminate();
+    throw error;
   } finally {
     URL.revokeObjectURL(workerBlobUrl);
   }

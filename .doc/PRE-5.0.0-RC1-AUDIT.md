@@ -4,9 +4,11 @@
 
 **Date:** November 29, 2026 (follow-up codebase verification added November 30, 2026).
 
-**Decision:** **All Must-fix RC blockers (including R2) are resolved.** Remaining work below consists of *Should fix before broad 5.0.0 exposure* findings (`R5`–`R11`, `R14`–`R15`) and held PRs (`#150`–`#152`).
+**Decision:** **All Must-fix RC blockers (including R2) are resolved.** Remaining work below consists of *Should fix before broad 5.0.0 exposure* findings (`R6`–`R11`, `R14`–`R15`) and held PRs (`#150`–`#152`).
 
 **Maintenance:** Resolved findings and merged PRs have been removed from the outstanding work below. Original finding IDs are retained; the verification results describe the original audit unless stated otherwise.
+
+**Database lifecycle follow-up (R5):** Added idempotent `AutkDb.destroy()`, deduplicated/rolled-back `init()`, terminated workers on failed `db.instantiate()` in browser/Node loaders, replaced the global `rasterStore` singleton with per-instance `RasterStore`, and enforced SQL-before-metadata rollback in `removeLayer()`, `loadGeoTiff()`, `buildHeatmap()`, `loadOsm()`, and `loadOsmLayer()`.
 
 **Release-pipeline follow-up (R2):** Implemented the prerelease channel (`next` npm dist-tag, GitHub `prerelease: true` with `make_latest: 'false'`), remote-tag baseline release detection for multi-commit pushes and finalize retries, pre-staging `.doc/RELEASE-${version}.md` validation, and hardened `validate-packages.mjs` / `esm-declarations.mjs` checks. Documented in [NPM-RELEASE.md](NPM-RELEASE.md).
 
@@ -48,22 +50,6 @@ Environment: Node **26.13.0**, npm **12.2.2**, macOS, Chrome **158.0.8127.37**, 
 The expected DuckDB `TopologyException` printed by the precision regression remained a passing negative test, not a failure. Browser/GPU coverage above is not an assertion that every map-specific GPU fixture or every gallery page was visually exercised during this audit.
 
 ## Should fix before broad 5.0.0 exposure
-
-### R5 — Database lifecycle, global raster store, and metadata state drift lack safe ownership
-
-**Evidence:** `AutkDb.init()` (`autk-db/src/db.ts:161–202`) creates a new engine and connection. `duckdb-browser.ts` creates a Worker. There is no `AutkDb.destroy()`, `dispose()`, or `close()` API. Tests such as `usecases/test/urbane-drilldown.test.ts:25–26` cast into private `conn` and separately terminate the engine. Calling `init()` again overwrites owned references without cleanup. Initialization errors also lack a wrapper-level rollback.
-
-Follow-up checks found three related ownership/state bugs:
-
-- **Leaked workers on failed startup:** neither `autk-db/src/duckdb-browser.ts:66–73` nor `autk-db/src/duckdb-node.ts:26, 58–60` terminates the worker if `db.instantiate(...)` throws (leaving a running Web Worker or Node worker thread that keeps the Node event loop alive).
-- **Module-global `rasterStore` singleton:** `autk-db/src/raster-store.ts` stores `CompactRasterPayload` in a module-level `Map`. Keys now encode the workspace/table tuple without dotted-name collisions, but separate `AutkDb` instances in the same tab/process still overwrite each other's rasters, and discarded instances leak all `Float32Array` band arrays permanently.
-- **Metadata state drift on SQL failure:** `removeLayer()` (`autk-db/src/db.ts:947–963`) ignores the `{ success: false }` return value from `DropTableUseCase` and unconditionally deletes metadata and raster entries. `setWorkspace()` (`:223–246`), `loadOsm()` (`:341–526`), `loadOsmLayer()` (`:600–610`), `loadGeoTiff()` (`:664–675`), and `buildHeatmap()` (`:982–991`, `build-heatmap/use-case.ts:247–285`) similarly mutate `this.workspaces` or `rasterStore` before fallible SQL/post-processing steps.
-
-**Impact:** SPA route mounts, notebooks, retries, multi-instance pages, and failed operations have no supported way to release workers/connections or isolate raster payloads, and failed SQL calls can leave in-memory metadata diverged from DuckDB. This differs materially from map/plot `destroy()`.
-
-**Recommendation:** add an idempotent asynchronous lifecycle API, define repeated/concurrent init behavior, terminate workers on failed `instantiate()`, scope raster storage per `AutkDb` instance (and clear it on dispose), and commit metadata mutations only after SQL succeeds (or roll back on failure). Do not add a meaningless destroy method to compute merely for naming symmetry: compute deliberately shares a device and cleans per-run buffers.
-
-**Acceptance:** initialize/dispose repeatedly, dispose after failed spatial-extension or WASM instantiation, verify worker/connection/raster-memory counts do not accumulate, confirm two `AutkDb` instances do not collide on raster tables, and verify failed drops/loads preserve metadata parity. Tests must no longer depend on private members for routine cleanup.
 
 ### R6 — Raster export violates its declared geometry nullability
 

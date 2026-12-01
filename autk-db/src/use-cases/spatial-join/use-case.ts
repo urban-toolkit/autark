@@ -1,6 +1,7 @@
 import { AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import { SpatialQueryParams } from './interfaces';
 import { Table, WorkspaceConfiguration } from '../../interfaces';
+import { RasterStore } from '../../raster-store';
 import { RasterSpatialJoinUseCase } from './raster';
 import { GeometryColumnNotFoundError, TableNotFoundError } from './errors';
 import { SPATIAL_JOIN_QUERY } from './queries';
@@ -8,7 +9,7 @@ import { getColumnsFromDuckDbTableDescribe, qualifySqlTable, quoteSqlLiteral } f
 
 /** Joins stored features, preserving original multipart geometry and root identity. */
 export class SpatialJoinUseCase {
-  constructor(private conn: AsyncDuckDBConnection) {}
+  constructor(private conn: AsyncDuckDBConnection, private rasterStore: RasterStore = new RasterStore()) {}
 
   /**
    * Updates each root feature's properties with spatial matches or aggregations.
@@ -38,7 +39,7 @@ export class SpatialJoinUseCase {
     }
     const geometricColumnJoin = tableJoin.columns.find(column => column.type === 'GEOMETRY')?.name;
     if (!geometricColumnJoin && tableJoin.type === 'raster') {
-      return new RasterSpatialJoinUseCase(this.conn).exec(params, tableRoot, tableJoin, workspace, configuration);
+      return new RasterSpatialJoinUseCase(this.conn, this.rasterStore).exec(params, tableRoot, tableJoin, workspace, configuration);
     }
     if (!geometricColumnJoin) throw new GeometryColumnNotFoundError(tableJoin.name);
 

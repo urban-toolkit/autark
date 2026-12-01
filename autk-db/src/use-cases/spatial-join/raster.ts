@@ -1,20 +1,20 @@
 import type { AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import { Field, Float32, List, Table as ArrowTable, tableToIPC, vectorFromArray } from 'apache-arrow';
 import type { Table, WorkspaceConfiguration } from '../../interfaces';
-import { getRasterPayload } from '../../raster-store';
+import { RasterStore } from '../../raster-store';
 import { getColumnsFromDuckDbTableDescribe, qualifySqlTable, quoteSqlIdentifier, sqlEnvelope, sqlNumber } from '../../utils';
 import type { SpatialQueryParams } from './interfaces';
 import { SPATIAL_JOIN_QUERY } from './queries';
 
 /** Joins compact band arrays via a per-feature, grid-indexed virtual pointset. */
 export class RasterSpatialJoinUseCase {
-  constructor(private conn: AsyncDuckDBConnection) {}
+  constructor(private conn: AsyncDuckDBConnection, private rasterStore: RasterStore = new RasterStore()) {}
 
   async exec(params: SpatialQueryParams, root: Table, raster: Table, workspace: string,
     configuration: Partial<WorkspaceConfiguration> = {}): Promise<Table> {
     const precision = sqlNumber(configuration.precisionGrid ?? 0);
     if (precision < 0) throw new Error('Raster precision grid must be nonnegative.');
-    const payload = getRasterPayload(workspace, raster.name);
+    const payload = this.rasterStore.get(workspace, raster.name);
     if (!payload) throw new Error(`Raster payload for ${workspace}.${raster.name} is not available. Reload the raster before joining.`);
     const { width, height, sourceMinX, sourceMinY, resX, resY, sourceCrs } = payload;
     if (![width, height].every(n => Number.isInteger(n) && n > 0) ||

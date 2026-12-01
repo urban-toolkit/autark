@@ -2,7 +2,7 @@ import type { AsyncDuckDB } from '@duckdb/duckdb-wasm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Feature } from 'geojson';
 import { loadDb } from '../src/duckdb-node';
-import { getRasterPayload } from '../src/raster-store';
+import type { RasterStore } from '../src/raster-store';
 import type { BuildHeatmapParams } from '../src/use-cases/build-heatmap';
 
 const native = vi.hoisted(() => ({ db: undefined as AsyncDuckDB | undefined }));
@@ -11,11 +11,12 @@ import { AutkDb } from '../src/db';
 
 let db: AutkDb;
 let serial = 0;
+const getStore = () => (db as unknown as { rasterStore: RasterStore }).rasterStore;
 beforeAll(async () => {
   native.db = await loadDb(); vi.stubGlobal('self', globalThis);
   db = new AutkDb(); await db.init();
 }, 120_000);
-afterAll(async () => { await (db as any)?.conn?.close(); await native.db?.terminate(); vi.unstubAllGlobals(); });
+afterAll(async () => { await db?.destroy(); vi.unstubAllGlobals(); });
 
 const point = (x: number, y: number, properties: Record<string, unknown>): Feature => ({
   type: 'Feature', geometry: { type: 'Point', coordinates: [x, y] }, properties,
@@ -30,7 +31,7 @@ async function loadReadings(features: Feature[]) {
 
 /** Each band of the heatmap's raster by its label, its cells row by row from the south. */
 function bandsOf(table: string): Record<string, number[]> {
-  const payload = getRasterPayload(db.getCurrentWorkspace(), table)!;
+  const payload = getStore().get(db.getCurrentWorkspace(), table)!;
   return Object.fromEntries(payload.bands.map(band => [band.label, Array.from(payload.values[band.id])]));
 }
 
@@ -162,7 +163,7 @@ describe('heatmap cells hold the aggregate of the rows near their center', () =>
     });
 
     // The averages 2, 6, 0, 7, 10, 3 and the counts 1, 2, 0, 3, 1, 2, each from its least to its greatest.
-    const payload = getRasterPayload(db.getCurrentWorkspace(), 'scaled')!;
+    const payload = getStore().get(db.getCurrentWorkspace(), 'scaled')!;
     expectCells(payload.values.band_1, [0.2, 0.6, 0, 0.7, 1, 0.3]);
     expectCells(payload.values.band_2, [1 / 3, 2 / 3, 0, 1, 1 / 3, 2 / 3]);
   });
@@ -179,7 +180,7 @@ describe('heatmap cells hold the aggregate of the rows near their center', () =>
       ],
     });
 
-    const payload = getRasterPayload(db.getCurrentWorkspace(), 'mixed')!;
+    const payload = getStore().get(db.getCurrentWorkspace(), 'mixed')!;
     expectCells(payload.values.band_1, [0.2, 0.6, 0, 0.7, 1, 0.3]);
     expectCells(payload.values.band_2, [200, 600, 0, 700, 1000, 300]);
   });
@@ -222,7 +223,7 @@ describe('heatmap cells hold the aggregate of the rows near their center', () =>
       ],
     });
 
-    const payload = getRasterPayload(db.getCurrentWorkspace(), 'distinct')!;
+    const payload = getStore().get(db.getCurrentWorkspace(), 'distinct')!;
     const labels = payload.bands.map(band => band.label);
     expect(new Set(labels).size).toBe(3);
     expect(labels[2]).toBe('avg_readings_a_b_band_2');

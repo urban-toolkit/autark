@@ -42,7 +42,7 @@ import { LoadGeojsonUseCase } from './use-cases/load-geojson';
 import type { LoadGeojsonParams } from './use-cases/load-geojson/interfaces';
 import { LoadGeoTiffUseCase } from './use-cases/load-geotiff';
 import type { LoadGeoTiffParams } from './use-cases/load-geotiff/interfaces';
-import { deleteRasterPayload } from './raster-store';
+import { RasterStore } from './raster-store';
 import { LoadJsonUseCase } from './use-cases/load-json';
 import type { LoadJsonParams } from './use-cases/load-json/interfaces';
 import { LoadOsmLayerUseCase } from './use-cases/load-osm-layer';
@@ -86,6 +86,15 @@ export class AutkDb {
 
     /** In-memory registry of workspace metadata keyed by schema name. */
     private workspaces: Map<string, WorkspaceData> = new Map();
+
+    /** Instance-scoped store for compact raster band arrays. */
+    private readonly rasterStore = new RasterStore();
+
+    /** In-flight initialization promise used to deduplicate concurrent `init()` calls. */
+    private initPromise?: Promise<void>;
+
+    /** Monotonic counter incremented by `destroy()` to cancel in-flight initialization. */
+    private lifecycleEpoch = 0;
 
     /** Shared OSM processing pipeline used by OSM loading use cases. */
     private osmProcessingPipeline?: OsmProcessingPipeline;
@@ -163,54 +172,157 @@ export class AutkDb {
      * Initializes DuckDB and the spatial extension for use by the database wrapper.
      *
      * Must be called before any other database operation so workspaces, use cases, and the shared connection are ready.
+     * Repeated calls on an already-initialized instance are no-ops; concurrent calls share the same initialization promise.
      *
      * @returns Resolves when DuckDB, the spatial extension, and the default workspace have been initialized.
-     * @throws If DuckDB WebAssembly fails to load, the connection cannot be opened, or the spatial extension cannot be installed.
+     * @throws If DuckDB WebAssembly fails to load, the connection cannot be opened, the spatial extension cannot be installed, or `destroy()` is called during initialization.
      * @example
      * const db = new AutkDb();
      * await db.init();
      */
     async init(): Promise<void> {
-        this.db = await loadDb();
-        this.conn = await this.db.connect();
+        if (this.db && this.conn) return;
+        if (this.initPromise) return this.initPromise;
 
-        await this.conn.query('INSTALL spatial; LOAD spatial;');
-        await this.conn.query(`CREATE SCHEMA IF NOT EXISTS ${DEFAULT_WORKSPACE_NAME}`);
-        await this.conn.query(`USE ${DEFAULT_WORKSPACE_NAME}`);
-
-        this.workspaces.set(DEFAULT_WORKSPACE_NAME, {
-            tables: [],
-            crs: DEFAULT_WORKSPACE_CRS,
-            precisionGrid: DEFAULT_WORKSPACE_PRECISION_GRID,
-            workspaceBoundingBox: undefined,
-            workspaceCropLayer: null,
+        const pending = this.initialize().finally(() => {
+            if (this.initPromise === pending) {
+                this.initPromise = undefined;
+            }
         });
+        this.initPromise = pending;
+        return pending;
+    }
 
-        this.osmProcessingPipeline = new OsmProcessingPipeline(this.db, this.conn);
-        this.loadOsmFromOverpassApiUseCase = new LoadOsmFromOverpassApiUseCase(this.conn, this.osmProcessingPipeline);
-        this.loadOsmFromPbfUseCase = new LoadOsmFromPbfUseCase(this.conn, this.osmProcessingPipeline);
+    /**
+     * Closes the active DuckDB connection, terminates the underlying engine/worker, and releases in-memory metadata and raster payloads.
+     *
+     * Safe to call multiple times or before `init()`. After `destroy()`, `init()` may be called again to start a fresh instance.
+     *
+     * @returns Resolves when owned resources have been released.
+     */
+    async destroy(): Promise<void> {
+        this.lifecycleEpoch += 1;
+        const pendingInit = this.initPromise;
+        const db = this.db;
+        const conn = this.conn;
+        this.initPromise = undefined;
+        this.resetRuntimeState();
 
-        this.loadCsvUseCase = new LoadCsvUseCase(this.db, this.conn);
-        this.loadJsonUseCase = new LoadJsonUseCase(this.db, this.conn);
-        this.loadOsmLayerUseCase = new LoadOsmLayerUseCase(this.db, this.conn);
-        this.loadGeojsonUseCase = new LoadGeojsonUseCase(this.db, this.conn);
-        this.loadGeoTiffUseCase = new LoadGeoTiffUseCase(this.db, this.conn);
+        if (pendingInit) {
+            await pendingInit.catch(() => undefined);
+        }
+        await this.closeResources(db, conn);
+    }
 
-        this.polygonizeOsmSurfaceUseCase = new PolygonizeOsmSurfaceUseCase(this.db, this.conn);
+    private async initialize(): Promise<void> {
+        const epoch = this.lifecycleEpoch;
+        let db: AsyncDuckDB | undefined;
+        let conn: AsyncDuckDBConnection | undefined;
 
-        this.spatialJoinUseCase = new SpatialJoinUseCase(this.conn);
-        this.buildHeatmapUseCase = new BuildHeatmapUseCase(this.conn);
+        try {
+            db = await loadDb();
+            if (epoch !== this.lifecycleEpoch) {
+                throw new Error('Database was destroyed during initialization.');
+            }
 
-        this.getLayerBboxUseCase = new GetLayerBboxUseCase(this.conn);
-        this.getLayerUseCase = new GetLayerUseCase(this.conn);
-        this.getRasterUseCase = new GetRasterUseCase(this.conn);
-        this.getOsmBboxUseCase = new GetOsmBboxUseCase(this.conn);
-        this.getTableUseCase = new GetTableUseCase(this.conn);
+            conn = await db.connect();
+            if (epoch !== this.lifecycleEpoch) {
+                throw new Error('Database was destroyed during initialization.');
+            }
 
-        this.updateTableUseCase = new UpdateTableUseCase(this.db, this.conn);
-        this.dropTableUseCase = new DropTableUseCase(this.conn);
+            await conn.query('INSTALL spatial; LOAD spatial;');
+            await conn.query(`CREATE SCHEMA IF NOT EXISTS ${DEFAULT_WORKSPACE_NAME}`);
+            await conn.query(`USE ${DEFAULT_WORKSPACE_NAME}`);
+            if (epoch !== this.lifecycleEpoch) {
+                throw new Error('Database was destroyed during initialization.');
+            }
 
-        this.rawQueryUseCase = new RawQueryUseCase(this.conn);
+            this.db = db;
+            this.conn = conn;
+            this.currentWorkspace = DEFAULT_WORKSPACE_NAME;
+            this.workspaces.clear();
+            this.rasterStore.clear();
+            this.workspaces.set(DEFAULT_WORKSPACE_NAME, {
+                tables: [],
+                crs: DEFAULT_WORKSPACE_CRS,
+                precisionGrid: DEFAULT_WORKSPACE_PRECISION_GRID,
+                workspaceBoundingBox: undefined,
+                workspaceCropLayer: null,
+            });
+
+            this.osmProcessingPipeline = new OsmProcessingPipeline(this.db, this.conn);
+            this.loadOsmFromOverpassApiUseCase = new LoadOsmFromOverpassApiUseCase(this.conn, this.osmProcessingPipeline);
+            this.loadOsmFromPbfUseCase = new LoadOsmFromPbfUseCase(this.conn, this.osmProcessingPipeline);
+
+            this.loadCsvUseCase = new LoadCsvUseCase(this.db, this.conn);
+            this.loadJsonUseCase = new LoadJsonUseCase(this.db, this.conn);
+            this.loadOsmLayerUseCase = new LoadOsmLayerUseCase(this.db, this.conn);
+            this.loadGeojsonUseCase = new LoadGeojsonUseCase(this.db, this.conn);
+            this.loadGeoTiffUseCase = new LoadGeoTiffUseCase(this.db, this.conn, this.rasterStore);
+
+            this.polygonizeOsmSurfaceUseCase = new PolygonizeOsmSurfaceUseCase(this.db, this.conn);
+
+            this.spatialJoinUseCase = new SpatialJoinUseCase(this.conn, this.rasterStore);
+            this.buildHeatmapUseCase = new BuildHeatmapUseCase(this.conn, this.rasterStore);
+
+            this.getLayerBboxUseCase = new GetLayerBboxUseCase(this.conn);
+            this.getLayerUseCase = new GetLayerUseCase(this.conn);
+            this.getRasterUseCase = new GetRasterUseCase(this.conn, this.rasterStore);
+            this.getOsmBboxUseCase = new GetOsmBboxUseCase(this.conn);
+            this.getTableUseCase = new GetTableUseCase(this.conn);
+
+            this.updateTableUseCase = new UpdateTableUseCase(this.db, this.conn);
+            this.dropTableUseCase = new DropTableUseCase(this.conn);
+
+            this.rawQueryUseCase = new RawQueryUseCase(this.conn);
+        } catch (error) {
+            await this.closeResources(db, conn);
+            if (epoch === this.lifecycleEpoch) {
+                this.resetRuntimeState();
+            }
+            throw error;
+        }
+    }
+
+    private resetRuntimeState(): void {
+        this.db = undefined;
+        this.conn = undefined;
+        this.currentWorkspace = DEFAULT_WORKSPACE_NAME;
+        this.workspaces.clear();
+        this.rasterStore.clear();
+
+        this.osmProcessingPipeline = undefined;
+        this.loadOsmFromOverpassApiUseCase = undefined;
+        this.loadOsmFromPbfUseCase = undefined;
+        this.loadCsvUseCase = undefined;
+        this.loadJsonUseCase = undefined;
+        this.loadOsmLayerUseCase = undefined;
+        this.loadGeojsonUseCase = undefined;
+        this.loadGeoTiffUseCase = undefined;
+        this.polygonizeOsmSurfaceUseCase = undefined;
+        this.spatialJoinUseCase = undefined;
+        this.buildHeatmapUseCase = undefined;
+        this.getLayerBboxUseCase = undefined;
+        this.getLayerUseCase = undefined;
+        this.getRasterUseCase = undefined;
+        this.getOsmBboxUseCase = undefined;
+        this.getTableUseCase = undefined;
+        this.updateTableUseCase = undefined;
+        this.dropTableUseCase = undefined;
+        this.rawQueryUseCase = undefined;
+    }
+
+    private async closeResources(db?: AsyncDuckDB, conn?: AsyncDuckDBConnection): Promise<void> {
+        try {
+            await conn?.close();
+        } catch {
+            // Ignore connection close errors during cleanup.
+        }
+        try {
+            await db?.terminate();
+        } catch {
+            // Ignore engine termination errors during cleanup.
+        }
     }
 
     /**
@@ -347,6 +459,7 @@ export class AutkDb {
         const sourceCrs = params.sourceCrs ?? DEFAULT_SOURCE_CRS;
         const outputTableName = params.outputTableName ?? 'table_osm';
 
+        const previousWorkspace = this.snapshotWorkspaceData(workspaceData);
         const loadParams = { ...params, tagSets, outputTableName, workspace: this.currentWorkspace };
         const execResult = params.pbfFileUrl
             ? await this.loadOsmFromPbfUseCase.exec(loadParams)
@@ -527,6 +640,9 @@ export class AutkDb {
             console.log(`OSM data loaded and completed in workspace '${this.currentWorkspace}'!`);
 
             return timings;
+        } catch (error) {
+            Object.assign(workspaceData, previousWorkspace);
+            throw error;
         } finally {
             for (const table of execResult.tables) {
                 const result = await this.dropTableUseCase.exec({ tableName: table.name, workspace: loadParams.workspace });
@@ -610,16 +726,22 @@ export class AutkDb {
             throw new Error(`Table ${params.osmInputTableName} is not a raw OSM table.`);
 
         const workspaceData = this.getCurrentWorkspaceData();
-        const table = await this.loadOsmLayerUseCase.exec({
-            ...params,
-            workspace: this.currentWorkspace,
-            workspaceCrs: params.workspaceCrs ?? workspaceData.crs,
-        });
-        this.registerTable(table);
-        // Surface linework is normalized once it has been polygonized by loadOsm.
-        if (table.type !== 'surface') await this.normalizeGeometryPrecision(table);
+        const previousWorkspace = this.snapshotWorkspaceData(workspaceData);
+        try {
+            const table = await this.loadOsmLayerUseCase.exec({
+                ...params,
+                workspace: this.currentWorkspace,
+                workspaceCrs: params.workspaceCrs ?? workspaceData.crs,
+            });
+            this.registerTable(table);
+            // Surface linework is normalized once it has been polygonized by loadOsm.
+            if (table.type !== 'surface') await this.normalizeGeometryPrecision(table);
 
-        return this.initializeSpatialMetadata(table);
+            return await this.initializeSpatialMetadata(table);
+        } catch (error) {
+            Object.assign(workspaceData, previousWorkspace);
+            throw error;
+        }
     }
 
     /**
@@ -674,17 +796,29 @@ export class AutkDb {
 
         const workspaceData = this.getCurrentWorkspaceData();
         const hasWorkspaceContext = Boolean(workspaceData.workspaceBoundingBox);
-        const table = await this.loadGeoTiffUseCase.exec({
-            ...params,
-            workspace: this.currentWorkspace,
-            workspaceCrs: workspaceData.crs,
-        });
-        this.registerTable(table);
-        if (hasWorkspaceContext) {
-            await this.applyWorkspaceConstraints(table.name);
-        }
+        const previousWorkspace = this.snapshotWorkspaceData(workspaceData);
+        const previousPayload = this.rasterStore.get(this.currentWorkspace, params.outputTableName);
+        try {
+            const table = await this.loadGeoTiffUseCase.exec({
+                ...params,
+                workspace: this.currentWorkspace,
+                workspaceCrs: workspaceData.crs,
+            });
+            this.registerTable(table);
+            if (hasWorkspaceContext) {
+                await this.applyWorkspaceConstraints(table.name);
+            }
 
-        return this.initializeSpatialMetadata(table);
+            return await this.initializeSpatialMetadata(table);
+        } catch (error) {
+            Object.assign(workspaceData, previousWorkspace);
+            if (previousPayload) {
+                this.rasterStore.set(this.currentWorkspace, params.outputTableName, previousPayload);
+            } else {
+                this.rasterStore.delete(this.currentWorkspace, params.outputTableName);
+            }
+            throw error;
+        }
     }
 
     /**
@@ -963,12 +1097,15 @@ export class AutkDb {
         if (!this.conn || !this.dropTableUseCase)
             throw new Error('Database not initialized. Please call init() first.');
 
-        await this.dropTableUseCase.exec({ tableName, workspace: this.currentWorkspace });
+        const result = await this.dropTableUseCase.exec({ tableName, workspace: this.currentWorkspace });
+        if (!result.success) {
+            throw new Error(result.message);
+        }
 
         const workspaceData = this.getCurrentWorkspaceData();
         const droppedTable = workspaceData.tables.find((t) => t.name === tableName);
         if (droppedTable && isRasterTable(droppedTable) && !this.tableHasGeometry(droppedTable)) {
-            deleteRasterPayload(this.currentWorkspace, tableName);
+            this.rasterStore.delete(this.currentWorkspace, tableName);
         }
         workspaceData.tables = workspaceData.tables.filter((t) => t.name !== tableName);
         workspaceData.internalLayerNames = workspaceData.internalLayerNames?.filter(name => name !== tableName);
@@ -999,10 +1136,22 @@ export class AutkDb {
             throw new Error('Database not initialized. Please call init() first.');
 
         const workspaceData = this.getCurrentWorkspaceData();
-        const table = await this.buildHeatmapUseCase.exec(params, workspaceData.tables, workspaceData.workspaceBoundingBox, this.currentWorkspace, workspaceData.crs);
-        this.registerTable(table);
+        const previousWorkspace = this.snapshotWorkspaceData(workspaceData);
+        const previousPayload = this.rasterStore.get(this.currentWorkspace, params.outputTableName);
+        try {
+            const table = await this.buildHeatmapUseCase.exec(params, workspaceData.tables, workspaceData.workspaceBoundingBox, this.currentWorkspace, workspaceData.crs);
+            this.registerTable(table);
 
-        return this.refreshStoredBoundingBox(table.name);
+            return await this.refreshStoredBoundingBox(table.name);
+        } catch (error) {
+            Object.assign(workspaceData, previousWorkspace);
+            if (previousPayload) {
+                this.rasterStore.set(this.currentWorkspace, params.outputTableName, previousPayload);
+            } else {
+                this.rasterStore.delete(this.currentWorkspace, params.outputTableName);
+            }
+            throw error;
+        }
     }
 
     // ---- Private methods
@@ -1033,11 +1182,21 @@ export class AutkDb {
         }
     }
 
+    /** Snapshots workspace metadata so failed operations can restore in-memory state cleanly. */
+    private snapshotWorkspaceData(data: WorkspaceData): WorkspaceData {
+        return {
+            ...data,
+            tables: data.tables.map((table) => ({ ...table })),
+            internalLayerNames: data.internalLayerNames ? [...data.internalLayerNames] : undefined,
+            workspaceBoundingBox: data.workspaceBoundingBox ? { ...data.workspaceBoundingBox } : undefined,
+        };
+    }
+
     /** Loads, normalizes and clips a vector-capable table atomically, restoring metadata on failure. */
     private async loadVectorTable<T extends Table>(load: () => Promise<T>, applyConstraints = true): Promise<T> {
         const workspaceData = this.getCurrentWorkspaceData();
         const hasWorkspaceContext = Boolean(workspaceData.workspaceBoundingBox);
-        const previous = { ...workspaceData, tables: workspaceData.tables.map(table => ({ ...table })) };
+        const previous = this.snapshotWorkspaceData(workspaceData);
         await this.conn!.query('BEGIN TRANSACTION');
         try {
             const table = await load();

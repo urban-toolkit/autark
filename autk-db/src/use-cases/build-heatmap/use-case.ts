@@ -5,7 +5,7 @@ import { RasterBandMetadata, Table, UserTable } from '../../interfaces';
 import { SpatialJoinUseCase } from '../spatial-join/use-case';
 import { countResultKeys } from '../spatial-join/queries';
 import { getColumnsFromDuckDbTableDescribe, qualifySqlTable, quoteJsonPathKey, quoteSqlIdentifier, quoteSqlLiteral, sqlNumber, toPlain } from '../../utils';
-import { setRasterPayload } from '../../raster-store';
+import { RasterStore } from '../../raster-store';
 import { DEFAULT_WORKSPACE_CRS } from '../../consts';
 
 type HeatmapBand = RasterBandMetadata & { jsonPath: string; normalize: boolean };
@@ -16,16 +16,17 @@ type HeatmapBand = RasterBandMetadata & { jsonPath: string; normalize: boolean }
  *
  * @remarks Creates a temporary RTREE-backed point grid for the spatial join, then rewrites the
  * final output table into a compact one-row raster metadata table and stores flat band arrays
- * in the shared raster store.
+ * in the instance-scoped raster store.
  */
 export class BuildHeatmapUseCase {
     private spatialJoinUseCase: SpatialJoinUseCase;
 
     /**
      * @param conn - Active DuckDB connection used for all queries.
+     * @param rasterStore - Instance-scoped raster store owning compact band payloads.
      */
-    constructor(private conn: AsyncDuckDBConnection) {
-        this.spatialJoinUseCase = new SpatialJoinUseCase(conn);
+    constructor(private conn: AsyncDuckDBConnection, private rasterStore: RasterStore = new RasterStore()) {
+        this.spatialJoinUseCase = new SpatialJoinUseCase(conn, rasterStore);
     }
 
     /**
@@ -246,7 +247,26 @@ ${bandAssignments}
         const resX = (maxLon - minLon) / columns;
         const resY = (maxLat - minLat) / rows;
 
-        setRasterPayload(workspace, tableName, {
+        await this.conn.query(`
+          CREATE OR REPLACE TABLE ${qualifiedTableName} AS
+          SELECT
+            ${columns}::INTEGER AS width,
+            ${rows}::INTEGER AS height,
+            ${columns}::INTEGER AS original_width,
+            ${rows}::INTEGER AS original_height,
+            ${minLon}::DOUBLE AS min_x,
+            ${minLat}::DOUBLE AS min_y,
+            ${maxLon}::DOUBLE AS max_x,
+            ${maxLat}::DOUBLE AS max_y,
+            ${minLon}::DOUBLE AS origin_x,
+            ${maxLat}::DOUBLE AS origin_y,
+            ${resX}::DOUBLE AS res_x,
+            ${resY}::DOUBLE AS res_y,
+            ${quoteSqlLiteral(workspaceCrs)}::VARCHAR AS source_crs,
+            ${quoteSqlLiteral(workspaceCrs)}::VARCHAR AS target_crs;
+        `);
+
+        this.rasterStore.set(workspace, tableName, {
             width: columns,
             height: rows,
             originalWidth: columns,
@@ -266,25 +286,6 @@ ${bandAssignments}
             bands: bands.map(({ id, label }) => ({ id, label })),
             values,
         });
-
-        await this.conn.query(`
-          CREATE OR REPLACE TABLE ${qualifiedTableName} AS
-          SELECT
-            ${columns}::INTEGER AS width,
-            ${rows}::INTEGER AS height,
-            ${columns}::INTEGER AS original_width,
-            ${rows}::INTEGER AS original_height,
-            ${minLon}::DOUBLE AS min_x,
-            ${minLat}::DOUBLE AS min_y,
-            ${maxLon}::DOUBLE AS max_x,
-            ${maxLat}::DOUBLE AS max_y,
-            ${minLon}::DOUBLE AS origin_x,
-            ${maxLat}::DOUBLE AS origin_y,
-            ${resX}::DOUBLE AS res_x,
-            ${resY}::DOUBLE AS res_y,
-            ${quoteSqlLiteral(workspaceCrs)}::VARCHAR AS source_crs,
-            ${quoteSqlLiteral(workspaceCrs)}::VARCHAR AS target_crs;
-        `);
     }
 
     /** Applies a separable Gaussian to each band, extending the edge cells at the raster boundary. */

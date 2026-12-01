@@ -6,7 +6,7 @@ import { GeotiffTable, RasterBandMetadata } from '../../interfaces';
 import { LoadGeoTiffParams } from './interfaces';
 import { DEFAULT_WORKSPACE_NAME, DEFAULT_SOURCE_CRS, DEFAULT_WORKSPACE_CRS } from '../../consts';
 import { getColumnsFromDuckDbTableDescribe, qualifySqlTable, quoteSqlLiteral, sqlNumber } from '../../utils';
-import { setRasterPayload } from '../../raster-store';
+import { RasterStore } from '../../raster-store';
 
 const DEFAULT_MAX_RASTER_CELLS = 1_000_000;
 
@@ -15,10 +15,12 @@ const DEFAULT_MAX_RASTER_CELLS = 1_000_000;
  */
 export class LoadGeoTiffUseCase {
   private conn: AsyncDuckDBConnection;
+  private rasterStore: RasterStore;
 
-  constructor(_db: AsyncDuckDB, conn: AsyncDuckDBConnection) {
+  constructor(_db: AsyncDuckDB, conn: AsyncDuckDBConnection, rasterStore: RasterStore = new RasterStore()) {
     void _db;
     this.conn = conn;
+    this.rasterStore = rasterStore;
   }
 
   async exec(params: LoadGeoTiffParams & { workspaceCrs?: string }): Promise<GeotiffTable> {
@@ -185,7 +187,10 @@ export class LoadGeoTiffUseCase {
         ${quoteSqlLiteral(targetCrs)}::VARCHAR AS target_crs;
     `);
 
-    setRasterPayload(workspace, outputTableName, {
+    const describeResult = await this.conn.query(`DESCRIBE ${qualifiedTableName};`);
+    const columns = getColumnsFromDuckDbTableDescribe(describeResult.toArray());
+
+    this.rasterStore.set(workspace, outputTableName, {
       width,
       height,
       originalWidth: fullWidth,
@@ -206,12 +211,11 @@ export class LoadGeoTiffUseCase {
       values: bandValues,
     });
 
-    const describeResult = await this.conn.query(`DESCRIBE ${qualifiedTableName};`);
     return {
       source: 'geotiff',
       type: 'raster',
       name: outputTableName,
-      columns: getColumnsFromDuckDbTableDescribe(describeResult.toArray()),
+      columns,
       bands,
     };
   }

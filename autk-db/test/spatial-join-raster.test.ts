@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { loadDb } from '../src/duckdb-node';
 import { writeArrayBuffer } from 'geotiff';
 import { tableFromIPC } from 'apache-arrow';
-import { setRasterPayload, getRasterPayload } from '../src/raster-store';
+import type { RasterStore } from '../src/raster-store';
 import type { FeatureCollection } from 'geojson';
 
 const native = vi.hoisted(() => ({ db: undefined as AsyncDuckDB | undefined }));
@@ -12,19 +12,20 @@ import { AutkDb } from '../src/db';
 
 let db: AutkDb;
 let serial = 0;
+const getStore = () => (db as unknown as { rasterStore: RasterStore }).rasterStore;
 beforeAll(async () => {
   native.db = await loadDb(); vi.stubGlobal('self', globalThis);
   db = new AutkDb(); await db.init();
 }, 120_000);
 afterEach(() => vi.restoreAllMocks());
-afterAll(async () => { await (db as any)?.conn?.close(); await native.db?.terminate(); vi.unstubAllGlobals(); });
+afterAll(async () => { await db?.destroy(); vi.unstubAllGlobals(); });
 
 async function setup(features: FeatureCollection['features'], crs = 'EPSG:4326', precisionGrid = 1e-10) {
   await db.setWorkspace(`raster_join_${++serial}`, { crs, precisionGrid });
   await db.loadGeojson({ outputTableName: 'roots', sourceCrs: crs, geojsonObject: { type: 'FeatureCollection', features } });
   await db.rawQuery({ query: `SELECT 2 width, 2 height, 0.0 min_x, 0.0 min_y, 2.0 max_x, 2.0 max_y`,
     output: { type: 'CREATE_TABLE', tableName: 'cells', tableType: 'raster' } });
-  setRasterPayload(db.getCurrentWorkspace(), 'cells', {
+  getStore().set(db.getCurrentWorkspace(), 'cells', {
     width: 2, height: 2, originalWidth: 2, originalHeight: 2,
     minX: 0, minY: 0, maxX: 2, maxY: 2, originX: 0, originY: 2, sourceMinX: 0, sourceMinY: 0, resX: 1, resY: 1,
     sourceCrs: crs, targetCrs: crs,
@@ -107,7 +108,7 @@ describe('compact raster joins treat cells as an implicit pointset', () => {
       output: { type: 'RETURN_OBJECT' },
     });
     await setup([feature(1, point((expected as any)[0].x, (expected as any)[0].y))], target);
-    const payload = getRasterPayload(db.getCurrentWorkspace(), 'cells')!;
+    const payload = getStore().get(db.getCurrentWorkspace(), 'cells')!;
     payload.sourceCrs = source;
     payload.sourceMinX = sourceMinX;
     await db.spatialQuery({ tableRootName: 'roots', tableJoinName: 'cells', near: { distance: target === 'EPSG:4326' ? 1e-9 : 0.01 },
@@ -120,7 +121,7 @@ describe('compact raster joins treat cells as an implicit pointset', () => {
       (SELECT ST_Transform(ST_Point(179.9985,1.5), 'EPSG:4326', 'EPSG:3395', always_xy := true) g)`,
       output: { type: 'RETURN_OBJECT' } });
     await setup([feature(1, point(expected[0].x, expected[0].y))], 'EPSG:3395');
-    const payload = getRasterPayload(db.getCurrentWorkspace(), 'cells')!;
+    const payload = getStore().get(db.getCurrentWorkspace(), 'cells')!;
     payload.sourceCrs = 'EPSG:4326'; payload.sourceMinX = 179.998; payload.resX = 0.001;
     await db.spatialQuery({ tableRootName: 'roots', tableJoinName: 'cells', near: { distance: 2000 },
       groupBy: [{ column: 'band_1', aggregateFn: 'avg' }, { column: '*', aggregateFn: 'count' }] });
@@ -164,7 +165,7 @@ describe('compact raster joins treat cells as an implicit pointset', () => {
     await setup([feature(1, point(0.5, 0.5)), feature(2, point(1.5, 1.5))]);
     await db.buildHeatmap({ tableJoinName: 'roots', outputTableName: 'heat', grid: { rows: 1, columns: 1 },
       near: { distance: 1 }, groupBy: [{ column: '*', aggregateFn: 'count' }] });
-    expect(getRasterPayload(db.getCurrentWorkspace(), 'heat')?.sourceCrs).toBe('EPSG:4326');
+    expect(getStore().get(db.getCurrentWorkspace(), 'heat')?.sourceCrs).toBe('EPSG:4326');
     await db.spatialQuery({ tableRootName: 'roots', tableJoinName: 'heat', near: { distance: 1 },
       groupBy: [{ column: 'band_1', aggregateFn: 'avg' }] });
     expect((await db.getLayer('roots')).features[0].properties?.sjoin.avg['heat.band_1']).toBe(2);
@@ -210,11 +211,11 @@ describe('compact raster joins treat cells as an implicit pointset', () => {
     expect((await db.getLayer('roots')).features[0].properties?.sjoin.avg['loaded.band_1']).toBe(2);
     const resampled = writeArrayBuffer(new Float32Array([0, 2, 4, 8]), metadata);
     await db.loadGeoTiff({ geotiffArrayBuffer: resampled, outputTableName: 'loaded', maxRasterCells: 1 });
-    expect(getRasterPayload(db.getCurrentWorkspace(), 'loaded')?.width).toBe(1);
+    expect(getStore().get(db.getCurrentWorkspace(), 'loaded')?.width).toBe(1);
     await db.spatialQuery({ tableRootName: 'roots', tableJoinName: 'loaded', near: { distance: 0 },
       groupBy: [{ column: 'band_1', aggregateFn: 'avg' }] });
     expect((await db.getLayer('roots')).features[0].properties?.sjoin.avg['loaded.band_1'])
-      .toBe(getRasterPayload(db.getCurrentWorkspace(), 'loaded')?.values.band_1[0]);
+      .toBe(getStore().get(db.getCurrentWorkspace(), 'loaded')?.values.band_1[0]);
   });
 
   it('rejects rotated GeoTIFFs rather than treating their bbox as an axis-aligned grid', async () => {
@@ -227,7 +228,7 @@ describe('compact raster joins treat cells as an implicit pointset', () => {
 
   it('keeps cells that move into the search window on the workspace precision grid', async () => {
     await setup([feature(1, point(0, 0))], 'EPSG:3395', 1);
-    const payload = getRasterPayload(db.getCurrentWorkspace(), 'cells')!;
+    const payload = getStore().get(db.getCurrentWorkspace(), 'cells')!;
     payload.resX = payload.resY = 0.25;
     payload.maxX = payload.maxY = 0.5;
     await db.spatialQuery({ tableRootName: 'roots', tableJoinName: 'cells', near: { distance: 0 },
@@ -238,8 +239,7 @@ describe('compact raster joins treat cells as an implicit pointset', () => {
   it('rejects raster roots and missing in-memory payloads explicitly', async () => {
     await setup([feature(1, point(0.5, 0.5))]);
     await expect(db.spatialQuery({ tableRootName: 'cells', tableJoinName: 'roots' })).rejects.toThrow(/vector root/);
-    const { deleteRasterPayload } = await import('../src/raster-store');
-    deleteRasterPayload(db.getCurrentWorkspace(), 'cells');
+    getStore().delete(db.getCurrentWorkspace(), 'cells');
     await expect(db.spatialQuery({ tableRootName: 'roots', tableJoinName: 'cells' })).rejects.toThrow(/Reload the raster/);
   });
 

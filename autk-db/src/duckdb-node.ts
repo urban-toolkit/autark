@@ -55,7 +55,12 @@ export async function loadDb() {
     },
   };
 
-  const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), adapter as unknown as Worker);
-  await db.instantiate(path.join(dist, 'duckdb-eh.wasm'));
-  return db;
+  try {
+    const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), adapter as unknown as Worker);
+    await db.instantiate(path.join(dist, 'duckdb-eh.wasm'));
+    return db;
+  } catch (error) {
+    await nodeWorker.terminate();
+    throw error;
+  }
 }
