@@ -1,4 +1,4 @@
-import { AutkDb } from '@urban-toolkit/autk-db';
+import { AutkDb, isVectorFeatureCollection } from '@urban-toolkit/autk-db';
 import { AutkMap } from '@urban-toolkit/autk-map';
 import { computeOrigin, lonLatToCrs } from '@urban-toolkit/autk-core';
 import { onExampleDispose, runExample } from '../example';
@@ -35,6 +35,7 @@ async function main(): Promise<void> {
         }
     }
 
+    if (!isVectorFeatureCollection(roads)) throw new Error('Expected vector roads layer.');
     const [originX, originY] = computeOrigin(roads);
     const toLocal = ([lon, lat]: Point): Point => {
         const [x, y] = lonLatToCrs(map.workspaceCrs, lon, lat);

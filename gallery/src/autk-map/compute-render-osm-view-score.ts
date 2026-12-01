@@ -13,7 +13,7 @@ import {
         MapEvent,
 } from '@urban-toolkit/autk-map';
 
-import { AutkDb } from '@urban-toolkit/autk-db';
+import { AutkDb, isVectorFeatureCollection } from '@urban-toolkit/autk-db';
 
 import type { LayerThematic } from '@urban-toolkit/autk-map';
 
@@ -46,7 +46,9 @@ export class ComputeRenderOsmViewScore {
             },
         });
 
-        this.buildings = await this.db.getLayer('table_osm_buildings');
+        const buildings = await this.db.getLayer('table_osm_buildings');
+        if (!isVectorFeatureCollection(buildings)) throw new Error('Expected vector buildings layer.');
+        this.buildings = buildings;
     }
 
     public async loadMap(canvas: HTMLCanvasElement): Promise<void> {
@@ -116,6 +118,9 @@ export class ComputeRenderOsmViewScore {
 
         const parksGeoJson = await this.db.getLayer('table_osm_parks');
         const waterGeoJson = await this.db.getLayer('table_osm_water');
+        if (!isVectorFeatureCollection(parksGeoJson) || !isVectorFeatureCollection(waterGeoJson)) {
+            throw new Error('Expected vector parks and water layers.');
+        }
         const sceneBuildings: FeatureCollection = {
             ...this.buildings,
             features: this.buildings.features.filter((_, index) => index !== pickedId),

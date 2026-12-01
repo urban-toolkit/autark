@@ -111,15 +111,15 @@ export class UrbaneApp {
         args.onProgress('Loading Manhattan datasets...', 'Importing local OSM, neighborhoods and point datasets.');
         await this.data.loadBaseData(this.datasets);
         args.onProgress('Computing road sky view...', 'Segmenting roads to approximately 125 m and sampling the sky straight upward.');
-        this.allBuildings = await this.data.getLayer('table_osm_buildings');
-        const roadNetwork = segmentRoadNetwork(await this.data.getLayer('table_osm_roads'));
+        this.allBuildings = await this.data.getVectorLayer('table_osm_buildings');
+        const roadNetwork = segmentRoadNetwork(await this.data.getVectorLayer('table_osm_roads'));
         const roadsWithSky = await computeRoadSkyView(this.allBuildings, roadNetwork);
         this.baselineRoads = roadsWithSky;
         await this.data.updateLayer('table_osm_roads', roadsWithSky);
         args.onProgress('Joining sky exposure to neighborhoods...');
         await this.data.joinNeighborhoodSkyExposure();
         args.onProgress('Computing neighborhood scores...');
-        this.neighborhoods = await computeScore(await this.data.getLayer('neighborhoods'), this.datasets, this.weights, this.skyExposureWeight, [], this.activeDimensions, this.invertedFields);
+        this.neighborhoods = await computeScore(await this.data.getVectorLayer('neighborhoods'), this.datasets, this.weights, this.skyExposureWeight, [], this.activeDimensions, this.invertedFields);
         args.onProgress('Initializing map and plots...');
         this.map = new UrbaneMap(args.canvas);
         await this.map.init(this.data.getLayersMetadata(), (name) => this.data.getLayer(name), this.neighborhoods, roadsWithSky);

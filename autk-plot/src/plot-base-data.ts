@@ -66,7 +66,7 @@ export abstract class PlotBaseData {
     protected _div!: HTMLElement;
 
     /** Original source features from the input collection, indexed by source feature id. */
-    protected _sourceFeatures!: Feature<Geometry, GeoJsonProperties>[];
+    protected _sourceFeatures!: Feature<Geometry | null, GeoJsonProperties>[];
     /** Normalized render rows bound to marks. */
     protected _data!: AutkDatum[];
 

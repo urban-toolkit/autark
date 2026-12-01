@@ -45,6 +45,7 @@ export {
   isRenderableTable,
   isVectorTable,
   isRasterTable,
+  isVectorFeatureCollection,
 } from './interfaces';
 
 export type { LoadGeoTiffParams } from './use-cases/load-geotiff/interfaces';

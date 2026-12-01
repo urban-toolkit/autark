@@ -154,7 +154,7 @@ export class AutkPlot {
      * @example
      * plot.updateCollection(newCollection);
      */
-    public updateCollection(collection: import('geojson').FeatureCollection): void {
+    public updateCollection(collection: import('geojson').FeatureCollection<import('geojson').Geometry | null>): void {
         this._plot.updateCollection(collection);
     }
 

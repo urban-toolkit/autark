@@ -52,7 +52,7 @@ export type PlotConfig = {
     /** Host HTML element where the plot renders. */
     div: HTMLElement;
     /** GeoJSON feature collection used as the plot data source. */
-    collection: FeatureCollection<Geometry, GeoJsonProperties>;
+    collection: FeatureCollection<Geometry | null, GeoJsonProperties>;
     /** Interaction events the plot should emit (click, brush, etc). */
     events?: PlotEvent[];
     /** Pixel margins around the plot drawing area. */

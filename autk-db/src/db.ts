@@ -1,5 +1,5 @@
 import { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
-import { FeatureCollection } from 'geojson';
+import { FeatureCollection, Geometry } from 'geojson';
 
 import { loadDb } from './duckdb';
 import { qualifySqlTable, quoteSqlIdentifier, quoteSqlLiteral, sqlEnvelope, sqlNumber } from './utils';
@@ -863,7 +863,7 @@ export class AutkDb {
      * const buildings = await db.getLayer('osm_buildings');
      * map.loadCollection('buildings', { collection: buildings, type: 'buildings' });
      */
-    async getLayer(layerTableName: string, options: GetLayerOptions = {}): Promise<FeatureCollection> {
+    async getLayer(layerTableName: string, options: GetLayerOptions = {}): Promise<FeatureCollection<Geometry | null>> {
         if (!this.db || !this.conn || !this.getLayerUseCase)
             throw new Error('Database not initialized. Please call init() first.');
 
@@ -874,7 +874,7 @@ export class AutkDb {
         if (layerTable.type === 'raster' && !this.tableHasGeometry(layerTable)) {
             // A GeoTIFF table already has the bbox of its own extent from getRaster(). The workspace
             // box would stretch it over the wrong area, and there are no geometries to measure.
-            return await this.getRaster(layerTableName) as unknown as FeatureCollection;
+            return await this.getRaster(layerTableName);
         }
 
         const featureCollection = await this.getLayerUseCase.exec(layerTable, this.currentWorkspace, options);

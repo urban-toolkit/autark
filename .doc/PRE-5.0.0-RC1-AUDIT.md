@@ -4,9 +4,11 @@
 
 **Date:** November 29, 2026 (follow-up codebase verification added November 30, 2026).
 
-**Decision:** **All Must-fix RC blockers (including R2) are resolved.** Remaining work below consists of *Should fix before broad 5.0.0 exposure* findings (`R6`–`R10`, `R14`–`R15`) and held PRs (`#150`–`#152`).
+**Decision:** **All Must-fix RC blockers (including R2) are resolved.** Remaining work below consists of *Should fix before broad 5.0.0 exposure* findings (`R7`–`R10`, `R14`–`R15`) and held PRs (`#150`–`#152`).
 
 **Maintenance:** Resolved findings and merged PRs have been removed from the outstanding work below. Original finding IDs are retained; the verification results describe the original audit unless stated otherwise.
+
+**Raster nullability follow-up (R6):** Updated `AutkDb.getLayer()` to return `Promise<FeatureCollection<Geometry | null>>` (removing the unsafe cast for compact rasters), exported `isVectorFeatureCollection()` from `@urban-toolkit/autk-db`, aligned `autk-map` (`UpdateThematicParams`) and `autk-plot` collection types to accept `Geometry | null`, migrated downstream narrowing across `gallery` and `usecases`, and added compile-time narrowing checks in `test-packages.mjs`.
 
 **Node runtime follow-up (R11):** Replaced `self` with `globalThis` in `HttpCache`, stripped module-type flags from `NodeWorker` `execArgv` so DuckDB starts reliably under `node --input-type=module`, keyed the Node worker adapter listeners by `(event, handler)`, rejected `loadDb()` on unexpected worker startup `'error'`/`'exit'` events, and added unit + isolated `--input-type=module` consumer checks.
 
@@ -52,16 +54,6 @@ Environment: Node **26.13.0**, npm **12.2.2**, macOS, Chrome **158.0.8127.37**, 
 The expected DuckDB `TopologyException` printed by the precision regression remained a passing negative test, not a failure. Browser/GPU coverage above is not an assertion that every map-specific GPU fixture or every gallery page was visually exercised during this audit.
 
 ## Should fix before broad 5.0.0 exposure
-
-### R6 — Raster export violates its declared geometry nullability
-
-**Evidence:** `getRaster()` returns `FeatureCollection<null>` at `autk-db/src/db.ts:695`. `getLayer()` declares `Promise<FeatureCollection>` at line 719 and casts the raster return through `unknown` at line 730. In contrast, map's `LoadCollectionParams.collection` explicitly allows `Geometry | null` (`autk-map/src/api.ts:96–104`).
-
-**Impact:** TypeScript consumers of `getLayer()` are told `feature.geometry` is non-null when compact rasters actually return null. A correctly typed consumer can therefore crash on `feature.geometry.type`.
-
-**Recommendation:** expose truthful nullable/discriminated return types or overloads, then migrate downstream type guards. Keep the unified getLayer path and its raster extent semantics; removing raster support is not the fix.
-
-**Acceptance:** a compile-time consumer must narrow raster/null geometries before accessing `.type`; map and compute ingestion types must match their actual supported data.
 
 ### R7 — Plot replacement, resize, and teardown mutate or leak state
 

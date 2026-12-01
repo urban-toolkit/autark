@@ -1,4 +1,5 @@
 import type { BoundingBox, LayerType } from '@urban-toolkit/autk-core';
+import type { FeatureCollection, GeoJsonProperties, Geometry } from 'geojson';
 
 export {
   PARKS_LEISURE_VALUES,
@@ -222,4 +223,15 @@ export function isRasterTable(
   table: Table,
 ): table is GeotiffTable | (UserTable & { type: 'raster' }) {
   return table.type === 'raster';
+}
+
+/**
+ * Narrows a `getLayer()` result to a vector FeatureCollection with non-null geometries.
+ *
+ * Compact raster layers return `geometry: null` and evaluate to `false`.
+ */
+export function isVectorFeatureCollection(
+  collection: FeatureCollection<Geometry | null, GeoJsonProperties>,
+): collection is FeatureCollection<Geometry, GeoJsonProperties> {
+  return collection.features.every((feature) => feature.geometry !== null);
 }

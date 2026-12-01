@@ -39,12 +39,23 @@ try {
     `);
     writeFileSync(resolve(consumer, 'types.ts'), `
         import { ColorMapDomainStrategy } from '@urban-toolkit/autk-core';
-        import { AutkDb } from '@urban-toolkit/autk-db';
+        import { AutkDb, isVectorFeatureCollection } from '@urban-toolkit/autk-db';
         import { AutkDb as UmbrellaDb } from '@urban-toolkit/autk/db';
         const db: AutkDb = new UmbrellaDb();
         const strategy: ColorMapDomainStrategy = ColorMapDomainStrategy.USER;
         // @ts-expect-error A broken re-export can silently turn the enum into any.
         const untyped: symbol = ColorMapDomainStrategy;
+        export async function checkLayerGeometryNullability(instance: AutkDb) {
+            const layer = await instance.getLayer('any_layer');
+            // @ts-expect-error Compact rasters have null geometry and must be narrowed before reading .type.
+            const unsafeType = layer.features[0]?.geometry.type;
+            void unsafeType;
+            if (isVectorFeatureCollection(layer)) {
+                const safeType: string | undefined = layer.features[0]?.geometry.type;
+                return safeType;
+            }
+            return undefined;
+        }
     `);
     writeFileSync(resolve(consumer, 'commonjs.cts'), specifiers.map((name, i) => `import pkg${i} = require('${name}'); export { pkg${i} };`).join('\n'));
     for (const [module, moduleResolution] of [['ESNext', 'Bundler'], ['Node16', 'Node16'], ['NodeNext', 'NodeNext']]) {

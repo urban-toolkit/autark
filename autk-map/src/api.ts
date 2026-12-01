@@ -300,7 +300,7 @@ export interface UpdateThematicParams {
      * matching `feature.id` values, so thematic values align correctly to the
      * rendered components.
      */
-    collection: FeatureCollection;
+    collection: FeatureCollection<Geometry | null>;
     /**
      * Dot-path accessor resolved from each item in the collection.
      */

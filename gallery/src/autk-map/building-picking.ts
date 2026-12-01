@@ -1,7 +1,7 @@
 import { onExampleDispose, runExample } from '../example';
 import { AutkDb } from '@urban-toolkit/autk-db';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
-import type { Feature, FeatureCollection } from 'geojson';
+import type { Feature, FeatureCollection, Geometry } from 'geojson';
 
 const BASE_URL = (import.meta as any).env.BASE_URL;
 const LAYER = 'table_osm_buildings';
@@ -31,15 +31,15 @@ function heightFrom(properties: Record<string, unknown> | null | undefined): num
  * Buildings store heights on their parts, not only on the feature.
  * Report whether any part carries height data and the tallest part height.
  */
-function heightOf(feature: Feature): { metres: number; measured: boolean } | null {
+function heightOf(feature: Feature<Geometry | null>): { metres: number; measured: boolean } | null {
     const properties = (feature.properties ?? {}) as Record<string, unknown> & { parts?: Array<Record<string, unknown>> };
     const values = [heightFrom(properties), ...(Array.isArray(properties.parts) ? properties.parts.map(heightFrom) : [])]
         .filter((value): value is number => value !== null);
     return values.length ? { metres: Math.max(...values), measured: true } : null;
 }
 
-function summarize(buildings: FeatureCollection, ids: number[]): void {
-    const features = ids.map(id => buildings.features[id]).filter((feature): feature is Feature => !!feature);
+function summarize(buildings: FeatureCollection<Geometry | null>, ids: number[]): void {
+    const features = ids.map(id => buildings.features[id]).filter((feature): feature is Feature<Geometry | null> => !!feature);
     const heights = features.map(heightOf);
     const measured = heights.filter((height): height is { metres: number; measured: boolean } => height !== null);
     const metres = measured.map(height => height.metres).sort((a, b) => b - a);
@@ -68,7 +68,7 @@ async function main(): Promise<void> {
         queryArea: { bbox: [-74.019, 40.700, -74.003, 40.714] },
         autoLoadLayers: { layers: ['surface', 'parks', 'water', 'roads', 'buildings'] },
     });
-    const buildings: FeatureCollection = await db.getLayer(LAYER);
+    const buildings = await db.getLayer(LAYER);
 
     const canvas = document.querySelector<HTMLCanvasElement>('canvas')!;
     if (new URLSearchParams(window.location.search).has('transform')) {

@@ -1,3 +1,4 @@
+import { isVectorFeatureCollection } from '@urban-toolkit/autk-db';
 import { NiteroiData } from './data';
 import { computeLstRegression } from './compute';
 import { NiteroiMap } from './map';
@@ -22,7 +23,9 @@ export class NiteroiApp {
     }): Promise<void> {
         await this.data.load(args.onProgress);
         args.onProgress('Running GPU regression...');
-        this.roads = await computeLstRegression(await this.data.db.getLayer(ROADS_LAYER));
+        const roadsLayer = await this.data.db.getLayer(ROADS_LAYER);
+        if (!isVectorFeatureCollection(roadsLayer)) throw new Error(`Expected vector layer ${ROADS_LAYER}.`);
+        this.roads = await computeLstRegression(roadsLayer);
         this.raster = await this.data.db.getRaster('lst');
         args.onProgress('Initializing map...');
         this.map = new NiteroiMap(args.canvas);

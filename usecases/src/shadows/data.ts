@@ -1,4 +1,4 @@
-import { AutkDb } from '@urban-toolkit/autk-db';
+import { AutkDb, isVectorFeatureCollection } from '@urban-toolkit/autk-db';
 import splitRoadsQuery from './split-roads.sql?raw';
 import { MONTH_CONFIG, clearRoadsCompute } from './utils';
 import { CHICAGO_AREA, CHICAGO_PBF } from './config';
@@ -39,7 +39,11 @@ export class ShadowsData {
         }
         await this.db.removeLayer('shadows');
         const roads = await this.db.getLayer(ROADS_LAYER);
+        const buildings = await this.db.getLayer(BUILDINGS_LAYER);
+        if (!isVectorFeatureCollection(roads) || !isVectorFeatureCollection(buildings)) {
+            throw new Error('Expected vector roads and buildings layers.');
+        }
         clearRoadsCompute(roads);
-        return { roads, buildings: await this.db.getLayer(BUILDINGS_LAYER) };
+        return { roads, buildings };
     }
 }

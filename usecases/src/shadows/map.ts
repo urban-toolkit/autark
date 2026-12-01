@@ -1,4 +1,4 @@
-import type { FeatureCollection } from 'geojson';
+import type { FeatureCollection, Geometry } from 'geojson';
 import type { AutkDb } from '@urban-toolkit/autk-db';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
 import { BUILDINGS_LAYER, ROADS_LAYER } from './data';
@@ -13,7 +13,7 @@ export class ShadowsMap {
 
     public async init(
         layers: ReturnType<AutkDb['getLayersMetadata']>,
-        getLayer: (name: string) => Promise<FeatureCollection>,
+        getLayer: (name: string) => Promise<FeatureCollection<Geometry | null>>,
         roads: FeatureCollection, buildings: FeatureCollection,
     ): Promise<void> {
         await this.map.init();

@@ -1,4 +1,4 @@
-import type { Feature } from 'geojson';
+import type { Feature, Geometry } from 'geojson';
 import { ColorMap, ColorMapDomainStrategy, ColorMapInterpolator, valueAtPath } from '@urban-toolkit/autk-core';
 import type { ColorMapOptions } from '@urban-toolkit/autk-core';
 import type { AutkDatum } from './types-plot';
@@ -11,7 +11,7 @@ export type PlotSeriesGroup = {
 };
 
 /** Resolves stable group slots and colors without replacing rows or source IDs. */
-export function resolveSeries(field: string, features: Feature[], rows: AutkDatum[], palette?: ColorMapOptions) {
+export function resolveSeries(field: string, features: Feature<Geometry | null>[], rows: AutkDatum[], palette?: ColorMapOptions) {
     const sourceKeys = features.map(feature => valueAtPath(feature.properties ?? {}, field));
     const keys = [...new Set(sourceKeys.filter((key): key is string => typeof key === 'string' && key.trim() !== ''))];
     const scale = palette?.type !== undefined ? palette : palette?.interpolator ?? ColorMapInterpolator.CAT_OBSERVABLE10;

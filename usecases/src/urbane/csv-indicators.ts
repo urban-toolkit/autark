@@ -1,5 +1,5 @@
 import { csvParseRows } from 'd3';
-import type { FeatureCollection, Feature, Point } from 'geojson';
+import type { FeatureCollection, Feature, Geometry, Point } from 'geojson';
 import type { UrbaneLevel } from './config';
 
 export type CsvTable = { headers: string[]; rows: string[][] };
@@ -55,7 +55,7 @@ export function prepareCsvPoints(table: CsvTable, aggregation: CsvAggregation, v
 }
 
 /** Internal identity used to attach cached spatial results; never selected by the CSV caller. */
-export function csvFeatureIdentity(feature: Feature, level: UrbaneLevel): string {
+export function csvFeatureIdentity(feature: Feature<Geometry | null>, level: UrbaneLevel): string {
     const key = level === 'neighborhoods' ? feature.properties?.nta2020 ?? feature.properties?.ntaname ?? feature.id
         : feature.properties?.building_id ?? feature.id;
     if (key === undefined || key === null) throw new Error('A spatial join target has no stable feature identity.');

@@ -16,6 +16,7 @@ const loadDbMock = vi.hoisted(() => vi.fn<() => Promise<AsyncDuckDB>>());
 vi.mock('../src/duckdb', () => ({ loadDb: () => loadDbMock() }));
 
 import { AutkDb } from '../src/db';
+import { isVectorFeatureCollection } from '../src/interfaces';
 
 function makeMockEngine(options?: { failQuery?: (sql: string) => Error | null }): { db: MockDb; conn: MockConn } {
   const conn: MockConn = {
@@ -250,5 +251,18 @@ describe('AutkDb lifecycle and resource ownership (R5)', () => {
       vi.doUnmock('@duckdb/duckdb-wasm');
       vi.unstubAllGlobals();
     }
+  });
+
+  it('narrows vector vs null-geometry raster collections with isVectorFeatureCollection (R6)', () => {
+    const vectorLayer = {
+      type: 'FeatureCollection' as const,
+      features: [{ type: 'Feature' as const, geometry: { type: 'Point' as const, coordinates: [0, 0] }, properties: {} }],
+    };
+    const rasterLayer = {
+      type: 'FeatureCollection' as const,
+      features: [{ type: 'Feature' as const, geometry: null, properties: { rasterResX: 1, rasterResY: 1 } }],
+    };
+    expect(isVectorFeatureCollection(vectorLayer)).toBe(true);
+    expect(isVectorFeatureCollection(rasterLayer)).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
-import type { FeatureCollection } from 'geojson';
+import type { FeatureCollection, Geometry } from 'geojson';
 
-import { AutkDb } from '@urban-toolkit/autk-db';
+import { AutkDb, isVectorFeatureCollection } from '@urban-toolkit/autk-db';
 import { MANHATTAN_AREA, MANHATTAN_PBF } from './config';
 import { csvFeatureIdentity } from './csv-indicators';
 import type { CsvAggregation, CsvIndicator, CsvJoinReport } from './csv-indicators';
@@ -115,7 +115,7 @@ export class UrbaneData {
             }],
         });
 
-        return this.getLayer('active_buildings');
+        return this.getVectorLayer('active_buildings');
     }
 
     /** Spatially aggregate an uploaded point collection at both levels without mutating the source tables. */
@@ -158,8 +158,14 @@ export class UrbaneData {
         }
     }
 
-    public async getLayer(name: string): Promise<FeatureCollection> {
+    public async getLayer(name: string): Promise<FeatureCollection<Geometry | null>> {
         return this.db.getLayer(name);
+    }
+
+    public async getVectorLayer(name: string): Promise<FeatureCollection> {
+        const layer = await this.db.getLayer(name);
+        if (!isVectorFeatureCollection(layer)) throw new Error(`Expected vector layer ${name}.`);
+        return layer;
     }
 
     public getLayersMetadata() {

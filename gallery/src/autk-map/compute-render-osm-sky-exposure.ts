@@ -1,7 +1,7 @@
 import { onExampleDispose, runExample } from '../example';
 import { ComputeRender } from '@urban-toolkit/autk-compute';
 import { ColorMapDomainStrategy } from '@urban-toolkit/autk-core';
-import { AutkDb } from '@urban-toolkit/autk-db';
+import { AutkDb, isVectorFeatureCollection } from '@urban-toolkit/autk-db';
 import { AutkMap } from '@urban-toolkit/autk-map';
 import { FeatureCollection, GeoJsonProperties, Geometry } from 'geojson';
 
@@ -32,6 +32,9 @@ export class ComputeRenderOsmSkyExposure {
     public async loadCompute(): Promise<void> {
         const roadsGeoJson = await this.db.getLayer('table_osm_roads');
         const buildingsGeoJson = await this.db.getLayer('table_osm_buildings');
+        if (!isVectorFeatureCollection(roadsGeoJson) || !isVectorFeatureCollection(buildingsGeoJson)) {
+            throw new Error('Expected vector roads and buildings layers.');
+        }
 
         const render = new ComputeRender();
         const roadsWithSkyClasses = await render.run({

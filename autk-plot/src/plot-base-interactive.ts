@@ -190,7 +190,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
      * @param collection New GeoJSON collection to render.
      * @throws Never throws.
      */
-    updateCollection(collection: import('geojson').FeatureCollection<Geometry, GeoJsonProperties>): void {
+    updateCollection(collection: import('geojson').FeatureCollection<Geometry | null, GeoJsonProperties>): void {
         this._sourceFeatures = collection.features;
         this._selectedMarkDatums = new Set();
         this._selectedFeatureIds = new Set();

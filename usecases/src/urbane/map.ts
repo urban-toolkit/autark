@@ -1,4 +1,4 @@
-import type { Feature, FeatureCollection } from 'geojson';
+import type { Feature, FeatureCollection, Geometry } from 'geojson';
 import type { AutkDb } from '@urban-toolkit/autk-db';
 import { AutkMap, MapEvent, TILE_SOURCES } from '@urban-toolkit/autk-map';
 import { ColorMapDomainStrategy, computeBoundingBox, valueAtPath } from '@urban-toolkit/autk-core';
@@ -26,7 +26,7 @@ export class UrbaneMap {
 
     public async init(
         layers: ReturnType<AutkDb['getLayersMetadata']>,
-        getLayer: (name: string) => Promise<FeatureCollection>,
+        getLayer: (name: string) => Promise<FeatureCollection<Geometry | null>>,
         neighborhoods: FeatureCollection, roadsWithSky: FeatureCollection,
     ): Promise<void> {
         await this.map.init();

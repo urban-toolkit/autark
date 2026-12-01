@@ -188,7 +188,7 @@ export function checkProvenance(
  */
 export function checkTransformReport(
     definition: TransformDefinition,
-    collection: FeatureCollection<Geometry, GeoJsonProperties>,
+    collection: FeatureCollection<Geometry | null, GeoJsonProperties>,
     options: Record<string, unknown> = {},
     columns: string[] = [],
 ): ContractReport {
@@ -237,7 +237,7 @@ function provenanceStructureError(rows: unknown, provenance: TransformProvenance
  */
 export function checkTransform(
     definition: TransformDefinition,
-    collection: FeatureCollection<Geometry, GeoJsonProperties>,
+    collection: FeatureCollection<Geometry | null, GeoJsonProperties>,
     options: Record<string, unknown> = {},
     columns: string[] = [],
 ): string[] {
