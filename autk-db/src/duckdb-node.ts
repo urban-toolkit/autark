@@ -1,4 +1,5 @@
 import * as duckdb from '@duckdb/duckdb-wasm';
+import type { AutkDbInitOptions } from './interfaces';
 
 const NODE_PATH_MODULE = 'node:path';
 const NODE_WORKER_THREADS_MODULE = 'node:worker_threads';
@@ -84,7 +85,8 @@ export function createNodeWorkerAdapter(nodeWorker: NodeWorkerLike) {
  * @returns An initialized `AsyncDuckDB` instance ready to open connections.
  * @throws If the worker fails to start, exits prematurely, or database instantiation fails.
  */
-export async function loadDb() {
+export async function loadDb(_options?: AutkDbInitOptions) {
+  void _options;
   const path = await import(/* @vite-ignore */ NODE_PATH_MODULE);
   const { Worker: NodeWorker } = await import(/* @vite-ignore */ NODE_WORKER_THREADS_MODULE);
   const { createRequire } = await import(/* @vite-ignore */ NODE_MODULE_MODULE);

@@ -1,5 +1,29 @@
+import type { DuckDBBundles } from '@duckdb/duckdb-wasm';
 import type { BoundingBox, LayerType } from '@urban-toolkit/autk-core';
 import type { FeatureCollection, GeoJsonProperties, Geometry } from 'geojson';
+
+/**
+ * Optional browser DuckDB-Wasm asset resolution settings for `AutkDb.init()`.
+ *
+ * Ignored in Node.js, which always loads DuckDB from the installed `@duckdb/duckdb-wasm` package.
+ */
+export interface AutkDbInitOptions {
+  /**
+   * Directory URL where self-hosted DuckDB assets (`duckdb-mvp.wasm`, `duckdb-browser-mvp.worker.js`,
+   * `duckdb-eh.wasm`, `duckdb-browser-eh.worker.js`) are served.
+   */
+  assetBaseUrl?: string;
+  /**
+   * Explicit DuckDB-Wasm bundle map (takes precedence over `assetBaseUrl` and `useCdn`).
+   */
+  duckdbBundles?: DuckDBBundles;
+  /**
+   * Explicitly opt in (`true`) or out (`false`) of loading DuckDB-Wasm assets from jsDelivr.
+   * Defaults to sibling self-hosted assets on ordinary `http:`/`https:` hosts and only uses
+   * jsDelivr automatically when loaded from known module-transform CDNs (such as `esm.sh`).
+   */
+  useCdn?: boolean;
+}
 
 export {
   PARKS_LEISURE_VALUES,

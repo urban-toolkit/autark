@@ -1,65 +1,108 @@
 import * as duckdb from '@duckdb/duckdb-wasm';
+import type { AutkDbInitOptions } from './interfaces';
+
+const MODULE_TRANSFORM_CDN_HOSTS = new Set([
+  'esm.sh',
+  'cdn.skypack.dev',
+  'esm.run',
+  'ga.jspm.io',
+]);
+
+function isModuleTransformCdnHost(hostname: string): boolean {
+  const normalized = hostname.toLowerCase();
+  return MODULE_TRANSFORM_CDN_HOSTS.has(normalized) || normalized.endsWith('.esm.sh');
+}
+
+function buildSiblingBundles(baseUrl: string): duckdb.DuckDBBundles {
+  return {
+    mvp: {
+      mainModule: new URL(/* @vite-ignore */ './duckdb-mvp.wasm', baseUrl).href,
+      mainWorker: new URL(/* @vite-ignore */ './duckdb-browser-mvp.worker.js', baseUrl).href,
+    },
+    eh: {
+      mainModule: new URL(/* @vite-ignore */ './duckdb-eh.wasm', baseUrl).href,
+      mainWorker: new URL(/* @vite-ignore */ './duckdb-browser-eh.worker.js', baseUrl).href,
+    },
+  };
+}
 
 /**
- * Resolves the browser DuckDB-Wasm bundles for the current module location.
+ * Resolves the browser DuckDB-Wasm bundles for the current module location and options.
  *
- * Local app builds can load worker/wasm assets emitted next to this bundle.
- * CDN-transformed module hosts such as esm.sh often do not expose those sidecar
- * assets reliably, so they use the official DuckDB jsDelivr bundles instead.
+ * Ordinary `file:`, `http:`, and `https:` deployments load sibling self-hosted worker/WASM
+ * assets by default rather than silently contacting a third-party CDN. Known module-transform
+ * CDNs (such as `esm.sh`) use jsDelivr unless `useCdn: false` or custom paths are provided.
  */
-function resolveBrowserBundles(): duckdb.DuckDBBundles {
-  try {
-    const base = import.meta.url;
-    if (base.startsWith('file:')) {
-      return {
-        mvp: {
-          mainModule: new URL(/* @vite-ignore */ './duckdb-mvp.wasm', base).href,
-          mainWorker: new URL(/* @vite-ignore */ './duckdb-browser-mvp.worker.js', base).href,
-        },
-        eh: {
-          mainModule: new URL(/* @vite-ignore */ './duckdb-eh.wasm', base).href,
-          mainWorker: new URL(/* @vite-ignore */ './duckdb-browser-eh.worker.js', base).href,
-        },
-      };
-    }
-
-    if (base.startsWith('http:') || base.startsWith('https:')) {
-      const url = new URL(base);
-      const usesLocalAssets =
-        url.hostname === 'localhost' ||
-        url.hostname === '127.0.0.1' ||
-        url.hostname === '[::1]' ||
-        url.hostname.endsWith('.local');
-
-      if (usesLocalAssets) {
-        return {
-          mvp: {
-            mainModule: new URL(/* @vite-ignore */ './duckdb-mvp.wasm', base).href,
-            mainWorker: new URL(/* @vite-ignore */ './duckdb-browser-mvp.worker.js', base).href,
-          },
-          eh: {
-            mainModule: new URL(/* @vite-ignore */ './duckdb-eh.wasm', base).href,
-            mainWorker: new URL(/* @vite-ignore */ './duckdb-browser-eh.worker.js', base).href,
-          },
-        };
-      }
-    }
-  } catch {
-    // Fall through to CDN bundles.
+export function resolveBrowserBundles(
+  options: AutkDbInitOptions = {},
+  moduleUrl: string = import.meta.url,
+): duckdb.DuckDBBundles {
+  if (options.duckdbBundles) {
+    return options.duckdbBundles;
   }
+
+  if (options.assetBaseUrl !== undefined) {
+    const trimmed = options.assetBaseUrl.trim();
+    if (!trimmed) {
+      throw new Error('AutkDb.init(): assetBaseUrl must be a non-empty URL or path.');
+    }
+    const originBase = (globalThis as { location?: { href?: string } }).location?.href ?? moduleUrl;
+    const resolved = new URL(trimmed, originBase).href;
+    const normalizedDir = resolved.endsWith('/') ? resolved : `${resolved}/`;
+    return buildSiblingBundles(normalizedDir);
+  }
+
+  if (options.useCdn === true) {
+    return duckdb.getJsDelivrBundles();
+  }
+
+  try {
+    if (moduleUrl.startsWith('file:')) {
+      return buildSiblingBundles(moduleUrl);
+    }
+
+    if (moduleUrl.startsWith('http:') || moduleUrl.startsWith('https:')) {
+      const url = new URL(moduleUrl);
+      if (options.useCdn !== false && isModuleTransformCdnHost(url.hostname)) {
+        return duckdb.getJsDelivrBundles();
+      }
+      return buildSiblingBundles(moduleUrl);
+    }
+  } catch (error) {
+    if (options.useCdn === false) {
+      const wrapped = new Error(
+        `Unable to resolve self-hosted DuckDB-Wasm assets from "${moduleUrl}". Provide assetBaseUrl or duckdbBundles in AutkDb.init().`,
+      ) as Error & { cause?: unknown };
+      wrapped.cause = error;
+      throw wrapped;
+    }
+  }
+
+  if (options.useCdn === false) {
+    throw new Error(
+      `Unable to resolve self-hosted DuckDB-Wasm assets from "${moduleUrl}". Provide assetBaseUrl or duckdbBundles in AutkDb.init().`,
+    );
+  }
+
   return duckdb.getJsDelivrBundles();
 }
 
 /**
  * Loads and instantiates a browser DuckDB-Wasm database.
  *
+ * @param options - Optional DuckDB asset resolution overrides.
  * @returns An initialized `AsyncDuckDB` instance ready to open connections.
  * @throws If DuckDB assets cannot be resolved, the worker fails to start, or database instantiation fails.
  */
-export async function loadDb() {
-  const bundle = await duckdb.selectBundle(resolveBrowserBundles());
+export async function loadDb(options: AutkDbInitOptions = {}) {
+  const bundle = await duckdb.selectBundle(resolveBrowserBundles(options));
+  if (!bundle.mainModule || !bundle.mainWorker) {
+    throw new Error(
+      'DuckDB-Wasm bundle is missing mainModule or mainWorker. Provide valid assetBaseUrl or duckdbBundles in AutkDb.init().',
+    );
+  }
   const workerBlobUrl = URL.createObjectURL(
-    new Blob([`importScripts(${JSON.stringify(bundle.mainWorker!)});`], {
+    new Blob([`importScripts(${JSON.stringify(bundle.mainWorker)});`], {
       type: 'text/javascript',
     }),
   );
@@ -71,7 +114,14 @@ export async function loadDb() {
     return db;
   } catch (error) {
     worker?.terminate();
-    throw error;
+    const detail = error instanceof Error ? error.message : String(error);
+    const wrapped = new Error(
+      `Failed to initialize DuckDB-Wasm from ${bundle.mainModule} / ${bundle.mainWorker}: ${detail}. ` +
+      'Ensure the DuckDB .wasm and .worker.js assets are served and permitted by your Content-Security-Policy, ' +
+      'or pass assetBaseUrl, duckdbBundles, or { useCdn: true } to AutkDb.init().',
+    ) as Error & { cause?: unknown };
+    wrapped.cause = error;
+    throw wrapped;
   } finally {
     URL.revokeObjectURL(workerBlobUrl);
   }

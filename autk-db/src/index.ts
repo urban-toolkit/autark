@@ -39,6 +39,7 @@ export type {
   GeotiffTable,
   Column,
   WorkspaceConfiguration,
+  AutkDbInitOptions,
 } from './interfaces';
 
 export {

@@ -15,7 +15,7 @@ import {
     OsmLayerTable,
     Table,
 } from './interfaces';
-import type { WorkspaceConfiguration, WorkspaceData } from './interfaces';
+import type { AutkDbInitOptions, WorkspaceConfiguration, WorkspaceData } from './interfaces';
 import type { BoundingBox, LayerType } from '@urban-toolkit/autk-core';
 
 import {
@@ -180,11 +180,11 @@ export class AutkDb {
      * const db = new AutkDb();
      * await db.init();
      */
-    async init(): Promise<void> {
+    async init(options?: AutkDbInitOptions): Promise<void> {
         if (this.db && this.conn) return;
         if (this.initPromise) return this.initPromise;
 
-        const pending = this.initialize().finally(() => {
+        const pending = this.initialize(options).finally(() => {
             if (this.initPromise === pending) {
                 this.initPromise = undefined;
             }
@@ -214,13 +214,13 @@ export class AutkDb {
         await this.closeResources(db, conn);
     }
 
-    private async initialize(): Promise<void> {
+    private async initialize(options?: AutkDbInitOptions): Promise<void> {
         const epoch = this.lifecycleEpoch;
         let db: AsyncDuckDB | undefined;
         let conn: AsyncDuckDBConnection | undefined;
 
         try {
-            db = await loadDb();
+            db = await loadDb(options);
             if (epoch !== this.lifecycleEpoch) {
                 throw new Error('Database was destroyed during initialization.');
             }

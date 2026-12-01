@@ -4,9 +4,11 @@
 
 **Date:** November 29, 2026 (follow-up codebase verification added November 30, 2026).
 
-**Decision:** **All Must-fix RC blockers (including R2) are resolved.** Remaining work below consists of *Should fix before broad 5.0.0 exposure* findings (`R7`–`R10`, `R14`–`R15`) and held PRs (`#150`–`#152`).
+**Decision:** **All Must-fix RC blockers (including R2) are resolved.** Remaining work below consists of *Should fix before broad 5.0.0 exposure* findings (`R7`, `R8`, `R10`, `R14`–`R15`) and held PRs (`#150`–`#152`).
 
 **Maintenance:** Resolved findings and merged PRs have been removed from the outstanding work below. Original finding IDs are retained; the verification results describe the original audit unless stated otherwise.
+
+**Browser DB asset follow-up (R9):** Updated `duckdb-browser.ts` to default to sibling self-hosted assets on all ordinary `file:`/`http:`/`https:` deployments (limiting automatic jsDelivr selection to known module-transform CDNs such as `esm.sh`/`esm.run`/`cdn.skypack.dev`), added `AutkDbInitOptions` (`assetBaseUrl`, `duckdbBundles`, `useCdn`) to `AutkDb.init()`, and surfaced actionable CSP/asset-load errors with guaranteed worker/blob cleanup.
 
 **Raster nullability follow-up (R6):** Updated `AutkDb.getLayer()` to return `Promise<FeatureCollection<Geometry | null>>` (removing the unsafe cast for compact rasters), exported `isVectorFeatureCollection()` from `@urban-toolkit/autk-db`, aligned `autk-map` (`UpdateThematicParams`) and `autk-plot` collection types to accept `Geometry | null`, migrated downstream narrowing across `gallery` and `usecases`, and added compile-time narrowing checks in `test-packages.mjs`.
 
@@ -91,16 +93,6 @@ A full compiler-API audit of all five source packages found the same pattern acr
 **Impact:** consumers cannot import named types that appear directly in public method/config signatures to build reusable typed helpers.
 
 **Recommendation:** audit every named type appearing in an exported function/class/interface signature across all five source packages, distinguish supported public configuration/result types from internal implementation structures, export the intended public names through each package and the umbrella subpaths, and cover them in the isolated type consumer tests.
-
-### R9 — Production database asset loading silently switches to a third-party CDN
-
-**Evidence:** `autk-db/src/duckdb-browser.ts:28–50` uses sibling worker/WASM assets only for file URLs, localhost/loopback, and `.local` hosts. Other HTTP(S) hosts always use `duckdb.getJsDelivrBundles()`, even if the deployment serves the emitted assets.
-
-**Impact:** a normal production deployment has different worker/WASM network dependencies from local testing. Self-hosted/offline/restricted-CSP consumers cannot choose their own assets through this loader. CDN-transformed modules do need a fallback, but a non-local hostname is not evidence that sibling assets are unavailable.
-
-**Recommendation:** expose/document asset resolution, default appropriately for ordinary built deployments, and explicitly support CDN transformation rather than treating all public hosts as CDN transforms.
-
-**Acceptance:** test localhost, ordinary self-hosting with CDN blocked, custom asset paths, CSP failures, and transformed CDN imports. Check actionable errors and worker cleanup.
 
 ### R10 — Equivalent mutation failures use incompatible public contracts
 
