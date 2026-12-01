@@ -2,7 +2,7 @@ import type { AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import { Field, Float32, List, Table as ArrowTable, tableToIPC, vectorFromArray } from 'apache-arrow';
 import type { Table, WorkspaceConfiguration } from '../../interfaces';
 import { getRasterPayload } from '../../raster-store';
-import { getColumnsFromDuckDbTableDescribe } from '../../utils';
+import { getColumnsFromDuckDbTableDescribe, qualifySqlTable, quoteSqlIdentifier, sqlEnvelope, sqlNumber } from '../../utils';
 import type { SpatialQueryParams } from './interfaces';
 import { SPATIAL_JOIN_QUERY } from './queries';
 
@@ -12,6 +12,8 @@ export class RasterSpatialJoinUseCase {
 
   async exec(params: SpatialQueryParams, root: Table, raster: Table, workspace: string,
     configuration: Partial<WorkspaceConfiguration> = {}): Promise<Table> {
+    const precision = sqlNumber(configuration.precisionGrid ?? 0);
+    if (precision < 0) throw new Error('Raster precision grid must be nonnegative.');
     const payload = getRasterPayload(workspace, raster.name);
     if (!payload) throw new Error(`Raster payload for ${workspace}.${raster.name} is not available. Reload the raster before joining.`);
     const { width, height, sourceMinX, sourceMinY, resX, resY, sourceCrs } = payload;
@@ -43,15 +45,14 @@ export class RasterSpatialJoinUseCase {
       vectorFromArray([payload.values[band]], new List(new Field('item', new Float32()))),
     ]))) : new ArrowTable({ seed: vectorFromArray(new Int32Array([1])) });
     const scratch = `_autk_raster_join_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-    const qualifiedScratch = `"${workspace.replace(/"/g, '""')}"."${scratch}"`;
+    const qualifiedScratch = qualifySqlTable('main', scratch);
     try {
-      await this.conn.insertArrowFromIPCStream(tableToIPC(arrays, 'stream'), { name: scratch, schema: workspace, create: true });
+      await this.conn.insertArrowFromIPCStream(tableToIPC(arrays, 'stream'), { name: scratch, schema: 'main', create: true });
       const targetCrs = configuration.crs ?? payload.targetCrs;
-      const precision = configuration.precisionGrid ?? 0;
       const rootColumn = root.columns.find(col => col.type === 'GEOMETRY')!.name;
-      const rootGeometry = `autk_root_feature."${rootColumn.replace(/"/g, '""')}"`;
+      const rootGeometry = `autk_root_feature.${quoteSqlIdentifier(rootColumn)}`;
       const effectiveRoot = params.near && (params.near.useCentroid ?? true) ? `ST_Centroid(${rootGeometry})` : rootGeometry;
-      const envelope = `ST_Expand(ST_Envelope(${effectiveRoot}), ${(params.near?.distance ?? 0) + precision})`;
+      const envelope = `ST_Expand(ST_Envelope(${effectiveRoot}), ${sqlNumber((params.near?.distance ?? 0) + precision)})`;
       const escapedSource = sourceCrs.replace(/'/g, "''");
       const escapedTarget = targetCrs.replace(/'/g, "''");
       const sameCrs = sourceCrs === targetCrs;
@@ -67,7 +68,7 @@ export class RasterSpatialJoinUseCase {
       const monotone = sameCrs || (geographicSource && mercator.has(targetCrs) &&
         sourceMinX >= -180 && sourceMinX + width * resX <= 180) ||
         (geographicTarget && mercatorSourceDomain) || (mercatorSourceDomain && mercator.has(targetCrs));
-      let bounds = `ST_MakeEnvelope(${sourceMinX}, ${sourceMinY}, ${sourceMinX + width * resX}, ${sourceMinY + height * resY})`;
+      let bounds = sqlEnvelope({ minLon: sourceMinX, minLat: sourceMinY, maxLon: sourceMinX + width * resX, maxLat: sourceMinY + height * resY });
       if (monotone) {
         const transformed = sameCrs ? envelope : `ST_Transform(${envelope}, '${escapedTarget}', '${escapedSource}', always_xy := true)`;
         if (geographicTarget && !sameCrs) {
@@ -84,7 +85,7 @@ export class RasterSpatialJoinUseCase {
       const projected = sameCrs ? center : `ST_Transform(${center}, '${escapedSource}', '${escapedTarget}', always_xy := true)`;
       const geometry = precision > 0 ? `ST_ReducePrecision(${projected}, ${precision})` : projected;
       const bandSql = bands.map(band => {
-        const identifier = `"${band.replace(/"/g, '""')}"`;
+        const identifier = quoteSqlIdentifier(band);
         const value = `packed.${identifier}[row * ${width} + col + 1]`;
         return `CASE WHEN isfinite(${value}) THEN ${value} ELSE NULL END AS ${identifier}`;
       });
@@ -103,8 +104,8 @@ export class RasterSpatialJoinUseCase {
         geometricColumnRoot: rootColumn, geometricColumnJoin: 'geometry',
         spatialPredicate: params.near ? 'NEAR' : 'INTERSECT', nearDistance: params.near?.distance,
         nearUseCentroid: params.near?.useCentroid ?? true, groupBy: columns, rasterCandidates: candidates });
-      const result = await this.conn.query(`CREATE OR REPLACE TABLE ${workspace}.${root.name} AS ${query}
-        DESCRIBE ${workspace}.${root.name};`);
+      const result = await this.conn.query(`CREATE OR REPLACE TABLE ${qualifySqlTable(workspace, root.name)} AS ${query}
+        DESCRIBE ${qualifySqlTable(workspace, root.name)};`);
       return { ...root, columns: getColumnsFromDuckDbTableDescribe(result.toArray()) };
     } finally {
       await this.conn.query(`DROP TABLE IF EXISTS ${qualifiedScratch};`);

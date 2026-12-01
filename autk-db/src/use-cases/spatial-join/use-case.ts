@@ -4,7 +4,7 @@ import { Table, WorkspaceConfiguration } from '../../interfaces';
 import { RasterSpatialJoinUseCase } from './raster';
 import { GeometryColumnNotFoundError, TableNotFoundError } from './errors';
 import { SPATIAL_JOIN_QUERY } from './queries';
-import { getColumnsFromDuckDbTableDescribe } from '../../utils';
+import { getColumnsFromDuckDbTableDescribe, qualifySqlTable, quoteSqlLiteral } from '../../utils';
 
 /** Joins stored features, preserving original multipart geometry and root identity. */
 export class SpatialJoinUseCase {
@@ -22,6 +22,7 @@ export class SpatialJoinUseCase {
     }
     const aggregateFunctions = new Set(['sum', 'avg', 'count', 'min', 'max', 'weighted', 'collect']);
     for (const group of params.groupBy ?? []) {
+      quoteSqlLiteral(group.column);
       if (group.aggregateFn !== undefined && (typeof group.aggregateFn !== 'string' || !aggregateFunctions.has(group.aggregateFn))) {
         throw new Error(`Unsupported spatial join aggregate function: ${String(group.aggregateFn)}.`);
       }
@@ -53,8 +54,8 @@ export class SpatialJoinUseCase {
       nearUseCentroid: params.near?.useCentroid ?? true,
     });
     const result = await this.conn.query(`
-      CREATE OR REPLACE TABLE ${workspace}.${tableRoot.name} AS ${query}
-      DESCRIBE ${workspace}.${tableRoot.name};
+      CREATE OR REPLACE TABLE ${qualifySqlTable(workspace, tableRoot.name)} AS ${query}
+      DESCRIBE ${qualifySqlTable(workspace, tableRoot.name)};
     `);
     return {
       ...tableRoot,

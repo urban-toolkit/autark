@@ -1,3 +1,5 @@
+import { qualifySqlTable, quoteSqlLiteral } from '../../utils';
+
 /**
  * SQL to create the normalized OSM elements table used by the import pipeline.
  *
@@ -6,7 +8,7 @@
  * @returns A SQL string creating the OSM table schema.
  */
 export const CREATE_OSM_TABLE_QUERY = (tableName: string, workspace: string): string => {
-  const qualifiedTableName = `${workspace}.${tableName}`;
+  const qualifiedTableName = qualifySqlTable(workspace, tableName);
   return `
   CREATE OR REPLACE TABLE ${qualifiedTableName} (
     kind VARCHAR,
@@ -31,7 +33,7 @@ export const CREATE_OSM_TABLE_QUERY = (tableName: string, workspace: string): st
  * @returns A SQL string to insert parsed records from the file into the table.
  */
 export const INSERT_OSM_DATA_QUERY = (tableName: string, fileName: string, workspace: string, ignoreTags: boolean = false): string => {
-  const qualifiedTableName = `${workspace}.${tableName}`;
+  const qualifiedTableName = qualifySqlTable(workspace, tableName);
   return `
   INSERT INTO ${qualifiedTableName} 
   SELECT 
@@ -50,7 +52,7 @@ export const INSERT_OSM_DATA_QUERY = (tableName: string, fileName: string, works
     lon::DOUBLE,
     ref_roles::VARCHAR[],
     ref_types::VARCHAR[]
-  FROM read_json('${fileName}', format = 'array', columns = {
+  FROM read_json(${quoteSqlLiteral(fileName)}, format = 'array', columns = {
     kind: 'VARCHAR', id: 'BIGINT', tags: 'STRUCT(k VARCHAR, v VARCHAR)[]',
     refs: 'BIGINT[]', lat: 'DOUBLE', lon: 'DOUBLE', ref_roles: 'VARCHAR[]', ref_types: 'VARCHAR[]'
   });

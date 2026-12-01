@@ -3,7 +3,7 @@ import { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import { CsvGeometryLayerType, LoadCsvParams } from './interfaces';
 import { CsvTable } from '../../interfaces';
 import { LOAD_CSV_ON_TABLE_QUERY, LOAD_CSV_ON_TABLE_WITH_COORDINATES_QUERY, LOAD_CSV_ON_TABLE_WITH_WKT_QUERY } from './queries';
-import { getColumnsFromDuckDbTableDescribe } from '../../utils';
+import { getColumnsFromDuckDbTableDescribe, qualifySqlTable, quoteSqlIdentifier } from '../../utils';
 import { DEFAULT_WORKSPACE_NAME, DEFAULT_SOURCE_CRS, DEFAULT_WORKSPACE_CRS, DEFAULT_GEO_COLUMN_NAME } from '../../consts';
 
 /**
@@ -84,7 +84,7 @@ export class LoadCsvUseCase {
     const csvPath = `temp_csv_${Date.now()}_${Math.random().toString(36).slice(2, 11)}.csv`;
     await this.db.registerFileText(csvPath, csvString);
 
-    const qualifiedTableName = `${workspace}.${outputTableName}`;
+    const qualifiedTableName = qualifySqlTable(workspace, outputTableName);
     let tableCreated = false;
     let tableType: CsvTable['type'];
     const normalizedGeometryColumns = geometryColumns === true
@@ -158,7 +158,7 @@ export class LoadCsvUseCase {
         }
 
         const indexName = `idx_${outputTableName}_geometry`;
-        await this.conn.query(`CREATE INDEX ${indexName} ON ${qualifiedTableName} USING RTREE (${DEFAULT_GEO_COLUMN_NAME});`);
+        await this.conn.query(`CREATE INDEX ${quoteSqlIdentifier(indexName)} ON ${qualifiedTableName} USING RTREE (${DEFAULT_GEO_COLUMN_NAME});`);
       }
 
       return {

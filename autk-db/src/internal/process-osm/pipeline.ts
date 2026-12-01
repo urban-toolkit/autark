@@ -209,7 +209,7 @@ export class OsmProcessingPipeline {
       throw new Error(`Failed to serialize OSM JSON payload for table ${tableName}`);
     }
 
-    const fileName = `osm_data_${tableName}_${Date.now()}_${Math.random().toString(36).slice(2)}.json`;
+    const fileName = `osm_data_${Date.now()}_${Math.random().toString(36).slice(2)}.json`;
 
     await this.db.registerFileText(fileName, payload);
     await this.conn.query(CREATE_OSM_TABLE_QUERY(tableName, workspace));

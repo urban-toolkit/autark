@@ -25,7 +25,7 @@ export interface CompactRasterPayload {
 const rasterStore = new Map<string, CompactRasterPayload>();
 
 export function getRasterStoreKey(workspace: string, tableName: string): string {
-  return `${workspace}.${tableName}`;
+  return JSON.stringify([workspace, tableName]);
 }
 
 export function setRasterPayload(workspace: string, tableName: string, payload: CompactRasterPayload): void {

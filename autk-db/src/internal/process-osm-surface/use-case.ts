@@ -7,7 +7,7 @@ import { OsmLayerTable } from '../../interfaces';
 import { GetLayerUseCase } from '../../use-cases/get-layer';
 import { LOAD_FEATURE_COLLECTION_QUERY } from '../../use-cases/load-geojson/queries';
 import { LOAD_POLYGONIZED_LAYER_QUERY } from './queries';
-import { getColumnsFromDuckDbTableDescribe } from '../../utils';
+import { getColumnsFromDuckDbTableDescribe, qualifySqlTable } from '../../utils';
 import { DEFAULT_WORKSPACE_NAME } from '../../consts';
 
 /**
@@ -48,8 +48,8 @@ export class PolygonizeOsmSurfaceUseCase {
     surfaceTable: OsmLayerTable,
   ): Promise<OsmLayerTable> {
     const { surfaceTableName, workspace = DEFAULT_WORKSPACE_NAME } = params;
-    const qualifiedSurfaceTableName = `${workspace}.${surfaceTableName}`;
-    const qualifiedFeatureCollectionTableName = `${workspace}.${surfaceTableName}_feature_collection`;
+    const qualifiedSurfaceTableName = qualifySqlTable(workspace, surfaceTableName);
+    const qualifiedFeatureCollectionTableName = qualifySqlTable(workspace, `${surfaceTableName}_feature_collection`);
 
     const geojson = (await this.getLayerUseCase.exec(
       surfaceTable,

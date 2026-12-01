@@ -1,6 +1,6 @@
 import { FeatureCollection } from 'geojson';
 import { Table, Column } from '../../interfaces';
-import { quoteJsonPathKey, quoteSqlIdentifier } from '../../utils';
+import { quoteJsonPathKey, quoteSqlIdentifier, quoteSqlLiteral } from '../../utils';
 
 /**
  * Strategy for replacing or updating an existing table.
@@ -83,7 +83,7 @@ export function parseIdColumn(idColumn: string): {
     return {
       isPropertiesPath: true,
       columnName: propertyKey,
-      sqlExpression: `properties->>'${path.replace(/'/g, "''")}'`,
+      sqlExpression: `properties->>${quoteSqlLiteral(path)}`,
     };
   }
   

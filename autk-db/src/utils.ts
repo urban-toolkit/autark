@@ -1,3 +1,4 @@
+import type { BoundingBox } from '@urban-toolkit/autk-core';
 import { Column } from './interfaces';
 
 /** Quotes one DuckDB identifier, preserving embedded quotes and preventing additional statements. */
@@ -12,6 +13,22 @@ export function quoteSqlIdentifier(identifier: string): string {
 export function quoteSqlLiteral(value: string): string {
   if (typeof value !== 'string' || value.includes('\0')) throw new Error('SQL literal must be a string without NUL characters.');
   return `'${value.replace(/'/g, "''")}'`;
+}
+
+/** Qualifies separate schema/table components; dots in either name remain literal. */
+export function qualifySqlTable(workspace: string, table: string): string {
+  return `${quoteSqlIdentifier(workspace)}.${quoteSqlIdentifier(table)}`;
+}
+
+/** Rejects numeric strings, nonfinite values, and objects before SQL interpolation. */
+export function sqlNumber(value: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error('SQL numeric value must be a finite number.');
+  return value;
+}
+
+/** Builds an envelope only from validated numeric coordinates. */
+export function sqlEnvelope(box: BoundingBox): string {
+  return `ST_MakeEnvelope(${sqlNumber(box.minLon)}, ${sqlNumber(box.minLat)}, ${sqlNumber(box.maxLon)}, ${sqlNumber(box.maxLat)})`;
 }
 
 /**

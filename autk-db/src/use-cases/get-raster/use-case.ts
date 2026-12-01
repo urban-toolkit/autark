@@ -3,6 +3,7 @@ import { FeatureCollection } from 'geojson';
 
 import { DEFAULT_WORKSPACE_NAME } from '../../consts';
 import { getRasterPayload } from '../../raster-store';
+import { qualifySqlTable } from '../../utils';
 
 /**
  * Exports a loaded raster table as a packed FeatureCollection for rendering.
@@ -28,7 +29,7 @@ export class GetRasterUseCase {
    * @returns A FeatureCollection with a single feature containing raster arrays and resolution metadata.
    */
   async exec(tableName: string, workspace: string = DEFAULT_WORKSPACE_NAME): Promise<FeatureCollection<null>> {
-    const qualifiedName = `${workspace}.${tableName}`;
+    const qualifiedName = qualifySqlTable(workspace, tableName);
     const metadataResult = await this.conn.query(`SELECT width, height, min_x, min_y, max_x, max_y FROM ${qualifiedName} LIMIT 1`);
     const metadata = metadataResult.toArray()[0] as Record<string, unknown> | undefined;
     if (!metadata) throw new Error(`No data found in raster table ${tableName}.`);

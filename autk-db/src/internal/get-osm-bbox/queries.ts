@@ -1,3 +1,5 @@
+import { qualifySqlTable, quoteSqlLiteral } from '../../utils';
+
 /**
  * Generates a SQL query to retrieve the bounding box of an OSM table.
  *
@@ -14,7 +16,7 @@ export const GET_OSM_BBOX_QUERY = (
   workspace: string,
   targetCrs?: string,
 ) => {
-  const qualifiedTableName = `${workspace}.${osmTableName}`;
+  const qualifiedTableName = qualifySqlTable(workspace, osmTableName);
 
   if (!targetCrs || targetCrs === 'EPSG:4326') {
     return `
@@ -38,8 +40,8 @@ export const GET_OSM_BBOX_QUERY = (
     ),
     transformed_bounds AS (
       SELECT
-        ST_Transform(min_point, 'EPSG:4326', '${targetCrs}', always_xy := true) as min_point,
-        ST_Transform(max_point, 'EPSG:4326', '${targetCrs}', always_xy := true) as max_point
+        ST_Transform(min_point, 'EPSG:4326', ${quoteSqlLiteral(targetCrs)}, always_xy := true) as min_point,
+        ST_Transform(max_point, 'EPSG:4326', ${quoteSqlLiteral(targetCrs)}, always_xy := true) as max_point
       FROM raw_bounds
     )
     SELECT

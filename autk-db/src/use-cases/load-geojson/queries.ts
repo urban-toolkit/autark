@@ -1,4 +1,5 @@
 import type { BoundingBox } from '@urban-toolkit/autk-core';
+import { qualifySqlTable, quoteSqlLiteral, sqlEnvelope } from '../../utils';
 
 // Both readers consume the entire FeatureCollection as one JSON object.
 const GEOJSON_MAXIMUM_OBJECT_SIZE = 100 * 1024 * 1024;
@@ -6,7 +7,7 @@ const GEOJSON_MAXIMUM_OBJECT_SIZE = 100 * 1024 * 1024;
 /** Finds a topologically invalid building before any target table is replaced. */
 export const FIND_INVALID_BUILDING_GEOMETRY_QUERY = (fileName: string) => `
   SELECT feature->>'id' AS id
-  FROM read_json('${fileName}', columns = {type: 'VARCHAR', features: 'JSON[]'}, maximum_object_size=${GEOJSON_MAXIMUM_OBJECT_SIZE}),
+  FROM read_json(${quoteSqlLiteral(fileName)}, columns = {type: 'VARCHAR', features: 'JSON[]'}, maximum_object_size=${GEOJSON_MAXIMUM_OBJECT_SIZE}),
     UNNEST(features) AS t(feature)
   WHERE NOT ST_IsValid(ST_GeomFromGeoJSON(feature->'geometry'))
   LIMIT 1;
@@ -23,10 +24,10 @@ export const FIND_INVALID_BUILDING_GEOMETRY_QUERY = (fileName: string) => `
  * const sql = LOAD_FEATURE_COLLECTION_QUERY('tmp.geojson', 'my_fc', 'autk');
  */
 export const LOAD_FEATURE_COLLECTION_QUERY = (geojsonFileUrl: string, featureCollectionTableName: string, workspace: string) => {
-  const qualifiedTableName = `${workspace}.${featureCollectionTableName}`;
+  const qualifiedTableName = qualifySqlTable(workspace, featureCollectionTableName);
   return `
     CREATE OR REPLACE TABLE ${qualifiedTableName} AS
-    SELECT * FROM read_json('${geojsonFileUrl}', columns = {type: 'VARCHAR', features: 'JSON[]'}, maximum_object_size=${GEOJSON_MAXIMUM_OBJECT_SIZE});
+    SELECT * FROM read_json(${quoteSqlLiteral(geojsonFileUrl)}, columns = {type: 'VARCHAR', features: 'JSON[]'}, maximum_object_size=${GEOJSON_MAXIMUM_OBJECT_SIZE});
   `;
 };
 
@@ -55,20 +56,20 @@ export const LOAD_LAYER_FROM_FEATURE_COLLECTION_QUERY = (
   boundingBox?: BoundingBox,
   cropGeometry = true,
 ) => {
-  const qualifiedFeatureCollectionTableName = `${workspace}.${featureCollectionTableName}`;
-  const qualifiedOutputTableName = `${workspace}.${outputTableName}`;
+  const qualifiedFeatureCollectionTableName = qualifySqlTable(workspace, featureCollectionTableName);
+  const qualifiedOutputTableName = qualifySqlTable(workspace, outputTableName);
 
   const geometryTransform = `ST_Transform(
     ST_GeomFromGeoJSON(feature->'geometry'),
-    '${sourceCrs}',
-    '${targetCrs}',
+    ${quoteSqlLiteral(sourceCrs)},
+    ${quoteSqlLiteral(targetCrs)},
     always_xy := true
   )`;
 
   const geometrySelect = boundingBox && cropGeometry
     ? `ST_Intersection(
         ${geometryTransform},
-        ST_MakeEnvelope(${boundingBox.minLon}, ${boundingBox.minLat}, ${boundingBox.maxLon}, ${boundingBox.maxLat})
+        ${sqlEnvelope(boundingBox)}
       )`
     : geometryTransform;
 
@@ -83,7 +84,7 @@ export const LOAD_LAYER_FROM_FEATURE_COLLECTION_QUERY = (
       SELECT UNNEST(features) AS feature
       FROM ${qualifiedFeatureCollectionTableName}
     )
-    ${boundingBox ? 'WHERE ST_Intersects(' + geometryTransform + ', ST_MakeEnvelope(' + boundingBox.minLon + ', ' + boundingBox.minLat + ', ' + boundingBox.maxLon + ', ' + boundingBox.maxLat + '))' : ''};
+    ${boundingBox ? `WHERE ST_Intersects(${geometryTransform}, ${sqlEnvelope(boundingBox)})` : ''};
 
     DROP TABLE ${qualifiedFeatureCollectionTableName};
 

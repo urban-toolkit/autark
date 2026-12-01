@@ -7,7 +7,7 @@ import { TAG_SET_MATCH, TAG_SET_TABLE_QUERY } from './tag-set-queries';
 import type { OsmTagSet } from '../load-osm-overpass/interfaces';
 import type { BoundingBox, LayerType } from '@urban-toolkit/autk-core';
 import { OsmLayerTable } from '../../interfaces';
-import { getColumnsFromDuckDbTableDescribe } from '../../utils';
+import { getColumnsFromDuckDbTableDescribe, qualifySqlTable, quoteSqlLiteral, sqlEnvelope } from '../../utils';
 import { DEFAULT_WORKSPACE_NAME, DEFAULT_SOURCE_CRS, DEFAULT_WORKSPACE_CRS, OSM_ELEMENT_METADATA_COLUMN } from '../../consts';
 import { ProcessOsmBuildingsUseCase } from '../../internal/process-osm-buildings/use-case';
 import type { OsmBuildingRelation } from '../../internal/process-osm-buildings/interfaces';
@@ -80,7 +80,7 @@ export class LoadOsmLayerUseCase {
     const workspace = params.workspace || DEFAULT_WORKSPACE_NAME;
 
     const layerOutputTableName = params.outputTableName || `${params.osmInputTableName}_${params.layer}`;
-    const qualifiedOutputTableName = `${workspace}.${layerOutputTableName}`;
+    const qualifiedOutputTableName = qualifySqlTable(workspace, layerOutputTableName);
 
     const layerQuery = LOAD_LAYER_QUERY({
       layer: params.layer,
@@ -143,9 +143,9 @@ export class LoadOsmLayerUseCase {
   }): Promise<OsmLayerTable> {
     const { tagSet, workspace } = params;
     const outputTableName = `${params.osmInputTableName}_${tagSet.name}_${tagSet.type}`;
-    const qualifiedOutput = `${workspace}.${outputTableName}`;
+    const qualifiedOutput = qualifySqlTable(workspace, outputTableName);
     await this.conn.query(TAG_SET_TABLE_QUERY({
-      inputTable: `${workspace}.${params.osmInputTableName}`, outputTable: qualifiedOutput,
+      inputTable: qualifySqlTable(workspace, params.osmInputTableName), outputTable: qualifiedOutput,
       tagSet, sourceCrs: params.sourceCrs, targetCrs: params.workspaceCrs,
     }));
     if (tagSet.type === 'polygons') {
@@ -174,7 +174,7 @@ export class LoadOsmLayerUseCase {
   private async loadBuildingRelations(inputTableName: string, workspace: string): Promise<OsmBuildingRelation[]> {
     const rows = (await this.conn.query(`
       SELECT id, refs, ref_roles, ref_types, CAST(tags AS JSON) AS tags_json
-      FROM ${workspace}.${inputTableName}
+      FROM ${qualifySqlTable(workspace, inputTableName)}
       WHERE kind = 'relation' AND map_extract(tags, 'type')[1] = 'building'
       ORDER BY id;
     `)).toArray() as unknown as RelationRow[];
@@ -225,11 +225,11 @@ export class LoadOsmLayerUseCase {
     const fileName = `temp_${params.layer}_relations_${Date.now()}_${Math.random().toString(36).substr(2, 9)}.json`;
     await this.db.registerFileText(fileName, JSON.stringify(records));
 
-    const qualifiedOutputTableName = `${params.workspace}.${params.outputTableName}`;
+    const qualifiedOutputTableName = qualifySqlTable(params.workspace, params.outputTableName);
     const geometryWgs84 = 'ST_GeomFromGeoJSON(JSON(geometry))';
-    const transformedGeometry = `ST_Transform(${geometryWgs84}, '${params.sourceCrs}', '${params.targetCrs}', always_xy := true)`;
+    const transformedGeometry = `ST_Transform(${geometryWgs84}, ${quoteSqlLiteral(params.sourceCrs)}, ${quoteSqlLiteral(params.targetCrs)}, always_xy := true)`;
     const clippingGeometry = params.boundingBox
-      ? `ST_MakeEnvelope(${params.boundingBox.minLon}, ${params.boundingBox.minLat}, ${params.boundingBox.maxLon}, ${params.boundingBox.maxLat})`
+      ? sqlEnvelope(params.boundingBox)
       : null;
     const geometrySelect = clippingGeometry
       ? `ST_Intersection(${transformedGeometry}, ${clippingGeometry})`
@@ -254,7 +254,7 @@ export class LoadOsmLayerUseCase {
           ${geometrySelect} AS geometry,
           json_array(json_object('osm_type', 'relation', 'osm_id', records.id::BIGINT, 'geometryIndex', 0,
             'tags', CASE WHEN tags IS NULL OR tags = [] THEN '{}'::JSON ELSE CAST(map_from_entries(tags) AS JSON) END))
-        FROM '${fileName}' records
+        FROM ${quoteSqlLiteral(fileName)} records
         ${whereClause};
       `);
     } finally {
@@ -276,9 +276,9 @@ export class LoadOsmLayerUseCase {
     inputTableName: string,
     layer: LayerType,
     workspace: string,
-    relationWhere = `map_extract(tags, '__autk_layer')[1] = '${layer}'`,
+    relationWhere = `map_extract(tags, '__autk_layer')[1] = ${quoteSqlLiteral(layer)}`,
   ): Promise<{ records: RelationAreaRecord[]; skipped: number }> {
-    const qualifiedInputTableName = `${workspace}.${inputTableName}`;
+    const qualifiedInputTableName = qualifySqlTable(workspace, inputTableName);
     const relations = (await this.conn.query(`
       SELECT id, refs, ref_roles, ref_types, CAST(tags AS JSON) AS tags_json
         FROM ${qualifiedInputTableName}

@@ -19,6 +19,10 @@ describe('raw query statement boundary', () => {
     'SELECT 1 AS "delete" /* nested /* comment ; */ ok */',
     'WITH t AS (SELECT 1 AS "update") SELECT * FROM t',
     'SELECT $$insert; delete$$ AS result',
+    'SELECT $é$insert; delete$é$ AS result',
+    'SELECT $😀$insert; delete$😀$ AS result',
+    'WITH source AS (SELECT 1 AS "é$tag$") SELECT é$tag$ FROM source',
+    "SELECT E'insert; \\'quote\\'' AS result",
   ])('accepts valid single SELECT: %s', async query => {
     expect(await db.rawQuery({ query, output: { type: 'RETURN_OBJECT' } })).toHaveLength(1);
   });
@@ -29,6 +33,9 @@ describe('raw query statement boundary', () => {
     'SELECT 1; ATTACH \':memory:\' AS injected',
     'SELECT 1; PRAGMA enable_profiling',
     'SELECT 1; -- comment\nUSE main',
+    'SELECT 1 -- comment\r; CREATE TABLE injected_cr AS SELECT 1',
+    'SELECT 1 -- comment\r\n; CREATE TABLE injected_crlf AS SELECT 1',
+    "SELECT $é$'$é$; CREATE TABLE injected_unicode_dollar AS SELECT 1 --'",
     'SELECT 1;;',
     'WITH x AS (DELETE FROM missing RETURNING *) SELECT * FROM x',
     'SELECT 1 /* unclosed',
@@ -47,11 +54,18 @@ describe('raw query statement boundary', () => {
     expect(rows).toEqual([{ value: 'ok' }]);
   });
 
-  it('validates output table name before changing schema or executing SQL', async () => {
+  it('treats statement-shaped output names as one literal identifier', async () => {
+    const tableName = 'x; CREATE TABLE injected AS SELECT 1; --';
+    await db.rawQuery({ query: 'SELECT 1 n', output: { type: 'CREATE_TABLE', tableName } });
+    expect(await db.getTable(tableName)).toEqual([{ n: 1 }]);
+    expect(await db.rawQuery({ query: "SELECT count(*)::INTEGER n FROM information_schema.tables WHERE table_name = 'injected'", output: { type: 'RETURN_OBJECT' } })).toEqual([{ n: 0 }]);
+  });
+
+  it.each(['', 'bad\0name'])('validates invalid output name %j before changing schema or executing SQL', async tableName => {
     const conn = (db as any).conn;
     const query = vi.spyOn(conn, 'query');
     try {
-      await expect(db.rawQuery({ query: 'SELECT 1 n', output: { type: 'CREATE_TABLE', tableName: 'x; CREATE TABLE injected AS SELECT 1; --' } })).rejects.toThrow(/identifier/i);
+      await expect(db.rawQuery({ query: 'SELECT 1 n', output: { type: 'CREATE_TABLE', tableName } })).rejects.toThrow(/identifier/i);
       expect(query).not.toHaveBeenCalled();
     } finally { query.mockRestore(); }
   });

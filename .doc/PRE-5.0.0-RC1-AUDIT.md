@@ -4,9 +4,11 @@
 
 **Date:** November 29, 2026 (follow-up codebase verification added November 30, 2026).
 
-**Decision:** **No-go for RC publication until the two remaining Must fix findings below (R2, R4) are resolved.**
+**Decision:** **No-go for RC publication until the remaining Must fix finding below (R2) is resolved.**
 
 **Maintenance:** Resolved findings and merged PRs have been removed from the outstanding work below. Original finding IDs are retained; the verification results describe the original audit unless stated otherwise.
+
+**SQL safety follow-up:** `make verify` passed with 1,735 tests and 3 skipped across 122 files, including real DuckDB-Wasm boundary regressions. Packed ESM/CommonJS/UMD browser and isolated-consumer checks also passed. The supported-name and trusted-SQL contracts are documented in [DB-SQL-SAFETY.md](DB-SQL-SAFETY.md).
 
 This is a repository-wide static/API/packaging review with targeted runtime reproductions, not a claim that every algorithm has been formally verified or that every line received a security review. The original audit changed only this report, not library code, package versions, release gates, Git tags, or registry state.
 
@@ -19,7 +21,6 @@ The existing engineering checks are strong: builds, types, unit/integration test
 Nevertheless, green tests currently miss important public-release problems:
 
 1. The release machinery intentionally accepts only stable versions, cannot safely publish an RC under a separate tag, and has `HEAD^` and late release-notes validation hazards.
-2. SQL identifiers, expressions, and raw-query boundaries across `autk-db` are broadly unquoted or bypassable; an injected workspace name executed additional statements in a disposable database, and even documented hyphenated names fail to parse.
 
 Other concrete issues involve database resource ownership and global raster-store collisions, raster nullability, plot state mutation and listener leaks, missing public type exports across all five source packages, deployment-specific asset loading, error contracts, Node.js runtime failures (`HttpCache` and worker module mode), and `AutkMap` GPU device-loss poisoning and teardown races. `style.radius` now governs scatterplot, line and area chart points, but `cumulativechart`, `densitychart`, and `radar` still hardcode their point radii and ignore it.
 
@@ -42,7 +43,7 @@ Environment: Node **26.13.0**, npm **12.2.2**, macOS, Chrome **158.0.8127.37**, 
 | `tsc --noUnusedLocals --noUnusedParameters --noEmit --skipLibCheck` for each source package | Passed for core, db, map, compute, plot |
 | Static relative-import/re-export reachability from source entry points | 253 TypeScript files scanned; only `duckdb-node.ts` outside the ordinary index graph, intentionally selected by the Node build |
 | `npm audit --json` against the installed lockfile | **0 known advisories**; not a complete security or license audit |
-| Targeted probes | Confirmed the SQL identifier issue, compute type-export gap, failed plot-update behavior, and Node invocation limitation described below |
+| Targeted probes | Reproduced the original SQL identifier issue and the remaining compute type-export, plot-update, and Node invocation limitations at the audit baseline |
 
 The expected DuckDB `TopologyException` printed by the precision regression remained a passing negative test, not a failure. Browser/GPU coverage above is not an assertion that every map-specific GPU fixture or every gallery page was visually exercised during this audit.
 
@@ -72,33 +73,6 @@ The expected DuckDB `TopologyException` printed by the precision regression rema
 
 **Acceptance:** dry-run/test `5.0.0-rc.1` end to end against mocked registry/GitHub responses (including multi-commit push and missing-notes negative tests); npm tag `next` (or another explicitly chosen prerelease tag), GitHub `prerelease: true`, and no promotion of stable `latest`/GitHub Latest. Promotion to 5.0.0 must require a separately authorized stable release.
 
-### R4 — SQL identifiers, expressions, and raw-query boundaries across `autk-db` are unquoted or bypassable
-
-**Priority:** P1, data-integrity/security boundary. **Confidence:** reproduced with the built Node DB and confirmed across all `autk-db` use cases.
-
-**Partial mitigation:** `setWorkspace()` now validates a restrictive identifier grammar, quotes schema identifiers, and updates the in-memory registry only after `USE` succeeds. This blocks the demonstrated workspace injection but intentionally rejects hyphenated names until all downstream SQL is fixed. `rawQuery()` now rejects multiple statements, handles quoted text/comments, and validates output table identifiers before mutation. This is a statement boundary, **not a sandbox**: SELECT functions can have side effects or access external resources, so callers must not supply untrusted SQL. Table reads, layer/bbox export, and table drops now quote workspace and table identifiers, with property columns quoted in GeoJSON export. Spatial join aggregate functions and NEAR distances are validated, update ID columns are quoted, and Overpass area strings are escaped. CSV/JSON import query builders now quote identifiers and string literals, but their surrounding use cases and other table/column operations and SQL literal boundaries remain unresolved; R4 stays open.
-
-**Evidence:** `autk-db/src/db.ts:217–246` interpolates `name` into both `CREATE SCHEMA ... ${name}` and `USE ${name}` without quoting or validation (breaking even its own JSDoc example `db.setWorkspace('my-analysis', ...)` at `db.ts:214`).
-
-In a new disposable in-memory DB:
-
-- `setWorkspace('release-candidate')` rejected with a SQL parser error despite the API taking an unrestricted string.
-- `setWorkspace('audit_rc; CREATE TABLE audit_probe AS SELECT 1 AS n; --')` was accepted.
-- Inspecting `information_schema.tables` through the connection found `audit_probe` in both `autk` and `audit_rc`.
-
-A systematic follow-up inventory across `autk-db/src/` confirmed there is no shared SQL identifier/literal quoting helper in `autk-db/src/utils.ts`, and unquoted interpolation is systemic:
-
-- **Workspace, table, column, index, and CRS interpolations** occur unquoted across `db.ts` and nearly every use case (`load-csv`, `load-json`, `load-geojson`, `load-geotiff`, `build-heatmap`, `drop-table`, `get-layer`, `get-layer-bbox`, `get-raster`, `get-table`, `load-osm-layer`, `load-osm-overpass`, `load-osm-pbf`, `spatial-join`, `update-table`, `raw-query`, and internal OSM helpers).
-- **SQL expressions:** spatial join aggregate functions and NEAR distances are now validated before SQL; direct update ID columns are quoted. Continue auditing dynamically assembled SQL expressions and identifiers in remaining use cases.
-- **Raw SQL trust boundary:** multi-statement input is now rejected and quoted strings/comments are handled, but `SELECT` expressions and table functions can still access external resources or have side effects. `rawQuery()` accepts trusted SQL only; it is not an untrusted-query sandbox.
-- **Overpass QL:** named area strings are now escaped in boundary, layer, tag-set, and building-tile queries; preserve regression coverage for quotes, backslashes, and newlines.
-
-**Impact:** names or query parameters from a UI/configuration can execute unintended DuckDB statements, poison stored workspace state, or break valid hyphenated/quoted names. This demonstration concerns the application's DuckDB instance (and Overpass queries), not a claim of remote server compromise or arbitrary OS execution—though in Node.js, a `COPY` bypass in `rawQuery` can touch local files.
-
-**Required action:** introduce shared identifier-quoting and string-literal-escaping helpers (or a documented validated identifier grammar) everywhere identifiers/literals enter SQL across `autk-db/src/`. Allowlist `aggregateFn`, validate numeric parameters (`Number.isFinite`), quote `idColumn`, preserve the documented trusted-SQL boundary and single-statement regressions for `rawQuery()`, and escape Overpass QL area strings. Validate before any state/SQL mutation.
-
-**Acceptance:** ordinary supported names work consistently; reserved words/hyphens are safely quoted or rejected clearly; semicolons/quotes cannot execute additional statements in workspaces, tables, columns, joins, updates, or `rawQuery`; registry state and active schema remain unchanged on failure.
-
 ## Should fix before broad 5.0.0 exposure
 
 ### R5 — Database lifecycle, global raster store, and metadata state drift lack safe ownership
@@ -108,7 +82,7 @@ A systematic follow-up inventory across `autk-db/src/` confirmed there is no sha
 Follow-up checks found three related ownership/state bugs:
 
 - **Leaked workers on failed startup:** neither `autk-db/src/duckdb-browser.ts:66–73` nor `autk-db/src/duckdb-node.ts:26, 58–60` terminates the worker if `db.instantiate(...)` throws (leaving a running Web Worker or Node worker thread that keeps the Node event loop alive).
-- **Module-global `rasterStore` singleton:** `autk-db/src/raster-store.ts:25–41` stores `CompactRasterPayload` in a module-level `Map` keyed only by `` `${workspace}.${tableName}` ``. Separate `AutkDb` instances in the same tab/process overwrite each other's rasters, dots in workspace/table names collide, and discarded instances leak all `Float32Array` band arrays permanently.
+- **Module-global `rasterStore` singleton:** `autk-db/src/raster-store.ts` stores `CompactRasterPayload` in a module-level `Map`. Keys now encode the workspace/table tuple without dotted-name collisions, but separate `AutkDb` instances in the same tab/process still overwrite each other's rasters, and discarded instances leak all `Float32Array` band arrays permanently.
 - **Metadata state drift on SQL failure:** `removeLayer()` (`autk-db/src/db.ts:947–963`) ignores the `{ success: false }` return value from `DropTableUseCase` and unconditionally deletes metadata and raster entries. `setWorkspace()` (`:223–246`), `loadOsm()` (`:341–526`), `loadOsmLayer()` (`:600–610`), `loadGeoTiff()` (`:664–675`), and `buildHeatmap()` (`:982–991`, `build-heatmap/use-case.ts:247–285`) similarly mutate `this.workspaces` or `rasterStore` before fallible SQL/post-processing steps.
 
 **Impact:** SPA route mounts, notebooks, retries, multi-instance pages, and failed operations have no supported way to release workers/connections or isolate raster payloads, and failed SQL calls can leave in-memory metadata diverged from DuckDB. This differs materially from map/plot `destroy()`.
@@ -285,13 +259,12 @@ The three remaining PRs below were reviewed in the November 30, 2026 snapshot ag
 | PR | Packages / scope | Summary | RC01 disposition |
 | --- | --- | --- | --- |
 | `#150` | `autk-core` (+374/−0, 4 files) | Add `NamedSelection`, `Place`, `Flow`, and ring/polygon containment helpers | **Hold for API alignment & correctness fixes** |
-| `#151` | `autk-db`, `gallery`, + `#150` (+895/−0, 13 files) | Add `selectionSql`, `regionPredicate`, `sqlIdentifier`, and gallery `A09` | **Hold (stacked on `#150`); resolve API/CRS/`rawQuery` issues** |
+| `#151` | `autk-db`, `gallery`, + `#150` (+895/−0, 13 files) | Add `selectionSql`, `regionPredicate`, `sqlIdentifier`, and gallery `A09` | **Hold (stacked on `#150`); resolve API/CRS issues** |
 | `#152` | `autk-map`, `gallery` (+593/−1, 10 files) | Add `AutkMap.screenToLonLat`/`lonLatToScreen`, `RegionDrawer`, and gallery `I04` | **Hold; fix rAF polling loop, input/camera edge cases & API** |
 
 ### Cross-PR dependencies and interactions with audit findings
 
 - **Branch stacking (`#151` includes `#150`):** PR `#151` has 3 commits and embeds PR `#150`'s entire 4-file `autk-core` diff verbatim. Squash-merging or revising `#150` will create conflicts in `#151` unless `#151` is rebased afterward; merging `#151` directly supersedes `#150`. Both `#151` and `#152` also touch `gallery/catalog.ts`, `gallery/code.ts`, and `gallery/source.ts` (different hunks, clean today).
-- **Interaction with R4 (`rawQuery` & SQL quoting):** PR `#151` explicitly follows R4 by quoting column names with `sqlIdentifier`, **but** introduces a direct clash with `RawQueryUseCase.validateQuery()` (`autk-db/src/use-cases/raw-query/use-case.ts:54–55`): any layout column whose name matches the 8-word denylist (`update`, `delete`, `create`, `insert`, `alter`, `drop`, `truncate`, `replace`) is quoted by `selectionSql` (e.g., `"delete" IN (1)`) and then **rejected by `db.rawQuery()` with `NonSelectQueryError`**. PR `#151`'s DuckDB tests ran against `conn.query()` directly rather than `AutkDb.rawQuery()`, so this clash was not caught.
 - **Interaction with R5 (DB cleanup):** Gallery example `A09` (`gallery/src/autk-map/named-selection-sql.ts:923`) instantiates `new AutkDb()` with no disposal hook, matching the missing lifecycle contract in R5.
 
 ### PR #150 — `feat(core): add named selections of places and flows`
@@ -314,7 +287,7 @@ The three remaining PRs below were reviewed in the November 30, 2026 snapshot ag
 **API disagreements & design questions:**
 
 - **Standalone positional functions vs `AutkDb` method conventions:** Every other `autk-db` API is an `AutkDb` method taking an options object (`loadCsv({ ... })`, `spatialQuery({ ... })`, `rawQuery({ ... })`). PR `#151` exports three standalone positional functions (`selectionSql`, `regionPredicate`, `sqlIdentifier`) that emit raw SQL strings for manual `WHERE ${where}` interpolation into `rawQuery()`.
-- **`sqlIdentifier` scoping:** `sqlIdentifier` is exported publicly from `autk-db` (good direction for R4), but lives inside `selection-sql.ts` with a `selectionSql:`-prefixed error message (`'selectionSql: a column name must be a nonempty string.'`) rather than being `autk-db`'s shared SQL quoting utility.
+- **`sqlIdentifier` scoping:** PR `#151` adds a public helper inside `selection-sql.ts` with a `selectionSql:`-prefixed error message (`'selectionSql: a column name must be a nonempty string.'`). Reuse the existing internal `quoteSqlIdentifier` implementation instead of introducing a second quoting policy; review separately whether a public SQL-construction API is warranted.
 - **CRS & `GEOMETRY`-column mismatch with `AutkDb`:** `regionPredicate` builds a WGS84 `POLYGON` in degrees and requires scalar `[lon, lat]` columns, ignoring DuckDB `GEOMETRY` columns and workspace CRS (`EPSG:3395` meters by default). Tables loaded through `AutkDb.loadGeojson()` or `loadOsm()` (which store projected `geometry` columns without raw WGS84 `lon`/`lat` columns) cannot be queried by drawn region with `selectionSql`, and tables with projected scalar `x`/`y` columns silently return zero rows.
 
 **Concrete implementation issues:**
@@ -349,7 +322,7 @@ The three remaining PRs below were reviewed in the November 30, 2026 snapshot ag
 
 Use **`5.0.0-rc.1`** as the npm version and **RC01** as the human-readable label. `5.0.0-rc.01` is invalid SemVer because a numeric prerelease identifier cannot have a leading zero.
 
-1. **Resolve release blockers:** R2 and R4, plus explicit decisions/owners for R5–R11 and R14–R15. Prefer fixing DB lifecycle/raster-store isolation (R5), nullability (R6), plot rollback/leaks (R7), Node `HttpCache` (R11), and map device-loss/teardown races (R14) before broad candidate testing.
+1. **Resolve the release blocker:** R2, plus explicit decisions/owners for R5–R11 and R14–R15. Prefer fixing DB lifecycle/raster-store isolation (R5), nullability (R6), plot rollback/leaks (R7), Node `HttpCache` (R11), and map device-loss/teardown races (R14) before broad candidate testing.
 2. **Triage remaining PRs (`#150`–`#152`) and freeze public contracts:** hold `#150`–`#152` until their API disagreements (ID types, CRS/geometry-column model, `rawQuery` denylist clash, event/lifecycle conventions) and implementation bugs (`samePlace` hash equality, 60fps rAF polling, input/camera edge cases) are resolved—or defer them to post-5.0.0 minor releases. Freeze shared terminology, stable exports, environment support, error/state guarantees, lifecycle, and migration examples. Record breaking changes in `.doc/RELEASE-5.0.0-rc.1.md` and the eventual stable release notes.
 3. **Implement the prerelease lane:** all six versions/internal references exactly `5.0.0-rc.1`; a non-latest npm tag; a GitHub prerelease using the umbrella tag; retain provenance, manual approval, integrity checks, and verified artifact reuse. Validate release notes existence before staging and remove the fragile `HEAD^`-only release diff assumption. Keep release authorization disabled until explicitly approved.
 4. **Extend consumer regressions:** nullable raster typing; exported option/return types across all five packages; actual Node DB startup, `HttpCache` (without shimming `self`), and cleanup; rejected-update rollback and hover/listener cleanup; map device-loss and `init()`/`destroy()` races; non-local browser assets; CommonJS/ESM promises matching supported formats.

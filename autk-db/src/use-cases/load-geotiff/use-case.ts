@@ -5,7 +5,7 @@ import { ColorMap, ColorMapDomainStrategy } from '@urban-toolkit/autk-core';
 import { GeotiffTable, RasterBandMetadata } from '../../interfaces';
 import { LoadGeoTiffParams } from './interfaces';
 import { DEFAULT_WORKSPACE_NAME, DEFAULT_SOURCE_CRS, DEFAULT_WORKSPACE_CRS } from '../../consts';
-import { getColumnsFromDuckDbTableDescribe } from '../../utils';
+import { getColumnsFromDuckDbTableDescribe, qualifySqlTable, quoteSqlLiteral, sqlNumber } from '../../utils';
 import { setRasterPayload } from '../../raster-store';
 
 const DEFAULT_MAX_RASTER_CELLS = 1_000_000;
@@ -63,8 +63,8 @@ export class LoadGeoTiffUseCase {
     }
 
     const targetCrs = workspaceCrs;
-    const qualifiedTableName = `${workspace}.${outputTableName}`;
-    const cellLimit = Math.max(1, Math.floor(maxRasterCells ?? DEFAULT_MAX_RASTER_CELLS));
+    const qualifiedTableName = qualifySqlTable(workspace, outputTableName);
+    const cellLimit = Math.max(1, Math.floor(sqlNumber(maxRasterCells ?? DEFAULT_MAX_RASTER_CELLS)));
 
     let buffer: ArrayBuffer;
     if (geotiffFileUrl) {
@@ -99,6 +99,7 @@ export class LoadGeoTiffUseCase {
     if (categories && (bandCount !== 3 || image.getFileDirectory().getValue('PhotometricInterpretation') !== 2)) {
       throw new Error('Categorical RGB import requires a three-band RGB GeoTIFF.');
     }
+    [originX, originY, sourceMinX, sourceMinY, sourceMaxX, sourceMaxY, fullWidth, fullHeight, bandCount].forEach(sqlNumber);
     const fullPixelCount = fullWidth * fullHeight;
 
     const scale = fullPixelCount > cellLimit ? Math.sqrt(cellLimit / fullPixelCount) : 1;
@@ -112,6 +113,7 @@ export class LoadGeoTiffUseCase {
     }
     const actualResX = (sourceMaxX - sourceMinX) / width;
     const actualResY = (sourceMaxY - sourceMinY) / height;
+    [width, height, actualResX, actualResY].forEach(sqlNumber);
 
     const rasters = await image.readRasters({ width, height, resampleMethod: categories ? 'nearest' : resampleMethod, interleave: false });
     const sourceBands = rasters as unknown as Array<ArrayLike<number>>;
@@ -179,8 +181,8 @@ export class LoadGeoTiffUseCase {
         ${originY}::DOUBLE AS origin_y,
         ${actualResX}::DOUBLE AS res_x,
         ${actualResY}::DOUBLE AS res_y,
-        '${sourceCrs.replace(/'/g, "''")}'::VARCHAR AS source_crs,
-        '${targetCrs.replace(/'/g, "''")}'::VARCHAR AS target_crs;
+        ${quoteSqlLiteral(sourceCrs)}::VARCHAR AS source_crs,
+        ${quoteSqlLiteral(targetCrs)}::VARCHAR AS target_crs;
     `);
 
     setRasterPayload(workspace, outputTableName, {
@@ -235,7 +237,7 @@ export class LoadGeoTiffUseCase {
 
     const result = await this.conn.query(`
       WITH corners AS (
-        SELECT ST_Transform(ST_Point(x, y), '${sourceCrs.replace(/'/g, "''")}', '${targetCrs.replace(/'/g, "''")}', always_xy := true) AS geom
+        SELECT ST_Transform(ST_Point(x, y), ${quoteSqlLiteral(sourceCrs)}, ${quoteSqlLiteral(targetCrs)}, always_xy := true) AS geom
         FROM (VALUES
           (${minX}, ${minY}),
           (${minX}, ${maxY}),

@@ -2,7 +2,7 @@ import { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import { FeatureCollection } from 'geojson';
 
 import { loadDb } from './duckdb';
-import { quoteSqlIdentifier } from './utils';
+import { qualifySqlTable, quoteSqlIdentifier, quoteSqlLiteral, sqlEnvelope, sqlNumber } from './utils';
 
 import {
     CsvTable,
@@ -231,10 +231,6 @@ export class AutkDb {
             throw new Error('Database not initialized. Please call init() first.');
         }
         if (configuration) this.validateWorkspaceConfiguration(configuration);
-        // Other DB use cases still interpolate workspace names; reject unsafe names until all are quoted.
-        if (typeof name !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
-            throw new Error('Workspace identifier must start with a letter or underscore and contain only letters, digits, and underscores.');
-        }
         const identifier = quoteSqlIdentifier(name);
         const existing = this.workspaces.get(name);
         const changed = existing && configuration && (configuration.crs !== existing.crs || configuration.precisionGrid !== existing.precisionGrid);
@@ -335,6 +331,9 @@ export class AutkDb {
         )
             throw new Error('Database not initialized. Please call init() first.');
 
+        if (!Array.isArray(params.autoLoadLayers?.layers) || params.autoLoadLayers.layers.some(layer => !['surface', 'parks', 'water', 'buildings', 'roads'].includes(layer))) {
+            throw new Error('OSM layers must be surface, parks, water, buildings, or roads.');
+        }
         const tagSets = checkTagSets(params.tagSets);
 
         const workspaceData = this.getCurrentWorkspaceData();
@@ -397,7 +396,7 @@ export class AutkDb {
                 const loadMs = performance.now() - t0;
 
                 const countResult = await this.conn.query(
-                    `SELECT COUNT(*) as cnt FROM ${this.currentWorkspace}.${layerTable.name}`
+                    `SELECT COUNT(*) as cnt FROM ${qualifySqlTable(this.currentWorkspace, layerTable.name)}`
                 );
                 const featureCount = Number(countResult.toArray()[0].cnt);
 
@@ -415,7 +414,7 @@ export class AutkDb {
                     await this.normalizeGeometryPrecision(updatedTable);
                     if (execResult.surfaceMask) {
                         const maskJson = JSON.stringify(execResult.surfaceMask).replace(/'/g, "''");
-                        const mask = `ST_ReducePrecision(ST_Transform(ST_GeomFromGeoJSON('${maskJson}'), 'EPSG:4326', '${targetCrs}', always_xy := true), ${workspaceData.precisionGrid})`;
+                        const mask = `ST_ReducePrecision(ST_Transform(ST_GeomFromGeoJSON('${maskJson}'), 'EPSG:4326', ${quoteSqlLiteral(targetCrs)}, always_xy := true), ${sqlNumber(workspaceData.precisionGrid)})`;
                         const validation = (await this.conn.query(`SELECT ST_IsValid(${mask}) AS valid_geometry,
                             NOT ST_IsEmpty(ST_GeomFromGeoJSON('${maskJson}')) AND ST_IsEmpty(${mask}) AS collapsed`)).toArray()[0];
                         if (validation.collapsed) {
@@ -425,9 +424,9 @@ export class AutkDb {
                             classifiedLandJson = maskJson;
                             await this.conn.query('BEGIN TRANSACTION');
                             try {
-                                await this.conn.query(`UPDATE ${this.currentWorkspace}.${layerTable.name}
-                                    SET geometry = ST_ReducePrecision(ST_CollectionExtract(ST_Intersection(ST_MakeValid(geometry), ${mask}), 3), ${workspaceData.precisionGrid});
-                                    DELETE FROM ${this.currentWorkspace}.${layerTable.name} WHERE ST_IsEmpty(geometry);`);
+                                await this.conn.query(`UPDATE ${qualifySqlTable(this.currentWorkspace, layerTable.name)}
+                                    SET geometry = ST_ReducePrecision(ST_CollectionExtract(ST_Intersection(ST_MakeValid(geometry), ${mask}), 3), ${sqlNumber(workspaceData.precisionGrid)});
+                                    DELETE FROM ${qualifySqlTable(this.currentWorkspace, layerTable.name)} WHERE ST_IsEmpty(geometry);`);
                                 await this.conn.query('COMMIT');
                             } catch (error) {
                                 await this.conn.query('ROLLBACK');
@@ -463,13 +462,13 @@ export class AutkDb {
                 const t0 = performance.now();
                 const area = execResult.queryExtent;
                 const region = execResult.coastlineExtent;
-                const window = `ST_Intersection(ST_MakeEnvelope(${area.west}, ${area.south}, ${area.east}, ${area.north}),
-                    ST_MakeEnvelope(${region.west}, ${region.south}, ${region.east}, ${region.north}))`;
+                const window = `ST_Intersection(${sqlEnvelope({ minLon: area.west, minLat: area.south, maxLon: area.east, maxLat: area.north })},
+                    ${sqlEnvelope({ minLon: region.west, minLat: region.south, maxLon: region.east, maxLat: region.north })})`;
                 const sea = `ST_ReducePrecision(ST_Transform(ST_CollectionExtract(
                     ST_Difference(${window}, ST_GeomFromGeoJSON('${classifiedLandJson}')), 3),
-                    'EPSG:4326', '${targetCrs}', always_xy := true), ${workspaceData.precisionGrid})`;
+                    'EPSG:4326', ${quoteSqlLiteral(targetCrs)}, always_xy := true), ${sqlNumber(workspaceData.precisionGrid)})`;
                 const waterName = `${outputTableName}_water`;
-                const waterTable = `${this.currentWorkspace}.${waterName}`;
+                const waterTable = qualifySqlTable(this.currentWorkspace, waterName);
                 await this.conn.query('BEGIN TRANSACTION');
                 try {
                     await this.conn.query(`INSERT INTO ${waterTable} (id, properties, refs, geometry, ${OSM_ELEMENT_METADATA_COLUMN})
@@ -499,7 +498,7 @@ export class AutkDb {
                     this.registerTable(table);
                     await this.normalizeGeometryPrecision(table);
                     await this.clipLayerToLayer(table.name, surfaceLayerName!, this.currentWorkspace, tagSet.type !== 'points', false);
-                    const qualifiedTable = `${this.currentWorkspace}.${table.name}`;
+                    const qualifiedTable = qualifySqlTable(this.currentWorkspace, table.name);
                     // Intersections can be mixed-dimensional (e.g. a polygon merely touches the boundary).
                     const dimension = tagSet.type === 'points' ? 1 : tagSet.type === 'polylines' ? 2 : 3;
                     await this.conn.query(`UPDATE ${qualifiedTable} SET geometry = ST_CollectionExtract(geometry, ${dimension});
@@ -509,7 +508,7 @@ export class AutkDb {
                     for (const type of ['points', 'polylines', 'polygons']) {
                         const name = `${outputTableName}_${tagSet.name}_${type}`;
                         if (name === table.name && featureCount > 0) continue;
-                        await this.conn.query(`DROP TABLE IF EXISTS ${this.currentWorkspace}.${name}`);
+                        await this.conn.query(`DROP TABLE IF EXISTS ${qualifySqlTable(this.currentWorkspace, name)}`);
                         workspaceData.tables = workspaceData.tables.filter(item => item.name !== name);
                     }
                     if (featureCount > 0) await this.initializeSpatialMetadata(table);
@@ -886,7 +885,7 @@ export class AutkDb {
             if (tableIndex !== -1) workspaceData.tables[tableIndex] = result.table;
             if (result.table.source === 'osm' && result.table.columns.some(column => column.name === OSM_ELEMENT_METADATA_COLUMN && column.type === 'JSON')) {
                 // An arbitrary user update can change source identity, tags or component order.
-                await this.conn.query(`UPDATE "${this.currentWorkspace.replace(/"/g, '""')}"."${params.tableName.replace(/"/g, '""')}"
+                await this.conn.query(`UPDATE ${qualifySqlTable(this.currentWorkspace, params.tableName)}
                     SET ${OSM_ELEMENT_METADATA_COLUMN} = NULL`);
             }
             await this.normalizeGeometryPrecision(result.table);
@@ -1061,8 +1060,8 @@ export class AutkDb {
      */
     private async normalizeGeometryPrecision(table: Table): Promise<void> {
         if (!this.tableHasGeometry(table) || table.type === 'raster') return;
-        const grid = this.getCurrentWorkspaceData().precisionGrid;
-        const qualifiedTable = `"${this.currentWorkspace.replace(/"/g, '""')}"."${table.name.replace(/"/g, '""')}"`;
+        const grid = sqlNumber(this.getCurrentWorkspaceData().precisionGrid);
+        const qualifiedTable = qualifySqlTable(this.currentWorkspace, table.name);
         // Reducing a whole collection could dissolve overlapping parts or remove indices.
         const reduced = table.type === 'buildings'
             ? `ST_GeomFromGeoJSON(json_object('type', 'GeometryCollection', 'geometries',
@@ -1154,7 +1153,7 @@ export class AutkDb {
 
     /** Number of rows of a table of the current workspace. */
     private async countRows(tableName: string): Promise<number> {
-        const result = await this.conn!.query(`SELECT COUNT(*) AS n FROM ${this.currentWorkspace}.${tableName}`);
+        const result = await this.conn!.query(`SELECT COUNT(*) AS n FROM ${qualifySqlTable(this.currentWorkspace, tableName)}`);
         return Number(result.toArray()[0].n);
     }
 
@@ -1172,7 +1171,7 @@ export class AutkDb {
         if (!this.tableHasGeometry(table)) return table;
 
         const nonempty = await this.conn.query(`
-            SELECT 1 FROM "${this.currentWorkspace.replace(/"/g, '""')}"."${tableName.replace(/"/g, '""')}"
+            SELECT 1 FROM ${qualifySqlTable(this.currentWorkspace, tableName)}
             WHERE geometry IS NOT NULL AND NOT ST_IsEmpty(geometry) LIMIT 1
         `);
         if (nonempty.numRows === 0) {
@@ -1237,8 +1236,8 @@ export class AutkDb {
         boundingBox: BoundingBox,
         workspace: string,
     ): Promise<void> {
-        const qualifiedLayer = `${workspace}.${layerTableName}`;
-        const envelope = `ST_MakeEnvelope(${boundingBox.minLon}, ${boundingBox.minLat}, ${boundingBox.maxLon}, ${boundingBox.maxLat})`;
+        const qualifiedLayer = qualifySqlTable(workspace, layerTableName);
+        const envelope = sqlEnvelope(boundingBox);
 
         await this.conn!.query(`
       DELETE FROM ${qualifiedLayer}
@@ -1256,10 +1255,10 @@ export class AutkDb {
         cropGeometry: boolean = true,
         transactional = true,
     ): Promise<void> {
-        const qualifiedLayer = `${workspace}.${layerTableName}`;
-        const qualifiedCropLayer = `${workspace}.${cropLayerName}`;
+        const qualifiedLayer = qualifySqlTable(workspace, layerTableName);
+        const qualifiedCropLayer = qualifySqlTable(workspace, cropLayerName);
         const workspaceData = this.getCurrentWorkspaceData();
-        const grid = workspaceData.precisionGrid;
+        const grid = sqlNumber(workspaceData.precisionGrid);
         const table = workspaceData.tables.find(item => item.name === layerTableName);
         const intersection = 'ST_Intersection(ST_MakeValid(l.geometry), crop.geom)';
         const clipped = table && this.isPolygonalTable(table) ? `ST_CollectionExtract(${intersection}, 3)` : intersection;

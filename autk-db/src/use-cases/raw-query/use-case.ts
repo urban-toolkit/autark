@@ -18,11 +18,7 @@ export class RawQueryUseCase {
   validate(params: RawQueryParams): string {
     const query = validateRawQuery(params.query);
     if (params.output.type === 'CREATE_TABLE') {
-      const tableName = params.output.tableName;
-      // Remaining DB use cases do not yet quote table names consistently.
-      if (typeof tableName !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(tableName)) {
-        throw new Error('Output table identifier must start with a letter or underscore and contain only letters, digits, and underscores.');
-      }
+      quoteSqlIdentifier(params.output.tableName!);
     }
     return query;
   }

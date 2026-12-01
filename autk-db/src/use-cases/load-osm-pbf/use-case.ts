@@ -12,7 +12,7 @@ import {
   WATER_FEATURE_VALUES,
   DEFAULT_WORKSPACE_NAME,
 } from '../../consts';
-import { getColumnsFromDuckDbTableDescribe } from '../../utils';
+import { getColumnsFromDuckDbTableDescribe, qualifySqlTable } from '../../utils';
 import { LoadOsmParams, OsmElement, OsmNamedArea, OsmTagSet, boundingBoxOf, checkTagSets, isBoundingBoxArea } from '../load-osm-overpass/interfaces';
 import type { MultiPolygon } from 'geojson';
 import { coastalLandMask } from '../../internal/process-osm-surface/coastline';
@@ -187,7 +187,7 @@ export class LoadOsmFromPbfUseCase {
     await this.pipeline.insertOsmDataUsingJson(`${outputTableName}_boundaries`, boundariesData, workspace, true);
     const boundariesProcessingMs = performance.now() - t1;
 
-    const qualifiedTableName = `${workspace}.${outputTableName}`;
+    const qualifiedTableName = qualifySqlTable(workspace, outputTableName);
     const tableDescribeResponse = await this.conn.query(`DESCRIBE ${qualifiedTableName}`);
     const columns = getColumnsFromDuckDbTableDescribe(tableDescribeResponse.toArray());
 

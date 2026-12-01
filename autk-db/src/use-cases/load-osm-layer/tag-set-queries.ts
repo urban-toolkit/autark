@@ -1,5 +1,6 @@
 import type { OsmTagFilter, OsmTagSet } from '../load-osm-overpass/interfaces';
 import { OSM_ELEMENT_METADATA_COLUMN } from '../../consts';
+import { quoteSqlLiteral } from '../../utils';
 
 /** Presence/exact-value filters combined by OR; values are SQL literals, never expressions. */
 export function TAG_SET_MATCH(filters: OsmTagFilter[]): string {
@@ -19,7 +20,7 @@ export function TAG_SET_TABLE_QUERY(params: {
 }): string {
   const { inputTable, outputTable, tagSet, sourceCrs, targetCrs } = params;
   const match = TAG_SET_MATCH(tagSet.tags);
-  const transform = (geometry: string) => `ST_Transform(${geometry}, '${sourceCrs}', '${targetCrs}', always_xy := true)`;
+  const transform = (geometry: string) => `ST_Transform(${geometry}, ${quoteSqlLiteral(sourceCrs)}, ${quoteSqlLiteral(targetCrs)}, always_xy := true)`;
   const kind = tagSet.type === 'points' ? 'node' : 'way';
   const metadata = `json_array(json_object('osm_type', '${kind}', 'osm_id', id, 'geometryIndex', 0,
     'tags', COALESCE(CAST(tags AS JSON), '{}'::JSON))) AS ${OSM_ELEMENT_METADATA_COLUMN}`;

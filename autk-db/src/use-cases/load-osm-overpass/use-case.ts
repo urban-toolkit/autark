@@ -4,7 +4,7 @@ import { LoadOsmParams, OsmElement, OnLoadingProgress, OsmNamedArea, OsmQueryAre
 import type { MultiPolygon } from 'geojson';
 import { coastalLandMask } from '../../internal/process-osm-surface/coastline';
 import { OsmTable } from '../../interfaces';
-import { getColumnsFromDuckDbTableDescribe } from '../../utils';
+import { getColumnsFromDuckDbTableDescribe, qualifySqlTable } from '../../utils';
 import { HttpCache } from '../../http-cache';
 import {
   PARKS_LEISURE_VALUES,
@@ -150,7 +150,7 @@ export class LoadOsmFromOverpassApiUseCase {
     const boundariesProcessingMs = performance.now() - t1;
     console.log(`Successfully inserted ${boundariesData.elements.length} boundaries into ${outputTableName}_boundaries`);
 
-    const qualifiedTableName = `${workspace}.${outputTableName}`;
+    const qualifiedTableName = qualifySqlTable(workspace, outputTableName);
     const tableDescribeResponse = await this.conn.query(`DESCRIBE ${qualifiedTableName}`);
     const columns = getColumnsFromDuckDbTableDescribe(tableDescribeResponse.toArray());
 

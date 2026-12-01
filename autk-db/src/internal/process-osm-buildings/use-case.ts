@@ -3,7 +3,7 @@ import type { Geometry } from 'geojson';
 import { computeIntersectingClusterIds } from '@urban-toolkit/autk-core';
 import { Column } from '../../interfaces';
 import { DEFAULT_WORKSPACE_NAME, OSM_BUILDING_MEMBER_ROLES, OSM_ELEMENT_METADATA_COLUMN } from '../../consts';
-import { getColumnsFromDuckDbTableDescribe } from '../../utils';
+import { getColumnsFromDuckDbTableDescribe, qualifySqlTable } from '../../utils';
 import { ProcessOsmBuildingsParams } from './interfaces';
 import { SELECT_BUILDING_GEOMETRY_QUERY, SELECT_ORPHAN_OUTLINE_OWNERS_QUERY, COLLECT_BUILDING_PARTS_QUERY } from './queries';
 
@@ -32,7 +32,7 @@ export class ProcessOsmBuildingsUseCase {
    */
   async exec(params: ProcessOsmBuildingsParams): Promise<Column[]> {
     const { tableName, workspace = DEFAULT_WORKSPACE_NAME } = params;
-    const qualifiedTableName = `${workspace}.${tableName}`;
+    const qualifiedTableName = qualifySqlTable(workspace, tableName);
     const inputColumns = getColumnsFromDuckDbTableDescribe((await this.conn.query(`DESCRIBE ${qualifiedTableName}`)).toArray());
     const hasOsmMetadata = inputColumns.some(column => column.name === OSM_ELEMENT_METADATA_COLUMN);
     const rows = (await this.conn.query(SELECT_BUILDING_GEOMETRY_QUERY(qualifiedTableName, hasOsmMetadata))).toArray();

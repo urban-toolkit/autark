@@ -1,3 +1,5 @@
+import { qualifySqlTable } from '../../utils';
+
 /**
  * Generates a query that loads a polygonized feature collection into an output table.
  *
@@ -14,8 +16,8 @@ export const LOAD_POLYGONIZED_LAYER_QUERY = (
   outputTableName: string,
   workspace: string,
 ) => {
-  const qualifiedFeatureCollectionTableName = `${workspace}.${featureCollectionTableName}`;
-  const qualifiedOutputTableName = `${workspace}.${outputTableName}`;
+  const qualifiedFeatureCollectionTableName = qualifySqlTable(workspace, featureCollectionTableName);
+  const qualifiedOutputTableName = qualifySqlTable(workspace, outputTableName);
 
   return `
     CREATE OR REPLACE TABLE ${qualifiedOutputTableName} AS

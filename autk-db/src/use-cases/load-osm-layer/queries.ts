@@ -1,4 +1,5 @@
 import type { BoundingBox, LayerType } from '@urban-toolkit/autk-core';
+import { qualifySqlTable, quoteSqlLiteral, sqlEnvelope } from '../../utils';
 import { DEFAULT_WORKSPACE_NAME, OSM_BUILDING_MEMBER_ROLES, OSM_ELEMENT_METADATA_COLUMN } from '../../consts';
 
 type Params = {
@@ -26,18 +27,15 @@ const AREA_LAYERS: LayerType[] = ['buildings', 'parks', 'water'];
  * const sql = LOAD_LAYER_QUERY({ tableName: 'osm_ways', layer: 'buildings', sourceCrs: 'EPSG:4326', targetCrs: 'EPSG:3857', outputTableName: 'osm_buildings', workspace: 'autk' });
  */
 export const LOAD_LAYER_QUERY = ({ tableName, layer, sourceCrs, targetCrs, outputTableName, boundingBox, workspace = DEFAULT_WORKSPACE_NAME }: Params) => {
+  if (!['parks', 'water', 'buildings', 'roads', 'surface'].includes(layer)) throw new Error('Unsupported OSM layer.');
   const query = getLayerQuery(layer);
 
-  const qualifiedInputTableName = `${workspace}.${tableName}`;
-  const qualifiedOutputTableName = `${workspace}.${outputTableName}`;
+  const qualifiedInputTableName = qualifySqlTable(workspace, tableName);
+  const qualifiedOutputTableName = qualifySqlTable(workspace, outputTableName);
 
   let actualTableName = qualifiedInputTableName;
   if (layer === 'surface') {
-    const workspacePrefix = `${workspace}.`;
-    const baseTableName = tableName.startsWith(workspacePrefix)
-      ? tableName.slice(workspacePrefix.length)
-      : tableName;
-    actualTableName = `${workspace}.${baseTableName}_boundaries`;
+    actualTableName = qualifySqlTable(workspace, `${tableName}_boundaries`);
   }
 
   return `
@@ -84,6 +82,8 @@ export const LOAD_LAYER_QUERY = ({ tableName, layer, sourceCrs, targetCrs, outpu
  * @returns A SQL fragment that computes polygon or linestring geometry.
  */
 function buildAreaGeometryExpression(sourceCrs: string, targetCrs: string, boundingBox?: BoundingBox) {
+  const sourceLiteral = quoteSqlLiteral(sourceCrs);
+  const targetLiteral = quoteSqlLiteral(targetCrs);
   const baseGeometry = `
     CASE
       WHEN refs[1] = refs[array_length(refs)] AND array_length(refs) > 3 THEN
@@ -93,8 +93,8 @@ function buildAreaGeometryExpression(sourceCrs: string, targetCrs: string, bound
               list(nodes.geometry ORDER BY ref_idx ASC)
             )
           ),
-          '${sourceCrs}',
-          '${targetCrs}',
+          ${sourceLiteral},
+          ${targetLiteral},
           always_xy := true
         )
       ELSE
@@ -102,15 +102,15 @@ function buildAreaGeometryExpression(sourceCrs: string, targetCrs: string, bound
           ST_MakeLine(
             list(nodes.geometry ORDER BY ref_idx ASC)
           ),
-          '${sourceCrs}',
-          '${targetCrs}',
+          ${sourceLiteral},
+          ${targetLiteral},
           always_xy := true
         )
     END`;
 
   if (!boundingBox) return baseGeometry;
 
-  const clippingGeometry = `ST_MakeEnvelope(${boundingBox.minLon}, ${boundingBox.minLat}, ${boundingBox.maxLon}, ${boundingBox.maxLat})`;
+  const clippingGeometry = sqlEnvelope(boundingBox);
   return `ST_Intersection(${baseGeometry}, ${clippingGeometry})`;
 }
 
@@ -137,8 +137,8 @@ function buildGeometrySelect({
         ST_MakeLine(
           list(nodes.geometry ORDER BY ref_idx ASC)
         ),
-        '${sourceCrs}',
-        '${targetCrs}',
+        ${quoteSqlLiteral(sourceCrs)},
+        ${quoteSqlLiteral(targetCrs)},
         always_xy := true
       )`;
 }
@@ -163,7 +163,7 @@ function buildHavingClause({
   if (!boundingBox || !AREA_LAYERS.includes(layer)) return '';
 
   const geometry = buildAreaGeometryExpression(sourceCrs, targetCrs, boundingBox);
-  const clippingGeometry = `ST_MakeEnvelope(${boundingBox.minLon}, ${boundingBox.minLat}, ${boundingBox.maxLon}, ${boundingBox.maxLat})`;
+  const clippingGeometry = sqlEnvelope(boundingBox);
   return `HAVING ST_Intersects(${geometry}, ${clippingGeometry})`;
 }
 

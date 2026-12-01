@@ -1,5 +1,5 @@
 import { Table } from '../../interfaces';
-import { quoteJsonPathKey } from '../../utils';
+import { quoteJsonPathKey, qualifySqlTable, quoteSqlIdentifier as quoteIdentifier, quoteSqlLiteral, sqlNumber } from '../../utils';
 
 /** Column specification for group-by aggregation within the query builder. */
 type InternalColumn = { column: string; aggregateFn?: string; normalize?: boolean };
@@ -38,15 +38,6 @@ export function countResultKeys(table: string, columns: string[]): Map<string, s
 }
 
 /**
- * Qualifies a table name with its workspace namespace.
- *
- * @param workspace - workspace namespace.
- * @param tableName - unqualified table name.
- * @returns fully-qualified table name (`workspace.tableName`).
- */
-const getQualifiedTableName = (workspace: string, tableName: string) => `${workspace}.${tableName}`;
-
-/**
  * Builds the complete SQL query for a spatial join between two tables.
  *
  * Generates SELECT, JOIN, optional GROUP BY, and optional normalization window functions. For the `'NEAR'` predicate, a CTE pre-filters join candidates using bounding box expansion.
@@ -58,9 +49,17 @@ const getQualifiedTableName = (workspace: string, tableName: string) => `${works
  * const sql = SPATIAL_JOIN_QUERY({ workspace: 'main', tableRoot, tableJoin, geometricColumnRoot: 'geometry', geometricColumnJoin: 'geometry', spatialPredicate: 'INTERSECT', groupBy: null });
  */
 export const SPATIAL_JOIN_QUERY = (params: Params) => {
+  if (params.spatialPredicate !== 'NEAR' && params.spatialPredicate !== 'INTERSECT') throw new Error('Unsupported spatial predicate.');
+  if (params.spatialPredicate === 'NEAR' && sqlNumber(params.nearDistance!) < 0) throw new Error('NEAR distance must be nonnegative.');
+  for (const column of params.groupBy ?? []) {
+    quoteSqlLiteral(column.column);
+    if (column.aggregateFn !== undefined && !['sum', 'avg', 'count', 'min', 'max', 'weighted', 'collect'].includes(column.aggregateFn.toLowerCase())) {
+      throw new Error('Unsupported spatial aggregate function.');
+    }
+  }
   const isNear = params.spatialPredicate === 'NEAR';
-  const qualifiedTableRootName = getQualifiedTableName(params.workspace, params.tableRoot.name);
-  const qualifiedTableJoinName = getQualifiedTableName(params.workspace, params.tableJoin.name);
+  const qualifiedTableRootName = qualifySqlTable(params.workspace, params.tableRoot.name);
+  const qualifiedTableJoinName = qualifySqlTable(params.workspace, params.tableJoin.name);
 
   const effectiveRootTable: Table = { ...params.tableRoot, name: 'autk_root_feature' };
   const effectiveJoinTable: Table = {
@@ -104,10 +103,10 @@ export const SPATIAL_JOIN_QUERY = (params: Params) => {
 
   const nearCtePart = isNear && !params.rasterCandidates
     ? `${NEAR_CTE_ALIAS} AS (
-        SELECT * FROM ${qualifiedTableJoinName} AS ${params.tableJoin.name}
+        SELECT * FROM ${qualifiedTableJoinName} AS autk_near_source
         WHERE ST_Intersects(
           (SELECT ST_Expand(ST_Envelope_Agg(${rootGeomExpr(effectiveRootTable.name, params.geometricColumnRoot)}), ${params.nearDistance}) FROM ${qualifiedTableRootName} AS ${effectiveRootTable.name}),
-          ${rootGeomExpr(params.tableJoin.name, params.geometricColumnJoin)}
+          ${rootGeomExpr('autk_near_source', params.geometricColumnJoin)}
         )
       )`
     : null;
@@ -640,17 +639,6 @@ function buildDirectColumnReference(tableName: string, columnName: string): stri
 }
 
 /**
- * Quotes a SQL identifier with double quotes, escaping internal quotes.
- *
- * @param identifier - raw identifier name.
- * @returns quoted identifier string.
- * @throws No runtime errors.
- */
-function quoteIdentifier(identifier: string): string {
-  return `"${identifier.replace(/"/g, '""')}"`;
-}
-
-/**
  * Escapes a string value for safe inclusion in a SQL string literal.
  *
  * Replaces single quotes with doubled single quotes (`''`).
@@ -660,5 +648,5 @@ function quoteIdentifier(identifier: string): string {
  * @throws No runtime errors.
  */
 function escapeSqlString(value: string): string {
-  return value.replace(/'/g, "''");
+  return quoteSqlLiteral(value).slice(1, -1);
 }

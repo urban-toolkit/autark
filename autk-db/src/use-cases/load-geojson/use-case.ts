@@ -3,7 +3,7 @@ import { GeojsonTable } from '../../interfaces';
 import { LoadGeojsonParams } from './interfaces';
 import { DEFAULT_WORKSPACE_NAME, DEFAULT_SOURCE_CRS, DEFAULT_WORKSPACE_CRS } from '../../consts';
 import { FIND_INVALID_BUILDING_GEOMETRY_QUERY, LOAD_FEATURE_COLLECTION_QUERY, LOAD_LAYER_FROM_FEATURE_COLLECTION_QUERY } from './queries';
-import { getColumnsFromDuckDbTableDescribe } from '../../utils';
+import { getColumnsFromDuckDbTableDescribe, qualifySqlTable } from '../../utils';
 import { FeatureCollection } from 'geojson';
 import type { BoundingBox } from '@urban-toolkit/autk-core';
 import { mapGeometryTypeToLayerType, normalizeBuildingFeature } from '@urban-toolkit/autk-core';
@@ -157,7 +157,7 @@ export class LoadGeojsonUseCase {
       ));
     } finally {
       try {
-        await this.conn.query(`DROP TABLE IF EXISTS ${workspace}.${stagingTable}`);
+        await this.conn.query(`DROP TABLE IF EXISTS ${qualifySqlTable(workspace, stagingTable)}`);
       } finally {
         await this.db.dropFile(fileName);
       }

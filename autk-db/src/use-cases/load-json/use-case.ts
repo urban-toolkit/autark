@@ -3,7 +3,7 @@ import { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import { JsonGeometryLayerType, LoadJsonParams } from './interfaces';
 import { JsonTable } from '../../interfaces';
 import { LOAD_JSON_ON_TABLE_QUERY, LOAD_JSON_ON_TABLE_WITH_COORDINATES_QUERY, LOAD_JSON_ON_TABLE_WITH_WKT_QUERY } from './queries';
-import { getColumnsFromDuckDbTableDescribe } from '../../utils';
+import { getColumnsFromDuckDbTableDescribe, qualifySqlTable, quoteSqlIdentifier } from '../../utils';
 import { DEFAULT_GEO_COLUMN_NAME, DEFAULT_WORKSPACE_NAME, DEFAULT_SOURCE_CRS, DEFAULT_WORKSPACE_CRS } from '../../consts';
 
 /**
@@ -61,7 +61,7 @@ export class LoadJsonUseCase {
     const jsonPath = `temp_json_${Date.now()}_${Math.random().toString(36).slice(2, 11)}.json`;
     await this.db.registerFileText(jsonPath, jsonString);
 
-    const qualifiedTableName = `${workspace}.${outputTableName}`;
+    const qualifiedTableName = qualifySqlTable(workspace, outputTableName);
     let tableCreated = false;
     let tableType: JsonTable['type'];
     const normalizedGeometryColumns = geometryColumns === true
@@ -133,7 +133,7 @@ export class LoadJsonUseCase {
         }
 
         const indexName = `idx_${outputTableName}_geometry`;
-        await this.conn.query(`CREATE INDEX ${indexName} ON ${qualifiedTableName} USING RTREE (${DEFAULT_GEO_COLUMN_NAME});`);
+        await this.conn.query(`CREATE INDEX ${quoteSqlIdentifier(indexName)} ON ${qualifiedTableName} USING RTREE (${DEFAULT_GEO_COLUMN_NAME});`);
       }
 
       return {

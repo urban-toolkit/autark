@@ -1,4 +1,5 @@
 import { OSM_ELEMENT_METADATA_COLUMN } from '../../consts';
+import { quoteSqlLiteral } from '../../utils';
 
 /** Selects original parts in deterministic order for the existing OSM clustering rule. */
 export const SELECT_BUILDING_GEOMETRY_QUERY = (qualifiedTableName: string, hasOsmMetadata = false) => `
@@ -45,7 +46,7 @@ export const COLLECT_BUILDING_PARTS_QUERY = (qualifiedTableName: string, mapping
       ROW_NUMBER() OVER (PARTITION BY m.building_id ORDER BY p.id) - 1 AS geometry_index,
       COUNT(*) OVER (PARTITION BY m.building_id) AS part_count
     FROM ${qualifiedTableName} p
-    JOIN read_json('${mappingFile}', columns = {id: 'BIGINT', building_id: 'BIGINT', building_properties: 'JSON'}) m ON p.id = m.id
+    JOIN read_json(${quoteSqlLiteral(mappingFile)}, columns = {id: 'BIGINT', building_id: 'BIGINT', building_properties: 'JSON'}) m ON p.id = m.id
   ), common_attributes AS (
     SELECT building_id, e.key, first(e.value) AS value
     FROM indexed_parts, LATERAL json_each(properties) e

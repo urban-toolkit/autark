@@ -4,7 +4,7 @@ import type { BoundingBox } from '@urban-toolkit/autk-core';
 import { RasterBandMetadata, Table, UserTable } from '../../interfaces';
 import { SpatialJoinUseCase } from '../spatial-join/use-case';
 import { countResultKeys } from '../spatial-join/queries';
-import { getColumnsFromDuckDbTableDescribe, quoteJsonPathKey, toPlain } from '../../utils';
+import { getColumnsFromDuckDbTableDescribe, qualifySqlTable, quoteJsonPathKey, quoteSqlIdentifier, quoteSqlLiteral, sqlNumber, toPlain } from '../../utils';
 import { setRasterPayload } from '../../raster-store';
 import { DEFAULT_WORKSPACE_CRS } from '../../consts';
 
@@ -42,6 +42,8 @@ export class BuildHeatmapUseCase {
             throw new Error('Bounding box is required to build a heatmap.');
         }
 
+        [boundingBox.minLon, boundingBox.minLat, boundingBox.maxLon, boundingBox.maxLat].forEach(sqlNumber);
+        if (params.near && sqlNumber(params.near.distance) < 0) throw new Error('Heatmap NEAR distance must be nonnegative.');
         const sigma = params.smoothingSigma === undefined ? 0 : params.smoothingSigma;
         if (!Number.isFinite(sigma) || sigma < 0 || sigma > 32) {
             throw new Error('Heatmap smoothingSigma must be a finite number between 0 and 32 grid cells.');
@@ -59,6 +61,7 @@ export class BuildHeatmapUseCase {
             count: true, weighted: true, sum: true, avg: true, min: true, max: true,
         } satisfies Record<HeatmapAggregateFunction, true>;
         for (const { column, aggregateFn } of groupBy) {
+            quoteSqlLiteral(column);
             if (typeof aggregateFn !== 'string' || !Object.prototype.hasOwnProperty.call(supportedAggregates, aggregateFn)) {
                 throw new Error(`Heatmap "${params.outputTableName}": "${column}" requires a valid aggregateFn (${Object.keys(supportedAggregates).join(', ')}).`);
             }
@@ -99,7 +102,7 @@ export class BuildHeatmapUseCase {
             sigma,
         );
 
-        const describeTableResponse = await this.conn.query(`DESCRIBE ${workspace}.${gridTableName}`);
+        const describeTableResponse = await this.conn.query(`DESCRIBE ${qualifySqlTable(workspace, gridTableName)}`);
         const updatedColumns = getColumnsFromDuckDbTableDescribe(describeTableResponse.toArray());
 
         return {
@@ -122,13 +125,15 @@ export class BuildHeatmapUseCase {
         workspace: string;
     }): Promise<UserTable> {
         const { boundingBox, rows, columns, outputTableName, workspace } = params;
-        const qualifiedTableName = `${workspace}.${outputTableName}`;
+        const qualifiedTableName = qualifySqlTable(workspace, outputTableName);
 
-        if (rows <= 0 || columns <= 0) {
+        if (!Number.isSafeInteger(rows) || !Number.isSafeInteger(columns) || rows <= 0 || columns <= 0) {
             throw new Error('Rows and columns must be positive integers.');
         }
 
         const { minLon, minLat, maxLon, maxLat } = boundingBox;
+        const lonStep = sqlNumber((maxLon - minLon) / columns);
+        const latStep = sqlNumber((maxLat - minLat) / rows);
 
         await this.conn.query(`CREATE OR REPLACE TABLE ${qualifiedTableName} (
             row_index INTEGER,
@@ -137,20 +142,17 @@ export class BuildHeatmapUseCase {
             properties STRUCT(band_1 DOUBLE)
         );`);
 
-        const lonStep = (maxLon - minLon) / columns;
-        const latStep = (maxLat - minLat) / rows;
-
         const values: string[] = [];
         for (let row = 0; row < rows; row++) {
             for (let column = 0; column < columns; column++) {
                 const centerLon = minLon + (column + 0.5) * lonStep;
                 const centerLat = minLat + (row + 0.5) * latStep;
-                values.push(`(${row}, ${column}, ST_Point(${centerLon}, ${centerLat}), {'band_1': 0::DOUBLE})`);
+                values.push(`(${row}, ${column}, ST_Point(${sqlNumber(centerLon)}, ${sqlNumber(centerLat)}), {'band_1': 0::DOUBLE})`);
             }
         }
 
         await this.conn.query(`INSERT INTO ${qualifiedTableName} VALUES ${values.join(',')};`);
-        await this.conn.query(`CREATE INDEX idx_${outputTableName}_geometry ON ${qualifiedTableName} USING RTREE (geometry);`);
+        await this.conn.query(`CREATE INDEX ${quoteSqlIdentifier(`idx_${outputTableName}_geometry`)} ON ${qualifiedTableName} USING RTREE (geometry);`);
 
         const describeTableResponse = await this.conn.query(`DESCRIBE ${qualifiedTableName}`);
 
@@ -171,7 +173,7 @@ export class BuildHeatmapUseCase {
         bands: HeatmapBand[],
         workspace: string,
     ): Promise<void> {
-        const qualifiedTableName = `${workspace}.${tableName}`;
+        const qualifiedTableName = qualifySqlTable(workspace, tableName);
         const bandAssignments = bands.map((band) => {
             const path = band.jsonPath.replace(/'/g, "''");
             const raw = `COALESCE(json_extract(properties, '${path}')::DOUBLE, 0)`;
@@ -210,7 +212,7 @@ ${bandAssignments}
         workspaceCrs: string,
         sigma: number,
     ): Promise<void> {
-        const qualifiedTableName = `${workspace}.${tableName}`;
+        const qualifiedTableName = qualifySqlTable(workspace, tableName);
         const bandSelect = bands.map((band) => `properties.${band.id} AS ${band.id}`).join(',\n          ');
         const result = await this.conn.query(`
           SELECT
@@ -280,8 +282,8 @@ ${bandAssignments}
             ${maxLat}::DOUBLE AS origin_y,
             ${resX}::DOUBLE AS res_x,
             ${resY}::DOUBLE AS res_y,
-            '${workspaceCrs}'::VARCHAR AS source_crs,
-            '${workspaceCrs}'::VARCHAR AS target_crs;
+            ${quoteSqlLiteral(workspaceCrs)}::VARCHAR AS source_crs,
+            ${quoteSqlLiteral(workspaceCrs)}::VARCHAR AS target_crs;
         `);
     }
 

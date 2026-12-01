@@ -13,7 +13,7 @@ beforeAll(async () => { db = new AutkDb(); await db.init(); }, 120_000);
 afterAll(async () => { await (db as any).conn?.close(); for (const engine of engines) await engine.terminate(); });
 
 describe('workspace SQL boundaries', () => {
-  it.each(['analysis_2026', 'select'])('treats %s as one schema identifier', async name => {
+  it.each(['analysis_2026', 'select', 'release-candidate', 'quoted"workspace', 'audit; CREATE TABLE injected AS SELECT 1; --'])('treats %s as one schema identifier', async name => {
     await db.setWorkspace(name);
     expect(db.getCurrentWorkspace()).toBe(name);
     const conn = (db as any).conn;
@@ -23,7 +23,7 @@ describe('workspace SQL boundaries', () => {
     expect(Number(tables.toArray()[0].n)).toBe(0);
   });
 
-  it.each(['', 'bad\0name', 'release-candidate', 'quoted"workspace', 'audit; CREATE TABLE injected AS SELECT 1; --'])('rejects invalid identifier %j without state changes', async name => {
+  it.each(['', 'bad\0name'])('rejects invalid identifier %j without state changes', async name => {
     await db.setWorkspace('stable_workspace');
     const before = db.getWorkspaces();
     await expect(db.setWorkspace(name)).rejects.toThrow(/identifier/i);

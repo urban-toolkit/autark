@@ -216,7 +216,7 @@ export class UpdateTableUseCase {
 
     this.validateDataFormat(data, isLayer);
 
-    const { sqlExpression } = parseIdColumn(idColumn!);
+    parseIdColumn(idColumn!);
     const stagingTableName = `_staging_${tableName}_${Date.now()}`;
     const tempFileName = await this.createTempFile(data);
 
@@ -238,13 +238,13 @@ export class UpdateTableUseCase {
         // For layer tables: UPDATE existing records only
         // We can't INSERT new records because OSM layers require columns (id, refs)
         // that we don't have in the GeoJSON data
-        const updateQuery = UPDATE_LAYER_FROM_STAGING_QUERY(tableName, stagingTableName, sqlExpression, workspace);
+        const updateQuery = UPDATE_LAYER_FROM_STAGING_QUERY(tableName, stagingTableName, idColumn!, workspace);
         await this.conn.query(updateQuery);
       } else {
         // For non-layer tables: DELETE + INSERT (full row replacement)
 
         // 2. Delete matching records from target table
-        const deleteQuery = DELETE_MATCHING_IDS_QUERY(tableName, stagingTableName, sqlExpression, workspace);
+        const deleteQuery = DELETE_MATCHING_IDS_QUERY(tableName, stagingTableName, idColumn!, workspace);
         await this.conn.query(deleteQuery);
 
         // 3. Insert all records from staging table
