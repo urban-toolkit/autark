@@ -70,7 +70,13 @@ export const barchart: PlotDefinition = {
         const shown = xDomain ? visibleRows?.(row => x(label(row)) !== undefined) ?? rows : rows;
         // A subset statistic (avg, min, max) may exceed every bar.
         const beyond = partRange && !partRange.additive ? partRange.extent[1] : 0;
-        const y = d3.scaleLinear(yDomain ?? [0, Math.max(d3.max(rows, amount) ?? 0, 1, beyond)], [height, 0]);
+        const minAmount = d3.min(rows, amount) ?? 0;
+        const maxAmount = d3.max(rows, amount) ?? 0;
+        const autoDomain: [number, number] = [
+            Math.min(0, minAmount),
+            Math.max(maxAmount, minAmount < 0 ? 0 : 1, beyond),
+        ];
+        const y = d3.scaleLinear(yDomain ?? autoDomain, [height, 0]);
         const baseline = y(0);
 
         // Keep band keys intact. Shorten floating-point artifacts only on raw numeric labels,
@@ -114,8 +120,8 @@ export const barchart: PlotDefinition = {
             .attr('class', 'autkMark')
             .attr('x', row => (x(label(row)) ?? 0) + barWidth * (slots.get(row) ?? 0))
             .attr('width', barWidth)
-            .attr('y', row => yDomain ? Math.min(baseline, y(amount(row))) : y(amount(row)))
-            .attr('height', row => yDomain ? Math.abs(baseline - y(amount(row))) : height - y(amount(row)))
+            .attr('y', row => Math.min(baseline, y(amount(row))))
+            .attr('height', row => Math.abs(baseline - y(amount(row))))
             .style('stroke', '#2f2f2f')
             .append('title')
             .text(row => `${label(row)}: ${d3.format('~s')(amount(row))}`);

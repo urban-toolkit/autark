@@ -95,6 +95,8 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
     private _pathOpen: boolean = false;
     /** Observer of the host size with `width: 'auto'`. */
     private _resizeObserver: ResizeObserver | null = null;
+    /** Pending `requestAnimationFrame` id queued by `_resizeObserver`. */
+    private _resizeFrame = 0;
 
     /**
      * Brush combine mode for multi-brush interactions.
@@ -121,13 +123,23 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
     }
 
     /**
-     * Stops following the host size and removes the plot from its host.
+     * Stops following the host size, detaches host listeners, and removes the plot from its host.
      *
      * @throws Never throws.
      */
     public destroy(): void {
+        if (this._resizeFrame) {
+            cancelAnimationFrame(this._resizeFrame);
+            this._resizeFrame = 0;
+        }
         this._resizeObserver?.disconnect();
         this._resizeObserver = null;
+        this._hoveredMark = null;
+        this._hoverFeatureIds.clear();
+        this._hoverPainted.clear();
+        d3.select(this._div)
+            .on('pointerleave.autkHoverClear', null)
+            .on('pointercancel.autkHoverClear', null);
         if (hostOwners.get(this._div) === this) {
             hostOwners.delete(this._div);
             this._div.replaceChildren();
@@ -143,10 +155,12 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
     private followHostWidth(): void {
         if (!this._autoWidth || this._resizeObserver || hostOwners.get(this._div) !== this) return;
         if (typeof ResizeObserver === 'undefined') return;
-        let frame = 0;
         this._resizeObserver = new ResizeObserver(() => {
-            cancelAnimationFrame(frame);
-            frame = requestAnimationFrame(() => this.resizeToHost());
+            if (this._resizeFrame) cancelAnimationFrame(this._resizeFrame);
+            this._resizeFrame = requestAnimationFrame(() => {
+                this._resizeFrame = 0;
+                this.resizeToHost();
+            });
         });
         this._resizeObserver.observe(this._div);
     }
@@ -185,12 +199,33 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
     }
 
     /**
-     * Replaces the source collection, clears interaction state, and redraws.
+     * Replaces the source collection, clears interaction and hover state, and redraws.
+     *
+     * If validation or drawing fails, restores the previous collection, selection, hover state,
+     * and rendered plot before rethrowing the error.
      *
      * @param collection New GeoJSON collection to render.
-     * @throws Never throws.
+     * @throws If the replacement collection is invalid for the plot's attributes or fails to draw.
      */
     updateCollection(collection: import('geojson').FeatureCollection<Geometry | null, GeoJsonProperties>): void {
+        if (!collection || !Array.isArray(collection.features)) {
+            throw new TypeError('Plot updateCollection requires a GeoJSON FeatureCollection with a features array.');
+        }
+
+        const prevSourceFeatures = this._sourceFeatures;
+        const prevSelectedMarkDatums = new Set(this._selectedMarkDatums);
+        const prevSelectedFeatureIds = new Set(this._selectedFeatureIds);
+        const prevSelectionOrigin = this._selectionOrigin;
+        const prevSelectionShares = this._selectionShares;
+        const prevHasSelectionCoverage = this._hasSelectionCoverage;
+        const prevExternalIdsBySeries = new Map(
+            Array.from(this._externalIdsBySeries, ([seriesKey, ids]) => [seriesKey, new Set(ids)]),
+        );
+        const prevLocalGroupedRowIds = new Set(this._localGroupedRowIds);
+        const prevHoveredMark = this._hoveredMark;
+        const prevHoverFeatureIds = new Set(this._hoverFeatureIds);
+        const prevHoverPainted = new Set(this._hoverPainted);
+
         this._sourceFeatures = collection.features;
         this._selectedMarkDatums = new Set();
         this._selectedFeatureIds = new Set();
@@ -199,10 +234,33 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
         this._hasSelectionCoverage = false;
         this._externalIdsBySeries.clear();
         this._localGroupedRowIds.clear();
+        this._hoveredMark = null;
+        this._hoverFeatureIds.clear();
+        this._hoverPainted.clear();
         this._activeBrushes.clear();
         this.clearBrushVisuals();
         this._brushBehaviors.clear();
-        this.draw();
+
+        try {
+            this.draw();
+        } catch (error) {
+            this._sourceFeatures = prevSourceFeatures;
+            this._selectedMarkDatums = prevSelectedMarkDatums;
+            this._selectedFeatureIds = prevSelectedFeatureIds;
+            this._selectionOrigin = prevSelectionOrigin;
+            this._selectionShares = prevSelectionShares;
+            this._hasSelectionCoverage = prevHasSelectionCoverage;
+            this._externalIdsBySeries = prevExternalIdsBySeries;
+            this._localGroupedRowIds = prevLocalGroupedRowIds;
+            this._hoveredMark = prevHoveredMark;
+            this._hoverFeatureIds = prevHoverFeatureIds;
+            this._hoverPainted = prevHoverPainted;
+            this.draw();
+            this.syncSelectedMarksFromFeatures();
+            this.renderSelection();
+            this.paintHover();
+            throw error;
+        }
     }
 
     /**
@@ -1325,7 +1383,8 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
     }
 
     /**
-     * Rebuilds the selected mark set from the current selected source feature ids.
+     * Rebuilds the selected mark set from the current selection state, preserving series-scoped
+     * local selections when present.
      */
     private syncSelectedMarksFromFeatures(): void {
         const selectedMarks = new Set<object>();
@@ -1335,10 +1394,19 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
             return;
         }
 
+        const preserveLocalSeries = this._selectionOrigin === 'local' && this._localGroupedRowIds.size > 0;
+
         d3.select(this._div)
             .selectAll('.autkMark')
             .each((d) => {
                 if (d == null || typeof d !== 'object') return;
+                if (preserveLocalSeries) {
+                    const rowId = this.rowIdOf(d);
+                    if (rowId !== undefined && this._localGroupedRowIds.has(rowId)) {
+                        selectedMarks.add(d as object);
+                    }
+                    return;
+                }
                 const ids = (d as AutkDatum).autkIds ?? [];
                 const eligible = this.externalFeaturesOf(d);
                 if (ids.some(fid => eligible.has(fid))) {

@@ -50,7 +50,8 @@ export const radar: PlotDefinition = {
     // Values grow from the center: the part of a vertex is the same vertex nearer to it.
     highlight: { point: { mode: 'subset', channel: 'position', axis: 'radial' } },
 
-    draw({ group, rows, width, height, transform, axisLabels, legend }) {
+    draw({ group, rows, width, height, transform, axisLabels, legend, style }) {
+        const vertexRadius = Number.isFinite(style?.radius) && style!.radius! >= 0 ? style!.radius! : VERTEX_RADIUS;
         const measures = shapeOutput(transform, 'fold')?.measures ?? [];
         const { categories, shade } = categoryShades(rows);
         // The scale comes from the rows, whatever transform gave them: values in [0, 1] (normalized) keep the unit circle.
@@ -125,7 +126,7 @@ export const radar: PlotDefinition = {
             .attr('class', 'autkMark')
             .attr('cx', row => pointAt(cellOf(row).measureIndex, cellOf(row).value)[0])
             .attr('cy', row => pointAt(cellOf(row).measureIndex, cellOf(row).value)[1])
-            .attr('r', VERTEX_RADIUS)
+            .attr('r', vertexRadius)
             .style('stroke', '#ffffff')
             .append('title')
             .text(row => `${cellOf(row).label}: ${d3.format('.2~f')(cellOf(row).value)}`);

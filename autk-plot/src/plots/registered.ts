@@ -636,8 +636,20 @@ export class RegisteredPlot extends PlotBaseInteractive {
         }
         this._booleanHighlight = configured === 'boolean';
         this._configuredMargins = { ...this._margins };
+        this._configuredTransform = this._transformConfig
+            ? { ...this._transformConfig, options: this._transformConfig.options ? { ...this._transformConfig.options } : undefined } as PlotTransformConfig
+            : undefined;
         this.draw();
     }
+
+    /** Clears annotation layout references to detached SVG nodes and tears down the plot. */
+    public override destroy(): void {
+        this._annotationLayout = undefined;
+        super.destroy();
+    }
+
+    /** User-configured transform before size-derived options are applied. */
+    private readonly _configuredTransform?: PlotTransformConfig;
 
     /** Marks group of the current drawing. */
     private get marksGroup(): d3.Selection<SVGGElement, unknown, null, undefined> {
@@ -648,13 +660,13 @@ export class RegisteredPlot extends PlotBaseInteractive {
     protected override resolveSize(): void {
         super.resolveSize();
         const options = this.definition.transformOptions;
-        const transform = this._transformConfig;
+        const transform = this._configuredTransform ?? this._transformConfig;
         if (!options || !transform) return;
         const area = {
             width: this._width - this._margins.left - this._margins.right,
             height: this._height - this._margins.top - this._margins.bottom,
         };
-        const configured = (transform.options ?? {}) as Record<string, unknown>;
+        const configured = { ...((transform.options ?? {}) as Record<string, unknown>) };
         this._transformConfig = { ...transform, options: { ...configured, ...options(area, configured) } } as PlotTransformConfig;
     }
 

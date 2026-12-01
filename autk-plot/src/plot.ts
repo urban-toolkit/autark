@@ -149,8 +149,11 @@ export class AutkPlot {
     /**
      * Replaces the plot's data collection and redraws in place.
      *
+     * Clears selection and hover state on a valid replacement. If validation or drawing fails,
+     * restores the previous collection, selection, and drawing before rethrowing.
+     *
      * @param collection New GeoJSON feature collection to render.
-     * @throws Never throws.
+     * @throws If the replacement collection is invalid for the plot's configured attributes or fails to draw.
      * @example
      * plot.updateCollection(newCollection);
      */

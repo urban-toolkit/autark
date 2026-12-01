@@ -87,7 +87,12 @@ export function gridAxes(context: PlotDrawContext): [d3.ScaleLinear<number, numb
             throw new Error(`Scatterplot requires numbers on both axes: field ${index + 1} has none in these rows.`);
         }
     }
-    const extent = (index: number) => d3.extent(rows, (row: AutkDatum) => Number(value(row, index)) || 0) as [number, number];
+    const extent = (index: number): [number, number] => {
+        const [min, max] = d3.extent(rows, (row: AutkDatum) => Number(value(row, index)) || 0);
+        return min !== undefined && max !== undefined && Number.isFinite(min) && Number.isFinite(max)
+            ? [min, max]
+            : [0, 1];
+    };
     const x = d3.scaleLinear(scaleDomain?.('x', 'numeric') ?? extent(0), [0, width]);
     const y = d3.scaleLinear(scaleDomain?.('y', 'numeric') ?? extent(1), [height, 0]);
 

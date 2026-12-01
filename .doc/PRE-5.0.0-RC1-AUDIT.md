@@ -4,9 +4,11 @@
 
 **Date:** November 29, 2026 (follow-up codebase verification added November 30, 2026).
 
-**Decision:** **All Must-fix RC blockers (including R2) are resolved.** Remaining work below consists of *Should fix before broad 5.0.0 exposure* findings (`R7`, `R8`, `R10`, `R14`–`R15`) and held PRs (`#150`–`#152`).
+**Decision:** **All Must-fix RC blockers (including R2) are resolved.** Remaining work below consists of *Should fix before broad 5.0.0 exposure* findings (`R8`, `R10`, `R14`–`R15`) and held PRs (`#150`–`#152`).
 
 **Maintenance:** Resolved findings and merged PRs have been removed from the outstanding work below. Original finding IDs are retained; the verification results describe the original audit unless stated otherwise.
+
+**Plot lifecycle & domains follow-up (R7):** Added atomic rollback and stale hover cleanup in `updateCollection()` (with updated JSDoc), detached host `div` hover listeners and cancelled queued resize `rAF` frames on `destroy()`, cleared `_annotationLayout` and preserved user-configured transform options in `RegisteredPlot`, preserved local series-scoped selection across resize, hardened `linechart` (`NaN`), `scatterplot` (empty), and `barchart` (negative) domains, and honored `style.radius` in `cumulativechart`, `densitychart`, and `radar`.
 
 **Browser DB asset follow-up (R9):** Updated `duckdb-browser.ts` to default to sibling self-hosted assets on all ordinary `file:`/`http:`/`https:` deployments (limiting automatic jsDelivr selection to known module-transform CDNs such as `esm.sh`/`esm.run`/`cdn.skypack.dev`), added `AutkDbInitOptions` (`assetBaseUrl`, `duckdbBundles`, `useCdn`) to `AutkDb.init()`, and surfaced actionable CSP/asset-load errors with guaranteed worker/blob cleanup.
 
@@ -56,25 +58,6 @@ Environment: Node **26.13.0**, npm **12.2.2**, macOS, Chrome **158.0.8127.37**, 
 The expected DuckDB `TopologyException` printed by the precision regression remained a passing negative test, not a failure. Browser/GPU coverage above is not an assertion that every map-specific GPU fixture or every gallery page was visually exercised during this audit.
 
 ## Should fix before broad 5.0.0 exposure
-
-### R7 — Plot replacement, resize, and teardown mutate or leak state
-
-**Evidence:** `autk-plot/src/plot-base-interactive.ts:193–205` replaces `_sourceFeatures`, clears selection/brush state, and only then calls `draw()`. Both that method and `plot.ts:153–158` advertise “Never throws.”
-
-A browser probe selected feature 0 in a valid scatterplot and replaced the collection with data missing axis `x`. `updateCollection()` threw `attributes.axis[0] "x" does not exist`; selection became `[]`; a subsequent `draw()` threw again because the invalid data remained installed.
-
-Follow-up checks identified additional `autk-plot` state and lifecycle bugs:
-
-- **Stale hover across `updateCollection()`:** `plot-base-interactive.ts:193–206` never resets `_hoveredMark`, `_hoverFeatureIds`, or `_hoverPainted`, causing prior external hover indices to paint onto the new dataset or trigger spurious empty hover emissions.
-- **Host-element listener & `rAF` leaks on `destroy()`:** `hoverEvent()` (`plot-base-interactive.ts:716–718`) attaches `pointerleave.autkHoverClear` / `pointercancel.autkHoverClear` directly onto the caller-owned host `this._div`, but `destroy()` (`:128–135`) only calls `this._div.replaceChildren()` without detaching listeners on `this._div` (retaining the plot closure in memory). `followHostWidth()` (`:146–151`) keeps its `rAF` id in a local variable so `destroy()` cannot cancel a queued resize frame; `RegisteredPlot.destroy()` (`plots/registered.ts:606–611`) leaves `_annotationLayout` pointing to detached SVG nodes.
-- **Resize clobbers local grouped/series selection:** `resizeToHost()` (`plot-base-interactive.ts:160–171`) calls `syncSelectedMarksFromFeatures()` immediately after `draw()`, expanding a single-series local selection across all series sharing those source IDs.
-- **Concrete plot edge cases:** `linechart.ts:73–78` collapses the entire `y` domain to `[NaN, NaN]` if any single row is `NaN`/`undefined`; `scatterplot.ts:88–90` produces `[NaN, NaN]` domains on empty collections; `barchart.ts:117–118` emits invalid negative `<rect height>` on negative values without an explicit `yDomain`; `RegisteredPlot.resolveSize()` (`plots/registered.ts:648–659`) mutates `_transformConfig.options` in place.
-
-**Impact:** callers cannot treat a rejected update as leaving the old plot usable, successful updates/resizes can corrupt hover or series-scoped selection, and mounting/unmounting plots leaks host-element listeners and closures. The documentation also gives the wrong exception contract.
-
-**Recommendation:** validate the replacement before committing data/interaction changes (or implement rollback), clear hover state on valid replacement, detach host-element listeners and cancel pending resize frames on `destroy()`, preserve series-scoped local selections on resize, harden empty/`NaN`/negative domain calculations, and document actual validation errors.
-
-**Acceptance:** invalid replacement throws a useful error while preserving old data, marks, selection, and drawability; valid replacement clears stale hover and follows a documented selection policy; `destroy()` removes all listeners on the host `div`; resize preserves single-series selection; empty/`NaN`/negative inputs render cleanly.
 
 ### R8 — Public configuration and return types are not all name-importable across the five source packages
 

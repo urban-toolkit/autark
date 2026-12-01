@@ -72,8 +72,8 @@ function drawSeries(context: PlotDrawContext, filled: boolean): { highlight: Par
     };
 
     // Parts lie between 0 and their bucket (count, sum), or anywhere in the reduced values (avg, min, max).
-    const values = context.rows.map(amount);
-    if (partRange) values.push(...(partRange.additive ? [0] : partRange.extent));
+    const values = context.rows.map(amount).filter(Number.isFinite);
+    if (partRange) values.push(...(partRange.additive ? [0] : partRange.extent).filter(Number.isFinite));
     const [low, high] = values.length > 0 ? [Math.min(...values), Math.max(...values)] : [0, 50];
     const pad = (high - low) * 0.1 || 1;
     const x = d3.scaleLinear([0, Math.max(keys.length, 1) - 1], [0, width]);

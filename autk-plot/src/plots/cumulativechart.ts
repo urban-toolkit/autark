@@ -39,7 +39,8 @@ const orderOf = (kind: 'ecdf' | 'pareto', options: Record<string, unknown> | und
 
 /** Draws the bars (Pareto), the line, and the points of a cumulative transform. */
 function drawCumulative(context: PlotDrawContext, kind: 'ecdf' | 'pareto'): { highlight: Partial<Record<MarkKind, HighlightRule>>; series: PlotSeries[] } {
-    const { group, rows, width, height, axisX, axisY, format, hasFormat, transform, tickCount } = context;
+    const { group, rows, width, height, axisX, axisY, format, hasFormat, transform, tickCount, style } = context;
+    const pointRadius = Number.isFinite(style?.radius) && style!.radius! >= 0 ? style!.radius! : POINT_RADIUS;
     const cumulative = shapeOutput(transform, 'cumulative');
     if (!cumulative) return { highlight: {}, series: [] };
     if (kind === 'ecdf' && !cumulative.numeric && rows.length > 0) throw new Error('ECDF requires a numeric column.');
@@ -128,7 +129,7 @@ function drawCumulative(context: PlotDrawContext, kind: 'ecdf' | 'pareto'): { hi
         .attr('class', 'autkMark')
         .attr('cx', xOf)
         .attr('cy', row => share(rowOf(row).share))
-        .attr('r', POINT_RADIUS)
+        .attr('r', pointRadius)
         .append('title')
         .text(row => `up to ${rowOf(row).label}: ${d3.format('~s')(rowOf(row).value)} (${percent(rowOf(row).share)})`);
 

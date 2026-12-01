@@ -47,7 +47,8 @@ export const densitychart: PlotDefinition = {
         return row => shade(pointOf(row).group);
     },
 
-    draw({ group, rows, width, height, axisX, axisY, format, scaleDomain }) {
+    draw({ group, rows, width, height, axisX, axisY, format, scaleDomain, style }) {
+        const pointRadius = Number.isFinite(style?.radius) && style!.radius! >= 0 ? style!.radius! : POINT_RADIUS;
         const { groups, shade } = groupShades(rows);
         const [lo, hi] = d3.extent(rows, row => pointOf(row).x) as [number | undefined, number | undefined];
         const yDomain = scaleDomain?.('y', 'numeric');
@@ -87,7 +88,7 @@ export const densitychart: PlotDefinition = {
             .attr('class', 'autkMark')
             .attr('cx', row => x(pointOf(row).x))
             .attr('cy', row => y(pointOf(row).value))
-            .attr('r', POINT_RADIUS)
+            .attr('r', pointRadius)
             .append('title')
             .text(row => {
                 const n = pointOf(row).autkIds.length;
