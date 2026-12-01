@@ -1,4 +1,4 @@
-import { runExample, exampleVariant } from '../example';
+import { runExample, exampleVariant, onExampleDispose } from '../example';
 import { AutkDb } from '@urban-toolkit/autk-db';
 import { ComputeGpgpu } from '@urban-toolkit/autk-compute';
 import { AutkMap } from '@urban-toolkit/autk-map';
@@ -9,6 +9,7 @@ const BASE_URL = (import.meta as any).env.BASE_URL;
 async function main(): Promise<void> {
     const input = exampleVariant('Input', { polygons: 'Neighborhood compactness', roads: 'Road lengths' });
     const db = new AutkDb();
+    onExampleDispose(() => { void db.destroy(); });
     await db.init();
 
     let collection, layer;

@@ -5,6 +5,7 @@ import { exampleVariant, onExampleDispose, runExample } from '../example';
 const BASE_URL = (import.meta as any).env.BASE_URL;
 const BBOX: [number, number, number, number] = [7.405, 43.720, 7.445, 43.7525];
 const db = new AutkDb();
+window.addEventListener('pagehide', () => { void db.destroy(); }, { once: true });
 let databaseReady = false;
 
 /** Queries Monaco by bounding box, named boundary, or custom tags from a bundled extract. */

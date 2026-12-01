@@ -4,6 +4,7 @@ import { onExampleDispose } from '../example';
 
 const BASE_URL = (import.meta as any).env.BASE_URL;
 const cityDatabase = new AutkDb();
+window.addEventListener('pagehide', () => { void cityDatabase.destroy(); }, { once: true });
 let databaseReady = false;
 
 /** Shared local city data for the flat, imagery, and terrain comparisons. */

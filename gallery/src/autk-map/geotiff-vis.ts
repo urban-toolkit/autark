@@ -23,6 +23,7 @@ async function main(): Promise<void> {
         : 'Estimated people per grid cell · Darker red means more residents';
 
     const db = new AutkDb();
+    onExampleDispose(() => { void db.destroy(); });
     await db.init();
     await db.loadOsm({
         pbfFileUrl: `${BASE_URL}data/lisbon.osm.pbf`,

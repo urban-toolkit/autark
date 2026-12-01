@@ -1,4 +1,4 @@
-import { runExample } from '../example';
+import { onExampleDispose, runExample } from '../example';
 import { ComputeRender } from '@urban-toolkit/autk-compute';
 import { ColorMapDomainStrategy } from '@urban-toolkit/autk-core';
 import { AutkDb } from '@urban-toolkit/autk-db';
@@ -12,7 +12,9 @@ export class ComputeRenderOsmSkyExposure {
     protected roadsWithSky!: FeatureCollection<Geometry, GeoJsonProperties>;
 
     public async loadDb(): Promise<void> {
-        this.db = new AutkDb();
+        const db = new AutkDb();
+        this.db = db;
+        onExampleDispose(() => { void db.destroy(); });
         await this.db.init();
 
         await this.db.loadOsm({

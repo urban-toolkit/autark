@@ -1,4 +1,4 @@
-import { runExample } from '../example';
+import { onExampleDispose, runExample } from '../example';
 import { AutkDb } from '@urban-toolkit/autk-db';
 import { AutkMap } from '@urban-toolkit/autk-map';
 
@@ -6,6 +6,7 @@ const BASE_URL = (import.meta as any).env.BASE_URL;
 
 async function main(): Promise<void> {
     const db = new AutkDb();
+    onExampleDispose(() => { void db.destroy(); });
     await db.init();
     await db.loadGeojson({ geojsonFileUrl: `${BASE_URL}data/mnt_neighs.geojson`, outputTableName: 'neighborhoods' });
 

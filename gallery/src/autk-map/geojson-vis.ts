@@ -4,6 +4,7 @@ import { exampleVariant, onExampleDispose, runExample } from '../example';
 
 const BASE_URL = (import.meta as any).env.BASE_URL;
 const db = new AutkDb();
+window.addEventListener('pagehide', () => { void db.destroy(); }, { once: true });
 let databaseReady = false;
 
 /** One workspace per city: their tables never mix. */

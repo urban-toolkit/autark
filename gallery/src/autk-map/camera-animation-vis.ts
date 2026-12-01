@@ -15,6 +15,7 @@ type Point = [number, number];
 
 async function main(): Promise<void> {
     const db = new AutkDb();
+    onExampleDispose(() => { void db.destroy(); });
     await db.init();
     await db.loadOsm({
         pbfFileUrl: `${BASE_URL}data/lower_mnt.osm.pbf`,

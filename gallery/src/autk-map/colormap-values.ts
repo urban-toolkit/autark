@@ -29,6 +29,7 @@ async function main(): Promise<void> {
     });
 
     const db = new AutkDb();
+    onExampleDispose(() => { void db.destroy(); });
     await db.init();
     await db.loadGeojson({ geojsonFileUrl: `${BASE_URL}data/berlin-ortsteile.geojson`, outputTableName: 'ortsteile' });
 

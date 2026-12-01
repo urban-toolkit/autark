@@ -10,6 +10,7 @@ async function main(): Promise<void> {
     if ([...style.options].some(option => option.value === initialStyle)) style.value = initialStyle!;
 
     const db = new AutkDb();
+    onExampleDispose(() => { void db.destroy(); });
     await db.init();
     await db.loadOsm({
         pbfFileUrl: `${BASE_URL}data/venice.osm.pbf`,

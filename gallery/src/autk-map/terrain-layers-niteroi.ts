@@ -1,4 +1,4 @@
-import { runExample } from '../example';
+import { onExampleDispose, runExample } from '../example';
 import { AutkDb } from '@urban-toolkit/autk-db';
 import { AutkMap } from '@urban-toolkit/autk-map';
 
@@ -7,6 +7,7 @@ const ELEVATION = 'niteroi_elevation';
 
 async function main(): Promise<void> {
     const db = new AutkDb();
+    onExampleDispose(() => { void db.destroy(); });
     await db.init();
     await db.loadOsm({
         pbfFileUrl: `${BASE_URL}data/niteroi.osm.pbf`,

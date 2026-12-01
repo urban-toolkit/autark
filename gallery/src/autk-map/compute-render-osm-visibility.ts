@@ -1,4 +1,4 @@
-import { runExample } from '../example';
+import { onExampleDispose, runExample } from '../example';
 import { Feature, FeatureCollection, GeoJsonProperties, Point } from 'geojson';
 
 import { AutkDb } from '@urban-toolkit/autk-db';
@@ -23,7 +23,9 @@ export class ComputeRenderOsmVisibility {
     }
 
     protected async loadDb(): Promise<void> {
-        this.db = new AutkDb();
+        const db = new AutkDb();
+        this.db = db;
+        onExampleDispose(() => { void db.destroy(); });
         await this.db.init();
 
         await this.db.loadOsm({

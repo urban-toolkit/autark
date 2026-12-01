@@ -9,6 +9,7 @@ const DISTRICTS = 'salzburg-districts';
 
 async function main(): Promise<void> {
     const db = new AutkDb();
+    onExampleDispose(() => { void db.destroy(); });
     await db.init();
     await db.loadOsm({
         pbfFileUrl: `${BASE_URL}data/salzburg.osm.pbf`,
