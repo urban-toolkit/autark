@@ -39,12 +39,29 @@ try {
     `);
     writeFileSync(resolve(consumer, 'types.ts'), `
         import { ColorMapDomainStrategy } from '@urban-toolkit/autk-core';
+        import type { ColorScale, SamplingDomain } from '@urban-toolkit/autk-core';
+        import type { ColorScale as UmbrellaColorScale, SamplingDomain as UmbrellaSamplingDomain } from '@urban-toolkit/autk/core';
         import { AutkDb, isVectorFeatureCollection } from '@urban-toolkit/autk-db';
+        import type { AutkDbInitOptions, CategoricalRgbPalette } from '@urban-toolkit/autk-db';
         import { AutkDb as UmbrellaDb } from '@urban-toolkit/autk/db';
+        import type { CategoricalRgbPalette as UmbrellaPalette } from '@urban-toolkit/autk/db';
+        import type { RenderViewSampling, RenderAggregation, ViewOrigin, CameraSample, GpuPipeline } from '@urban-toolkit/autk-compute';
+        import type { RenderViewSampling as UmbrellaSampling, RenderAggregation as UmbrellaAggregation } from '@urban-toolkit/autk/compute';
+        import type { TileStoreStats, TileLayer, TileLayerOptions, TileSelectionOptions, TerrainImageryDetail } from '@urban-toolkit/autk-map';
+        import type { TileStoreStats as UmbrellaTileStoreStats, TileLayerOptions as UmbrellaTileLayerOptions } from '@urban-toolkit/autk/map';
+        import type { AxisTickOptions, Interval, OnAxis, ReduceBucketsOptions, ScaleChannel, ResolvePlotDomain } from '@urban-toolkit/autk-plot';
+        import type { AxisTickOptions as UmbrellaAxisTickOptions, ResolvePlotDomain as UmbrellaResolvePlotDomain } from '@urban-toolkit/autk/plot';
         const db: AutkDb = new UmbrellaDb();
         const strategy: ColorMapDomainStrategy = ColorMapDomainStrategy.USER;
         // @ts-expect-error A broken re-export can silently turn the enum into any.
         const untyped: symbol = ColorMapDomainStrategy;
+        export type PublicExportsCheck = [
+            ColorScale, UmbrellaColorScale, SamplingDomain, UmbrellaSamplingDomain,
+            AutkDbInitOptions, CategoricalRgbPalette, UmbrellaPalette,
+            RenderViewSampling, UmbrellaSampling, RenderAggregation, UmbrellaAggregation, ViewOrigin, CameraSample, GpuPipeline,
+            TileStoreStats, UmbrellaTileStoreStats, TileLayer, TileLayerOptions, UmbrellaTileLayerOptions, TileSelectionOptions, TerrainImageryDetail,
+            AxisTickOptions, UmbrellaAxisTickOptions, Interval, OnAxis<number>, ReduceBucketsOptions, ScaleChannel, ResolvePlotDomain, UmbrellaResolvePlotDomain,
+        ];
         export async function checkLayerGeometryNullability(instance: AutkDb) {
             const layer = await instance.getLayer('any_layer');
             // @ts-expect-error Compact rasters have null geometry and must be narrowed before reading .type.

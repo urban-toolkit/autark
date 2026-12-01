@@ -31,8 +31,8 @@ export type SequentialDomain = [number, number];
 export type DivergingDomain = [number, number, number];
 /** Ordered set of category labels used by categorical color schemes. */
 export type CategoricalDomain = string[];
-type ColorScale = ColorMapInterpolator | CustomColorPalette;
-type SamplingDomain = SequentialDomain | DivergingDomain | CategoricalDomain;
+export type ColorScale = ColorMapInterpolator | CustomColorPalette;
+export type SamplingDomain = SequentialDomain | DivergingDomain | CategoricalDomain;
 
 /** Default number of texels used to sample continuous color maps. */
 export const DEFAULT_COLORMAP_RESOLUTION = 256;

@@ -5,8 +5,8 @@ import { annotationStatistics } from './annotation-statistics';
 /** Numeric value or raw category key in the plot's coordinate system. */
 export type AnnotationCoordinate = number | string;
 
-type Interval = readonly [AnnotationCoordinate, AnnotationCoordinate];
-type OnAxis<T> = { x: T; y?: never } | { x?: never; y: T };
+export type Interval = readonly [AnnotationCoordinate, AnnotationCoordinate];
+export type OnAxis<T> = { x: T; y?: never } | { x?: never; y: T };
 
 /** A reference mark. It does not contribute data, selection, or domain bounds. */
 export type PlotAnnotation = { id: string; label?: string; color?: string } & (

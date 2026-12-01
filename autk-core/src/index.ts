@@ -48,6 +48,10 @@ export type {
     DivergingDomain,
     /** Ordered set of category labels used by categorical color schemes. */
     CategoricalDomain,
+    /** Color scale accepted by `ColorMap` static methods (interpolator or custom palette). */
+    ColorScale,
+    /** Resolved sampling domain accepted by `ColorMap` static methods. */
+    SamplingDomain,
 } from './colormap';
 
 /** Hex, RGBA, and texture-ready color representations. */

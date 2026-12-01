@@ -49,7 +49,7 @@ export {
   isVectorFeatureCollection,
 } from './interfaces';
 
-export type { LoadGeoTiffParams } from './use-cases/load-geotiff/interfaces';
+export type { CategoricalRgbPalette, LoadGeoTiffParams } from './use-cases/load-geotiff/interfaces';
 export type { GetTableOutput } from './use-cases/get-table/interfaces';
 export type { GetLayerOptions } from './use-cases/get-layer/interfaces';
 export type {

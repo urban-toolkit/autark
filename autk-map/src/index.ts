@@ -71,7 +71,10 @@ export type { TileTheme } from './tile-theme';
 export type { TileCredit, TileAttribution } from './attribution';
 
 /** Statistics types returned by `AutkMap.getTileStats` and `AutkMap.renderStats`. */
-export type { TileLayerStats } from './layer-tiles';
+export { TileLayer } from './layer-tiles';
+export type { TileLayerOptions, TileLayerStats } from './layer-tiles';
+export type { TileSelectionOptions, TerrainImageryDetail } from './tile-selection';
+export type { TileStoreStats } from './tile-store';
 export type { FrameStatsSnapshot } from './frame-stats';
 
 /** Layer state and configuration types exposed by the map API. */

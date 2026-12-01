@@ -42,9 +42,9 @@ import { freezeDefinition, registeredTransform, transformOf } from '../transform
 import { centerOf, drawAutoPart, htmlFill, inferHighlight, markKindOf, outline, ratioOf, ruleOf, seriesPath, withDeclaredHighlight } from './partial-design';
 import type { AutoPartContext, CustomPreset, HighlightDesign, HighlightRule, MarkKind, SubsetChannel } from './partial-design';
 
-type ScaleChannel = 'x' | 'y' | 'size' | 'dimension';
+export type ScaleChannel = 'x' | 'y' | 'size' | 'dimension';
 
-type ResolvePlotDomain = {
+export type ResolvePlotDomain = {
     (channel: ScaleChannel, kind: 'numeric', field?: string): NumericPlotDomain | undefined;
     (channel: ScaleChannel, kind: 'categorical', field?: string): readonly string[] | undefined;
     (channel: ScaleChannel, kind: 'either', field?: string): PlotScaleDomain | undefined;

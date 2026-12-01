@@ -6,12 +6,13 @@ export { AutkPlot } from './plot';
 // ─── API and config types ───────────────────────────────────────────────────
 
 export type { AutkDatum } from './types-plot';
-export type { AnnotationCoordinate, PlotAnnotation, PlotAnnotationAxis, PlotAnnotationSeriesPoint } from './annotations';
+export type { AnnotationCoordinate, Interval, OnAxis, PlotAnnotation, PlotAnnotationAxis, PlotAnnotationSeriesPoint } from './annotations';
 export type { AnnotationStatistic, PlotAnnotationObservation, PlotAnnotationObservations } from './annotation-statistics';
 export type { PlotSeriesGroup } from './series';
 
 export type {
 	PlotMargins,
+	AxisTickOptions,
 	TransformReducer,
 	TransformResolution,
 	Binning1dTransformConfig,
@@ -63,6 +64,8 @@ export { checkProvenance, checkProvenanceReport, checkTransform, checkTransformR
 /** Plot registration, shared by built-in and user plots, and the check of the drawing contract. */
 export { registerPlot, unregisterPlot, registeredPlot, hasRegisteredPlot, checkPlot } from './plots';
 export type { PlotArrangeContext, PlotDefinition, PlotDrawContext, PlotHighlight, PlotHighlightContext, PlotSeries } from './plots';
+export type { ScaleChannel, ResolvePlotDomain } from './plots/registered';
+export type { ReduceBucketsOptions } from './transforms/kernel';
 /** Highlight of a selection from another view (boolean, subset, custom), as a plot declares it and `checkPlot` reports it. */
 export type { CustomPreset, HighlightDesign, HighlightMode, HighlightRule, MarkKind, SubsetChannel } from './plots';
 export { treeOf } from './plots';

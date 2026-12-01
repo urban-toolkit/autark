@@ -4,9 +4,11 @@
 
 **Date:** November 29, 2026 (follow-up codebase verification added November 30, 2026).
 
-**Decision:** **All Must-fix RC blockers (including R2) are resolved.** Remaining work below consists of *Should fix before broad 5.0.0 exposure* findings (`R8`, `R10`, `R15`) and held PRs (`#150`–`#152`).
+**Decision:** **All Must-fix RC blockers (including R2) are resolved.** Remaining work below consists of *Should fix before broad 5.0.0 exposure* findings (`R10`, `R15`) and held PRs (`#150`–`#152`).
 
 **Maintenance:** Resolved findings and merged PRs have been removed from the outstanding work below. Original finding IDs are retained; the verification results describe the original audit unless stated otherwise.
+
+**Public type exports follow-up (R8):** Re-exported all missing public configuration and return types across `@urban-toolkit/autk-core`, `autk-db`, `autk-compute`, `autk-map`, and `autk-plot` (and by extension `@urban-toolkit/autk/*`) and added compile-time import checks in `test-packages.mjs`.
 
 **Map lifecycle & GPU recovery follow-up (R14):** Cleared `Renderer._sharedDevicePromise` on rejection and `device.lost`, guarded `AutkMap.init()` after `await` and marked `_isDestroyed = true` at the start of `destroy()`, cancelled/guarded in-flight picking and terrain readbacks, rolled back origin and layer registration on failed `loadCollection()`/`createLayer()`, cleared hover unconditionally in `removeLayer()`, and scoped `AutkMapUi` DOM IDs per instance.
 
@@ -60,24 +62,6 @@ Environment: Node **26.13.0**, npm **12.2.2**, macOS, Chrome **158.0.8127.37**, 
 The expected DuckDB `TopologyException` printed by the precision regression remained a passing negative test, not a failure. Browser/GPU coverage above is not an assertion that every map-specific GPU fixture or every gallery page was visually exercised during this audit.
 
 ## Should fix before broad 5.0.0 exposure
-
-### R8 — Public configuration and return types are not all name-importable across the five source packages
-
-**Evidence:** `RenderViewSampling` and `RenderAggregation` are defined in `autk-compute/src/api.ts:35,91` and used by public configuration fields, but are not re-exported from `src/index.ts`. A package-name consumer importing those types produced **TS2305** for both names. The exports map blocks unsupported deep-import workarounds.
-
-A full compiler-API audit of all five source packages found the same pattern across every module:
-
-- **`autk-compute`:** `RenderViewSampling`, `RenderAggregation` (`api.ts:35,91`), `ViewOrigin`, `CameraSample` (`viewpoint.ts:25,34`), and `GpuPipeline` (`compute-pipeline.ts:22`).
-- **`autk-core`:** `ColorScale`, `SamplingDomain` (`colormap.ts:34–35`, used across public `ColorMap` static methods).
-- **`autk-db`:** `CategoricalRgbPalette` (`use-cases/load-geotiff/interfaces.ts:4`, used by `LoadGeoTiffParams.categoricalRgb`).
-- **`autk-map`:** `TileStoreStats` (`tile-store.ts:53`, returned via `TerrainTileStats.store`), plus `TileLayer`, `TileLayerOptions`, `TileSelectionOptions`, and `TerrainImageryDetail` (via exported `LayerManager.addTileLayer`).
-- **`autk-plot`:** `AxisTickOptions` (`api.ts:41`), `Interval`, `OnAxis` (`annotations.ts:8–9`), `ReduceBucketsOptions` (`transforms/kernel.ts:37`), `ScaleChannel`, and `ResolvePlotDomain` (`plots/registered.ts:45–47`).
-
-(The umbrella `@urban-toolkit/autk` uses `export *` per subpath with no collisions, so every gap above propagates verbatim through `@urban-toolkit/autk`.)
-
-**Impact:** consumers cannot import named types that appear directly in public method/config signatures to build reusable typed helpers.
-
-**Recommendation:** audit every named type appearing in an exported function/class/interface signature across all five source packages, distinguish supported public configuration/result types from internal implementation structures, export the intended public names through each package and the umbrella subpaths, and cover them in the isolated type consumer tests.
 
 ### R10 — Equivalent mutation failures use incompatible public contracts
 

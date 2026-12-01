@@ -38,7 +38,7 @@ export type PlotMargins = {
     bottom: number;
 };
 
-type AxisTickOptions = {
+export type AxisTickOptions = {
     /** Approximate count for numeric axes with automatic tick positions. */
     count?: number;
     /** D3 format string for numeric tick labels. */

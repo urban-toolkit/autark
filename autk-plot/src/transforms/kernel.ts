@@ -34,7 +34,7 @@ export type CollectedBucket = ReducedBucket & {
 };
 
 /** Aggregation options shared by `reduceBuckets` and `collectBuckets`. */
-type ReduceBucketsOptions = {
+export type ReduceBucketsOptions = {
     /** Input rows to aggregate. */
     rows: Row[];
     /** Assigns a bucket key to each row; return `null` to skip the row. */

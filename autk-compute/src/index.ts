@@ -15,17 +15,23 @@ export { ComputeGpgpu } from './compute-gpgpu';
 /** Render compute pipeline. */
 export { ComputeRender } from './compute-render';
 
+/** Shared GPU compute pipeline base class. */
+export { GpuPipeline } from './compute-pipeline';
+
 /** Viewpoint utilities. */
 export {
     generateViewOrigins,
     expandCameraSamples,
     buildCameraMatrices,
 } from './viewpoint';
+export type { ViewOrigin, CameraSample } from './viewpoint';
 
 /** Public pipeline parameter types. */
 export type {
     RenderLayer,
     RenderCameraOptions,
+    RenderViewSampling,
+    RenderAggregation,
     RenderPipelineParams,
     RenderViewpoints,
     RenderViewpointStrategy,
