@@ -48,6 +48,8 @@ const DEBUG_FPS = false;
  * map.ui.changeActiveLayer(map.layerManager.layers[0] ?? null);
  */
 export class AutkMapUi {
+    private static _nextInstanceId = 1;
+    private readonly _instanceId = AutkMapUi._nextInstanceId++;
     /** Parent map instance used for UI interactions and layer updates. */
     protected _map: AutkMap;
     /** Margin in CSS pixels used to place floating UI panels. */
@@ -374,7 +376,7 @@ export class AutkMapUi {
         if (this._menuIcon) return;
 
         this._menuIcon = document.createElement('div');
-        this._menuIcon.id = 'autkMapUi';
+        this._menuIcon.id = this.scopedId('autkMapUi');
         Object.assign(this._menuIcon.style, {
             width: '40px', height: '40px', position: 'absolute', display: 'flex',
             alignItems: 'center', justifyContent: 'center', zIndex: '11',
@@ -417,7 +419,7 @@ export class AutkMapUi {
         if (this._subMenu) return;
 
         this._subMenu = document.createElement('div');
-        this._subMenu.id = 'autkMapSubMenu';
+        this._subMenu.id = this.scopedId('autkMapSubMenu');
         Object.assign(this._subMenu.style, {
             position: 'absolute', width: '260px', display: 'block', zIndex: '11',
             backgroundColor: '#fff', border: 'none', borderRadius: '10px',
@@ -447,7 +449,7 @@ export class AutkMapUi {
         this._subMenu.appendChild(this.makeHeading('layersTitle', 'Layers'));
 
         const section = document.createElement('div');
-        section.id = 'layerListSection';
+        section.id = this.scopedId('layerListSection');
         Object.assign(section.style, { padding: '4px 0 6px' });
         this._subMenu.appendChild(section);
     }
@@ -468,7 +470,7 @@ export class AutkMapUi {
         if (this._legend) return;
 
         this._legend = document.createElement('div');
-        this._legend.id = 'autkMapLegend';
+        this._legend.id = this.scopedId('autkMapLegend');
         Object.assign(this._legend.style, {
             position: 'absolute', display: 'block', zIndex: '11', visibility: 'hidden',
             backgroundColor: '#fff', border: 'none', borderRadius: '10px',
@@ -498,7 +500,7 @@ export class AutkMapUi {
         if (this._performanceOverlay) return;
 
         this._performanceOverlay = document.createElement('div');
-        this._performanceOverlay.id = 'autkMapPerformanceOverlay';
+        this._performanceOverlay.id = this.scopedId('autkMapPerformanceOverlay');
         Object.assign(this._performanceOverlay.style, {
             position: 'absolute', display: 'block', zIndex: '11',
             minWidth: '82px', padding: '8px 10px',
@@ -750,9 +752,13 @@ export class AutkMapUi {
      * @param text Visible heading text.
      * @returns Styled heading element.
      */
+    private scopedId(base: string): string {
+        return `${base}-${this._instanceId}`;
+    }
+
     private makeHeading(id: string, text: string): HTMLDivElement {
         const d = document.createElement('div');
-        d.id = id;
+        d.id = this.scopedId(id);
         d.textContent = text;
         Object.assign(d.style, {
             padding: '10px 14px 6px', fontWeight: '600', fontSize: '14px',

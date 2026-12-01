@@ -290,16 +290,35 @@ export class Renderer {
             this._canvasFormat = entry.getPreferredCanvasFormat();
 
             if (!Renderer._sharedDevicePromise) {
-                Renderer._sharedDevicePromise = (async () => {
+                const pending = (async () => {
                     const adapter = await entry.requestAdapter();
                     if (adapter === null) return null;
-                    return adapter.requestDevice();
+                    const device = await adapter.requestDevice();
+                    device.lost?.then(() => {
+                        if (Renderer._sharedDevicePromise === pending) {
+                            Renderer._sharedDevicePromise = null;
+                        }
+                    });
+                    return device;
                 })();
+                Renderer._sharedDevicePromise = pending;
             }
 
-            const device = await Renderer._sharedDevicePromise;
+            const currentPromise = Renderer._sharedDevicePromise;
+            let device: GPUDevice | null;
+            try {
+                device = await currentPromise;
+            } catch (e) {
+                if (Renderer._sharedDevicePromise === currentPromise) {
+                    Renderer._sharedDevicePromise = null;
+                }
+                console.error(e);
+                return false;
+            }
             if (device === null) {
-                Renderer._sharedDevicePromise = null;
+                if (Renderer._sharedDevicePromise === currentPromise) {
+                    Renderer._sharedDevicePromise = null;
+                }
                 return false;
             }
 

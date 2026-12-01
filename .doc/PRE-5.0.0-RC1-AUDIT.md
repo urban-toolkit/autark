@@ -4,9 +4,11 @@
 
 **Date:** November 29, 2026 (follow-up codebase verification added November 30, 2026).
 
-**Decision:** **All Must-fix RC blockers (including R2) are resolved.** Remaining work below consists of *Should fix before broad 5.0.0 exposure* findings (`R8`, `R10`, `R14`–`R15`) and held PRs (`#150`–`#152`).
+**Decision:** **All Must-fix RC blockers (including R2) are resolved.** Remaining work below consists of *Should fix before broad 5.0.0 exposure* findings (`R8`, `R10`, `R15`) and held PRs (`#150`–`#152`).
 
 **Maintenance:** Resolved findings and merged PRs have been removed from the outstanding work below. Original finding IDs are retained; the verification results describe the original audit unless stated otherwise.
+
+**Map lifecycle & GPU recovery follow-up (R14):** Cleared `Renderer._sharedDevicePromise` on rejection and `device.lost`, guarded `AutkMap.init()` after `await` and marked `_isDestroyed = true` at the start of `destroy()`, cancelled/guarded in-flight picking and terrain readbacks, rolled back origin and layer registration on failed `loadCollection()`/`createLayer()`, cleared hover unconditionally in `removeLayer()`, and scoped `AutkMapUi` DOM IDs per instance.
 
 **Plot lifecycle & domains follow-up (R7):** Added atomic rollback and stale hover cleanup in `updateCollection()` (with updated JSDoc), detached host `div` hover listeners and cancelled queued resize `rAF` frames on `destroy()`, cleared `_annotationLayout` and preserved user-configured transform options in `RegisteredPlot`, preserved local series-scoped selection across resize, hardened `linechart` (`NaN`), `scatterplot` (empty), and `barchart` (negative) domains, and honored `style.radius` in `cumulativechart`, `densitychart`, and `radar`.
 
@@ -86,21 +88,6 @@ A full compiler-API audit of all five source packages found the same pattern acr
 **Recommendation:** distinguish harmless no-ops (e.g. removing an already removed object) from failed explicit loads/updates. Define one documented error vocabulary and consistent error signaling for related operations, with a migration plan for changed map semantics. Do not mechanically make every method async or every operation return the same type.
 
 **Acceptance:** negative consumer tests assert return/error and state-preservation contracts, not just console output.
-
-### R14 — `AutkMap` GPU device singleton poisoning and teardown races
-
-**Evidence:**
-
-- **Poisoned WebGPU device cache:** `autk-map/src/renderer.ts:283–313` caches `Renderer._sharedDevicePromise` statically with no `device.lost` handler (unlike `autk-compute/src/device-manager.ts:50–55`) and never resets `Renderer._sharedDevicePromise = null` in its `catch` block (`:307–310`). One GPU device loss or transient acquisition failure permanently breaks all future `AutkMap` instances on the page.
-- **`destroy()` during in-flight `init()`:** `autk-map/src/map.ts:310–329` checks `if (this._isDestroyed) return;` before `await this._renderer.init()`, not after. Fast unmount (e.g., React StrictMode) marks `_isDestroyed = true`, then `init()` resumes and permanently leaks GPU textures, capture-phase `document`/`window` event listeners, UI DOM nodes, and a `ResizeObserver`.
-- **Unhandled rejection & post-destroy mutation in picking:** `autk-map/src/map-picking.ts:170–192` chains `.then(...).finally(...)` on `readPickingResults()` with no `.catch()`, causing an unhandled promise rejection when `map.destroy()` destroys the readback buffer mid-`mapAsync`. Click resolution also lacks `_isDestroyed` / removed-layer checks, and `destroy()` never clears `this._picking.cachedPick` or `this._layerManager`. Similarly, `TerrainRenderer` (`renderer-terrain.ts:838–881`) lacks a `destroyed` guard for in-flight readbacks.
-- **Reentrancy, stale hover, partial-load state, and DOM ID collisions:** `map.ts:1565–1597` sets `_isDestroyed = true` *after* `resetHover()` synchronously emits `MapEvent.HOVER`; `removeLayer()` (`:1143`) skips `resetHover()` when hover was set via `setHover()` without `isHover: true`; `loadCollection()` (`:361–363`) locks the map origin before validating inputs; `createLayer()` (`:1980–1988`) does not roll back `addLayer()` if `createPipeline()` throws; `map-ui.ts:377–501` assigns static DOM IDs (`autkMapUi`, `autkMapLegend`, etc.) that collide when multiple maps coexist on one page.
-
-**Impact:** applications using multi-map dashboards, SPA route transitions, React StrictMode, or recovering from GPU resets can suffer permanent leaks, unhandled rejections, or unrecoverable map initialization failures.
-
-**Recommendation:** clear `Renderer._sharedDevicePromise` on both `device.lost` and rejection; re-check `_isDestroyed` after `await` in `init()` and set `_isDestroyed = true` at the start of `destroy()`; handle readback cancellation in `MapPickingController` and `TerrainRenderer`; validate before locking map origin or committing layers; and scope `AutkMapUi` element IDs per instance.
-
-**Acceptance:** unit/browser regressions cover GPU device loss recovery, `destroy()` called mid-`init()` and mid-pick, failed `loadCollection()`/`createLayer()` rollback, and two concurrent `AutkMap` instances on one page.
 
 ### R15 — Minor `autk-core` CRS edge cases, worker global assumptions, and doc drift
 

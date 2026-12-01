@@ -202,6 +202,7 @@ export class TerrainRenderer {
     private latestReducedBounds: [number, number, number, number] | null = null;
     /** Whether a visible-bounds readback has been requested but not consumed. */
     private boundsReadbackPending = false;
+    private destroyed = false;
     /** Whether the readback buffer is currently mapped or awaiting mapping. */
     private boundsReadbackInFlight = false;
     /** Whether a frame drew while a readback was in flight, so the bounds of its own view were never read back. */
@@ -836,6 +837,9 @@ export class TerrainRenderer {
      * terrain.resolveVisibleBoundsReadback(() => map.requestRender());
      */
     resolveVisibleBoundsReadback(requestRender?: () => void): void {
+        if (this.destroyed) {
+            return;
+        }
         if (this.boundsReadbackInFlight) {
             // This frame could not queue its own copy, so the readback in flight describes an older view.
             this.boundsReadbackSkipped = true;
@@ -848,6 +852,10 @@ export class TerrainRenderer {
         this.boundsReadbackPending = false;
         this.boundsReadbackInFlight = true;
         this.reduceReadback.mapAsync(GPUMapMode.READ).then(() => {
+            if (this.destroyed) {
+                this.boundsReadbackInFlight = false;
+                return;
+            }
             const values = new Float32Array(this.reduceReadback.getMappedRange().slice(0));
             this.reduceReadback.unmap();
             this.boundsReadbackInFlight = false;
@@ -871,12 +879,14 @@ export class TerrainRenderer {
             }
 
             // Every frame queues a readback, so requesting a frame after each one would redraw forever.
-            if (changed || skipped) {
+            if (!this.destroyed && (changed || skipped)) {
                 requestRender?.();
             }
         }).catch((error: unknown) => {
             this.boundsReadbackInFlight = false;
-            console.warn('Terrain visible bounds readback failed:', error);
+            if (!this.destroyed) {
+                console.warn('Terrain visible bounds readback failed:', error);
+            }
         });
     }
 
@@ -931,6 +941,10 @@ export class TerrainRenderer {
      * terrain.destroy();
      */
     destroy(): void {
+        this.destroyed = true;
+        this.boundsReadbackPending = false;
+        this.boundsReadbackInFlight = false;
+        this.boundsReadbackSkipped = false;
         this.surfaceMesh?.vertexBuffer.destroy();
         this.surfaceMesh?.indexBuffer.destroy();
         this.surfaceMesh?.lineIndexBuffer.destroy();

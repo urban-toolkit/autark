@@ -313,6 +313,10 @@ export class AutkMap {
         }
 
         await this._renderer.init();
+        if (this._isDestroyed) {
+            this._renderer.destroy();
+            return;
+        }
 
         this._keyEvents.bindEvents();
         this._mouseEvents.bindEvents();
@@ -352,62 +356,71 @@ export class AutkMap {
     loadCollection(id: string, { collection, sourceCrs, type = null, property, loadConfig }: LoadCollectionParams): void {
         const sType = type ?? this.inferCollectionLayerType(collection, id);
         if (!sType) { return; }
+        if (sType === 'raster' && typeof property !== 'string' && !isRgbBands(property)) {
+            console.error(`Layer "${id}": a band path string, or three band paths for RGB, is required for raster layers.`);
+            return;
+        }
+        if (sType === 'tiles') {
+            console.error(`Layer "${id}": tile layers are loaded with loadTiles(), not loadCollection().`);
+            return;
+        }
+        const validTypes = new Set(['surface', 'water', 'parks', 'polygons', 'roads', 'polylines', 'points', 'buildings', 'raster']);
+        if (!validTypes.has(sType)) {
+            console.error(`Collection of layer ${id} has an unknown layer type: ${sType}.`);
+            return;
+        }
         if (sourceCrs !== undefined) {
             if (sType === 'raster' && sourceCrs !== this._workspaceCrs) {
                 throw new Error('Raster collections must already use the workspace CRS; reproject rasters with AutkDb.');
             }
             collection = reprojectFeatureCollection(collection, sourceCrs, this._workspaceCrs);
         }
-        if (!this.layerManager.hasOrigin) {
+        const initializedOrigin = !this.layerManager.hasOrigin;
+        if (initializedOrigin) {
             this.layerManager.initializeOrigin(collection);
         }
 
-        switch (sType) {
-            case 'surface':
-            case 'water':
-            case 'parks':
-            case 'polygons':
-                this.createPolygonsLayer(id, collection as FeatureCollection, sType, typeof property === 'string' ? property : undefined);
-                break;
+        try {
+            switch (sType) {
+                case 'surface':
+                case 'water':
+                case 'parks':
+                case 'polygons':
+                    this.createPolygonsLayer(id, collection as FeatureCollection, sType, typeof property === 'string' ? property : undefined);
+                    break;
 
-            case 'roads':
-            case 'polylines': {
-                this.createPolylinesLayer(
-                    id,
-                    collection as FeatureCollection,
-                    sType,
-                    typeof property === 'string' ? property : undefined,
-                );
-                break;
-            }
-            case 'points':
-                this.createPointsLayer(id, collection as FeatureCollection, sType, typeof property === 'string' ? property : undefined);
-                break;
-
-            case 'buildings':
-                this.createBuildingsLayer(
-                    id,
-                    collection as FeatureCollection,
-                    typeof property === 'string' ? property : undefined,
-                    loadConfig?.buildingsZeroHeight,
-                );
-                break;
-
-            case 'raster':
-                if (typeof property !== 'string' && !isRgbBands(property)) {
-                    console.error(`Layer "${id}": a band path string, or three band paths for RGB, is required for raster layers.`);
-                    return;
+                case 'roads':
+                case 'polylines': {
+                    this.createPolylinesLayer(
+                        id,
+                        collection as FeatureCollection,
+                        sType,
+                        typeof property === 'string' ? property : undefined,
+                    );
+                    break;
                 }
-                this.createRasterLayer(id, collection, property, loadConfig?.rgbRange);
-                break;
+                case 'points':
+                    this.createPointsLayer(id, collection as FeatureCollection, sType, typeof property === 'string' ? property : undefined);
+                    break;
 
-            case 'tiles':
-                console.error(`Layer "${id}": tile layers are loaded with loadTiles(), not loadCollection().`);
-                return;
+                case 'buildings':
+                    this.createBuildingsLayer(
+                        id,
+                        collection as FeatureCollection,
+                        typeof property === 'string' ? property : undefined,
+                        loadConfig?.buildingsZeroHeight,
+                    );
+                    break;
 
-            default:
-                console.error(`Collection of layer ${id} has an unknown layer type: ${sType}.`);
-                break;
+                case 'raster':
+                    this.createRasterLayer(id, collection, property!, loadConfig?.rgbRange);
+                    break;
+            }
+        } catch (error) {
+            if (initializedOrigin && this.layerManager.layers.length === 0) {
+                this.layerManager.resetOrigin();
+            }
+            throw error;
         }
 
         this._ui.refreshLayerList();
@@ -1142,7 +1155,7 @@ export class AutkMap {
      */
     removeLayer(id: string): void {
         const removed = this._layerManager.searchByLayerId(id) !== null;
-        if (removed && this.tracksHover) this.resetHover();
+        if (removed) this.resetHover();
         if (this.tooltip?.layerId === id) this.tooltip = null;
         this._layerManager.removeLayerById(id);
         if (removed) this._picking.invalidatePickCache();
@@ -1566,6 +1579,7 @@ export class AutkMap {
         if (this._isDestroyed) {
             return;
         }
+        this._isDestroyed = true;
 
         if (this._animationFrameId !== null) {
             cancelAnimationFrame(this._animationFrameId);
@@ -1574,7 +1588,8 @@ export class AutkMap {
 
         this._keyEvents.destroyEvents();
         this._mouseEvents.destroyEvents();
-        this.resetHover()
+        this.resetHover();
+        this._picking.destroy();
         this._resizeEvents.destroyEvents();
         this._terrainRenderPath?.destroy();
         this._terrainRenderPath = null;
@@ -1588,12 +1603,11 @@ export class AutkMap {
             layer.setChangeListener(null);
             layer.destroy();
         });
+        this._layerManager.clear();
 
         this._ui.destroy();
         PipelineBuildingSSAO.releaseSharedState(this._renderer);
         this._renderer.destroy();
-
-        this._isDestroyed = true;
     }
 
     /**
@@ -1980,7 +1994,13 @@ export class AutkMap {
     private createLayer(layerInfo: LayerInfo, layerRenderInfo: LayerRenderInfo, layerData: LayerData) {
         const layer = this._layerManager.addLayer(layerInfo, layerRenderInfo, layerData);
         if (layer) {
-            layer.createPipeline(this._renderer);
+            try {
+                layer.createPipeline(this._renderer);
+            } catch (error) {
+                this._layerManager.removeLayerById(layerInfo.id);
+                layer.destroy();
+                throw error;
+            }
             // Every later data, render-state, highlight or skip change marks the layer dirty and requests a frame.
             layer.setChangeListener(() => this.requestRender());
             this.requestRender();

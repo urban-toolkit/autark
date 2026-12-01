@@ -87,6 +87,20 @@ export class LayerManager {
         this._bounds = box ? [box.minLon, box.minLat, box.maxLon, box.maxLat] : undefined;
     }
 
+    /** Resets the shared scene origin and bounds (used on failed initial loads or teardown). */
+    resetOrigin(): void {
+        this._origin = undefined;
+        this._bounds = undefined;
+    }
+
+    /** Clears all registered layers and resets scene origin metadata. */
+    clear(): void {
+        this._layers = [];
+        this._added = [];
+        this._order = [];
+        this.resetOrigin();
+    }
+
     /**
      * Creates, registers, and reorders a layer based on `layerInfo.typeLayer`.
      *

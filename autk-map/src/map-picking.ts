@@ -45,6 +45,7 @@ export type PendingPick = {
  * common state transition from requested pick to emitted selection.
  */
 export class MapPickingController {
+    private destroyed = false;
     private hoverRequest: PendingPick | null = null;
     private hoverInFlight = false;
     private cachedPick?: {
@@ -57,7 +58,16 @@ export class MapPickingController {
         view: number[];
     };
 
+    /** Marks the controller destroyed and releases any cached picking state. */
+    destroy(): void {
+        this.destroyed = true;
+        this.hoverRequest = null;
+        this.hoverInFlight = false;
+        this.cachedPick = undefined;
+    }
+
     queueHover(request: PendingPick | null): void {
+        if (this.destroyed) return;
         this.hoverRequest = request;
         if (request && !this.hoverInFlight) this.requestRender();
     }
@@ -168,14 +178,16 @@ export class MapPickingController {
      * picking.resolvePickingReadback(pendingPick, slot);
      */
     resolvePickingReadback(pendingPick: PendingPick | null, pickReadbackSlot: number | null): void {
-        if (pickReadbackSlot === null || !pendingPick) {
+        if (this.destroyed || pickReadbackSlot === null || !pendingPick) {
             return;
         }
 
         if (pendingPick.onHover) this.hoverInFlight = true;
         this.renderer.readPickingResults(pickReadbackSlot, 1).then((ids) => {
+            if (this.destroyed) return;
             const id = ids[0] ?? -1;
             const { layer, pickableLayer, onHover } = pendingPick;
+            if (this.layerManager.searchByLayerId(layer.layerInfo.id) !== layer) return;
             if (onHover) {
                 onHover(id >= 0 ? id : null);
                 return;
@@ -185,9 +197,11 @@ export class MapPickingController {
             else layer.setSelection([]);
             const payload = { selection: pickableLayer.highlightedIds, layerId: layer.layerInfo.id };
             this.mapEvents.emit(MapEvent.CLICK, payload);
+        }).catch(() => {
+            // Readback buffer may be destroyed mid-mapAsync during teardown or resize.
         }).finally(() => {
             if (pendingPick.onHover) this.hoverInFlight = false;
-            if (this.hoverRequest && !this.hoverInFlight) this.requestRender();
+            if (!this.destroyed && this.hoverRequest && !this.hoverInFlight) this.requestRender();
         });
     }
 }
