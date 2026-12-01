@@ -351,23 +351,19 @@ export class AutkMap {
      * @param params.loadConfig Optional geometry-building configuration applied while loading.
      * @param params.property Optional value extractor applied immediately as the initial thematic mapping.
      * @param params.sourceCrs Input vector CRS; omitted means coordinates already use the workspace CRS.
-     * @throws If reprojection is unsupported or coordinates are invalid. Other loading errors are logged.
+     * @throws If the layer type cannot be inferred or is invalid, the layer id already exists, reprojection or coordinates are invalid, geometry construction fails, or initial thematic/raster loading fails.
      */
     loadCollection(id: string, { collection, sourceCrs, type = null, property, loadConfig }: LoadCollectionParams): void {
         const sType = type ?? this.inferCollectionLayerType(collection, id);
-        if (!sType) { return; }
         if (sType === 'raster' && typeof property !== 'string' && !isRgbBands(property)) {
-            console.error(`Layer "${id}": a band path string, or three band paths for RGB, is required for raster layers.`);
-            return;
+            throw new Error(`Layer "${id}": a band path string, or three band paths for RGB, is required for raster layers.`);
         }
         if (sType === 'tiles') {
-            console.error(`Layer "${id}": tile layers are loaded with loadTiles(), not loadCollection().`);
-            return;
+            throw new Error(`Layer "${id}": tile layers are loaded with loadTiles(), not loadCollection().`);
         }
         const validTypes = new Set(['surface', 'water', 'parks', 'polygons', 'roads', 'polylines', 'points', 'buildings', 'raster']);
         if (!validTypes.has(sType)) {
-            console.error(`Collection of layer ${id} has an unknown layer type: ${sType}.`);
-            return;
+            throw new Error(`Collection of layer ${id} has an unknown layer type: ${sType}.`);
         }
         if (sourceCrs !== undefined) {
             if (sType === 'raster' && sourceCrs !== this._workspaceCrs) {
@@ -481,7 +477,7 @@ export class AutkMap {
      *
      * @param id Unique layer identifier.
      * @param params Tile source and options.
-     * @throws Never throws. Errors, such as an invalid source, are logged to the console.
+     * @throws If the map origin is not initialized, the layer id already exists, the tile source/options are invalid, or GPU pipeline setup fails.
      * @example
      * map.setView({ center: { latitude: 40.7831, longitude: -73.9712 }, zoom: 12 });
      * map.loadTiles('imagery', { source: TILE_SOURCES.esriWorldImagery });
@@ -502,15 +498,18 @@ export class AutkMap {
         let layer: TileLayer | null = null;
         try {
             const crs = this._workspaceCrs;
-            if (!this._layerManager.hasOrigin) throw new Error('Set the view before loading tiles on an empty map.');
+            if (!this._layerManager.hasOrigin) {
+                throw new Error(`Layer "${id}": set the view before loading tiles on an empty map.`);
+            }
             layer = this._layerManager.addTileLayer(layerInfo, layerRenderInfo, { source, crs, maxCachedTiles, zoomBias, maxTiles });
-            if (!layer) { return; }
+            if (!layer) {
+                throw new Error(`Layer "${id}" already exists.`);
+            }
             layer.createPipeline(this._renderer);
-                layer.setChangeListener(() => this.requestRender());
+            layer.setChangeListener(() => this.requestRender());
         } catch (error) {
             if (layer) this._layerManager.removeLayerById(id);
-            console.error(`Layer "${id}": ${(error as Error).message}`);
-            return;
+            throw error;
         }
 
         this._ui.refreshLayerList();
@@ -563,22 +562,26 @@ export class AutkMap {
      * collection expose feature ids, matching is done by `feature.id`; otherwise
      * the update falls back to the original feature index order.
      *
-     * For raster layers the raster texture is rebuilt from `property`.
-     *
      * @param id Layer identifier.
      * @param params Update parameters.
      * @param params.collection Source feature collection.
      * @param params.property Dot-path accessor resolved from each feature.
-     * @throws Never throws. Errors are logged to the console.
+     * @throws If the layer does not exist, does not support thematic updates, the collection is empty, feature ids are duplicated, or thematic values cannot be matched to layer components.
      */
     updateThematic(id: string, { collection, property }: UpdateThematicParams): void {
         const layer = this._layerManager.searchByLayerId(id) as VectorLayer | SpriteLayer | null;
 
-        if (!layer) { return; }
-        if (layer.layerInfo.typeLayer === 'raster' || layer.layerInfo.typeLayer === 'tiles') { return; };
+        if (!layer) {
+            throw new Error(`Layer "${id}" not found.`);
+        }
+        if (layer.layerInfo.typeLayer === 'raster' || layer.layerInfo.typeLayer === 'tiles') {
+            throw new Error(`Layer "${id}": thematic updates are not supported for ${layer.layerInfo.typeLayer} layers.`);
+        }
 
         const features = collection.features;
-        if (features.length === 0) { return; }
+        if (features.length === 0) {
+            throw new Error(`Layer "${id}": cannot update thematic values from an empty collection.`);
+        }
 
         const components = layer.components;
         if (components.length === 0) { return; }
@@ -611,22 +614,20 @@ export class AutkMap {
             && features.every((feature) => feature.id !== undefined);
         const thematicByFeatureId = canMatchById ? new Map<string | number, LayerThematic>() : null;
 
-        const storeThematicValue = (featureIndex: number, value: number, valid: number): boolean => {
+        const storeThematicValue = (featureIndex: number, value: number, valid: number): void => {
             const thematic = { value, valid };
             thematicByFeatureIndex[featureIndex] = thematic;
 
             if (!thematicByFeatureId) {
-                return true;
+                return;
             }
 
             const featureId = features[featureIndex].id as string | number;
             if (thematicByFeatureId.has(featureId)) {
-                console.error(`Layer '${id}': duplicate feature id '${featureId}' prevents thematic matching.`);
-                return false;
+                throw new Error(`Layer '${id}': duplicate feature id '${featureId}' prevents thematic matching.`);
             }
 
             thematicByFeatureId.set(featureId, thematic);
-            return true;
         };
 
         if (dataType === 'number') {
@@ -652,11 +653,10 @@ export class AutkMap {
             for (let featureIndex = 0; featureIndex < rawValues.length; featureIndex++) {
                 const rawValue = rawValues[featureIndex];
                 const categoryIndex = categories && rawValue !== undefined ? categories.indexOf(String(rawValue)) : -1;
-                const stored = categories
-                    ? storeThematicValue(featureIndex, Math.max(categoryIndex, 0), categoryIndex >= 0 ? 1 : 0)
-                    : storeThematicValue(featureIndex, rawValue ?? 0, rawValue === undefined ? 0 : 1);
-                if (!stored) {
-                    return;
+                if (categories) {
+                    storeThematicValue(featureIndex, Math.max(categoryIndex, 0), categoryIndex >= 0 ? 1 : 0);
+                } else {
+                    storeThematicValue(featureIndex, rawValue ?? 0, rawValue === undefined ? 0 : 1);
                 }
             }
         }
@@ -679,9 +679,7 @@ export class AutkMap {
                 const rawValue = rawValues[featureIndex];
                 const categoryIndex = rawValue === undefined ? 0 : categoricalDomain.indexOf(rawValue);
                 const isValid = rawValue !== undefined && categoryIndex >= 0 ? 1 : 0;
-                if (!storeThematicValue(featureIndex, categoryIndex >= 0 ? categoryIndex : 0, isValid)) {
-                    return;
-                }
+                storeThematicValue(featureIndex, categoryIndex >= 0 ? categoryIndex : 0, isValid);
             }
         }
 
@@ -692,10 +690,9 @@ export class AutkMap {
             for (const component of components) {
                 const thematic = thematicByFeatureId.get(component.featureId as string | number);
                 if (!thematic) {
-                    console.error(
+                    throw new Error(
                         `Layer '${id}': missing thematic value for feature id '${String(component.featureId)}'.`
                     );
-                    return;
                 }
                 thematicData.push(thematic);
             }
@@ -703,17 +700,16 @@ export class AutkMap {
             for (const component of components) {
                 const thematic = thematicByFeatureIndex[component.featureIndex];
                 if (!thematic) {
-                    console.error(
+                    throw new Error(
                         `Layer '${id}': missing thematic value for source feature index ${component.featureIndex}.`
                     );
-                    return;
                 }
                 thematicData.push(thematic);
             }
         }
 
         if (!layer.loadThematic(thematicData)) {
-            return;
+            throw new Error(`Layer '${id}': failed to load thematic data.`);
         }
         (this._thematicSources ??= new WeakMap()).set(layer, { collection, property });
 
@@ -759,21 +755,24 @@ export class AutkMap {
      * @param params.property Dot-path accessor for a flat raster band array on feature properties, or three accessors (red, green, blue) to draw an RGB image.
      * @param params.transferFunction Optional opacity transfer-function configuration. Ignored for RGB.
      * @param params.rgbRange Optional band values mapped to 0 and 255 for RGB.
-     * @throws Never throws. Errors are logged to the console.
+     * @throws If the layer does not exist, is not a raster layer, or the raster payload/bands/dimensions/range are invalid. Existing raster state is preserved on error.
      */
     updateRaster(id: string, { collection, property, transferFunction, rgbRange }: UpdateRasterParams): void {
         const layer = this._layerManager.searchByLayerId(id);
-        if (!layer || layer.layerInfo.typeLayer !== 'raster') { return; }
+        if (!layer) {
+            throw new Error(`Layer "${id}" not found.`);
+        }
+        if (layer.layerInfo.typeLayer !== 'raster') {
+            throw new Error(`Layer "${id}": raster updates require a raster layer (got '${layer.layerInfo.typeLayer}').`);
+        }
 
         if (collection.features.length === 0) {
-            console.warn(`Raster update skipped for layer '${id}': empty collection.`);
-            return;
+            throw new Error(`Layer "${id}": raster update failed because the collection is empty.`);
         }
 
         const props = collection.features[0].properties;
         if (!props) {
-            console.warn(`Raster update skipped for layer '${id}': invalid raster payload.`);
-            return;
+            throw new Error(`Layer "${id}": raster update failed because feature properties are missing.`);
         }
 
         if (isRgbBands(property)) {
@@ -782,21 +781,18 @@ export class AutkMap {
         }
 
         if (typeof property !== 'string') {
-            console.warn(`Raster update skipped for layer '${id}': expected a band path or three RGB band paths.`);
-            return;
+            throw new Error(`Layer "${id}": raster update expected a band path or three RGB band paths.`);
         }
         const rasterValues = toFloat32Band(valueAtPath(props, property));
 
         if (!rasterValues || rasterValues.length === 0) {
-            console.warn(`Raster update skipped for layer '${id}': invalid raster band '${property}'.`);
-            return;
+            throw new Error(`Layer "${id}": invalid raster band '${property}'.`);
         }
 
         const rasterLayer = layer as RasterLayer;
         const expected = rasterLayer.rasterResX * rasterLayer.rasterResY;
         if (rasterValues.length !== expected) {
-            console.warn(`Raster update skipped for layer '${id}': expected ${expected} samples for ${rasterLayer.rasterResX}x${rasterLayer.rasterResY} pixels (got ${rasterValues.length}).`);
-            return;
+            throw new Error(`Layer "${id}": expected ${expected} samples for ${rasterLayer.rasterResX}x${rasterLayer.rasterResY} pixels (got ${rasterValues.length}).`);
         }
         const config = layer.layerRenderInfo.colormap.config;
         const band = Array.isArray(props.bands) ? props.bands.find((entry: unknown) =>
@@ -831,11 +827,11 @@ export class AutkMap {
      * not apply.
      *
      * @param layer Target raster layer.
-     * @param id Layer identifier, used in warnings.
+     * @param id Layer identifier, used in error messages.
      * @param props Feature properties holding the band arrays.
      * @param bands Dot-path accessors for the red, green and blue bands.
      * @param range Optional band values mapped to 0 and 255.
-     * @returns Nothing. A warning is logged and the layer is left unchanged when a band is missing or the lengths differ.
+     * @throws If a band is missing, band lengths differ, grid dimensions do not match, or the RGB range is invalid. The layer is left unchanged on error.
      */
     private updateRgbRaster(
         layer: RasterLayer,
@@ -847,17 +843,11 @@ export class AutkMap {
         const values = bands.map((band) => toFloat32Band(valueAtPath(props, band)));
         const missing = bands.filter((_, i) => !values[i] || values[i]!.length === 0);
         if (missing.length > 0) {
-            console.warn(`Raster update skipped for layer '${id}': invalid raster band(s) ${missing.map((band) => `'${band}'`).join(', ')}.`);
-            return;
+            throw new Error(`Layer "${id}": invalid raster band(s) ${missing.map((band) => `'${band}'`).join(', ')}.`);
         }
 
-        try {
-            const source = values as [Float32Array, Float32Array, Float32Array];
-            layer.loadRgbRaster(composeRgbRaster(source, range), source);
-        } catch (error) {
-            console.warn(`Raster update skipped for layer '${id}': ${(error as Error).message}`);
-            return;
-        }
+        const source = values as [Float32Array, Float32Array, Float32Array];
+        layer.loadRgbRaster(composeRgbRaster(source, range), source);
         layer.makeLayerDataDirty();
         this._ui.refreshLegend(layer);
         this._ui.refreshLayerList();
@@ -871,11 +861,13 @@ export class AutkMap {
      * @returns Nothing. The target layer render configuration is updated in place.
      * A custom categorical palette on an RGB raster decodes the original RGB values once.
      * Later palette updates recolor the decoded classes.
-     * @throws If the custom palette, its domain, or RGB decoding is invalid. Unknown layers are silently ignored.
+     * @throws If the layer does not exist, or if the custom palette, its domain, or RGB decoding is invalid.
      */
     updateColorMap(id: string, { colorMap }: UpdateColorMapParams): void {
         const layer = this._layerManager.searchByLayerId(id);
-        if (!layer) { return; }
+        if (!layer) {
+            throw new Error(`Layer "${id}" not found.`);
+        }
         const rgb = layer.layerInfo.typeLayer === 'raster' && (layer as RasterLayer).rasterMode === 'rgb';
         if (rgb && colorMap.type !== 'categorical') { return; }
         if (layer.layerInfo.typeLayer === 'tiles') { return; }
@@ -1093,11 +1085,13 @@ export class AutkMap {
      * @param params Render update parameters.
      * @param params.renderInfo Render properties to update.
      * @returns Nothing. The target layer render state is updated in place.
-     * @throws Never throws. Unknown layers are silently ignored.
+     * @throws If the layer does not exist.
      */
     updateRenderInfo(id: string, params: UpdateRenderInfoParams | Partial<LayerRenderInfo>): void {
         const layer = this._layerManager.searchByLayerId(id);
-        if (!layer) { return; }
+        if (!layer) {
+            throw new Error(`Layer "${id}" not found.`);
+        }
 
         const info = 'renderInfo' in params ? params.renderInfo : params;
 
@@ -1613,14 +1607,15 @@ export class AutkMap {
     /**
      * Infers a layer type from a homogeneous collection of vector geometries.
      *
-     * Returns `null` when the collection is empty, contains only null geometries,
+     * Throws when the collection is empty, contains only null geometries,
      * or mixes multiple geometry families that require an explicit layer type.
      *
      * @param collection Source feature collection to inspect.
      * @param layerId Layer identifier used in diagnostics.
-     * @returns Inferred layer family, or `null` when inference fails.
+     * @returns Inferred layer family.
+     * @throws If the collection is empty, geometry-less, or mixes multiple geometry families.
      */
-    private inferCollectionLayerType(collection: FeatureCollection<Geometry | null>, layerId: string): LayerType | null {
+    private inferCollectionLayerType(collection: FeatureCollection<Geometry | null>, layerId: string): LayerType {
         const families = new Set<Extract<LayerType, 'points' | 'polygons' | 'polylines'>>();
         const visitGeometry = (geometry: Geometry | null, featureIndex: number): void => {
             if (!geometry) {
@@ -1642,10 +1637,9 @@ export class AutkMap {
             const feature = collection.features[index];
             visitGeometry(feature.geometry, index);
             if (families.size > 1) {
-                console.error(
+                throw new Error(
                     `Layer "${layerId}": cannot infer layer type from mixed geometry families. Pass an explicit type or split the collection.`
                 );
-                return null;
             }
         }
 
@@ -1654,8 +1648,7 @@ export class AutkMap {
             return family;
         }
 
-        console.error(`Layer "${layerId}": cannot infer layer type from an empty or geometry-less collection.`);
-        return null;
+        throw new Error(`Layer "${layerId}": cannot infer layer type from an empty or geometry-less collection.`);
     }
 
     /**
@@ -1743,20 +1736,18 @@ export class AutkMap {
 
         const layerMesh = TriangulatorPolygons.buildMesh(geojson, this.layerManager.origin);
         if (layerMesh[0].length === 0 || layerMesh[1].length === 0) {
-            console.error(
+            throw new Error(
                 `Layer "${layerName}" was not created: its ${geojson.features.length} feature(s) gave an empty ${typeLayer} mesh. ` +
                 'Check that the collection has features with polygon or line geometry. A table loaded after the first one ' +
                 "can also be clipped to nothing by the workspace extent, which the first geometry table sets (see AutkDb)."
             );
-            return;
         }
 
         let layerBorder: [LayerData['border'], LayerData['borderComponents']];
         if (typeLayer === 'polygons') {
             layerBorder = TriangulatorPolygons.buildBorder(geojson, this.layerManager.origin);
             if (!layerBorder[0] || !layerBorder[1] || layerBorder[0].length === 0 || layerBorder[1].length === 0) {
-                console.error(`Layer "${layerName}" was not created: its ${geojson.features.length} feature(s) gave an empty border mesh.`);
-                return;
+                throw new Error(`Layer "${layerName}" was not created: its ${geojson.features.length} feature(s) gave an empty border mesh.`);
             }
         } else {
             layerBorder = [[], []];
@@ -1778,7 +1769,12 @@ export class AutkMap {
         this.createLayer(layerInfo, layerRenderInfo, layerData);
 
         if (property) {
-            this.updateThematic(layerName, { collection: geojson, property  });
+            try {
+                this.updateThematic(layerName, { collection: geojson, property });
+            } catch (error) {
+                this._layerManager.removeLayerById(layerName);
+                throw error;
+            }
         }
     }
 
@@ -1807,8 +1803,7 @@ export class AutkMap {
 
         const lines = PolylineBuilder.build(geojson, this.layerManager.origin);
         if (lines.geometry.length === 0 || lines.components.length === 0) {
-            console.error('Invalid Polyline Layer.');
-            return;
+            throw new Error(`Layer "${layerName}" was not created: its ${geojson.features.length} feature(s) gave an empty ${typeLayer} mesh.`);
         }
         if (typeLayer === 'roads') {
             layerRenderInfo.polylinesWidthByComponent = new Float32Array(lines.components.map(component =>
@@ -1833,7 +1828,12 @@ export class AutkMap {
         this.createLayer(layerInfo, layerRenderInfo, layerData);
 
         if (property) {
-            this.updateThematic(layerName, { collection: geojson, property  });
+            try {
+                this.updateThematic(layerName, { collection: geojson, property });
+            } catch (error) {
+                this._layerManager.removeLayerById(layerName);
+                throw error;
+            }
         }
     }
 
@@ -1862,8 +1862,7 @@ export class AutkMap {
 
         const pointInstances = TriangulatorPoints.buildInstances(geojson, this.layerManager.origin);
         if (pointInstances.instances.length === 0 || pointInstances.components.length === 0) {
-            console.error('Invalid Points Layer.');
-            return;
+            throw new Error(`Layer "${layerName}" was not created: its ${geojson.features.length} feature(s) gave an empty points layer.`);
         }
 
         const layerData = {
@@ -1882,7 +1881,12 @@ export class AutkMap {
         this.createLayer(layerInfo, layerRenderInfo, layerData);
 
         if (property) {
-            this.updateThematic(layerName, { collection: geojson, property  });
+            try {
+                this.updateThematic(layerName, { collection: geojson, property });
+            } catch (error) {
+                this._layerManager.removeLayerById(layerName);
+                throw error;
+            }
         }
     }
 
@@ -1910,8 +1914,7 @@ export class AutkMap {
 
         const layerMesh = TriangulatorBuildings.buildMesh(geojson, this.layerManager.origin, buildingsZeroHeight);
         if (layerMesh[0].length === 0 || layerMesh[1].length === 0) {
-            console.error('Invalid Building Layer.');
-            return;
+            throw new Error(`Layer "${layerName}" was not created: its ${geojson.features.length} feature(s) gave an empty buildings mesh.`);
         }
 
         const layerData = {
@@ -1928,7 +1931,12 @@ export class AutkMap {
         this.createLayer(layerInfo, layerRenderInfo, layerData);
 
         if (property) {
-            this.updateThematic(layerName, { collection: geojson, property  });
+            try {
+                this.updateThematic(layerName, { collection: geojson, property });
+            } catch (error) {
+                this._layerManager.removeLayerById(layerName);
+                throw error;
+            }
         }
     }
 
@@ -1962,14 +1970,12 @@ export class AutkMap {
 
         const layerMesh = TriangulatorRaster.buildMesh(geotiff, this.layerManager.origin);
         if (layerMesh[0].length === 0 || layerMesh[1].length === 0) {
-            console.error('Invalid Feature Layer.');
-            return;
+            throw new Error(`Layer "${layerName}" was not created: invalid raster geometry.`);
         }
 
         const props = geotiff.features[0].properties;
         if (!props) {
-            console.error('GeoTIFF properties are missing.');
-            return;
+            throw new Error(`Layer "${layerName}" was not created: GeoTIFF properties are missing.`);
         }
 
         const layerData: LayerData = {
@@ -1980,7 +1986,12 @@ export class AutkMap {
         };
 
         this.createLayer(layerInfo, layerRenderInfo, layerData);
-        this.updateRaster(layerName, { collection: geotiff, property, rgbRange });
+        try {
+            this.updateRaster(layerName, { collection: geotiff, property, rgbRange });
+        } catch (error) {
+            this._layerManager.removeLayerById(layerName);
+            throw error;
+        }
     }
 
     /**
@@ -1990,21 +2001,23 @@ export class AutkMap {
      * @param layerRenderInfo Initial render configuration.
      * @param layerData Triangulated geometry/components payload.
      * @returns Nothing. The layer pipeline is created when layer registration succeeds.
+     * @throws If the layer id already exists or GPU pipeline creation fails.
      */
     private createLayer(layerInfo: LayerInfo, layerRenderInfo: LayerRenderInfo, layerData: LayerData) {
         const layer = this._layerManager.addLayer(layerInfo, layerRenderInfo, layerData);
-        if (layer) {
-            try {
-                layer.createPipeline(this._renderer);
-            } catch (error) {
-                this._layerManager.removeLayerById(layerInfo.id);
-                layer.destroy();
-                throw error;
-            }
-            // Every later data, render-state, highlight or skip change marks the layer dirty and requests a frame.
-            layer.setChangeListener(() => this.requestRender());
-            this.requestRender();
+        if (!layer) {
+            throw new Error(`Layer "${layerInfo.id}" already exists.`);
         }
+        try {
+            layer.createPipeline(this._renderer);
+        } catch (error) {
+            this._layerManager.removeLayerById(layerInfo.id);
+            layer.destroy();
+            throw error;
+        }
+        // Every later data, render-state, highlight or skip change marks the layer dirty and requests a frame.
+        layer.setChangeListener(() => this.requestRender());
+        this.requestRender();
     }
 
     /**

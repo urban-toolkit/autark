@@ -101,14 +101,14 @@ export async function runWebGpuCases() {
         assert(legend.style.visibility === 'visible', 'Returning to scalar did not restore the legend');
         checks.push('scalar/RGB/scalar pixels, legend state, and ignored RGB colormap updates');
 
-        const warn = console.warn;
-        let warnings = 0;
-        console.warn = () => { warnings++; };
+        let rejections = 0;
         try {
             map.updateRaster('image', { collection: { ...source, features: [{ ...source.features[0], properties: { r: [255], g: [0], b: [0] } }] }, property: ['r', 'g', 'b'] });
+        } catch { rejections++; }
+        try {
             map.updateRaster('image', { collection: source, property: ['r', 'g', 'b'], rgbRange: [255, 0] });
-        } finally { console.warn = warn; }
-        assert(warnings === 2 && layer.rasterMode === 'scalar' && legend.style.visibility === 'visible', 'Rejected update changed mode or legend');
+        } catch { rejections++; }
+        assert(rejections === 2 && layer.rasterMode === 'scalar' && legend.style.visibility === 'visible', 'Rejected update changed mode or legend');
         same(scalar, await pixels(), 'Rejected update changed displayed pixels');
         checks.push('wrong dimensions and invalid range preserve the displayed image');
 

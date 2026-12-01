@@ -4,9 +4,11 @@
 
 **Date:** November 29, 2026 (follow-up codebase verification added November 30, 2026).
 
-**Decision:** **All Must-fix RC blockers (including R2) are resolved.** Remaining work below consists of one *Should fix before broad 5.0.0 exposure* finding (`R10`) and held PRs (`#150`–`#152`).
+**Decision:** **All audit findings (including Must-fix RC blockers and R10) are resolved.** Remaining work below consists of the held PRs (`#150`–`#152`), 5.0.0 migration documentation, and final RC verification.
 
 **Maintenance:** Resolved findings and merged PRs have been removed from the outstanding work below. Original finding IDs are retained; the verification results describe the original audit unless stated otherwise.
+
+**Error-contract follow-up (R10):** Updated `AutkMap` explicit mutation methods (`loadCollection`, `loadTiles`, `updateThematic`, `updateRaster`, `updateRenderInfo`, and `updateColorMap`) to throw synchronous `Error`s on invalid inputs, duplicate IDs, or unknown target layers while rolling back/preserving existing map state, and kept `removeLayer('missing')` and repeated `destroy()` as silent idempotent no-ops. Added negative state-preservation tests in `autk-map/test/map-error-contracts.test.ts` and updated existing negative tests accordingly.
 
 **Minor cleanups follow-up (R15):** Bounded `geographicTransforms` with an LRU cap, registered `EPSG:3395` through `registerCrs()` for idempotency, enforced finiteness on fast-path CRS conversions and polar-safe inward stepping in `crsScaleAt()`, switched `autk-compute/src/device-manager.ts` from `window.setTimeout` to `globalThis.setTimeout`, enforced tile URL schemes and subdomain validation in `autk-map/src/tile-source.ts`, and updated `README.md` to reference `gallery/`.
 
@@ -63,18 +65,6 @@ Environment: Node **26.13.0**, npm **12.2.2**, macOS, Chrome **158.0.8127.37**, 
 
 The expected DuckDB `TopologyException` printed by the precision regression remained a passing negative test, not a failure. Browser/GPU coverage above is not an assertion that every map-specific GPU fixture or every gallery page was visually exercised during this audit.
 
-## Should fix before broad 5.0.0 exposure
-
-### R10 — Equivalent mutation failures use incompatible public contracts
-
-**Evidence:** map methods frequently return `void` and ignore/log invalid input: unknown layers in `updateRenderInfo()` (`map.ts:1085–1087`), tile-load exceptions (`476–499`), and malformed raster updates (`751–845`). DB loaders and compute runs reject promises; plot replacement/validation throws synchronously, sometimes contrary to documentation.
-
-**Impact:** applications cannot reliably implement uniform import/update error handling. A map load can fail without a return value/error that a caller can distinguish from success. An onError-only console message is not an application contract.
-
-**Recommendation:** distinguish harmless no-ops (e.g. removing an already removed object) from failed explicit loads/updates. Define one documented error vocabulary and consistent error signaling for related operations, with a migration plan for changed map semantics. Do not mechanically make every method async or every operation return the same type.
-
-**Acceptance:** negative consumer tests assert return/error and state-preservation contracts, not just console output.
-
 ## Cross-module API consistency decisions
 
 These are public-contract decisions to settle before freezing 5.0.0, not all implementation bugs:
@@ -120,6 +110,7 @@ A comparison against tag `@urban-toolkit/autk@4.1.1` found **196 changed source 
 Examples requiring explicit migration coverage:
 
 - Map's boolean `showUi` constructor has changed to an options object.
+- Map's explicit load/update methods (`loadCollection`, `loadTiles`, `updateThematic`, `updateRaster`, `updateRenderInfo`, `updateColorMap`) now throw synchronous `Error`s on invalid inputs, duplicate IDs, or unknown target layers instead of logging and returning silently, while preserving existing map state; `removeLayer` on an unknown ID and repeated `destroy()` remain silent no-ops.
 - Old terrain enable/disable entry points have been replaced with the current load/remove APIs.
 - DB exports `DEFAULT_SOURCE_CRS`/`DEFAULT_WORKSPACE_CRS` instead of the earlier coordinate-format constant names.
 - The prior deprecated-API report records changes to plot tick/color-map configuration, building part metadata, and raster limits; reconcile its migration instructions with the actual 4.1.1→5.0.0 public declaration diff.

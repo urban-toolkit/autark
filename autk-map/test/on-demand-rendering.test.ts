@@ -767,7 +767,7 @@ describe('continuous rendering and teardown', () => {
         map.destroy();
         frames.run(3);
         map.camera.zoom(-1, 0.5, 0.5);
-        map.updateRenderInfo('parks', { opacity: 0.2 });
+        expect(() => map.updateRenderInfo('parks', { opacity: 0.2 })).toThrow(/Layer "parks" not found/);
         frames.run(3);
 
         expect(renders() - before).toBe(0);
@@ -1216,14 +1216,12 @@ describe('transactional tile integration', () => {
 
     it('removes a failed tile layer and permits retrying the same ID', async () => {
         const { map } = await createMap();
-        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
         const destroy = vi.spyOn(TileLayer.prototype, 'destroy');
         const create = vi.spyOn(TileLayer.prototype, 'createPipeline').mockImplementationOnce(() => { throw new Error('GPU setup failed'); });
-        map.loadTiles('basemap', { source });
+        expect(() => map.loadTiles('basemap', { source })).toThrow(/GPU setup failed/);
         expect(map.layerManager.searchByLayerId('basemap')).toBeNull();
         expect(destroy).toHaveBeenCalledTimes(1);
         expect(map.layerManager.searchByLayerId('parks')).not.toBeNull();
-        expect(log).toHaveBeenCalledWith(expect.stringContaining('GPU setup failed'));
         create.mockImplementation(() => {});
         map.loadTiles('basemap', { source });
         expect(map.layerManager.searchByLayerId('basemap')).toBeInstanceOf(TileLayer);
@@ -1237,10 +1235,12 @@ describe('transactional tile integration', () => {
         const create = vi.spyOn(TileLayer.prototype, 'createPipeline').mockImplementation(() => {});
         expect(() => new AutkMap(new FakeCanvas() as unknown as HTMLCanvasElement, { crs: 'EPSG:9999' }))
             .toThrow(/Unsupported workspace CRS/);
-        map.loadTiles('bad-limit', { source, maxCachedTiles: NaN });
+        expect(() => map.loadTiles('bad-limit', { source, maxCachedTiles: NaN }))
+            .toThrow(/maxCachedTiles/);
         expect(create).not.toHaveBeenCalled();
         const parks = map.layerManager.searchByLayerId('parks');
-        map.loadTiles('parks', { source });
+        expect(() => map.loadTiles('parks', { source }))
+            .toThrow(/already exists/);
         expect(map.layerManager.searchByLayerId('parks')).toBe(parks);
         expect(map.layerManager.layers).toHaveLength(2);
         map.destroy();
@@ -1280,11 +1280,11 @@ describe('tile-only geographic views', () => {
             { center: { latitude: 90, longitude: 0 } }, { center: { latitude: 0, longitude: 181 } }]) {
             expect(() => map.setView(config)).toThrow();
         }
-        map.loadTiles('invalid', { source });
+        expect(() => map.loadTiles('invalid', { source })).toThrow(/set the view before loading tiles/i);
         expect(create).not.toHaveBeenCalled();
         expect(map.layerManager.hasOrigin).toBe(false);
         map.setView({ center, zoom: 12 });
-        map.loadTiles('failed', { source });
+        expect(() => map.loadTiles('failed', { source })).toThrow(/GPU failure/);
         expect(create).toHaveBeenCalledOnce();
         expect(map.layerManager.hasOrigin).toBe(true);
         expect(map.layerManager.layers).toHaveLength(0);

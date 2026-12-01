@@ -105,19 +105,17 @@ describe('updateRaster with three bands', () => {
     expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('1 unmatched RGB pixel'));
   });
 
-  it('warns and leaves the layer alone when a band is missing', () => {
+  it('throws and leaves the layer alone when a band is missing', () => {
     const { map, layer } = mapWithRasterLayer();
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    map.updateRaster('image', { collection: raster({ band_1: [1, 2], band_2: [1, 2] }), property: RGB });
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("'band_3'"));
+    expect(() => map.updateRaster('image', { collection: raster({ band_1: [1, 2], band_2: [1, 2] }), property: RGB }))
+      .toThrow(/'band_3'/);
     expect(layer.loadRgbRaster).not.toHaveBeenCalled();
   });
 
-  it('warns and leaves the layer alone when the bands differ in length', () => {
+  it('throws and leaves the layer alone when the bands differ in length', () => {
     const { map, layer } = mapWithRasterLayer();
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    map.updateRaster('image', { collection: raster({ band_1: [1, 2], band_2: [1, 2], band_3: [1] }), property: RGB });
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('same length'));
+    expect(() => map.updateRaster('image', { collection: raster({ band_1: [1, 2], band_2: [1, 2], band_3: [1] }), property: RGB }))
+      .toThrow(/same length/);
     expect(layer.loadRgbRaster).not.toHaveBeenCalled();
   });
 
@@ -156,25 +154,24 @@ describe('updateRaster with three bands', () => {
     { bands: { band_1: [1, 2, 3], band_2: [1, 2, 3], band_3: [1, 2, 3] }, rgbRange: undefined },
     { bands: { band_1: [1, 2], band_2: [1, 2], band_3: [1, 2] }, rgbRange: [10, 0] },
     { bands: { band_1: [1, 2], band_2: [1, 2], band_3: [1, 2] }, rgbRange: [NaN, 255] },
-  ])('preserves scalar state on an invalid RGB grid or range: %j', ({ bands, rgbRange }) => {
+  ])('throws and preserves scalar state on an invalid RGB grid or range: %j', ({ bands, rgbRange }) => {
     const { map, layer } = mapWithRasterLayer();
     map.updateRaster('image', { collection: raster({ band_1: [10, 20] }), property: 'band_1' });
     const before = layer.rasterData.slice();
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    map.updateRaster('image', { collection: raster(bands), property: RGB, rgbRange: rgbRange as [number, number] });
-    expect(warn).toHaveBeenCalledOnce();
+    expect(() => map.updateRaster('image', { collection: raster(bands), property: RGB, rgbRange: rgbRange as [number, number] }))
+      .toThrow();
     expect(layer.rasterData).toEqual(before);
     expect(layer.rasterMode).toBe('scalar');
     expect(layer.layerRenderInfo.colormap.computedDomain).toEqual([10, 20]);
     expect(layer.layerRenderInfo.isColorMap).toBe(true);
   });
 
-  it('preserves RGB pixels and mode when a scalar update has the wrong sample count', () => {
+  it('throws and preserves RGB pixels and mode when a scalar update has the wrong sample count', () => {
     const { map, layer } = mapWithRasterLayer();
     map.updateRaster('image', { collection: raster({ band_1: [10, 20], band_2: [30, 40], band_3: [50, 60] }), property: RGB });
     const before = layer.rasterData.slice();
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    map.updateRaster('image', { collection: raster({ band_1: [1] }), property: 'band_1' });
+    expect(() => map.updateRaster('image', { collection: raster({ band_1: [1] }), property: 'band_1' }))
+      .toThrow(/expected 2 samples/i);
     expect(layer.rasterMode).toBe('rgb');
     expect(layer.rasterData).toEqual(before);
     expect(layer.layerRenderInfo.isColorMap).toBe(false);
@@ -206,9 +203,8 @@ describe('loadCollection for a raster layer', () => {
 
   it('rejects a property that is neither a band path nor three of them', () => {
     const map = loading();
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    map.loadCollection('image', { collection: raster({}), type: 'raster', property: ['band_1', 'band_2'] as any });
-    expect(error).toHaveBeenCalled();
+    expect(() => map.loadCollection('image', { collection: raster({}), type: 'raster', property: ['band_1', 'band_2'] as any }))
+      .toThrow(/band path string/i);
     expect(map.createRasterLayer).not.toHaveBeenCalled();
   });
 });
