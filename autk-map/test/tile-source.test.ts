@@ -137,3 +137,26 @@ describe('TILE_SOURCES', () => {
     expect(() => resolveTileSource(source as TileSource)).not.toThrow();
   });
 });
+
+describe('tile URL scheme and subdomain validation (R15)', () => {
+  it.each([
+    'javascript:alert(1)//{z}/{x}/{y}',
+    'data:image/png;base64,{z}/{x}/{y}',
+    'file:///tiles/{z}/{x}/{y}.png',
+    '//evil.example.com/{z}/{x}/{y}.png',
+  ])('rejects disallowed urlTemplate scheme %s', (urlTemplate) => {
+    expect(() => resolveTileSource({ urlTemplate })).toThrow(/http:\/\/, https:\/\/, or a root-relative path/);
+  });
+
+  it('allows root-relative tile templates', () => {
+    expect(() => resolveTileSource({ urlTemplate: '/tiles/{z}/{x}/{y}.png', attribution: 'Test' })).not.toThrow();
+  });
+
+  it.each(['a/evil', 'a@evil', 'a?q=1', 'a#frag', 'a b', ''])('rejects unsafe subdomain %j', (bad) => {
+    expect(() => resolveTileSource({
+      urlTemplate: 'https://{s}.tile.example.com/{z}/{x}/{y}.png',
+      attribution: 'Test',
+      subdomains: [bad],
+    })).toThrow(/Invalid tile subdomain/);
+  });
+});

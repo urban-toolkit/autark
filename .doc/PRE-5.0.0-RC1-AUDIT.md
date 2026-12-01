@@ -4,9 +4,11 @@
 
 **Date:** November 29, 2026 (follow-up codebase verification added November 30, 2026).
 
-**Decision:** **All Must-fix RC blockers (including R2) are resolved.** Remaining work below consists of *Should fix before broad 5.0.0 exposure* findings (`R10`, `R15`) and held PRs (`#150`–`#152`).
+**Decision:** **All Must-fix RC blockers (including R2) are resolved.** Remaining work below consists of one *Should fix before broad 5.0.0 exposure* finding (`R10`) and held PRs (`#150`–`#152`).
 
 **Maintenance:** Resolved findings and merged PRs have been removed from the outstanding work below. Original finding IDs are retained; the verification results describe the original audit unless stated otherwise.
+
+**Minor cleanups follow-up (R15):** Bounded `geographicTransforms` with an LRU cap, registered `EPSG:3395` through `registerCrs()` for idempotency, enforced finiteness on fast-path CRS conversions and polar-safe inward stepping in `crsScaleAt()`, switched `autk-compute/src/device-manager.ts` from `window.setTimeout` to `globalThis.setTimeout`, enforced tile URL schemes and subdomain validation in `autk-map/src/tile-source.ts`, and updated `README.md` to reference `gallery/`.
 
 **Public type exports follow-up (R8):** Re-exported all missing public configuration and return types across `@urban-toolkit/autk-core`, `autk-db`, `autk-compute`, `autk-map`, and `autk-plot` (and by extension `@urban-toolkit/autk/*`) and added compile-time import checks in `test-packages.mjs`.
 
@@ -72,21 +74,6 @@ The expected DuckDB `TopologyException` printed by the precision regression rema
 **Recommendation:** distinguish harmless no-ops (e.g. removing an already removed object) from failed explicit loads/updates. Define one documented error vocabulary and consistent error signaling for related operations, with a migration plan for changed map semantics. Do not mechanically make every method async or every operation return the same type.
 
 **Acceptance:** negative consumer tests assert return/error and state-preservation contracts, not just console output.
-
-### R15 — Minor `autk-core` CRS edge cases, worker global assumptions, and doc drift
-
-**Evidence:**
-
-- `autk-core/src/crs.ts:8, 126–142`: `geographicTransforms` is an unbounded module-global `Map` keyed by full CRS strings; dynamic WKT/PROJ strings accumulate without eviction.
-- `autk-core/src/crs.ts:16, 19–31`: `'EPSG:3395'` is registered directly with `proj4.defs(...)` without recording it in `registeredDefinitions`, so calling `registerCrs('EPSG:3395', <same def>)` throws instead of being idempotent.
-- `autk-core/src/crs.ts:146–156`: `crsScaleAt()` uses clamped `latToMercatorY(lat + delta) - latToMercatorY(lat)`, dividing by zero and throwing at `lat >= ±85.0511°`; fast paths for `EPSG:4326`/`3395`/`3857` also skip the finiteness checks enforced by `createCoordinateTransform()`.
-- `autk-compute/src/device-manager.ts:33`: uses `window.setTimeout` instead of `globalThis.setTimeout`, throwing `ReferenceError` in Web Workers.
-- `autk-map/src/tile-source.ts:81–126, 146–156`: `urlTemplate` accepts arbitrary URL schemes (unlike `attribution`, which enforces `http:`/`https:`) and `{s}` subdomains are substituted without checking for authority/path delimiters.
-- `README.md:33`: still references `example/` instead of `gallery/`.
-
-**Impact:** low-frequency edge cases (polar projections, dynamic WKT inputs, Web Worker compute contexts, untrusted tile configs, and outdated README navigation) that are inexpensive to tighten before 5.0.0.
-
-**Recommendation:** bound or LRU-cap `geographicTransforms`, register `'EPSG:3395'` through the same registry path, use `globalThis.setTimeout` in `device-manager.ts`, document/guard polar bounds and tile URL schemes, and update `README.md`.
 
 ## Cross-module API consistency decisions
 

@@ -81,6 +81,9 @@ export function resolveTileSource(source: TileSource): ResolvedTileSource {
     if (typeof urlTemplate !== 'string' || urlTemplate.length === 0) {
         throw new Error('Tile source needs a urlTemplate.');
     }
+    if (!/^(?:https?:\/\/|\/(?!\/))/i.test(urlTemplate)) {
+        throw new Error('Tile source urlTemplate must use http://, https://, or a root-relative path.');
+    }
 
     const placeholders = new Set<string>();
     for (const match of urlTemplate.matchAll(PLACEHOLDER_PATTERN)) {
@@ -123,6 +126,11 @@ export function resolveTileSource(source: TileSource): ResolvedTileSource {
         : [...(source.subdomains ?? [])];
     if (placeholders.has('s') && subdomains.length === 0) {
         throw new Error('Tile source urlTemplate uses {s} but no subdomains were given.');
+    }
+    for (const subdomain of subdomains) {
+        if (typeof subdomain !== 'string' || subdomain.length === 0 || /[/?#@:\\\s]/.test(subdomain)) {
+            throw new Error(`Invalid tile subdomain "${String(subdomain)}": must not contain URL delimiters or whitespace.`);
+        }
     }
 
     return { urlTemplate, attribution, minZoom, maxZoom, tileSize, subdomains, ...(theme !== undefined ? { theme } : {}) };

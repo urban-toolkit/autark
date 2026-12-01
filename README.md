@@ -30,7 +30,7 @@ Autark is available as a single package or as individual modules:
 * `@urban-toolkit/autk-map`: A WebGPU-based vector map visualization library for exploring 2D and 3D physical and thematic layers.
 * `@urban-toolkit/autk-plot`: A D3.js-based plot library designed to consume urban data in standard formats and facilitate linked views.
 
-For demonstration and documentation purposes, we created a large collection of examples illustrating the core functionality of each module in the `example/` directory. We also provide more complex examples in the `usecases/` folder.
+For demonstration and documentation purposes, we created a large collection of examples illustrating the core functionality of each module in the `gallery/` directory. We also provide more complex examples in the `usecases/` folder.
 
 ## License
 

@@ -30,7 +30,7 @@ export async function getSharedGpuDevice(): Promise<GPUDevice> {
                 let adapter = await navigator.gpu.requestAdapter();
                 if (!adapter) {
                     // Chrome sometimes returns null briefly after a device loss.
-                    await new Promise<void>((resolve) => window.setTimeout(resolve, 150));
+                    await new Promise<void>((resolve) => globalThis.setTimeout(resolve, 150));
                     adapter = await navigator.gpu.requestAdapter();
                 }
                 if (!adapter) {

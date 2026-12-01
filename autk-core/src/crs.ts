@@ -5,6 +5,7 @@ import type { Converter } from 'proj4';
 import type { Position } from 'geojson';
 
 const registeredDefinitions = new Map<string, string>();
+const MAX_CACHED_TRANSFORMS = 128;
 const geographicTransforms = new Map<string, (position: Position) => Position>();
 export const EARTH_RADIUS = 6378137;
 export const WEB_MERCATOR_MAX_LAT = 85.0511287798066;
@@ -12,8 +13,21 @@ export const WEB_MERCATOR_EXTENT = Math.PI * EARTH_RADIUS;
 const ECCENTRICITY = 0.0818191908426215;
 const DEG = Math.PI / 180;
 
-// Proj4js supplies WGS84 and Web Mercator; World Mercator is the shared DB/map default.
-proj4.defs('EPSG:3395', '+proj=merc +lon_0=0 +k=1 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs');
+function getCachedGeographicTransform(key: string, create: () => (position: Position) => Position): (position: Position) => Position {
+    const existing = geographicTransforms.get(key);
+    if (existing) {
+        geographicTransforms.delete(key);
+        geographicTransforms.set(key, existing);
+        return existing;
+    }
+    const transform = create();
+    if (geographicTransforms.size >= MAX_CACHED_TRANSFORMS) {
+        const oldest = geographicTransforms.keys().next().value;
+        if (oldest !== undefined) geographicTransforms.delete(oldest);
+    }
+    geographicTransforms.set(key, transform);
+    return transform;
+}
 
 /** Registers a named input CRS using a PROJ string or WKT definition. */
 export function registerCrs(name: string, definition: string): void {
@@ -29,6 +43,9 @@ export function registerCrs(name: string, definition: string): void {
         throw new Error(`Invalid CRS definition for ${name}: ${String(error)}`, { cause: error });
     }
 }
+
+// Proj4js supplies WGS84 and Web Mercator; World Mercator is the shared DB/map default.
+registerCrs('EPSG:3395', '+proj=merc +lon_0=0 +k=1 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs');
 
 /** Checks a name, PROJ string, or WKT definition against Proj4js, without a CRS whitelist. */
 export function isSupportedCrs(value: unknown): value is string {
@@ -119,25 +136,27 @@ function worldMercatorYToLat(y: number): number {
 
 /** Converts [longitude, latitude] to any CRS understood by Proj4js. */
 export function lonLatToCrs(crs: string, longitude: number, latitude: number): [number, number] {
+    if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) {
+        throw new Error('CRS transformation requires finite x/y coordinates.');
+    }
     if (crs === 'EPSG:4326') return [longitude, latitude];
     // Optimizations, not restrictions: keep the existing Mercator tile hot paths unchanged.
     if (crs === 'EPSG:3395' || crs === 'EPSG:3857') return [EARTH_RADIUS * longitude * DEG,
         crs === 'EPSG:3395' ? latToWorldMercatorY(latitude) : latToMercatorY(latitude)];
-    const key = `forward:${crs}`;
-    let transform = geographicTransforms.get(key);
-    if (!transform) { transform = createCoordinateTransform('EPSG:4326', crs); geographicTransforms.set(key, transform); }
+    const transform = getCachedGeographicTransform(`forward:${crs}`, () => createCoordinateTransform('EPSG:4326', crs));
     const [x, y] = transform([longitude, latitude]);
     return [x, y];
 }
 
 /** Converts any Proj4js CRS position to [longitude, latitude]. */
 export function crsToLonLat(crs: string, x: number, y: number): [number, number] {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+        throw new Error('CRS transformation requires finite x/y coordinates.');
+    }
     if (crs === 'EPSG:4326') return [x, y];
     if (crs === 'EPSG:3395' || crs === 'EPSG:3857') return [x / EARTH_RADIUS / DEG,
         crs === 'EPSG:3395' ? worldMercatorYToLat(y) : mercatorYToLat(y)];
-    const key = `inverse:${crs}`;
-    let transform = geographicTransforms.get(key);
-    if (!transform) { transform = createCoordinateTransform(crs, 'EPSG:4326'); geographicTransforms.set(key, transform); }
+    const transform = getCachedGeographicTransform(`inverse:${crs}`, () => createCoordinateTransform(crs, 'EPSG:4326'));
     const [longitude, latitude] = transform([x, y]);
     return [longitude, latitude];
 }
@@ -146,11 +165,13 @@ export function crsToLonLat(crs: string, x: number, y: number): [number, number]
 export function crsScaleAt(crs: string, origin: readonly [number, number]): { x: number; y: number } {
     const delta = 1e-3;
     const [lon, lat] = crsToLonLat(crs, origin[0], origin[1]);
-    const base = lonLatToCrs(crs, lon, lat);
-    const east = lonLatToCrs(crs, lon + delta, lat);
-    const north = lonLatToCrs(crs, lon, lat + delta);
+    const clampedLat = clampLatitude(lat);
+    const latDelta = clampedLat + delta > WEB_MERCATOR_MAX_LAT ? -delta : delta;
+    const base = lonLatToCrs(crs, lon, clampedLat);
+    const east = lonLatToCrs(crs, lon + delta, clampedLat);
+    const north = lonLatToCrs(crs, lon, clampedLat + latDelta);
     const x = Math.hypot(east[0] - base[0], east[1] - base[1]) / (EARTH_RADIUS * delta * DEG);
-    const y = Math.hypot(north[0] - base[0], north[1] - base[1]) / (latToMercatorY(lat + delta) - latToMercatorY(lat));
+    const y = Math.hypot(north[0] - base[0], north[1] - base[1]) / Math.abs(latToMercatorY(clampedLat + latDelta) - latToMercatorY(clampedLat));
     if (!(x > 0) || !(y > 0) || !Number.isFinite(x + y)) throw new Error('CRS has no finite local map scale at this location.');
     return { x, y };
 }
