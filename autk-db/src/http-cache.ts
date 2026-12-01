@@ -53,9 +53,10 @@ export class HttpCache<T = any> {
      * console.log(true); // true
      */
     private async init(): Promise<void> {
-        if ('caches' in self && !this.cache) {
+        const cacheStorage = (globalThis as { caches?: CacheStorage }).caches;
+        if (cacheStorage && !this.cache) {
             try {
-                this.cache = await caches.open(this.cacheName);
+                this.cache = await cacheStorage.open(this.cacheName);
             } catch {
                 this.cache = null;
             }

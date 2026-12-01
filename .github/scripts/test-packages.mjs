@@ -92,11 +92,22 @@ try {
             const expected = core.reprojectPosition([-74, 40.7], 'EPSG:4326', 'AUTARK:CONSUMER');
             assert(output.features[0].geometry.coordinates.every((value, i) => Math.abs(value - expected[i]) < 0.1));
         } finally {
-            await instance.conn?.close();
-            await instance.db?.terminate();
+            await instance.destroy();
         }
     `);
-    execFileSync(process.env.AUTK_TEST_NODE ?? process.execPath, [resolve(consumer, 'node.mjs')], { cwd: consumer, stdio: 'inherit' });
+    const testNode = process.env.AUTK_TEST_NODE ?? process.execPath;
+    execFileSync(testNode, [resolve(consumer, 'node.mjs')], { cwd: consumer, stdio: 'inherit' });
+    // Verify AutkDb starts and shuts down cleanly under `node --input-type=module` without shimming `self`.
+    execFileSync(testNode, ['--input-type=module', '-e', `
+        import { AutkDb } from '@urban-toolkit/autk-db';
+        const instance = new AutkDb();
+        try {
+            await instance.init();
+            await instance.rawQuery({ query: 'SELECT 1 AS ok', output: { type: 'RETURN_OBJECT' } });
+        } finally {
+            await instance.destroy();
+        }
+    `], { cwd: consumer, stdio: 'inherit' });
     const bundle = await build({ root: consumer, configFile: false,
         build: {
             outDir: resolve(consumer, 'dist'),

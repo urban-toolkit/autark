@@ -4,9 +4,11 @@
 
 **Date:** November 29, 2026 (follow-up codebase verification added November 30, 2026).
 
-**Decision:** **All Must-fix RC blockers (including R2) are resolved.** Remaining work below consists of *Should fix before broad 5.0.0 exposure* findings (`R6`–`R11`, `R14`–`R15`) and held PRs (`#150`–`#152`).
+**Decision:** **All Must-fix RC blockers (including R2) are resolved.** Remaining work below consists of *Should fix before broad 5.0.0 exposure* findings (`R6`–`R10`, `R14`–`R15`) and held PRs (`#150`–`#152`).
 
 **Maintenance:** Resolved findings and merged PRs have been removed from the outstanding work below. Original finding IDs are retained; the verification results describe the original audit unless stated otherwise.
+
+**Node runtime follow-up (R11):** Replaced `self` with `globalThis` in `HttpCache`, stripped module-type flags from `NodeWorker` `execArgv` so DuckDB starts reliably under `node --input-type=module`, keyed the Node worker adapter listeners by `(event, handler)`, rejected `loadDb()` on unexpected worker startup `'error'`/`'exit'` events, and added unit + isolated `--input-type=module` consumer checks.
 
 **Database lifecycle follow-up (R5):** Added idempotent `AutkDb.destroy()`, deduplicated/rolled-back `init()`, terminated workers on failed `db.instantiate()` in browser/Node loaders, replaced the global `rasterStore` singleton with per-instance `RasterStore`, and enforced SQL-before-metadata rollback in `removeLayer()`, `loadGeoTiff()`, `buildHeatmap()`, `loadOsm()`, and `loadOsmLayer()`.
 
@@ -117,18 +119,6 @@ A full compiler-API audit of all five source packages found the same pattern acr
 **Recommendation:** distinguish harmless no-ops (e.g. removing an already removed object) from failed explicit loads/updates. Define one documented error vocabulary and consistent error signaling for related operations, with a migration plan for changed map semantics. Do not mechanically make every method async or every operation return the same type.
 
 **Acceptance:** negative consumer tests assert return/error and state-preservation contracts, not just console output.
-
-### R11 — Node.js database startup, `HttpCache`, and worker adapter fail under Node runtimes
-
-**Evidence:**
-
-- `autk-db/src/duckdb-node.ts:24–27` constructs a CommonJS `require(...)` worker using `new NodeWorker(stub, { eval: true })`. Under Node 26.13.0, initializing the built DB through `node --input-type=module` failed in the worker with `require is not defined in ES module scope`, leaving the top-level initialization await unsettled. The same initialization in an ordinary `.mjs` file succeeded.
-- `autk-db/src/http-cache.ts:55–63` checks `if ('caches' in self && !this.cache)` outside `try/catch` (despite its JSDoc claiming *"Never throws"*). In Node.js, `self` is undefined and throws `ReferenceError: self is not defined` (which forced `usecases/test/urbane-drilldown.test.ts:19` to `vi.stubGlobal('self', globalThis)`).
-- `autk-db/src/duckdb-node.ts:28–49` keys its `listeners` map solely by `handler` and ignores `_event` in `removeEventListener(_event, handler)`, leaking listeners when a handler is attached to multiple events or detaching the wrong event; unexpected worker `'error'`/`'exit'` events are also unhandled.
-
-**Impact:** import smoke tests pass, but real Node.js consumers hit crashes in `HttpCache` when `self` is not shimmed, hang indefinitely under `node --input-type=module`, and risk listener leaks or uncaught worker errors.
-
-**Recommendation:** replace `self` with `globalThis` in `HttpCache`, make worker module mode/exec arguments explicit, key the worker adapter's listener map by `(event, handler)`, reject `init()` reliably on worker startup/exit errors, and add actual DB initialization + fetch/cache tests to the isolated Node consumer suite without shimming `self`.
 
 ### R14 — `AutkMap` GPU device singleton poisoning and teardown races
 
