@@ -2,12 +2,13 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import semver from 'semver';
-import { packageDirs } from './release.mjs';
+import { getReleaseChannel, packageDirs } from './release.mjs';
 
 const version = process.argv[2];
-if (!semver.valid(version) || semver.prerelease(version) || semver.valid(version) !== version) {
-    throw new Error('Usage: npm run release:prepare -- <stable-version>, e.g. 4.0.0. This command only edits manifests and the lockfile.');
+if (!semver.valid(version) || semver.valid(version) !== version) {
+    throw new Error('Usage: npm run release:prepare -- <version>, e.g. 5.0.0 or 5.0.0-rc.1. This command only edits manifests and the lockfile.');
 }
+const { prerelease, distTag } = getReleaseChannel(version);
 const files = [...packageDirs, 'gallery', 'usecases'].map(dir => {
     const file = resolve(dir, 'package.json');
     return { dir, file, manifest: JSON.parse(readFileSync(file, 'utf8')) };
@@ -28,4 +29,4 @@ for (const { dir, file, manifest } of files) {
     writeFileSync(file, JSON.stringify(manifest, null, 2) + '\n');
 }
 execFileSync('npm', ['install', '--package-lock-only', '--ignore-scripts'], { stdio: 'inherit' });
-console.log(`Prepared coordinated ${version} manifests and lockfile. Nothing was staged, published, committed, or pushed.`);
+console.log(`Prepared coordinated ${version} (${prerelease ? 'prerelease' : 'stable'}, npm dist-tag: ${distTag}) manifests and lockfile. Nothing was staged, published, committed, or pushed.`);

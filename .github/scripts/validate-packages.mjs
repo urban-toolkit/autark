@@ -96,28 +96,46 @@ for (const dir of packageDirs) {
   }
 
   // Workspace aliases must not leak sibling source paths into published types.
+  const declarationPatterns = [
+    /\bfrom\s+['"]([^'"]+)['"]/g,
+    /\bimport\s+['"]([^'"]+)['"]/g,
+    /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
+    /\/\/\/\s*<reference\s+path=['"]([^'"]+)['"]/g,
+  ];
   for (const packedFile of packedFiles) {
     if (!/\.d\.(?:ts|cts|mts)$/.test(packedFile)) continue;
     const declaration = readFileSync(path.join(packageDir, packedFile), 'utf8');
     const fileDir = path.dirname(path.join(packageDir, packedFile));
-    for (const [, specifier] of declaration.matchAll(/from\s+['"]([^'"]+)['"]/g)) {
-      if (!specifier.startsWith('.')) continue;
-      const resolved = path.resolve(fileDir, specifier);
-      if (!resolved.startsWith(packageDir + path.sep)) {
-        fail(`${dir}: ${packedFile} imports ${specifier}, which is outside the published package`);
+    for (const pattern of declarationPatterns) {
+      for (const [, specifier] of declaration.matchAll(pattern)) {
+        if (!specifier.startsWith('.')) continue;
+        const resolved = path.resolve(fileDir, specifier);
+        if (!resolved.startsWith(packageDir + path.sep)) {
+          fail(`${dir}: ${packedFile} imports ${specifier}, which is outside the published package`);
+        }
       }
     }
   }
 
-  if (dir === 'autk-db') {
-    const browserBundlePath = path.join(packageDir, 'dist/browser.js');
-    const browserBundle = readFileSync(browserBundlePath, 'utf8');
+  // Browser artifacts (ESM, UMD, and emitted chunks) must not leak Node built-ins.
+  const nodeOnlyFiles = dir === 'autk-db'
+    ? new Set(['dist/node.js', 'dist/node.cjs', 'dist/duckdb-browser-mvp.worker.js', 'dist/duckdb-browser-eh.worker.js'])
+    : new Set();
+  for (const packedFile of packedFiles) {
+    if (!/^dist\/.*\.(?:js|cjs|mjs)$/.test(packedFile) || nodeOnlyFiles.has(packedFile)) continue;
+    const bundle = readFileSync(path.join(packageDir, packedFile), 'utf8');
     for (const forbidden of ['node:path', 'node:worker_threads', 'node:module']) {
-      if (browserBundle.includes(forbidden)) {
-        fail(`autk-db: browser bundle leaks ${forbidden}`);
+      if (bundle.includes(forbidden)) {
+        fail(`${dir}: browser artifact ${packedFile} leaks ${forbidden}`);
       }
     }
+    const builtinMatch = bundle.match(/(['"])(node:[a-z0-9_/-]+)\1/);
+    if (builtinMatch) {
+      fail(`${dir}: browser artifact ${packedFile} leaks ${builtinMatch[2]}`);
+    }
+  }
 
+  if (dir === 'autk-db') {
     for (const asset of [
       'dist/duckdb-mvp.wasm',
       'dist/duckdb-browser-mvp.worker.js',

@@ -1,11 +1,83 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, readFileSync, realpathSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import semver from 'semver';
 
 export const packageDirs = ['autk-core', 'autk-map', 'autk-db', 'autk-plot', 'autk-compute', 'autk'];
+
+/** Resolve the release channel and npm dist-tag for a canonical SemVer version. */
+export function getReleaseChannel(version) {
+    if (typeof version !== 'string' || !semver.valid(version) || semver.valid(version) !== version) {
+        throw new Error(`Invalid canonical SemVer release version: ${version}`);
+    }
+    const prerelease = Boolean(semver.prerelease(version));
+    return { prerelease, distTag: prerelease ? 'next' : 'latest' };
+}
+
+/** Validate and read release notes before any staging or finalization mutation. */
+export function readReleaseNotes(version, root = process.cwd()) {
+    const relativePath = `.doc/RELEASE-${version}.md`;
+    const file = resolve(root, relativePath);
+    if (!existsSync(file)) {
+        throw new Error(`Missing release notes file ${relativePath}`);
+    }
+    const notes = readFileSync(file, 'utf8')
+        .split('\n## Release verification')[0]
+        .replace(/^Status:.*\n/m, '')
+        .trim();
+    if (!notes) {
+        throw new Error(`Release notes file ${relativePath} is empty`);
+    }
+    return notes;
+}
+
+/** Parse `git ls-remote --tags` output into per-package release tag entries. */
+export function parseRemoteReleaseTags(output) {
+    const raw = new Map();
+    const pattern = /^refs\/tags\/@urban-toolkit\/(autk(?:-[a-z]+)?)@([^^{}\s]+)(\^\{\})?$/;
+    for (const line of (output ?? '').split('\n')) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        const [sha, ref] = trimmed.split(/\s+/);
+        if (!sha || !ref) continue;
+        const match = ref.match(pattern);
+        if (!match) continue;
+        const [, dir, version, peeled] = match;
+        if (!packageDirs.includes(dir) || semver.valid(version) !== version) continue;
+        const key = `${dir}@${version}`;
+        if (peeled || !raw.has(key)) raw.set(key, { dir, version, commit: sha });
+    }
+    const byDir = Object.fromEntries(packageDirs.map(dir => [dir, []]));
+    for (const entry of raw.values()) byDir[entry.dir].push(entry);
+    return byDir;
+}
+
+/** List authoritative remote release tags from origin without requiring full git history. */
+export function listRemoteReleaseTags(remote = 'origin') {
+    const output = execFileSync('git', ['ls-remote', '--tags', remote, 'refs/tags/@urban-toolkit/*'], { encoding: 'utf8' });
+    return parseRemoteReleaseTags(output);
+}
+
+/**
+ * Determine baseline versions for release detection.
+ * Prefers the highest remote release tag not pointing to `commit` so multi-commit pushes
+ * and finalize retries work reliably; falls back to `fallbackPrevious` when no prior tag exists.
+ */
+export function resolvePreviousVersions(packages, { commit, remoteTags, fallbackPrevious }) {
+    const previous = {};
+    for (const pkg of packages) {
+        const tags = (remoteTags?.[pkg.dir] ?? []).filter(entry => entry.commit !== commit);
+        if (tags.length) {
+            tags.sort((a, b) => semver.rcompare(a.version, b.version));
+            previous[pkg.dir] = tags[0].version;
+        } else {
+            previous[pkg.dir] = typeof fallbackPrevious === 'function' ? fallbackPrevious(pkg.dir) : fallbackPrevious?.[pkg.dir];
+        }
+    }
+    return previous;
+}
 
 /** Only successful main-branch pushes in this repository can supply release artifacts. */
 export function isTrustedCiRun(run, repository) {
@@ -24,7 +96,7 @@ export function readReleaseArtifacts(directory, context, root = process.cwd()) {
         manifest.packages?.length !== packageDirs.length) throw new Error('Artifact manifest does not match the tested CI attempt');
     for (const [index, pkg] of manifest.packages.entries()) {
         if (pkg.dir !== packageDirs[index] || pkg.name !== `@urban-toolkit/${pkg.dir}` ||
-            !semver.valid(pkg.version) || semver.prerelease(pkg.version) ||
+            !semver.valid(pkg.version) || semver.valid(pkg.version) !== pkg.version ||
             typeof pkg.filename !== 'string' || basename(pkg.filename) !== pkg.filename || !pkg.filename.endsWith('.tgz')) {
             throw new Error('Invalid package in artifact manifest');
         }
@@ -78,6 +150,7 @@ export async function readRegistryPackage(name) {
 export async function preflightRelease(packages, { mode, registry = readRegistryPackage, remoteTag, commit }) {
     const results = [];
     for (const pkg of packages) {
+        const { prerelease, distTag } = getReleaseChannel(pkg.version);
         const data = await registry(pkg.name);
         const published = data.versions[pkg.version];
         if (published && published.dist?.integrity !== pkg.integrity) {
@@ -87,14 +160,25 @@ export async function preflightRelease(packages, { mode, registry = readRegistry
         if (latest && (!semver.valid(latest) || semver.gt(latest, pkg.version))) {
             throw new Error(`${pkg.name}@${pkg.version}: refusing to release behind latest (${latest})`);
         }
-        if (mode === 'finalize' && (!published || latest !== pkg.version)) {
+        if (prerelease) {
+            const next = data['dist-tags'].next;
+            if (next && (!semver.valid(next) || semver.gt(next, pkg.version))) {
+                throw new Error(`${pkg.name}@${pkg.version}: refusing to release behind next (${next})`);
+            }
+            if (latest === pkg.version) {
+                throw new Error(`${pkg.name}@${pkg.version}: refusing to release prerelease under latest dist-tag`);
+            }
+            if (mode === 'finalize' && (!published || next !== pkg.version)) {
+                throw new Error(`${pkg.name}@${pkg.version}: approve the staged prerelease version with npm 2FA first (next must match)`);
+            }
+        } else if (mode === 'finalize' && (!published || latest !== pkg.version)) {
             throw new Error(`${pkg.name}@${pkg.version}: approve the staged version with npm 2FA first (latest must match)`);
         }
         const tag = `${pkg.name}@${pkg.version}`;
         const existing = await remoteTag(tag);
         if (existing && existing !== commit) throw new Error(`${tag}: remote tag points to a different commit`);
         if (existing && !published) throw new Error(`${tag}: tag exists before npm approval`);
-        results.push({ ...pkg, published: Boolean(published), tagged: Boolean(existing) });
+        results.push({ ...pkg, published: Boolean(published), tagged: Boolean(existing), prerelease, distTag });
     }
     return results;
 }
@@ -108,7 +192,7 @@ export async function stageRelease(packages, stage, report) {
         }
         try {
             await stage(pkg);
-            report(`${pkg.name}@${pkg.version}: submitted to npm staging; review and approve with 2FA.`);
+            report(`${pkg.name}@${pkg.version}: submitted to npm staging (tag: ${pkg.distTag ?? 'latest'}); review and approve with 2FA.`);
         } catch (error) {
             report(`${pkg.name}@${pkg.version}: staging failed. Inspect npm Staged Packages before retrying. Approve existing matching stages or reject them with 2FA; never blindly skip a conflict.`);
             throw error;
@@ -116,9 +200,10 @@ export async function stageRelease(packages, stage, report) {
     }
 }
 
-/** Create the coordinated GitHub Release, or mark an existing public release Latest on retries. */
+/** Create the coordinated GitHub Release, or reconcile an existing public release on retries. */
 export async function ensureGitHubRelease({ repository, token, version, notes }) {
     if (!repository || !token) throw new Error('GitHub Release requires GITHUB_REPOSITORY and GH_TOKEN');
+    const { prerelease } = getReleaseChannel(version);
     const tag = `@urban-toolkit/autk@${version}`;
     const endpoint = `https://api.github.com/repos/${repository}/releases`;
     const headers = { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json',
@@ -130,16 +215,17 @@ export async function ensureGitHubRelease({ repository, token, version, notes })
     let url = endpoint;
     let method = 'POST';
     let body = { tag_name: tag, name: `Autark ${version}`, body: notes,
-        draft: false, prerelease: false, make_latest: 'true' };
+        draft: false, prerelease, make_latest: prerelease ? 'false' : 'true' };
     if (existing.ok) {
         const release = await existing.json();
-        if (release.tag_name !== tag || release.draft || release.prerelease || !Number.isSafeInteger(release.id)) {
-            throw new Error('Existing GitHub Release is not the expected public stable release');
+        const expectedType = prerelease ? 'prerelease' : 'stable release';
+        if (release.tag_name !== tag || release.draft || Boolean(release.prerelease) !== prerelease || !Number.isSafeInteger(release.id)) {
+            throw new Error(`Existing GitHub Release is not the expected public ${expectedType}`);
         }
         url += `/${release.id}`;
         method = 'PATCH';
         // Preserve any maintainer edits to an already-published release.
-        body = { make_latest: 'true' };
+        body = prerelease ? { prerelease: true, make_latest: 'false' } : { make_latest: 'true' };
     }
     const response = await fetch(url, { method, headers, body: JSON.stringify(body), signal: AbortSignal.timeout(30_000) });
     if (!response.ok) throw new Error(`GitHub Release update returned HTTP ${response.status}`);
@@ -164,7 +250,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const current = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
     if (current !== context.commit) throw new Error('Checkout does not match tested commit');
     const manifest = readReleaseArtifacts(directory, context);
-    const previous = Object.fromEntries(packageDirs.map(dir => [dir, JSON.parse(execFileSync('git', ['show', `HEAD^:${dir}/package.json`], { encoding: 'utf8' })).version]));
+    const previous = resolvePreviousVersions(manifest.packages, {
+        commit: current,
+        remoteTags: listRemoteReleaseTags(),
+        fallbackPrevious: dir => JSON.parse(execFileSync('git', ['show', `HEAD^:${dir}/package.json`], { encoding: 'utf8' })).version,
+    });
     const selected = selectReleasePackages(manifest.packages, previous);
     const report = message => {
         console.log(message);
@@ -173,6 +263,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     if (!selected.length) {
         report('No package version changes: nothing to stage or tag.');
     } else {
+        const version = selected.find(pkg => pkg.dir === 'autk').version;
+        const { prerelease } = getReleaseChannel(version);
+        const migrationNotes = readReleaseNotes(version);
         const packages = await preflightRelease(selected, { mode, commit: current,
             remoteTag: tag => {
                 const output = execFileSync('git', ['ls-remote', '--tags', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`], { encoding: 'utf8' }).trim();
@@ -182,15 +275,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
         });
         if (mode === 'stage') {
             await stageRelease(packages, pkg => execFileSync('npm', ['stage', 'publish', resolve(directory, pkg.filename),
-                '--access=public', '--tag=latest', '--provenance', '--ignore-scripts'], {
+                '--access=public', `--tag=${pkg.distTag}`, '--provenance', '--ignore-scripts'], {
                 stdio: 'inherit',
                 // workflow_run's default GITHUB_SHA can be newer than the tested checkout.
                 env: { ...process.env, GITHUB_SHA: current },
             }), report);
         } else {
-            const version = packages.find(pkg => pkg.dir === 'autk').version;
-            const migrationNotes = readFileSync(resolve(`.doc/RELEASE-${version}.md`), 'utf8')
-                .split('\n## Release verification')[0].replace(/^Status:.*\n/m, '');
             const notes = `Install the coordinated toolkit: npm install @urban-toolkit/autk@${version}\n\n` +
                 `Published npm artifacts verified against commit ${current} and CI run ${context.runId}.\n\n${migrationNotes}`;
             await finalizeRelease(packages, tags => {
@@ -199,7 +289,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
             }, report, async () => {
                 const release = await ensureGitHubRelease({ repository: process.env.GITHUB_REPOSITORY,
                     token: process.env.GH_TOKEN, version, notes });
-                report(`GitHub Release marked Latest: ${release.html_url}`);
+                report(prerelease ? `GitHub Prerelease published: ${release.html_url}` : `GitHub Release marked Latest: ${release.html_url}`);
             });
         }
     }

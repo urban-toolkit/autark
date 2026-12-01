@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs';
-import { dirname, extname, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import ts from 'typescript';
 
 /** Give relative ESM declaration references the paths Node's TypeScript resolver expects. */
@@ -16,7 +16,7 @@ export function writeEsmDeclarationPaths(emittedFiles) {
                     : ts.isModuleDeclaration(node) ? node.name : undefined;
             if (specifier && ts.isStringLiteral(specifier)) {
                 const path = specifier.text;
-                if ((path === '.' || path === '..' || path.startsWith('./') || path.startsWith('../')) && !extname(path)) {
+                if ((path === '.' || path === '..' || path.startsWith('./') || path.startsWith('../')) && !/\.(?:[cm]?js|json)$/.test(path)) {
                     const target = resolve(dirname(file), path);
                     const replacement = emittedFiles.has(`${target}.d.ts`) ? `${path}.js`
                         : emittedFiles.has(resolve(target, 'index.d.ts')) ? `${path.replace(/\/$/, '')}/index.js` : undefined;

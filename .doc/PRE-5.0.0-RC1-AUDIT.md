@@ -4,9 +4,11 @@
 
 **Date:** November 29, 2026 (follow-up codebase verification added November 30, 2026).
 
-**Decision:** **No-go for RC publication until the remaining Must fix finding below (R2) is resolved.**
+**Decision:** **All Must-fix RC blockers (including R2) are resolved.** Remaining work below consists of *Should fix before broad 5.0.0 exposure* findings (`R5`–`R11`, `R14`–`R15`) and held PRs (`#150`–`#152`).
 
 **Maintenance:** Resolved findings and merged PRs have been removed from the outstanding work below. Original finding IDs are retained; the verification results describe the original audit unless stated otherwise.
+
+**Release-pipeline follow-up (R2):** Implemented the prerelease channel (`next` npm dist-tag, GitHub `prerelease: true` with `make_latest: 'false'`), remote-tag baseline release detection for multi-commit pushes and finalize retries, pre-staging `.doc/RELEASE-${version}.md` validation, and hardened `validate-packages.mjs` / `esm-declarations.mjs` checks. Documented in [NPM-RELEASE.md](NPM-RELEASE.md).
 
 **SQL safety follow-up:** `make verify` passed with 1,735 tests and 3 skipped across 122 files, including real DuckDB-Wasm boundary regressions. Packed ESM/CommonJS/UMD browser and isolated-consumer checks also passed. The supported-name and trusted-SQL contracts are documented in [DB-SQL-SAFETY.md](DB-SQL-SAFETY.md).
 
@@ -20,9 +22,7 @@ The existing engineering checks are strong: builds, types, unit/integration test
 
 Nevertheless, green tests currently miss important public-release problems:
 
-1. The release machinery intentionally accepts only stable versions, cannot safely publish an RC under a separate tag, and has `HEAD^` and late release-notes validation hazards.
-
-Other concrete issues involve database resource ownership and global raster-store collisions, raster nullability, plot state mutation and listener leaks, missing public type exports across all five source packages, deployment-specific asset loading, error contracts, Node.js runtime failures (`HttpCache` and worker module mode), and `AutkMap` GPU device-loss poisoning and teardown races. `style.radius` now governs scatterplot, line and area chart points, but `cumulativechart`, `densitychart`, and `radar` still hardcode their point radii and ignore it.
+Concrete remaining issues involve database resource ownership and global raster-store collisions, raster nullability, plot state mutation and listener leaks, missing public type exports across all five source packages, deployment-specific asset loading, error contracts, Node.js runtime failures (`HttpCache` and worker module mode), and `AutkMap` GPU device-loss poisoning and teardown races. `style.radius` now governs scatterplot, line and area chart points, but `cumulativechart`, `densitychart`, and `radar` still hardcode their point radii and ignore it.
 
 **Remaining PRs from the audit snapshot:** the three-PR named-selection/drawing series (`#150`, `#151`, `#152`) introduces meaningful API disagreements, CRS/geometry mismatches, and interactive/SQL edge cases that should be settled before shipping in 5.0.0.
 
@@ -46,32 +46,6 @@ Environment: Node **26.13.0**, npm **12.2.2**, macOS, Chrome **158.0.8127.37**, 
 | Targeted probes | Reproduced the original SQL identifier issue and the remaining compute type-export, plot-update, and Node invocation limitations at the audit baseline |
 
 The expected DuckDB `TopologyException` printed by the precision regression remained a passing negative test, not a failure. Browser/GPU coverage above is not an assertion that every map-specific GPU fixture or every gallery page was visually exercised during this audit.
-
-## Must fix before RC publication
-
-### R2 — Stable-only release automation cannot produce the requested RC safely
-
-**Priority:** P1, explicit RC blocker. **Confidence:** confirmed in release code.
-
-**Evidence:**
-
-- `.github/scripts/prepare-release.mjs:8–9` rejects `semver.prerelease(version)`.
-- `.github/scripts/release.mjs:27` rejects prerelease artifacts.
-- `release.mjs:86–91` validates finalization against npm `latest`.
-- `release.mjs:185` stages with `--tag=latest`.
-- `release.mjs:133–142` creates stable GitHub Releases and marks them Latest; existing prereleases are rejected.
-- `.doc/NPM-RELEASE.md` documents this stable-only policy.
-- Follow-up checks also identified additional release-pipeline hazards:
-  - `release.mjs:167` and `.github/scripts/resolve-release-run.mjs:15,21` compare `head_sha` only against `head_sha^`. A multi-commit push to `main` (e.g., version bump followed by a release-notes or fixup commit) makes `selectReleasePackages` see no version diff and silently skip the release.
-  - `release.mjs:192` reads `.doc/RELEASE-${version}.md` only during `finalize` — *after* all six packages have already been approved with 2FA and become immutable on npm.
-  - `.github/scripts/validate-packages.mjs:77,86–93` scans only `dist/browser.js` for Node built-in leaks, not other browser artifacts such as UMD output or emitted chunks and only matches `from '...'` in `.d.ts` escape checks (missing inline `import('...')` types and `/// <reference path="..." />`).
-  - `.github/scripts/esm-declarations.mjs:19` uses `!extname(path)`, which would skip rewriting relative imports for dotted filenames such as `./foo.types`.
-
-**Impact:** changing versions by hand is insufficient. Bypassing the initial guard still leaves incorrect dist-tag/finalization behavior. A candidate must not replace the stable release that normal npm users install, and a missing release-notes file or multi-commit push can silently abort or break finalization after npm publication.
-
-**Required action:** introduce a reviewed prerelease channel through preparation, artifact validation, preflight, staging, finalization, and GitHub Release creation. Keep existing authorization, integrity, provenance, six-package coordination, and approval requirements. Validate `.doc/RELEASE-${version}.md` before staging, avoid relying solely on `HEAD^` for release detection, and harden `validate-packages.mjs` / `esm-declarations.mjs`. Resolve the current stable-only Latest policy explicitly; do not silently weaken it.
-
-**Acceptance:** dry-run/test `5.0.0-rc.1` end to end against mocked registry/GitHub responses (including multi-commit push and missing-notes negative tests); npm tag `next` (or another explicitly chosen prerelease tag), GitHub `prerelease: true`, and no promotion of stable `latest`/GitHub Latest. Promotion to 5.0.0 must require a separately authorized stable release.
 
 ## Should fix before broad 5.0.0 exposure
 
@@ -322,9 +296,9 @@ The three remaining PRs below were reviewed in the November 30, 2026 snapshot ag
 
 Use **`5.0.0-rc.1`** as the npm version and **RC01** as the human-readable label. `5.0.0-rc.01` is invalid SemVer because a numeric prerelease identifier cannot have a leading zero.
 
-1. **Resolve the release blocker:** R2, plus explicit decisions/owners for R5–R11 and R14–R15. Prefer fixing DB lifecycle/raster-store isolation (R5), nullability (R6), plot rollback/leaks (R7), Node `HttpCache` (R11), and map device-loss/teardown races (R14) before broad candidate testing.
+1. **Settle remaining high-priority fixes:** explicit decisions/owners for R5–R11 and R14–R15. Prefer fixing DB lifecycle/raster-store isolation (R5), nullability (R6), plot rollback/leaks (R7), Node `HttpCache` (R11), and map device-loss/teardown races (R14) before broad candidate testing.
 2. **Triage remaining PRs (`#150`–`#152`) and freeze public contracts:** hold `#150`–`#152` until their API disagreements (ID types, CRS/geometry-column model, `rawQuery` denylist clash, event/lifecycle conventions) and implementation bugs (`samePlace` hash equality, 60fps rAF polling, input/camera edge cases) are resolved—or defer them to post-5.0.0 minor releases. Freeze shared terminology, stable exports, environment support, error/state guarantees, lifecycle, and migration examples. Record breaking changes in `.doc/RELEASE-5.0.0-rc.1.md` and the eventual stable release notes.
-3. **Implement the prerelease lane:** all six versions/internal references exactly `5.0.0-rc.1`; a non-latest npm tag; a GitHub prerelease using the umbrella tag; retain provenance, manual approval, integrity checks, and verified artifact reuse. Validate release notes existence before staging and remove the fragile `HEAD^`-only release diff assumption. Keep release authorization disabled until explicitly approved.
+3. **Prepare the candidate on the prerelease lane:** all six versions/internal references exactly `5.0.0-rc.1`; npm tag `next`; GitHub prerelease using the umbrella tag; retain provenance, manual approval, integrity checks, and verified artifact reuse. Keep release authorization disabled until explicitly approved.
 4. **Extend consumer regressions:** nullable raster typing; exported option/return types across all five packages; actual Node DB startup, `HttpCache` (without shimming `self`), and cleanup; rejected-update rollback and hover/listener cleanup; map device-loss and `init()`/`destroy()` races; non-local browser assets; CommonJS/ESM promises matching supported formats.
 5. **Verify the exact candidate from a clean environment:** CI-pinned tool versions, clean install, lint/types/build, full Vitest, full plot browser suite, compute and relevant map GPU fixtures, all six packed tarballs, and isolated consumers with no aliases or workspace links.
 6. **Manually exercise representative applications:** installation through umbrella and independent packages, cold-start gallery, CSV import, linked selections, imagery/terrain, raster data, and Urbane baseline/proposal comparisons. Test rejected operations, reload/disposal, and constrained network/CSP conditions as well as happy paths.

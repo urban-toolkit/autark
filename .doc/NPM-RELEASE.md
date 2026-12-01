@@ -27,39 +27,39 @@ Official references: [Trusted Publishers](https://docs.npmjs.com/trusted-publish
 
 ## Prepare a release (local, no npm mutation)
 
-Only after integrating the agreed PRs and approving the release contents. Choose a version greater than the current one; the following example prepares a patch release after 4.1.0:
+Only after integrating the agreed PRs and approving the release contents. Choose a canonical SemVer version greater than the current one—either a stable version (e.g. `5.0.0`, published under npm dist-tag `latest`) or a prerelease version (e.g. `5.0.0-rc.1`, published under npm dist-tag `next` without promoting `latest`):
 
 ```bash
 npm ci
-npm run release:prepare -- 4.1.1
+npm run release:prepare -- 5.0.0-rc.1
 make verify
 npm run pack:packages
 npm run test:packages
 npm run test:webgpu --workspace=@urban-toolkit/autk-compute
 ```
 
-`release:prepare` raises all six versions together, updates internal references in libraries/gallery/usecases, and refreshes the root lockfile without running install scripts. It does not create Git tags, commits, pushes, stages or public versions.
+`release:prepare` raises all six versions together, updates internal references in libraries/gallery/usecases, and refreshes the root lockfile without running install scripts. It does not create Git tags, commits, pushes, stages or public versions. Non-canonical SemVer strings (such as leading zeros like `5.0.0-rc.01`) are rejected.
 
-Review the generated manifest/lockfile changes and write migration notes for the new version; [4.0.0](RELEASE-4.0.0.md) is a completed example. Visually inspect the gallery: smaller generic points/lines, harmonious colors, typed OSM tag sets and runtime polygon border toggles. Hardware WebGPU checks remain local; CI validates shader generation and runs the complete Vitest suite.
+Review the generated manifest/lockfile changes and write `.doc/RELEASE-${version}.md` before pushing; [4.0.0](RELEASE-4.0.0.md) is a completed example. The staging script validates that `.doc/RELEASE-${version}.md` exists and is non-empty before submitting any package to npm staging. Visually inspect the gallery and run hardware WebGPU checks locally; CI validates shader generation and runs the complete Vitest suite.
 
-Commit and push only when authorized, using a message such as `chore(release): prepare 4.1.1`. Enable `NPM_RELEASE_ENABLED=true` immediately before the authorized release push. Do not merge another version bump while this release is pending.
+Commit and push only when authorized, using a message such as `chore(release): prepare 5.0.0-rc.1`. Enable `NPM_RELEASE_ENABLED=true` immediately before the authorized release push. Do not merge another version bump while this release is pending.
 
 ## CI and staging
 
 1. The release commit's main-push CI must succeed. CI builds, validates, packs and tests the actual six `.tgz` files in a temporary consumer outside the repository. Types are checked without `skipLibCheck`; Node imports and a browser bundle are checked without source aliases.
 2. CI uploads `npm-packages-<run-id>-<attempt>` with a manifest identifying the exact commit and CI attempt. Artifacts are retained for 90 days. Preserve a copy for longer-term recovery if needed.
-3. `Publish to npm` ignores failed runs, PRs/forks, non-main pushes and commits with unchanged package versions. A release must increase all six packages to the same version; partial or divergent version bumps are rejected. When releases are disabled, it does nothing.
+3. `Publish to npm` ignores failed runs, PRs/forks, non-main pushes and commits with unchanged package versions. Release detection compares the tested commit against the highest prior remote release tags on `origin` (falling back to `HEAD^` only when no prior tags exist), so multi-commit pushes to `main` and finalization retries are handled reliably. A release must increase all six packages to the same version; partial or divergent version bumps are rejected. When releases are disabled, it does nothing.
 4. The candidate job validates the originating run through the GitHub API. The staging job waits for approval of `npm-release`, checks out the tested SHA and downloads only that CI attempt's artifact.
-5. Before any staging call, the script verifies all tarball hashes and packed manifests, published versions and remote tags. Registry/network/authentication failures abort; they are not interpreted as missing versions.
-6. The script submits selected packages in order: core → map → db → plot → compute → umbrella. It sets the npm subprocess's provenance source SHA to the tested commit, since a `workflow_run` execution's default SHA may refer to a newer main commit. It uses `npm stage publish <tarball> --access=public --tag=latest --provenance --ignore-scripts`. It never approves a stage or publishes directly.
+5. Before any staging call, the script validates `.doc/RELEASE-${version}.md`, verifies all tarball hashes and packed manifests, checks published versions and remote tags, and enforces monotonicity against `latest` (and `next` for prereleases). Registry/network/authentication failures abort; they are not interpreted as missing versions.
+6. The script submits selected packages in order: core → map → db → plot → compute → umbrella. It sets the npm subprocess's provenance source SHA to the tested commit, since a `workflow_run` execution's default SHA may refer to a newer main commit. It uses `npm stage publish <tarball> --access=public --tag=<dist-tag> --provenance --ignore-scripts`, where `<dist-tag>` is `latest` for stable releases and `next` for prereleases. It never approves a stage or publishes directly.
 
 The browser ES modules for `autk-map` and `autk-db` ship with sibling JavaScript chunks to stay within the isolated consumer's 500 kB per-chunk budget. npm imports are unchanged. When serving these builds directly instead of using a bundler, keep the sibling chunks and other assets alongside the entry file. The map UMD and database Node builds retain their existing layout.
 
-The workflow shares a non-cancelling concurrency group with finalization. It rejects versions behind registry `latest`, integrity mismatches and conflicting tags. GitHub concurrency does not guarantee FIFO ordering; registry checks are still necessary. Do not cancel an in-progress release or rerun its CI attempt after staging, since recovery must use the original artifacts.
+The workflow shares a non-cancelling concurrency group with finalization. It rejects versions behind registry `latest` (and behind `next` for prereleases), prereleases tagged as `latest`, integrity mismatches and conflicting tags. GitHub concurrency does not guarantee FIFO ordering; registry checks are still necessary. Do not cancel an in-progress release or rerun its CI attempt after staging, since recovery must use the original artifacts.
 
 ## Review and approve on npm
 
-On npmjs.com, review the **Staged Packages** tab for all selected packages. Confirm versions, contents, intended `latest` tag, provenance and commit. You may download each stage for comparison with the CI tarball. Approve with 2FA in dependency order, leaving the umbrella package last.
+On npmjs.com, review the **Staged Packages** tab for all selected packages. Confirm versions, contents, intended dist-tag (`latest` for stable releases, `next` for prereleases), provenance and commit. You may download each stage for comparison with the CI tarball. Approve with 2FA in dependency order, leaving the umbrella package last.
 
 Alternatively, from a maintainer's authenticated machine with npm >=11.15.0:
 
@@ -81,9 +81,9 @@ After all selected versions are public:
 1. Run **Actions → Finalize npm release → Run workflow** on `main`.
 2. Enter the original successful main-push CI run ID from the release commit (the numeric ID in its Actions URL), not the staging workflow ID.
 3. Approve the `npm-release` environment again.
-4. The workflow retrieves the original artifacts and verifies that each public version has identical integrity and is the expected `latest`. Only then does it create missing `${package-name}@${version}` tags pointing to the tested commit, using one atomic Git push. Matching existing tags are left intact; conflicts fail.
-5. Every coordinated npm publication must also have a GitHub Release. Finalization automatically creates `Autark ${version}` using the umbrella tag `@urban-toolkit/autk@${version}`, migration notes from `.doc/RELEASE-${version}.md`, and the GitHub **Latest** designation. Candidate status and pending verification checklists are omitted from the public release body. On retries, an existing public stable release is marked Latest without overwriting maintainer notes; drafts or prereleases fail for manual review.
-6. Inspect both workflow summaries and verify a clean external installation of the released umbrella version (for example, `npm install @urban-toolkit/autk@4.1.1`), package versions, dist-tags, provenance and the GitHub Release.
+4. The workflow retrieves the original artifacts and verifies that each public version has identical integrity and matches its expected dist-tag (`latest` for stable releases, `next` for prereleases, while ensuring prereleases never occupy `latest`). Only then does it create missing `${package-name}@${version}` tags pointing to the tested commit, using one atomic Git push. Matching existing tags are left intact; conflicts fail.
+5. Every coordinated npm publication must also have a GitHub Release. Finalization automatically creates `Autark ${version}` using the umbrella tag `@urban-toolkit/autk@${version}` and migration notes from `.doc/RELEASE-${version}.md`. Stable releases are published with `prerelease: false` and marked **Latest**; prereleases are published with `prerelease: true` and `make_latest: 'false'` so stable **Latest** is never replaced. Promoting a prerelease to a stable version (for example, `5.0.0-rc.1` → `5.0.0`) requires a separately prepared and authorized stable release. Candidate status and pending verification checklists are omitted from the public release body. On retries, an existing matching public release keeps its maintainer notes; drafts or stable/prerelease mismatches fail for manual review.
+6. Inspect both workflow summaries and verify a clean external installation of the released umbrella version (for example, `npm install @urban-toolkit/autk@4.1.1` or `npm install @urban-toolkit/autk@next`), package versions, dist-tags, provenance and the GitHub Release.
 7. Set `NPM_RELEASE_ENABLED=false` again.
 
 Finalization never stages, approves or republishes npm packages.

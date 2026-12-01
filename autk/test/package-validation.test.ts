@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { writeEsmDeclarationPaths } from '../../.github/scripts/esm-declarations.mjs';
 
 const validator = resolve(import.meta.dirname, '../../.github/scripts/validate-packages.mjs');
 let root: string;
@@ -148,4 +149,47 @@ describe('published package declarations', () => {
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('outside the published package');
   }, 30_000);
+
+  it('rejects inline import() type references escaping the package', () => {
+    writeFileSync(resolve(root, 'autk-map/dist/index.d.ts'), "export type Leak = import('../../autk-core/src/index').BoundingBox;\n");
+    const result = spawnSync(process.execPath, [validator], { cwd: root, encoding: 'utf8' });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('outside the published package');
+  }, 30_000);
+
+  it('rejects triple-slash reference paths escaping the package', () => {
+    writeFileSync(resolve(root, 'autk-map/dist/index.d.ts'), '/// <reference path="../../autk-core/src/index.d.ts" />\nexport {};\n');
+    const result = spawnSync(process.execPath, [validator], { cwd: root, encoding: 'utf8' });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('outside the published package');
+  }, 30_000);
+
+  it.each([
+    ['autk-db/dist/autk-db.umd.cjs', "module.exports = require('@urban-toolkit/autk-core'); require('node:path');\n"],
+    ['autk-db/dist/chunk-browser.js', "import 'node:worker_threads';\n"],
+    ['autk-map/dist/autk-map.umd.cjs', "module.exports = require('@urban-toolkit/autk-core'); require('node:fs');\n"],
+  ])('rejects Node built-in leaks in browser artifact %s', (relativeFile, content) => {
+    writeFileSync(resolve(root, relativeFile), content);
+    const result = spawnSync(process.execPath, [validator], { cwd: root, encoding: 'utf8' });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('leaks node:');
+  }, 30_000);
+
+  it('rewrites dotted relative declaration specifiers in writeEsmDeclarationPaths', () => {
+    const dtsDir = resolve(root, 'esm-dts');
+    mkdirSync(dtsDir, { recursive: true });
+    const indexPath = resolve(dtsDir, 'index.d.ts');
+    const dottedPath = resolve(dtsDir, 'foo.types.d.ts');
+    const indexText = "export type { Foo } from './foo.types';\nexport * from './already.js';\n";
+    const dottedText = 'export type Foo = string;\n';
+    writeFileSync(indexPath, indexText);
+    writeFileSync(dottedPath, dottedText);
+
+    writeEsmDeclarationPaths(new Map([
+      [indexPath, indexText],
+      [dottedPath, dottedText],
+    ]));
+
+    expect(readFileSync(indexPath, 'utf8')).toBe("export type { Foo } from './foo.types.js';\nexport * from './already.js';\n");
+  });
 });

@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
-import { isTrustedCiRun, packageDirs, selectReleasePackages } from './release.mjs';
+import {
+    isTrustedCiRun, listRemoteReleaseTags, packageDirs, resolvePreviousVersions, selectReleasePackages,
+} from './release.mjs';
 
 const id = process.env.CI_RUN_ID;
 const repository = process.env.GITHUB_REPOSITORY;
@@ -17,9 +19,11 @@ const packages = packageDirs.map(dir => {
     const manifest = JSON.parse(execFileSync('git', ['show', `${run.head_sha}:${dir}/package.json`], { encoding: 'utf8' }));
     return { dir, name: manifest.name, version: manifest.version };
 });
-const previous = Object.fromEntries(packageDirs.map(dir => [dir,
-    JSON.parse(execFileSync('git', ['show', `${run.head_sha}^:${dir}/package.json`], { encoding: 'utf8' })).version,
-]));
+const previous = resolvePreviousVersions(packages, {
+    commit: run.head_sha,
+    remoteTags: listRemoteReleaseTags(),
+    fallbackPrevious: dir => JSON.parse(execFileSync('git', ['show', `${run.head_sha}^:${dir}/package.json`], { encoding: 'utf8' })).version,
+});
 const hasRelease = selectReleasePackages(packages, previous).length > 0;
 const output = `sha=${run.head_sha}\nrun_id=${run.id}\nrun_attempt=${run.run_attempt}\nartifact=npm-packages-${run.id}-${run.run_attempt}\nhas_release=${hasRelease}\n`;
 appendFileSync(process.env.GITHUB_OUTPUT, output);

@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-    ensureGitHubRelease, finalizeRelease, isTrustedCiRun, packageDirs, preflightRelease,
-    readRegistryPackage, readReleaseArtifacts, selectReleasePackages, stageRelease,
+    ensureGitHubRelease, finalizeRelease, getReleaseChannel, isTrustedCiRun, packageDirs,
+    parseRemoteReleaseTags, preflightRelease, readRegistryPackage, readReleaseArtifacts,
+    readReleaseNotes, resolvePreviousVersions, selectReleasePackages, stageRelease,
 } from '../../.github/scripts/release.mjs';
 
 const commit = 'a'.repeat(40);
@@ -225,6 +226,196 @@ it('prepares every manifest and the lockfile without any publication', () => {
     }
     expect(JSON.parse(readFileSync(resolve(root, 'package-lock.json'), 'utf8')).packages['autk-core'].version).toBe('4.0.0');
 }, 30_000);
+
+describe('prerelease channel and release hardening (R2)', () => {
+    const rcCommit = 'c'.repeat(40);
+    const prevCommit = 'b'.repeat(40);
+    const rcPkg = { dir: 'autk-core', name: '@urban-toolkit/autk-core', version: '5.0.0-rc.1', filename: 'core.tgz', integrity: 'sha512-rc1' };
+
+    it('classifies stable and prerelease versions and rejects non-canonical SemVer', () => {
+        expect(getReleaseChannel('5.0.0')).toEqual({ prerelease: false, distTag: 'latest' });
+        expect(getReleaseChannel('5.0.0-rc.1')).toEqual({ prerelease: true, distTag: 'next' });
+        for (const bad of ['5.0.0-rc.01', 'v5.0.0', '5.0.0+build.1', 'not-a-version']) {
+            expect(() => getReleaseChannel(bad)).toThrow('Invalid canonical SemVer');
+        }
+    });
+
+    it('detects multi-commit pushes, ignores post-release commits, and supports finalize retries via remote tags', () => {
+        const lsRemote = packageDirs.flatMap(dir => [
+            `${'1'.repeat(40)}\trefs/tags/@urban-toolkit/${dir}@4.1.1`,
+            `${prevCommit}\trefs/tags/@urban-toolkit/${dir}@4.1.1^{}`,
+        ]).join('\n');
+        const remoteTags = parseRemoteReleaseTags(lsRemote);
+        const rcPackages = packageDirs.map(dir => ({ dir, name: `@urban-toolkit/${dir}`, version: '5.0.0-rc.1' }));
+
+        // Multi-commit push: HEAD^ already has 5.0.0-rc.1, but remote tags are still at 4.1.1.
+        const multiCommitPrev = resolvePreviousVersions(rcPackages, {
+            commit: rcCommit,
+            remoteTags,
+            fallbackPrevious: () => '5.0.0-rc.1',
+        });
+        expect(selectReleasePackages(rcPackages, multiCommitPrev)).toHaveLength(6);
+
+        // Normal commit after 5.0.0-rc.1 has been tagged on an earlier commit: no-op.
+        const afterTagLsRemote = `${lsRemote}\n` + packageDirs.map(dir => `${rcCommit}\trefs/tags/@urban-toolkit/${dir}@5.0.0-rc.1`).join('\n');
+        const afterTagRemoteTags = parseRemoteReleaseTags(afterTagLsRemote);
+        const postReleasePrev = resolvePreviousVersions(rcPackages, {
+            commit: 'd'.repeat(40),
+            remoteTags: afterTagRemoteTags,
+            fallbackPrevious: () => '5.0.0-rc.1',
+        });
+        expect(selectReleasePackages(rcPackages, postReleasePrev)).toEqual([]);
+
+        // Retry finalize on the tagged commit itself: excludes tags pointing to rcCommit and resolves 4.1.1.
+        const retryPrev = resolvePreviousVersions(rcPackages, {
+            commit: rcCommit,
+            remoteTags: afterTagRemoteTags,
+            fallbackPrevious: () => '5.0.0-rc.1',
+        });
+        expect(selectReleasePackages(rcPackages, retryPrev)).toHaveLength(6);
+    });
+
+    it('validates release notes before staging and rejects missing or empty notes', () => {
+        const root = mkdtempSync(resolve(tmpdir(), 'autark-release-notes-'));
+        roots.push(root);
+        expect(() => readReleaseNotes('5.0.0-rc.1', root)).toThrow('Missing release notes file .doc/RELEASE-5.0.0-rc.1.md');
+
+        mkdirSync(resolve(root, '.doc'), { recursive: true });
+        writeFileSync(resolve(root, '.doc/RELEASE-5.0.0-rc.1.md'), 'Status: Draft\n\n## Release verification\n- pending\n');
+        expect(() => readReleaseNotes('5.0.0-rc.1', root)).toThrow('is empty');
+
+        writeFileSync(resolve(root, '.doc/RELEASE-5.0.0-rc.1.md'), 'Status: Candidate\n# Autark 5.0.0-rc.1\n\nMigration details.\n## Release verification\n- pending\n');
+        expect(readReleaseNotes('5.0.0-rc.1', root)).toBe('# Autark 5.0.0-rc.1\n\nMigration details.');
+    });
+
+    it('accepts canonical prerelease artifacts and rejects non-canonical prerelease manifests', () => {
+        const root = mkdtempSync(resolve(tmpdir(), 'autark-rc-artifacts-'));
+        roots.push(root);
+        const artifacts = resolve(root, 'artifacts');
+        mkdirSync(artifacts);
+        const packages = packageDirs.map(dir => {
+            const source = resolve(root, dir);
+            const staging = resolve(root, 'packing', dir, 'package');
+            mkdirSync(source, { recursive: true });
+            mkdirSync(staging, { recursive: true });
+            const manifest = {
+                name: `@urban-toolkit/${dir}`,
+                version: '5.0.0-rc.1',
+                ...(dir !== 'autk-core' ? { dependencies: { '@urban-toolkit/autk-core': '5.0.0-rc.1' } } : {}),
+            };
+            for (const p of [source, staging]) writeFileSync(resolve(p, 'package.json'), JSON.stringify(manifest));
+            const filename = `${dir}.tgz`;
+            execFileSync('tar', ['-czf', resolve(artifacts, filename), '-C', resolve(staging, '..'), 'package']);
+            const integrity = `sha512-${createHash('sha512').update(readFileSync(resolve(artifacts, filename))).digest('base64')}`;
+            return { dir, name: manifest.name, version: manifest.version, filename, integrity };
+        });
+        const manifest = { schemaVersion: 1, commit: rcCommit, runId: '42', runAttempt: '1', packages };
+        writeFileSync(resolve(artifacts, 'manifest.json'), JSON.stringify(manifest));
+        const context = { commit: rcCommit, runId: '42', runAttempt: '1' };
+        expect(readReleaseArtifacts(artifacts, context, root).packages).toHaveLength(6);
+
+        writeFileSync(resolve(artifacts, 'manifest.json'), JSON.stringify({
+            ...manifest,
+            packages: [{ ...packages[0], version: '5.0.0-rc.01' }, ...packages.slice(1)],
+        }));
+        expect(() => readReleaseArtifacts(artifacts, context, root)).toThrow('Invalid package');
+    });
+
+    it('enforces prerelease preflight against both latest and next without promoting latest', async () => {
+        const stableRegistry = { versions: { '4.1.1': { dist: { integrity: 'sha512-old' } } }, 'dist-tags': { latest: '4.1.1' } };
+        const staged = await preflightRelease([rcPkg], {
+            mode: 'stage', commit: rcCommit, remoteTag: async () => null, registry: async () => stableRegistry,
+        });
+        expect(staged[0]).toMatchObject({ published: false, tagged: false, prerelease: true, distTag: 'next' });
+
+        await expect(preflightRelease([rcPkg], {
+            mode: 'stage', commit: rcCommit, remoteTag: async () => null,
+            registry: async () => ({ versions: {}, 'dist-tags': { latest: '5.0.0' } }),
+        })).rejects.toThrow('behind latest');
+
+        await expect(preflightRelease([rcPkg], {
+            mode: 'stage', commit: rcCommit, remoteTag: async () => null,
+            registry: async () => ({ versions: {}, 'dist-tags': { latest: '4.1.1', next: '5.0.0-rc.2' } }),
+        })).rejects.toThrow('behind next');
+
+        await expect(preflightRelease([rcPkg], {
+            mode: 'finalize', commit: rcCommit, remoteTag: async () => null,
+            registry: async () => ({
+                versions: { '5.0.0-rc.1': { dist: { integrity: rcPkg.integrity } } },
+                'dist-tags': { latest: '5.0.0-rc.1', next: '5.0.0-rc.1' },
+            }),
+        })).rejects.toThrow('under latest dist-tag');
+
+        await expect(preflightRelease([rcPkg], {
+            mode: 'finalize', commit: rcCommit, remoteTag: async () => null,
+            registry: async () => stableRegistry,
+        })).rejects.toThrow('next must match');
+
+        const approvedNext = {
+            versions: { '5.0.0-rc.1': { dist: { integrity: rcPkg.integrity } } },
+            'dist-tags': { latest: '4.1.1', next: '5.0.0-rc.1' },
+        };
+        const finalized = await preflightRelease([rcPkg], {
+            mode: 'finalize', commit: rcCommit, remoteTag: async () => null, registry: async () => approvedNext,
+        });
+        expect(finalized[0]).toMatchObject({ published: true, tagged: false, prerelease: true, distTag: 'next' });
+    });
+
+    it('creates and retries GitHub Prereleases without promoting Latest', async () => {
+        const options = { repository: 'urban-toolkit/autark', token: 'test-token', version: '5.0.0-rc.1', notes: 'RC1 notes' };
+        const fetch = vi.spyOn(globalThis, 'fetch')
+            .mockResolvedValueOnce(new Response('', { status: 404 }))
+            .mockResolvedValueOnce(Response.json({ html_url: 'https://github.com/urban-toolkit/autark/releases/5.0.0-rc.1' }, { status: 201 }));
+        await ensureGitHubRelease(options);
+        expect(fetch.mock.calls[1][1]?.method).toBe('POST');
+        expect(JSON.parse(fetch.mock.calls[1][1]?.body as string)).toEqual({
+            tag_name: '@urban-toolkit/autk@5.0.0-rc.1',
+            name: 'Autark 5.0.0-rc.1',
+            body: 'RC1 notes',
+            draft: false,
+            prerelease: true,
+            make_latest: 'false',
+        });
+
+        fetch.mockResolvedValueOnce(Response.json({ id: 456, tag_name: '@urban-toolkit/autk@5.0.0-rc.1', draft: false, prerelease: true }))
+            .mockResolvedValueOnce(Response.json({ html_url: 'https://github.com/urban-toolkit/autark/releases/5.0.0-rc.1' }));
+        await ensureGitHubRelease(options);
+        expect(fetch.mock.calls[3][1]?.method).toBe('PATCH');
+        expect(JSON.parse(fetch.mock.calls[3][1]?.body as string)).toEqual({ prerelease: true, make_latest: 'false' });
+
+        fetch.mockResolvedValueOnce(Response.json({ id: 456, tag_name: '@urban-toolkit/autk@5.0.0-rc.1', draft: false, prerelease: false }));
+        await expect(ensureGitHubRelease(options)).rejects.toThrow('expected public prerelease');
+    });
+
+    it('prepares 5.0.0-rc.1 and later promotes to stable 5.0.0 while rejecting invalid SemVer', () => {
+        const root = mkdtempSync(resolve(tmpdir(), 'autark-prepare-rc-'));
+        roots.push(root);
+        const dirs = [...packageDirs, 'gallery', 'usecases'];
+        writeFileSync(resolve(root, 'package.json'), JSON.stringify({ name: 'release-fixture', private: true, workspaces: dirs }));
+        for (const dir of dirs) {
+            mkdirSync(resolve(root, dir));
+            writeFileSync(resolve(root, dir, 'package.json'), JSON.stringify({
+                name: packageDirs.includes(dir) ? `@urban-toolkit/${dir}` : dir,
+                version: '4.1.1', dependencies: dir === 'autk-core' ? {} : { '@urban-toolkit/autk-core': '4.1.1' },
+            }));
+        }
+        expect(() => execFileSync(process.execPath, [resolve('.github/scripts/prepare-release.mjs'), '5.0.0-rc.01'], {
+            cwd: root, stdio: 'pipe',
+        })).toThrow();
+
+        const rcOut = execFileSync(process.execPath, [resolve('.github/scripts/prepare-release.mjs'), '5.0.0-rc.1'], {
+            cwd: root, encoding: 'utf8',
+        });
+        expect(rcOut).toContain('npm dist-tag: next');
+        expect(JSON.parse(readFileSync(resolve(root, 'autk/package.json'), 'utf8')).version).toBe('5.0.0-rc.1');
+
+        const stableOut = execFileSync(process.execPath, [resolve('.github/scripts/prepare-release.mjs'), '5.0.0'], {
+            cwd: root, encoding: 'utf8',
+        });
+        expect(stableOut).toContain('npm dist-tag: latest');
+        expect(JSON.parse(readFileSync(resolve(root, 'autk/package.json'), 'utf8')).version).toBe('5.0.0');
+    }, 30_000);
+});
 
 it('keeps publication opt-in and never grants CI npm credentials', () => {
     const stage = readFileSync('.github/workflows/publish.yml', 'utf8');
