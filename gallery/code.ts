@@ -60,6 +60,12 @@ const step = () => {
   requestAnimationFrame(step);
 };
 requestAnimationFrame(step);`;
+        case 'I04': return `const drawer = new RegionDrawer(map, canvas.parentElement!);
+drawer.events.on('region', ({ ring }) => console.log('region', ring));   // [[lon, lat], ...]
+drawer.events.on('arrow', ({ from, to }) => console.log('arrow', from, to));
+drawer.setTool('polygon');   // 'none' gives the pointer back to the map
+
+const lonLat = map.screenToLonLat(120, 80);   // [lon, lat] | null at any canvas position`;
         case 'S01': return variant === 'category'
             ? `// Explicit color per category, in domain order.
 map.updateColorMap('ortsteile', { colorMap: {
@@ -280,6 +286,17 @@ map.updateThematic('table_osm_roads', {
 });
 // Each viewpoint reports every sampled building under compute.render.objects.
 const objects = result.features[0].properties?.compute?.render?.objects ?? {};`;
+        case 'A09': return `const airport = new NamedSelection('Selection A', '#1f77b4');
+airport.addPlace({ kind: 'feature', layer: 'zones', id: 132 });
+
+// Each trip holds the ids of the zones where it starts and ends.
+const trips: TableLayout = {
+  pickup: { links: { zones: 'pickup' } },
+  dropoff: { links: { zones: 'dropoff' } },
+};
+const where = selectionSql(airport, trips, { at: ['pickup'] });   // pickup IN (132)
+await db.rawQuery({ query: \`SELECT count(*) AS n FROM trips WHERE \${where}\`,
+  output: { type: 'RETURN_OBJECT' } });`;
         default: throw new Error(`Missing code excerpt for ${id}`);
     }
 }

@@ -4,9 +4,11 @@
 
 **Date:** November 29, 2026 (follow-up codebase verification added November 30, 2026).
 
-**Decision:** **All audit findings (including Must-fix RC blockers and R10) are resolved.** Remaining work below consists of the held PRs (`#150`–`#152`), 5.0.0 migration documentation, and final RC verification.
+**Decision:** **All audit findings (including Must-fix RC blockers and R10) and held PRs (`#150`–`#152`) are resolved and integrated.** Remaining work consists of 5.0.0 migration documentation (`.doc/RELEASE-5.0.0-rc.1.md`) and final RC verification.
 
-**Maintenance:** Resolved findings and merged PRs have been removed from the outstanding work below. Original finding IDs are retained; the verification results describe the original audit unless stated otherwise.
+**Maintenance:** Resolved findings and integrated PRs have been removed from the outstanding work below. Original finding IDs are retained; the verification results describe the original audit unless stated otherwise.
+
+**PRs `#150`–`#152` integration follow-up:** Integrated `NamedSelection` (`#150`, `autk-core`), `selectionSql`/`regionPredicate` + gallery `A09` (`#151`, `autk-db`), and `screenToLonLat`/`lonLatToScreen`/`RegionDrawer` + gallery `I04` (`#152`, `autk-map`) with all audit API alignments and bug fixes: `string | number` feature IDs, `SelectionEvent`/`RegionDrawerEvent` string enums, exact vertex equality and defensive cloning, epsilon edge tolerance and `GeometryCollection`/empty-ring containment, `geometry`-column + CRS support in `regionPredicate`/`selectionSql` (reusing internal `quoteSqlIdentifier` and validating layouts and self-intersections), event-driven `RegionDrawer` redraws (removing the 60fps idle rAF loop), auto-teardown on `map.destroy()`, pointer/keyboard/projection edge-case fixes, and `onExampleDispose` cleanup in `A09`/`I04`.
 
 **Error-contract follow-up (R10):** Updated `AutkMap` explicit mutation methods (`loadCollection`, `loadTiles`, `updateThematic`, `updateRaster`, `updateRenderInfo`, and `updateColorMap`) to throw synchronous `Error`s on invalid inputs, duplicate IDs, or unknown target layers while rolling back/preserving existing map state, and kept `removeLayer('missing')` and repeated `destroy()` as silent idempotent no-ops. Added negative state-preservation tests in `autk-map/test/map-error-contracts.test.ts` and updated existing negative tests accordingly.
 
@@ -117,72 +119,6 @@ Examples requiring explicit migration coverage:
 - Series-aware plot selection/provenance, new annotations, and shared CRS registration need tested migration examples, not only release-note bullet points.
 
 Generate and review a declaration/export diff for each package as an explicit gate. Compiler success of the repository is not proof that external 4.1.1 clients migrate correctly.
-
-## Open pull requests review
-
-The three remaining PRs below were reviewed in the November 30, 2026 snapshot against `main` (`08010e4053913ccd6ca4cb270f7169aad0d35696`). At that snapshot, all were authored by `ctsilva`, targeted `main`, passed CI (`Lint, test, typecheck, build, and validate packages`), and were unreviewed with `mergeable: true`. Recheck their current status before integration.
-
-| PR | Packages / scope | Summary | RC01 disposition |
-| --- | --- | --- | --- |
-| `#150` | `autk-core` (+374/−0, 4 files) | Add `NamedSelection`, `Place`, `Flow`, and ring/polygon containment helpers | **Hold for API alignment & correctness fixes** |
-| `#151` | `autk-db`, `gallery`, + `#150` (+895/−0, 13 files) | Add `selectionSql`, `regionPredicate`, `sqlIdentifier`, and gallery `A09` | **Hold (stacked on `#150`); resolve API/CRS issues** |
-| `#152` | `autk-map`, `gallery` (+593/−1, 10 files) | Add `AutkMap.screenToLonLat`/`lonLatToScreen`, `RegionDrawer`, and gallery `I04` | **Hold; fix rAF polling loop, input/camera edge cases & API** |
-
-### Cross-PR dependencies and interactions with audit findings
-
-- **Branch stacking (`#151` includes `#150`):** PR `#151` has 3 commits and embeds PR `#150`'s entire 4-file `autk-core` diff verbatim. Squash-merging or revising `#150` will create conflicts in `#151` unless `#151` is rebased afterward; merging `#151` directly supersedes `#150`. Both `#151` and `#152` also touch `gallery/catalog.ts`, `gallery/code.ts`, and `gallery/source.ts` (different hunks, clean today).
-- **Interaction with R5 (DB cleanup):** Gallery example `A09` (`gallery/src/autk-map/named-selection-sql.ts:923`) instantiates `new AutkDb()` with no disposal hook, matching the missing lifecycle contract in R5.
-
-### PR #150 — `feat(core): add named selections of places and flows`
-
-**API disagreements & design questions:**
-
-- **Dual selection models & ID semantics mismatch:** Existing `SelectionData` in `autk-map` and `autk-plot` uses 0-based collection indices (`number[]`). `NamedSelection` introduces a separate domain-ID selection (`{ kind: 'feature', layer, id }`), yet restricts `id` to `number`. Standard GeoJSON `Feature.id`, OSM typed IDs (`'way/123'`), and string zone codes (`'MN01'`, neighborhood names) are `string | number` and cannot be represented. Because `AutkMap`'s `MapEvent.CLICK` emits collection indices rather than feature property IDs, callers (as seen in `#151`'s `A09` example) must manually translate `selection[0]` → `features[i].properties.id` and clear map selection, making accidental index-vs-ID mixups likely unless the distinction is explicit in type/field names.
-- **WGS84-only `LonLat` vs workspace CRS:** `NamedSelection` hardcodes `[longitude, latitude]` degrees with no CRS metadata, whereas `autk-core` and `autk-db`/`autk-map` support arbitrary workspace CRSs (`EPSG:3395`, `EPSG:3857`, custom PROJ/WKT).
-- **Event naming divergence:** `NamedSelection` uses a raw lowercase string event (`'change'`), whereas `AutkMap` (`MapEvent`) and `AutkPlot` (`PlotEvent`) expose string enums. Decide whether new 5.0.0 APIs standardize on string literals or enums.
-- **Upward doc coupling:** `autk-core/src/selection.ts` and `autk-core/README.md` directly reference `autk-db`'s `selectionSql` and `autk-map`'s `RegionDrawer`, coupling lower-level core docs to unmerged downstream symbols.
-
-**Concrete implementation issues:**
-
-- **32-bit FNV-1a hash used for equality (`samePlace`):** `selection.ts:122–136` defines `samePlace(a, b)` as `placeKey(a) === placeKey(b)`, comparing 32-bit `ringKey` hashes rather than actual vertices. A hash collision silently merges distinct regions or removes the wrong region; non-finite coordinates format as `'NaN'` and falsely compare equal because `addPlace()` does not validate rings.
-- **Mutable references & spurious `clear()` events:** `addPlace()` stores caller-owned `Place` and `Ring` arrays without cloning (external mutation silently corrupts `places` and breaks `hasPlace`/`removePlace`). `clear()` (`:231–236`) emits `'change'` even when already empty, unlike `name`, `color`, `undo()`, and `removePlace()`.
-- **Containment edge cases:** `ringSide()` (`:264`) uses exact floating-point equality (`===`) for on-edge checks, which frequently misses points on non-axis-aligned floating-point geographic edges despite claiming exact parity with DuckDB `ST_Covers`. `pointInGeometry()` (`:283–288`) uses a loose `{ type: string; coordinates?: unknown }` parameter instead of GeoJSON `Geometry`, throws `TypeError` on empty polygon rings (`rings = []`), and returns `false` for `GeometryCollection` (which `autk-db` uses for buildings).
-
-### PR #151 — `feat(db): turn a named selection into a SQL condition`
-
-**API disagreements & design questions:**
-
-- **Standalone positional functions vs `AutkDb` method conventions:** Every other `autk-db` API is an `AutkDb` method taking an options object (`loadCsv({ ... })`, `spatialQuery({ ... })`, `rawQuery({ ... })`). PR `#151` exports three standalone positional functions (`selectionSql`, `regionPredicate`, `sqlIdentifier`) that emit raw SQL strings for manual `WHERE ${where}` interpolation into `rawQuery()`.
-- **`sqlIdentifier` scoping:** PR `#151` adds a public helper inside `selection-sql.ts` with a `selectionSql:`-prefixed error message (`'selectionSql: a column name must be a nonempty string.'`). Reuse the existing internal `quoteSqlIdentifier` implementation instead of introducing a second quoting policy; review separately whether a public SQL-construction API is warranted.
-- **CRS & `GEOMETRY`-column mismatch with `AutkDb`:** `regionPredicate` builds a WGS84 `POLYGON` in degrees and requires scalar `[lon, lat]` columns, ignoring DuckDB `GEOMETRY` columns and workspace CRS (`EPSG:3395` meters by default). Tables loaded through `AutkDb.loadGeojson()` or `loadOsm()` (which store projected `geometry` columns without raw WGS84 `lon`/`lat` columns) cannot be queried by drawn region with `selectionSql`, and tables with projected scalar `x`/`y` columns silently return zero rows.
-
-**Concrete implementation issues:**
-
-- **Breaks with `AutkDb.rawQuery()` on denylisted column names** (e.g., `"delete"`, `"update"`, `"replace"`), as noted above.
-- **Validation inconsistency on empty selections:** When `selection.places` is empty (or `selection.flows` is empty), invalid layout keys in `options.at` or `options.flow` (e.g., `at: ['typo']`) silently return `'false'` instead of throwing, whereas non-empty selections throw `no place called "typo"`.
-- **Self-intersecting rings, stack spread, and scale:** Drawn polygons from `#152` are not checked for self-intersection, which can trigger DuckDB/GEOS `TopologyException` or diverge from `pointInRing`'s even-odd rule. `Math.min(...xs)` / `Math.max(...xs)` (`selection-sql.ts:552`) spreads onto the call stack (risking `RangeError` on very dense rings). `placesSql` copies the per-layer ID array on every place (`O(n²)`), reverses layer order via `unshift`, and `flow` accepts only a single `[from, to]` tuple and numeric feature IDs.
-
-### PR #152 — `feat(map): draw regions and arrows over the map`
-
-**API disagreements & design questions:**
-
-- **Lifecycle ownership outside `AutkMap`:** `new RegionDrawer(map, host, options)` is instantiated and destroyed independently of `AutkMap`. Calling `map.destroy()` does not tear down attached drawers, leaving active `document` listeners, wheel forwarding, and animation frames hitting a destroyed map.
-- **Event & type style mismatches:** Uses raw string event names (`'region'`, `'arrow'`) instead of `MapEvent`-style enums, and defines a private `type LonLat = [number, number]` instead of sharing `LonLat` / `Ring` from `autk-core`.
-- **Flat-ground-only projection:** `screenToLonLat` and `lonLatToScreen` project onto `z = 0` (`elevation 0`), not loaded terrain elevation (documented, but drawn overlays will drift visually over 3D terrain when tilted).
-
-**Concrete implementation issues:**
-
-- **Continuous 60fps `requestAnimationFrame` SVG rebuild loop:** `region-drawer.ts:307–310` cancels and re-schedules `requestAnimationFrame(() => this.draw())` on *every* frame while `_points.length || _drag` is truthy—destroying and recreating all SVG DOM nodes 60 times/sec even while idle. This undermines `AutkMap`'s on-demand rendering design; it should redraw on pointer/wheel/camera-change events instead.
-- **Pointer & keyboard input bugs:**
-  - `down()` and `up()` (`:242–288`) do not check `event.button === 0`: right-clicking or middle-clicking adds polygon vertices and opens the browser context menu (`_svg` does not suppress `contextmenu`).
-  - `pointercancel` is never handled: a cancelled drag leaves `_drag` stuck non-null and keeps the 60fps rAF loop running until `Escape`.
-  - `up()` calls `this._svg.releasePointerCapture(event.pointerId)` (`:277`) without checking `hasPointerCapture(event.pointerId)`; a second touch/pointer ending mid-drag throws `NotFoundError`.
-  - Global `document` `keydown` (`:166–170`) handles `Enter` and `Escape` even when a text input is focused (e.g., naming a selection) and fires across all active `RegionDrawer` instances on the page.
-  - No post-`destroy()` guard (`setTool()` still mutates the detached SVG), and `_svg` assumes `host` has the exact same box/origin as `map.canvas` (padding/siblings misalign canvas-relative coordinates).
-- **`AutkMap.screenToLonLat` / `lonLatToScreen` edge cases (`autk-map/src/map.ts:59–92`):**
-  - Neither method checks `this._layerManager.hasOrigin`; on an empty map before `setView()`/`loadCollection()`, they silently project around `[0, 0]`.
-  - `lonLatToScreen` does not check `if (!rect.width || !rect.height) return null` (returns `[0, 0]` on hidden/zero-size canvas), does not check clip-space depth `cz` for orthographic cameras (where `cw === 1`, failing its *"or `null` for a point behind the camera"* contract), and throws instead of returning `null` for out-of-domain inputs on custom Proj4 CRSs.
-- **Gallery doc snippet bug:** `gallery/code.ts:502` destructures `const [lon, lat] = map.screenToLonLat(120, 80);` without handling the `| null` return type.
 
 ## RC01 proposal and acceptance gates
 
