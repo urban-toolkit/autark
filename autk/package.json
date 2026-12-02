@@ -1,6 +1,6 @@
 {
   "name": "@urban-toolkit/autk",
-  "version": "4.1.1",
+  "version": "5.0.0-rc.1",
   "license": "MIT",
   "keywords": [
     "urban",
@@ -19,38 +19,76 @@
     "README.md"
   ],
   "main": "./dist/index.cjs",
-  "engines": { "node": ">=22.14.0" },
+  "engines": {
+    "node": ">=22.14.0"
+  },
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "import": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
-      "require": { "types": "./dist/index.d.cts", "default": "./dist/index.cjs" },
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      },
       "default": "./dist/index.js"
     },
     "./core": {
-      "import": { "types": "./dist/core.d.ts", "default": "./dist/core.js" },
-      "require": { "types": "./dist/core.d.cts", "default": "./dist/core.cjs" },
+      "import": {
+        "types": "./dist/core.d.ts",
+        "default": "./dist/core.js"
+      },
+      "require": {
+        "types": "./dist/core.d.cts",
+        "default": "./dist/core.cjs"
+      },
       "default": "./dist/core.js"
     },
     "./map": {
-      "import": { "types": "./dist/map.d.ts", "default": "./dist/map.js" },
-      "require": { "types": "./dist/map.d.cts", "default": "./dist/map.cjs" },
+      "import": {
+        "types": "./dist/map.d.ts",
+        "default": "./dist/map.js"
+      },
+      "require": {
+        "types": "./dist/map.d.cts",
+        "default": "./dist/map.cjs"
+      },
       "default": "./dist/map.js"
     },
     "./db": {
-      "import": { "types": "./dist/db.d.ts", "default": "./dist/db.js" },
-      "require": { "types": "./dist/db.d.cts", "default": "./dist/db.cjs" },
+      "import": {
+        "types": "./dist/db.d.ts",
+        "default": "./dist/db.js"
+      },
+      "require": {
+        "types": "./dist/db.d.cts",
+        "default": "./dist/db.cjs"
+      },
       "default": "./dist/db.js"
     },
     "./compute": {
-      "import": { "types": "./dist/compute.d.ts", "default": "./dist/compute.js" },
-      "require": { "types": "./dist/compute.d.cts", "default": "./dist/compute.cjs" },
+      "import": {
+        "types": "./dist/compute.d.ts",
+        "default": "./dist/compute.js"
+      },
+      "require": {
+        "types": "./dist/compute.d.cts",
+        "default": "./dist/compute.cjs"
+      },
       "default": "./dist/compute.js"
     },
     "./plot": {
-      "import": { "types": "./dist/plot.d.ts", "default": "./dist/plot.js" },
-      "require": { "types": "./dist/plot.d.cts", "default": "./dist/plot.cjs" },
+      "import": {
+        "types": "./dist/plot.d.ts",
+        "default": "./dist/plot.js"
+      },
+      "require": {
+        "types": "./dist/plot.d.cts",
+        "default": "./dist/plot.cjs"
+      },
       "default": "./dist/plot.js"
     },
     "./umd": "./dist/autk.umd.cjs"
@@ -61,11 +99,11 @@
     "format": "prettier --write ."
   },
   "dependencies": {
-    "@urban-toolkit/autk-core": "4.1.1",
-    "@urban-toolkit/autk-map": "4.1.1",
-    "@urban-toolkit/autk-db": "4.1.1",
-    "@urban-toolkit/autk-compute": "4.1.1",
-    "@urban-toolkit/autk-plot": "4.1.1"
+    "@urban-toolkit/autk-core": "5.0.0-rc.1",
+    "@urban-toolkit/autk-map": "5.0.0-rc.1",
+    "@urban-toolkit/autk-db": "5.0.0-rc.1",
+    "@urban-toolkit/autk-compute": "5.0.0-rc.1",
+    "@urban-toolkit/autk-plot": "5.0.0-rc.1"
   },
   "devDependencies": {
     "prettier": "^3.9.10",

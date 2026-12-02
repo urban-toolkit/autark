@@ -1,6 +1,6 @@
 {
   "name": "@urban-toolkit/autk-core",
-  "version": "4.1.1",
+  "version": "5.0.0-rc.1",
   "license": "MIT",
   "description": "Shared runtime utilities for the Autark toolkit",
   "repository": {
@@ -14,13 +14,21 @@
     "README.md"
   ],
   "main": "./dist/autk-core.cjs",
-  "engines": { "node": ">=22.14.0" },
+  "engines": {
+    "node": ">=22.14.0"
+  },
   "module": "./dist/autk-core.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "import": { "types": "./dist/index.d.ts", "default": "./dist/autk-core.js" },
-      "require": { "types": "./dist/index.d.cts", "default": "./dist/autk-core.cjs" },
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/autk-core.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/autk-core.cjs"
+      },
       "default": "./dist/autk-core.js"
     },
     "./umd": "./dist/autk-core.umd.cjs"

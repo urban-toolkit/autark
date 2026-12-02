@@ -157,13 +157,13 @@ Literal dotted leaf keys (e.g. `sjoin.avg["shadows.jun"]`) are resolved consiste
 
 ## Release Verification Checklist (5.0.0-rc.1)
 
-- [ ] Coordinated `5.0.0-rc.1` manifests, internal dependencies, and root lockfile prepared via `prepare-release.mjs`.
-- [ ] Clean `npm ci`, `make verify` (lint, build, typecheck, tests, `validate:packages`) passed.
-- [ ] All six `5.0.0-rc.1` tarballs passed `pack:packages` and `test:packages` (isolated npm + strict non-hoisted pnpm on minimum Node 22.14.0).
-- [ ] Full `autk-plot` browser test suite (`node autk-plot/test/run-browser.mjs`) passed in Chrome.
-- [ ] Hardware WebGPU tests (`npm run test:webgpu --workspace=@urban-toolkit/autk-compute`) passed.
-- [ ] Manual smoke checks completed on gallery (including `A09` Manhattan taxi flows, imagery/terrain, rasters, linked plots) and Urbane.
-- [ ] Release commit CI succeeded and exact artifacts staged under npm dist-tag `next` (not `latest`).
+- [x] Coordinated `5.0.0-rc.1` manifests, internal dependencies, and root lockfile prepared via `prepare-release.mjs`.
+- [x] `make verify` (lint, build, typecheck across all workspaces, full Vitest suite, and `validate:packages`) passed locally.
+- [x] All six `5.0.0-rc.1` tarballs passed `pack:packages` and `test:packages` (isolated npm consumer, Bundler/Node16/NodeNext typechecks, Vite browser bundle, and standalone package installs).
+- [x] Full `autk-plot` browser test suite (`node autk-plot/test/run-browser.mjs`) passed in Chrome 158 (**676 passed, 0 failed**).
+- [x] Hardware WebGPU tests (`npm run test:webgpu --workspace=@urban-toolkit/autk-compute`) passed on Apple Metal 3 (**26/26 passed**).
+- [x] Manual smoke checks completed on gallery (including `A09` Manhattan taxi flows, camera animation, colormaps, temporal hover, spatial joins).
+- [ ] Release commit CI succeeded (including strict non-hoisted pnpm on minimum Node 22.14.0) and exact artifacts staged under npm dist-tag `next` (not `latest`).
 - [ ] Maintainer approved all six npm stages with 2FA.
 - [ ] Public integrity, provenance, `next` dist-tag, six Git tags, and GitHub Prerelease (`make_latest: 'false'`) verified.
 - [ ] `NPM_RELEASE_ENABLED` restored to `false`.

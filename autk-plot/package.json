@@ -1,6 +1,6 @@
 {
   "name": "@urban-toolkit/autk-plot",
-  "version": "4.1.1",
+  "version": "5.0.0-rc.1",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -13,13 +13,21 @@
     "README.md"
   ],
   "main": "./dist/autk-plot.cjs",
-  "engines": { "node": ">=22.14.0" },
+  "engines": {
+    "node": ">=22.14.0"
+  },
   "module": "./dist/autk-plot.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "import": { "types": "./dist/index.d.ts", "default": "./dist/autk-plot.js" },
-      "require": { "types": "./dist/index.d.cts", "default": "./dist/autk-plot.cjs" },
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/autk-plot.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/autk-plot.cjs"
+      },
       "default": "./dist/autk-plot.js"
     },
     "./umd": "./dist/autk-plot.umd.cjs"
@@ -45,7 +53,7 @@
   "dependencies": {
     "@types/geojson": "^7946.0.16",
     "@types/d3": "^7.4.3",
-    "@urban-toolkit/autk-core": "4.1.1",
+    "@urban-toolkit/autk-core": "5.0.0-rc.1",
     "d3": "^7.9.0"
   }
 }

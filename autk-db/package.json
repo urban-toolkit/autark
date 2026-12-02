@@ -1,6 +1,6 @@
 {
   "name": "@urban-toolkit/autk-db",
-  "version": "4.1.1",
+  "version": "5.0.0-rc.1",
   "license": "MIT",
   "keywords": [
     "urban",
@@ -17,21 +17,41 @@
     "README.md"
   ],
   "main": "./dist/node.cjs",
-  "engines": { "node": ">=22.14.0" },
+  "engines": {
+    "node": ">=22.14.0"
+  },
   "module": "./dist/browser.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "browser": {
-        "import": { "types": "./dist/index.d.ts", "default": "./dist/browser.js" },
-        "require": { "types": "./dist/index.d.cts", "default": "./dist/browser.cjs" }
+        "import": {
+          "types": "./dist/index.d.ts",
+          "default": "./dist/browser.js"
+        },
+        "require": {
+          "types": "./dist/index.d.cts",
+          "default": "./dist/browser.cjs"
+        }
       },
       "node": {
-        "import": { "types": "./dist/index.d.ts", "default": "./dist/node.js" },
-        "require": { "types": "./dist/index.d.cts", "default": "./dist/node.cjs" }
+        "import": {
+          "types": "./dist/index.d.ts",
+          "default": "./dist/node.js"
+        },
+        "require": {
+          "types": "./dist/index.d.cts",
+          "default": "./dist/node.cjs"
+        }
       },
-      "import": { "types": "./dist/index.d.ts", "default": "./dist/browser.js" },
-      "require": { "types": "./dist/index.d.cts", "default": "./dist/browser.cjs" },
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/browser.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/browser.cjs"
+      },
       "default": "./dist/browser.js"
     },
     "./umd": "./dist/autk-db.umd.cjs"
@@ -58,7 +78,7 @@
     "@duckdb/duckdb-wasm": "1.33.1-dev57.0",
     "@osmix/pbf": "^0.0.10",
     "@turf/turf": "^7.4.0",
-    "@urban-toolkit/autk-core": "4.1.1",
+    "@urban-toolkit/autk-core": "5.0.0-rc.1",
     "apache-arrow": "^17.0.0",
     "geotiff": "^3.0.5"
   }

@@ -1,6 +1,6 @@
 {
   "name": "@urban-toolkit/autk-map",
-  "version": "4.1.1",
+  "version": "5.0.0-rc.1",
   "license": "MIT",
   "keywords": [
     "visualization",
@@ -18,13 +18,21 @@
     "README.md"
   ],
   "main": "./dist/autk-map.cjs",
-  "engines": { "node": ">=22.14.0" },
+  "engines": {
+    "node": ">=22.14.0"
+  },
   "module": "./dist/autk-map.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "import": { "types": "./dist/index.d.ts", "default": "./dist/autk-map.js" },
-      "require": { "types": "./dist/index.d.cts", "default": "./dist/autk-map.cjs" },
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/autk-map.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/autk-map.cjs"
+      },
       "default": "./dist/autk-map.js"
     },
     "./umd": "./dist/autk-map.umd.cjs"
@@ -51,7 +59,7 @@
   "dependencies": {
     "@types/geojson": "^7946.0.16",
     "@kninnug/constrainautor": "^4.1.0",
-    "@urban-toolkit/autk-core": "4.1.1",
+    "@urban-toolkit/autk-core": "5.0.0-rc.1",
     "d3": "^7.9.0"
   }
 }
