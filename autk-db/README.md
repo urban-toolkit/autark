@@ -220,6 +220,42 @@ Omit `groupBy` or pass `[]` to get one band counting nearby rows. Each explicit 
 
 Heatmap bands keep positional IDs (`band_1`, `band_2`, and so on) in `groupBy` order. A band with `normalize: true` is scaled independently to 0–1 across the grid and has `_norm` in its label. When bands of the same aggregate would share a label, the label includes the source column where applicable; any remaining duplicates receive a band-ID suffix. Use the returned `bands` metadata when selecting by label.
 
+## Querying rows in a named selection
+
+`selectionSql` turns a `NamedSelection` from `autk-core` (map features, drawn regions, and flows between them)
+into the condition for the rows of a table it picks. Declare once where a table's rows are: for each named place
+of a row, its longitude and latitude columns (for drawn regions) and the columns that already hold the id of a
+layer's feature the row is in (for picked features). Then use the condition in your own query:
+
+```ts
+import { selectionSql } from '@urban-toolkit/autk-db';
+import type { TableLayout } from '@urban-toolkit/autk-db';
+
+const trips: TableLayout = {
+    pickup:  { location: ['px', 'py'], links: { zones: 'pu_zone' } },
+    dropoff: { location: ['dx', 'dy'], links: { zones: 'do_zone' } },
+};
+const starting = selectionSql(downtown, trips, { at: ['pickup'] });             // start in a place
+const touching = selectionSql(downtown, trips, { at: ['pickup', 'dropoff'] });  // start or end in one
+const along = selectionSql(downtown, trips, { flow: ['pickup', 'dropoff'] });    // follow a flow
+const hourly = await db.rawQuery({
+    query: `SELECT hour, count(*) AS trips FROM trips WHERE ${starting} GROUP BY hour ORDER BY hour`,
+    output: { type: 'RETURN_OBJECT' },
+});
+```
+
+Feature places become `"pu_zone" IN (...)` on their layer's link column (supporting numeric and string IDs);
+regions become a bounding-box test followed by `ST_Covers`, so a point on a region's boundary counts as inside,
+as with `pointInRing` in `autk-core`. A place can also specify a DuckDB `GEOMETRY` column (`geometry: 'geometry'`)
+with optional `crs` (defaulting to `DEFAULT_WORKSPACE_CRS`) to query tables loaded via `loadGeojson()` or `loadOsm()`.
+A region's ring must be closed and non-self-intersecting. A selection that picks nothing gives `false`. Pass `region`
+to write regions yourself, for example from a table computed once per region; its result is parenthesized. Two
+selections combine with ordinary SQL, such as trips from one to another:
+`${selectionSql(a, trips, { at: ['pickup'] })} AND ${selectionSql(b, trips, { at: ['dropoff'] })}`.
+
+Rows are points. Each column name in the layout is a single column and is quoted, so a reserved word such as
+`do` works and a name cannot add SQL; to use a column of a joined table, select it under a plain name first.
+
 ## Spatial joins with compact rasters
 
 Use a raster loaded by `loadGeoTiff()` or produced by `buildHeatmap()` as `tableJoinName`, with a vector `tableRootName`. The root is updated in place, preserving its feature identities and geometry.

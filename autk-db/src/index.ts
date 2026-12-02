@@ -88,3 +88,7 @@ export type { RawQueryParams, RawQueryOutput } from './use-cases/raw-query/inter
 export type { UpdateTableParams, UpdateStrategy } from './use-cases/update-table/interfaces';
 
 export * from './db';
+
+/** The SQL condition for the rows of a table that a `NamedSelection` from autk-core picks. */
+export { selectionSql, regionPredicate } from './selection-sql';
+export type { PlaceColumns, TableLayout, SelectionSqlOptions } from './selection-sql';
