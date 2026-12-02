@@ -7,72 +7,6 @@
     <link rel="stylesheet" href="../../example.css" />
     <link rel="stylesheet" href="../autk-plot/taxi-gallery.css" />
     <style>
-        .taxi-flows .flow-toolbar {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            padding: 8px 12px;
-            background: #f5f8fa;
-            border-bottom: 1px solid #dde6eb;
-        }
-        .taxi-flows .flow-tools {
-            display: inline-flex;
-            border: 1px solid #cbd5e1;
-            border-radius: 6px;
-            overflow: hidden;
-            background: #ffffff;
-        }
-        .taxi-flows .flow-tools button {
-            padding: 4px 9px;
-            border: 0;
-            border-right: 1px solid #dde6eb;
-            border-radius: 0;
-            background: transparent;
-            color: #334155;
-            font: inherit;
-            font-size: 11.5px;
-            font-weight: 600;
-            white-space: nowrap;
-            cursor: pointer;
-            transition: background 0.12s ease, color 0.12s ease;
-        }
-        .taxi-flows .flow-tools button:last-child {
-            border-right: 0;
-        }
-        .taxi-flows .flow-tools button:hover {
-            background: #edf4f6;
-            color: #126a82;
-        }
-        .taxi-flows .flow-tools button[aria-pressed="true"] {
-            background: #126a82;
-            color: #ffffff;
-        }
-        .taxi-flows .flow-actions {
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-        }
-        .taxi-flows .flow-actions button {
-            padding: 4px 8px;
-            border: 1px solid transparent;
-            border-radius: 5px;
-            background: transparent;
-            color: #475569;
-            font: inherit;
-            font-size: 11.5px;
-            font-weight: 600;
-            white-space: nowrap;
-            cursor: pointer;
-        }
-        .taxi-flows .flow-actions button:hover:not(:disabled) {
-            background: #e2ecf0;
-            color: #0f172a;
-        }
-        .taxi-flows .flow-actions button:disabled {
-            opacity: 0.4;
-            cursor: default;
-        }
         .taxi-flows .flow-legend {
             display: flex;
             flex-wrap: wrap;
@@ -127,18 +61,6 @@
                     <h2 id="taxi-map-title">01 / Draw regions &amp; flow</h2>
                     <p id="map-status" class="map-status" role="status" data-example-status>Loading map…</p>
                 </div>
-                <div class="flow-toolbar" role="toolbar" aria-label="Region and flow drawing tools">
-                    <div class="flow-tools">
-                        <button type="button" data-tool="none" aria-pressed="true">Pan</button>
-                        <button type="button" data-tool="polygon" aria-pressed="false">Polygon</button>
-                        <button type="button" data-tool="rectangle" aria-pressed="false">Rect</button>
-                        <button type="button" data-tool="arrow" aria-pressed="false">Arrow</button>
-                    </div>
-                    <div class="flow-actions">
-                        <button type="button" id="undo-action" disabled>Undo</button>
-                        <button type="button" id="clear-all" disabled>Clear</button>
-                    </div>
-                </div>
                 <div class="map-stage" aria-busy="true">
                     <canvas aria-label="Manhattan map showing drawn regions, directional flow arrows, blue pickup points, and orange dropoff points" aria-describedby="map-help"></canvas>
                 </div>
@@ -146,7 +68,7 @@
                     <div class="flow-legend">
                         <span class="flow-swatch"><span class="flow-dot" style="background: #126a82;"></span>Pickups (origin)</span>
                         <span class="flow-swatch"><span class="flow-dot" style="background: #ad501f;"></span>Dropoffs (destination)</span>
-                        <span id="tool-help">Draw two regions, then drag a Flow Arrow from origin to destination.</span>
+                        <span id="tool-help">Use the map's selection toolbar to draw, move, undo, or delete regions and flow arrows.</span>
                     </div>
                 </div>
             </section>
