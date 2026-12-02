@@ -39,6 +39,8 @@ export type {
   GeotiffTable,
   Column,
   WorkspaceConfiguration,
+  DuckDbBundle,
+  DuckDbBundles,
   AutkDbInitOptions,
 } from './interfaces';
 

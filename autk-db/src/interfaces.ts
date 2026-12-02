@@ -1,6 +1,19 @@
-import type { DuckDBBundles } from '@duckdb/duckdb-wasm';
 import type { BoundingBox, LayerType } from '@urban-toolkit/autk-core';
 import type { FeatureCollection, GeoJsonProperties, Geometry } from 'geojson';
+
+/** Paths to a single DuckDB-Wasm browser bundle (module and worker). */
+export interface DuckDbBundle {
+  mainModule: string;
+  mainWorker: string;
+  pthreadWorker?: string | null;
+}
+
+/** Custom DuckDB-Wasm browser bundle set accepted by {@link AutkDbInitOptions.duckdbBundles}. */
+export interface DuckDbBundles {
+  mvp: DuckDbBundle;
+  eh?: DuckDbBundle;
+  coi?: DuckDbBundle & { pthreadWorker: string };
+}
 
 /**
  * Optional browser DuckDB-Wasm asset resolution settings for `AutkDb.init()`.
@@ -16,7 +29,7 @@ export interface AutkDbInitOptions {
   /**
    * Explicit DuckDB-Wasm bundle map (takes precedence over `assetBaseUrl` and `useCdn`).
    */
-  duckdbBundles?: DuckDBBundles;
+  duckdbBundles?: DuckDbBundles;
   /**
    * Explicitly opt in (`true`) or out (`false`) of loading DuckDB-Wasm assets from jsDelivr.
    * Defaults to sibling self-hosted assets on ordinary `http:`/`https:` hosts and only uses
