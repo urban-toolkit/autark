@@ -60,21 +60,6 @@ const step = () => {
   requestAnimationFrame(step);
 };
 requestAnimationFrame(step);`;
-        case 'I04': return `const drawer = new RegionDrawer(map, canvas.parentElement!);
-drawer.events.on(RegionDrawerEvent.REGION, ({ ring }) => console.log('region', ring));
-drawer.events.on(RegionDrawerEvent.ARROW, ({ from, to }) => console.log('arrow', from, to));
-drawer.setTool('polygon');   // 'none' gives the pointer back to the map
-
-const lonLat = map.screenToLonLat(120, 80);   // [lon, lat] | null at any canvas position`;
-        case 'I05': return `const selection = new NamedSelection('Drawn regions', '#c2410c');
-const drawer = new RegionDrawer(map, canvas.parentElement!, { color: () => selection.color });
-const layout: TableLayout = { report: { geometry: 'geometry', crs: db.getWorkspaceConfiguration().crs } };
-
-drawer.events.on(RegionDrawerEvent.REGION, ({ ring }) => selection.addPlace({ kind: 'region', ring }));
-selection.events.on(SelectionEvent.CHANGE, async () => {
-  const where = selectionSql(selection, layout, { at: ['report'] });
-  const rows = await db.rawQuery({ query: \`SELECT count(*) AS n FROM noise WHERE \${where}\`, output: { type: 'RETURN_OBJECT' } });
-});`;
         case 'S01': return variant === 'category'
             ? `// Explicit color per category, in domain order.
 map.updateColorMap('ortsteile', { colorMap: {
@@ -295,17 +280,22 @@ map.updateThematic('table_osm_roads', {
 });
 // Each viewpoint reports every sampled building under compute.render.objects.
 const objects = result.features[0].properties?.compute?.render?.objects ?? {};`;
-        case 'A09': return `const airport = new NamedSelection('Selection A', '#1f77b4');
-airport.addPlace({ kind: 'feature', layer: 'zones', id: 132 });
-
-// Each trip holds the ids of the zones where it starts and ends.
+        case 'A09': return `const selection = new NamedSelection('Manhattan flows', '#2563eb');
+const drawer = new RegionDrawer(map, canvas.parentElement!);
 const trips: TableLayout = {
-  pickup: { links: { zones: 'pickup' } },
-  dropoff: { links: { zones: 'dropoff' } },
+  pickup: { location: ['pickup_lon', 'pickup_lat'] },
+  dropoff: { location: ['dropoff_lon', 'dropoff_lat'] },
 };
-const where = selectionSql(airport, trips, { at: ['pickup'] });   // pickup IN (132)
-await db.rawQuery({ query: \`SELECT count(*) AS n FROM trips WHERE \${where}\`,
-  output: { type: 'RETURN_OBJECT' } });`;
+
+drawer.events.on(RegionDrawerEvent.ARROW, ({ from, to }) => {
+  const origin = regions.find(ring => pointInRing(from, ring));
+  const dest = regions.find(ring => pointInRing(to, ring));
+  if (origin && dest) selection.addFlow({ from: { kind: 'region', ring: origin }, to: { kind: 'region', ring: dest }, a: from, b: to });
+});
+selection.events.on(SelectionEvent.CHANGE, async () => {
+  const where = selectionSql(selection, trips, { flow: ['pickup', 'dropoff'] });
+  const hourly = await db.rawQuery({ query: \`SELECT hour, count(*) AS trips FROM trips WHERE \${where} GROUP BY hour\`, output: { type: 'RETURN_OBJECT' } });
+});`;
         default: throw new Error(`Missing code excerpt for ${id}`);
     }
 }

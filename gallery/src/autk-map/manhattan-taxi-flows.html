@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Autark — Explore Manhattan taxi flows</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="../autk-plot/taxi-gallery.css" />
+    <style>
+        .taxi-flows .flow-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 8px 12px;
+            background: #f5f8fa;
+            border-bottom: 1px solid #dde6eb;
+        }
+        .taxi-flows .flow-tools {
+            display: inline-flex;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            overflow: hidden;
+            background: #ffffff;
+        }
+        .taxi-flows .flow-tools button {
+            padding: 4px 9px;
+            border: 0;
+            border-right: 1px solid #dde6eb;
+            border-radius: 0;
+            background: transparent;
+            color: #334155;
+            font: inherit;
+            font-size: 11.5px;
+            font-weight: 600;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: background 0.12s ease, color 0.12s ease;
+        }
+        .taxi-flows .flow-tools button:last-child {
+            border-right: 0;
+        }
+        .taxi-flows .flow-tools button:hover {
+            background: #edf4f6;
+            color: #126a82;
+        }
+        .taxi-flows .flow-tools button[aria-pressed="true"] {
+            background: #126a82;
+            color: #ffffff;
+        }
+        .taxi-flows .flow-actions {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .taxi-flows .flow-actions button {
+            padding: 4px 8px;
+            border: 1px solid transparent;
+            border-radius: 5px;
+            background: transparent;
+            color: #475569;
+            font: inherit;
+            font-size: 11.5px;
+            font-weight: 600;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+        .taxi-flows .flow-actions button:hover:not(:disabled) {
+            background: #e2ecf0;
+            color: #0f172a;
+        }
+        .taxi-flows .flow-actions button:disabled {
+            opacity: 0.4;
+            cursor: default;
+        }
+        .taxi-flows .flow-legend {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 12px;
+            font-size: 12px;
+            color: #425765;
+        }
+        .taxi-flows .flow-swatch {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-weight: 600;
+        }
+        .taxi-flows .flow-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        .taxi-flows .flow-sql {
+            font-size: 11px;
+            color: #425765;
+            word-break: break-all;
+        }
+        .taxi-flows .flow-sql code {
+            font-size: 11px;
+            background: #f1f5f9;
+            padding: 1px 4px;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="gallery-example gallery-chart taxi-study taxi-airports taxi-flows">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-db/">Database guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Analytics <span aria-hidden="true">/</span> TaxiVis-inspired</p>
+            <h1 id="example-title">Explore Manhattan taxi flows</h1>
+            <p class="description">Draw custom polygon or rectangle regions over Manhattan, connect them with a flow arrow to set origin and destination, and explore matching 2015 NYC taxi pickups, dropoffs, and hourly patterns with DuckDB SQL.</p>
+        </section>
+        <div id="app" class="example-workspace chart-workspace taxi-workspace">
+            <section class="map-panel" aria-labelledby="taxi-map-title">
+                <div class="panel-header">
+                    <h2 id="taxi-map-title">01 / Draw regions &amp; flow</h2>
+                    <p id="map-status" class="map-status" role="status" data-example-status>Loading map…</p>
+                </div>
+                <div class="flow-toolbar" role="toolbar" aria-label="Region and flow drawing tools">
+                    <div class="flow-tools">
+                        <button type="button" data-tool="none" aria-pressed="true">Pan</button>
+                        <button type="button" data-tool="polygon" aria-pressed="false">Polygon</button>
+                        <button type="button" data-tool="rectangle" aria-pressed="false">Rect</button>
+                        <button type="button" data-tool="arrow" aria-pressed="false">Arrow</button>
+                    </div>
+                    <div class="flow-actions">
+                        <button type="button" id="undo-action" disabled>Undo</button>
+                        <button type="button" id="clear-all" disabled>Clear</button>
+                    </div>
+                </div>
+                <div class="map-stage" aria-busy="true">
+                    <canvas aria-label="Manhattan map showing drawn regions, directional flow arrows, blue pickup points, and orange dropoff points" aria-describedby="map-help"></canvas>
+                </div>
+                <div class="panel-footer" id="map-help">
+                    <div class="flow-legend">
+                        <span class="flow-swatch"><span class="flow-dot" style="background: #126a82;"></span>Pickups (origin)</span>
+                        <span class="flow-swatch"><span class="flow-dot" style="background: #ad501f;"></span>Dropoffs (destination)</span>
+                        <span id="tool-help">Draw two regions, then drag a Flow Arrow from origin to destination.</span>
+                    </div>
+                </div>
+            </section>
+            <div class="taxi-analysis">
+                <section class="details-panel" aria-labelledby="hourly-title">
+                    <div class="panel-header">
+                        <h2 id="hourly-title">02 / Trips by pickup hour</h2>
+                        <p id="trip-summary" class="map-status" role="status">Loading trips…</p>
+                    </div>
+                    <div id="hourly-plot" class="plot-body"></div>
+                    <p id="hourly-status" class="data-note" role="status">Brush hours to filter the duration breakdown below.</p>
+                </section>
+                <section class="details-panel" aria-labelledby="duration-title">
+                    <div class="panel-header">
+                        <h2 id="duration-title">03 / Trip duration &amp; fare</h2>
+                        <p id="fare-summary" class="map-status" role="status">—</p>
+                    </div>
+                    <div id="duration-plot" class="plot-body"></div>
+                    <p class="data-note flow-sql"><code>selectionSql</code>: <code id="sql-preview">false</code></p>
+                </section>
+            </div>
+        </div>
+        <p class="taxi-method">15,000 Manhattan Yellow Taxi GPS trips sampled from <a href="https://data.cityofnewyork.us/Transportation/2015-Yellow-Taxi-Trip-Data/2yzn-sicd">NYC Open Data (2015 TLC)</a>. Inspired by <a href="https://visualdslab.com/papers/TaxiVis/">TaxiVis</a>: regions and directional arrows are stored in <code>NamedSelection</code> and compiled to DuckDB SQL via <code>selectionSql</code>.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./manhattan-taxi-flows.ts"></script>
+</body>
+</html>
