@@ -4,7 +4,7 @@
 
 **Date:** November 29, 2026 (follow-up codebase verification added November 30, 2026).
 
-**Decision:** **All audit findings (including Must-fix RC blockers and R10) and held PRs (`#150`–`#152`) are resolved and integrated.** Remaining work consists of 5.0.0 migration documentation (`.doc/RELEASE-5.0.0-rc.1.md`) and final RC verification.
+**Decision:** **All audit findings (including Must-fix RC blockers and R10), held PRs (`#150`–`#152`), and the release/migration notes ([RELEASE-5.0.0-rc.1.md](RELEASE-5.0.0-rc.1.md), including the cross-module API contract reference) are complete.** Remaining work consists of final local browser/WebGPU verification and staging `5.0.0-rc.1` on the prerelease lane.
 
 **Maintenance:** Resolved findings and integrated PRs have been removed from the outstanding work below. Original finding IDs are retained; the verification results describe the original audit unless stated otherwise.
 
