@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
     shadowMap: { init: vi.fn(), onBuildingSelection: vi.fn(), highlightBuilding: vi.fn(), highlightRoads: vi.fn(), updateThematic: vi.fn() },
     niteroiMap: { init: vi.fn(), onSelection: vi.fn(), highlight: vi.fn(), updateThematic: vi.fn() },
     niteroiPlot: { onSelection: vi.fn(), setSelection: vi.fn(), updateTimeseries: vi.fn() },
-    urbaneData: { init: vi.fn(), loadBaseData: vi.fn(), getLayer: vi.fn(), updateLayer: vi.fn(),
+    urbaneData: { init: vi.fn(), loadBaseData: vi.fn(), getLayer: vi.fn(), getVectorLayer: vi.fn(), updateLayer: vi.fn(),
         joinNeighborhoodSkyExposure: vi.fn(), joinCsvIndicator: vi.fn(), getLayersMetadata: vi.fn(() => []), loadActiveBuildings: vi.fn(), removeLayer: vi.fn() },
     score: vi.fn(), impact: vi.fn(), skyImpact: vi.fn(),
     urbaneMap: { init: vi.fn(), onSelection: vi.fn(), highlight: vi.fn(), updateThematic: vi.fn(), showBuildings: vi.fn(), showNeighborhoods: vi.fn(),
@@ -138,7 +138,9 @@ describe('Urbane operation state', () => {
         const neighborhoods: FeatureCollection = { type: 'FeatureCollection', features: [{
             type: 'Feature', geometry: { type: 'Point', coordinates: [0, 0] }, properties: { ntaname: 'Neighborhood' },
         }] };
-        mocks.urbaneData.getLayer.mockImplementation(async (name: string) => name === 'table_osm_buildings' ? city : name === 'table_osm_roads' ? roads() : neighborhoods);
+        const loadLayer = async (name: string) => name === 'table_osm_buildings' ? city : name === 'table_osm_roads' ? roads() : neighborhoods;
+        mocks.urbaneData.getLayer.mockImplementation(loadLayer);
+        mocks.urbaneData.getVectorLayer.mockImplementation(loadLayer);
         mocks.score.mockImplementation(async (data: FeatureCollection) => data);
         const app = new UrbaneApp();
         await app.init({ canvas, plotDivParallel: host, plotDivTable: host, onProgress });

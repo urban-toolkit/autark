@@ -459,7 +459,6 @@ export class AutkDb {
         const sourceCrs = params.sourceCrs ?? DEFAULT_SOURCE_CRS;
         const outputTableName = params.outputTableName ?? 'table_osm';
 
-        const previousWorkspace = this.snapshotWorkspaceData(workspaceData);
         const loadParams = { ...params, tagSets, outputTableName, workspace: this.currentWorkspace };
         const execResult = params.pbfFileUrl
             ? await this.loadOsmFromPbfUseCase.exec(loadParams)
@@ -640,9 +639,6 @@ export class AutkDb {
             console.log(`OSM data loaded and completed in workspace '${this.currentWorkspace}'!`);
 
             return timings;
-        } catch (error) {
-            Object.assign(workspaceData, previousWorkspace);
-            throw error;
         } finally {
             for (const table of execResult.tables) {
                 const result = await this.dropTableUseCase.exec({ tableName: table.name, workspace: loadParams.workspace });
