@@ -5,16 +5,19 @@ const calls = vi.hoisted(() => ({
     spatialQuery: vi.fn(), rawQuery: vi.fn(), removeLayer: vi.fn(),
     getLayer: vi.fn().mockResolvedValue({ type: 'FeatureCollection', features: [] }),
 }));
-vi.mock('@urban-toolkit/autk-db', () => ({ AutkDb: class {
-    init = calls.init;
-    loadOsm = calls.loadOsm;
-    loadGeoTiff = calls.loadGeoTiff;
-    loadCsv = calls.loadCsv;
-    spatialQuery = calls.spatialQuery;
-    rawQuery = calls.rawQuery;
-    removeLayer = calls.removeLayer;
-    getLayer = calls.getLayer;
-} }));
+vi.mock('@urban-toolkit/autk-db', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@urban-toolkit/autk-db')>()),
+    AutkDb: class {
+        init = calls.init;
+        loadOsm = calls.loadOsm;
+        loadGeoTiff = calls.loadGeoTiff;
+        loadCsv = calls.loadCsv;
+        spatialQuery = calls.spatialQuery;
+        rawQuery = calls.rawQuery;
+        removeLayer = calls.removeLayer;
+        getLayer = calls.getLayer;
+    },
+}));
 import { NiteroiData } from '../src/niteroi/data';
 import { ShadowsData } from '../src/shadows/data';
 

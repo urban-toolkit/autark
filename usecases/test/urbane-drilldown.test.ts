@@ -7,7 +7,7 @@ import { applyCsvIndicators, csvFeatureIdentity, parseIndicatorCsv, prepareCsvPo
 
 const native = vi.hoisted(() => ({ db: undefined as AsyncDuckDB | undefined }));
 vi.mock('../../autk-db/src/duckdb', () => ({ loadDb: async () => native.db }));
-vi.mock('@urban-toolkit/autk-db', () => import('../../autk-db/src/db'));
+vi.mock('@urban-toolkit/autk-db', () => import('../../autk-db/src/index'));
 import { UrbaneData } from '../src/urbane/data';
 import { segmentRoadNetwork } from '../src/urbane/roads';
 
