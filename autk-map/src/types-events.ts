@@ -16,6 +16,8 @@ export enum MapEvent {
   CLICK = 'click',
   /** One hovered feature index, or an empty selection when hover clears. */
   HOVER = 'hover',
+  /** Named selection group added, switched, removed, or edited (places/flows/name/color). */
+  NAMED_SELECTION = 'namedSelection',
 }
 
 /**
@@ -28,7 +30,7 @@ export enum MouseStatus {
   DRAG = 'mouseDrag',
 }
 
-import type { SelectionData } from '@urban-toolkit/autk-core';
+import type { NamedSelection, SelectionData } from '@urban-toolkit/autk-core';
 
 /**
  * Payload emitted for feature picking and hover events.
@@ -47,6 +49,22 @@ export interface MapEventData extends SelectionData {
 }
 
 /**
+ * Payload emitted when named selection groups or their contents change on the map.
+ */
+export interface NamedSelectionEventData {
+    /** Currently active named selection, or `null` when none is active. */
+    active: NamedSelection | null;
+    /** All named selections currently registered on the map. */
+    selections: readonly NamedSelection[];
+    /** Selection that triggered the event, or `null` when only the active selection changed. */
+    changed: NamedSelection | null;
+}
+
+/**
  * Typed event-bus payload map for `MapEvent` listeners.
  */
-export type MapEventRecord = Record<MapEvent, MapEventData>;
+export interface MapEventRecord extends Record<string, unknown> {
+    [MapEvent.CLICK]: MapEventData;
+    [MapEvent.HOVER]: MapEventData;
+    [MapEvent.NAMED_SELECTION]: NamedSelectionEventData;
+}

@@ -32,6 +32,8 @@ import {
     ColorMap,
     ColorMapInterpolator,
     EventEmitter,
+    NamedSelection,
+    SelectionEvent,
     isNumericLike,
     TriangulatorPoints,
     PolylineBuilder,
@@ -52,7 +54,7 @@ import {
     mapGeometryTypeToLayerType,
 } from '@urban-toolkit/autk-core';
 
-import type { ElevationValidationStats } from '@urban-toolkit/autk-core';
+import type { ColorRGB, ElevationValidationStats, LonLat } from '@urban-toolkit/autk-core';
 import { MapEvent, type MapEventRecord } from './types-events';
 
 import {
@@ -75,6 +77,7 @@ import {
     LoadTilesParams,
     LoadTerrainParams,
     MapOptions,
+    MapUiConfig,
 } from './api';
 
 import { KeyEvents } from './events-key';
@@ -93,11 +96,15 @@ import { TileLayer } from './layer-tiles';
 import type { TileLayerStats } from './layer-tiles';
 import { VectorLayer } from './layer-vector';
 import { RasterLayer } from './layer-raster';
+import { Triangles2DLayer } from './layer-triangles2D';
 import { Triangles3DLayer } from './layer-triangles3D';
+import { PolylineLayer } from './layer-polyline';
 import { composeRgbRaster, isRgbBands, toFloat32Band } from './raster-rgb';
 import type { RasterRgbBands, RasterRgbRange } from './raster-rgb';
 import { SpriteLayer } from './layer-sprite';
-import { AutkMapUi } from './map-ui';
+import { AutkMapUi, resolveMapUiConfig } from './map-ui';
+import { SelectionOverlay } from './selection-overlay';
+import type { SelectionTool } from './selection-overlay';
 import { MapStyle } from './map-style';
 import { MapCamera } from './map-camera';
 import { FlatMapRenderPath } from './map-flat';
@@ -158,6 +165,8 @@ export class AutkMap {
     protected _ui!: AutkMapUi;
     /** Whether floating UI elements should be built during initialization. */
     protected _showUi: boolean = true;
+    /** Resolved per-element UI visibility configuration. */
+    protected _uiConfig: Required<MapUiConfig> = { menu: true, legend: true, selection: false };
     /** Backing WebGPU canvas. */
     protected _canvas!: HTMLCanvasElement;
     /** Active requestAnimationFrame id: the continuous loop's next frame, or the frame requested in on-demand mode. */
@@ -165,8 +174,17 @@ export class AutkMap {
     /** Whether rendering has started in on-demand mode. */
     protected _onDemand: boolean = false;
     private _sceneRenderPending = false;
+    private _isInitialized = false;
     /** Indicates whether this map instance has been destroyed. */
     protected _isDestroyed: boolean = false;
+    private _namedSelections: NamedSelection[] = [];
+    private _activeNamedSelection: NamedSelection | null = null;
+    private _namedSelectionUnsubs = new Map<NamedSelection, () => void>();
+    private _selectionOverlay: SelectionOverlay | null = null;
+    private _selectionLayers: Layer[] = [];
+    private _selectionLayersDirty = false;
+    private _selectionTool: SelectionTool = 'none';
+    private _nextSelectionIndex = 0;
     /** Set after the first render-loop error to deduplicate repeated frame failures. */
     protected _renderErrorLogged: boolean = false;
     /** CPU time and rate of the frames rendered so far. */
@@ -202,7 +220,8 @@ export class AutkMap {
         if (options.crs !== undefined && !isSupportedCrs(options.crs)) throw new Error("Unsupported workspace CRS.");
         this._workspaceCrs = options.crs ?? DEFAULT_WORKSPACE_CRS;
         this._canvas = canvas;
-        this._showUi = options.showUi ?? true;
+        this._uiConfig = resolveMapUiConfig(options.showUi);
+        this._showUi = this._uiConfig.menu || this._uiConfig.legend || this._uiConfig.selection;
         this._style = new MapStyle();
         this._style.setChangeListener(() => {
             for (const layer of this._layerManager.layers) {
@@ -223,7 +242,13 @@ export class AutkMap {
         this._resizeEvents = new ResizeEvents(this);
         this._mapEvents = new EventEmitter<MapEventRecord>();
         this._picking = new MapPickingController(this._renderer, this._layerManager, this._mapEvents, () => this.requestPickingFrame());
-        this._flatRenderPath = new FlatMapRenderPath(this._renderer, this._camera, this._layerManager, this._picking);
+        this._flatRenderPath = new FlatMapRenderPath(
+            this._renderer,
+            this._camera,
+            this._layerManager,
+            this._picking,
+            (outlineWidth) => this.getSelectionOverlayLayers(outlineWidth),
+        );
 
         this._ui = new AutkMapUi(this);
     }
@@ -298,12 +323,25 @@ export class AutkMap {
         const rect = this._canvas.getBoundingClientRect();
         if (!rect.width || !rect.height) return null;
         const x = px / rect.width, y = 1 - py / rect.height;
-        // A ray that does not point down never meets the ground; getGroundPoint would return a capped point instead.
         const direction = this._camera.getWorldRayDirection(x, y);
+        const [ox, oy] = this._layerManager.origin;
+
+        if (this._terrainRenderPath) {
+            const hit = this._terrainRenderPath.raycast(this._camera.getEye(), direction, this._camera.getFar());
+            if (hit) {
+                try {
+                    const lonLat = crsToLonLat(this._workspaceCrs, hit[0] + ox, hit[1] + oy);
+                    if (lonLat.every(Number.isFinite)) return lonLat;
+                } catch {
+                    return null;
+                }
+            }
+        }
+
+        // A ray that does not point down never meets the ground; getGroundPoint would return a capped point instead.
         if (!(direction[2] < -1e-6)) return null;
         if (this._camera.getProjection() === 'perspective' && -this._camera.getEye()[2] / direction[2] > this._camera.getFar()) return null;
         const [gx, gy] = this._camera.getGroundPoint(x, y, Number.MAX_VALUE);
-        const [ox, oy] = this._layerManager.origin;
         try {
             const lonLat = crsToLonLat(this._workspaceCrs, gx + ox, gy + oy);
             return lonLat.every(Number.isFinite) ? lonLat : null;
@@ -313,8 +351,9 @@ export class AutkMap {
     }
 
     /**
-     * The position on the canvas of a longitude and latitude on the ground plane (elevation 0): the inverse of
-     * {@link screenToLonLat}. Tools use it to draw geographic points over the map as the view changes.
+     * The position on the canvas of a longitude and latitude on the terrain surface (when terrain is active)
+     * or ground plane (`z = 0`): the inverse of {@link screenToLonLat}. Tools use it to draw geographic
+     * points over the map as the view changes.
      *
      * @param longitude - Degrees.
      * @param latitude - Degrees.
@@ -333,15 +372,21 @@ export class AutkMap {
         }
         const [ox, oy] = this._layerManager.origin;
         const x = wx - ox, y = wy - oy;
+        const z = this._terrainRenderPath ? this._terrainRenderPath.sampleHeight(x, y) : 0;
         const m = this._camera.getViewProjectionMatrix();   // column-major
-        const cx = m[0] * x + m[4] * y + m[12];
-        const cy = m[1] * x + m[5] * y + m[13];
-        const cz = m[2] * x + m[6] * y + m[14];
-        const cw = m[3] * x + m[7] * y + m[15];
+        const cx = m[0] * x + m[4] * y + m[8] * z + m[12];
+        const cy = m[1] * x + m[5] * y + m[9] * z + m[13];
+        const cz = m[2] * x + m[6] * y + m[10] * z + m[14];
+        const cw = m[3] * x + m[7] * y + m[11] * z + m[15];
         if (!(cw > 1e-9)) return null;
         if (this._camera.getProjection() === 'orthographic' && (cz < 0 || cz > 1)) return null;
         const screen: [number, number] = [(cx / cw + 1) / 2 * rect.width, (1 - cy / cw) / 2 * rect.height];
         return screen.every(Number.isFinite) ? screen : null;
+    }
+
+    /** Whether 3D terrain mode is currently active on this map. */
+    get hasTerrain(): boolean {
+        return Boolean(this._terrainRenderPath);
     }
 
     /** Map UI controller. */
@@ -349,9 +394,351 @@ export class AutkMap {
         return this._ui;
     }
 
-    /** Whether optional map controls are enabled; the watermark remains visible. */
+    /** Whether any optional floating map control is enabled; the watermark remains visible. */
     get showUi(): boolean {
         return this._showUi;
+    }
+
+    /** Resolved per-element visibility of the map's optional floating UI controls. */
+    get uiConfig(): Readonly<Required<MapUiConfig>> {
+        return { ...this._uiConfig };
+    }
+
+    /**
+     * Dynamically updates the visibility of individual floating UI elements.
+     *
+     * Pass a boolean (`true` = menu + legend, `false` = hide all optional controls)
+     * or a partial {@link MapUiConfig} patch to toggle specific elements without affecting others.
+     *
+     * @example
+     * map.updateUi({ selection: true });
+     * map.updateUi({ legend: false });
+     */
+    updateUi(config: boolean | Partial<MapUiConfig>): void {
+        if (this._isDestroyed) return;
+        if (typeof config === 'boolean') {
+            this._uiConfig = resolveMapUiConfig(config);
+        } else {
+            this._uiConfig = {
+                menu: config.menu ?? this._uiConfig.menu,
+                legend: config.legend ?? this._uiConfig.legend,
+                selection: config.selection ?? this._uiConfig.selection,
+            };
+        }
+        this._showUi = this._uiConfig.menu || this._uiConfig.legend || this._uiConfig.selection;
+        if (this._isInitialized) {
+            if (this._uiConfig.selection) {
+                this.ensureSelectionOverlay();
+            }
+            this._ui.applyConfig(this._uiConfig);
+        }
+    }
+
+    /** All named selection groups currently managed by the map. */
+    get namedSelections(): readonly NamedSelection[] {
+        return this._namedSelections;
+    }
+
+    /** Active named selection edited by the native selection UI, or `null` when none is selected. */
+    get activeNamedSelection(): NamedSelection | null {
+        return this._activeNamedSelection;
+    }
+
+    /** Currently active tool of the native selection editor (`'none'` = normal map pan/zoom). */
+    get selectionTool(): SelectionTool {
+        return this._selectionTool;
+    }
+
+    /** Sets the active tool of the native selection editor. */
+    setSelectionTool(tool: SelectionTool): void {
+        if (this._isDestroyed) return;
+        this._selectionTool = tool;
+        if (this._isInitialized && tool !== 'none') {
+            this.ensureSelectionOverlay();
+        }
+        this._selectionOverlay?.setTool(tool);
+        this._ui.refreshSelectionUi();
+    }
+
+    private static readonly SELECTION_PALETTE = [
+        '#126a82', '#ad501f', '#6d28d9', '#15803d', '#be123c', '#b45309',
+    ] as const;
+
+    private allocateSelectionIdentity(name?: string, color?: string): { name: string; color: string } {
+        const existingNames = new Set(this._namedSelections.map((s) => s.name));
+        let resolvedName = name;
+        if (!resolvedName) {
+            let idx = 0;
+            do {
+                const suffix = idx < 26 ? String.fromCharCode(65 + idx) : String(idx + 1);
+                resolvedName = `Selection ${suffix}`;
+                idx++;
+            } while (existingNames.has(resolvedName));
+        }
+        const palette = AutkMap.SELECTION_PALETTE;
+        const resolvedColor = color ?? palette[this._nextSelectionIndex++ % palette.length];
+        return { name: resolvedName, color: resolvedColor };
+    }
+
+    /**
+     * Creates a new named selection with an automatic label and distinct color,
+     * registers it on the map, and makes it the active selection.
+     */
+    createNamedSelection(name?: string, color?: string): NamedSelection {
+        const identity = this.allocateSelectionIdentity(name, color);
+        return this.addNamedSelection(new NamedSelection(identity.name, identity.color), true);
+    }
+
+    /**
+     * Registers an existing `NamedSelection` on the map so its regions and flow arrows
+     * render natively and stay synchronized with the selection editor UI.
+     */
+    addNamedSelection(selection: NamedSelection, activate = true): NamedSelection {
+        if (this._isDestroyed) return selection;
+        const alreadyRegistered = this._namedSelections.includes(selection);
+        if (!alreadyRegistered) {
+            this._namedSelections.push(selection);
+            const onChange = (changed: NamedSelection) => {
+                this.invalidateSelectionLayers();
+                this._ui.refreshSelectionUi();
+                this._selectionOverlay?.scheduleRender();
+                this.emitNamedSelection(changed);
+            };
+            selection.events.on(SelectionEvent.CHANGE, onChange);
+            this._namedSelectionUnsubs.set(selection, () => {
+                selection.events.off(SelectionEvent.CHANGE, onChange);
+            });
+        }
+        if (activate || this._activeNamedSelection === null) {
+            this._activeNamedSelection = selection;
+        }
+        if (this._isInitialized) {
+            this.ensureSelectionOverlay();
+        }
+        this.invalidateSelectionLayers();
+        this._ui.refreshSelectionUi();
+        this._selectionOverlay?.scheduleRender();
+        this.emitNamedSelection(selection);
+        return selection;
+    }
+
+    /** Switches the active named selection (registering it first if needed). */
+    setActiveNamedSelection(selection: NamedSelection | null): void {
+        if (this._isDestroyed) return;
+        if (selection !== null && !this._namedSelections.includes(selection)) {
+            this.addNamedSelection(selection, true);
+            return;
+        }
+        if (this._activeNamedSelection === selection) return;
+        this._activeNamedSelection = selection;
+        this._ui.refreshSelectionUi();
+        this._selectionOverlay?.scheduleRender();
+        this.emitNamedSelection(null);
+    }
+
+    /** Removes a named selection group from the map and switches active selection if needed. */
+    removeNamedSelection(selection: NamedSelection): boolean {
+        const index = this._namedSelections.indexOf(selection);
+        if (index < 0) return false;
+        this._namedSelections.splice(index, 1);
+        this._namedSelectionUnsubs.get(selection)?.();
+        this._namedSelectionUnsubs.delete(selection);
+        if (this._activeNamedSelection === selection) {
+            this._activeNamedSelection = this._namedSelections[Math.max(0, index - 1)] ?? this._namedSelections[0] ?? null;
+        }
+        this.invalidateSelectionLayers();
+        this._ui.refreshSelectionUi();
+        this._selectionOverlay?.scheduleRender();
+        this.emitNamedSelection(selection);
+        return true;
+    }
+
+    private emitNamedSelection(changed: NamedSelection | null): void {
+        this._mapEvents.emit(MapEvent.NAMED_SELECTION, {
+            active: this._activeNamedSelection,
+            selections: this._namedSelections,
+            changed,
+        });
+    }
+
+    private invalidateSelectionLayers(): void {
+        this._selectionLayersDirty = true;
+        this.requestRender();
+    }
+
+    private destroySelectionLayers(): void {
+        for (const layer of this._selectionLayers) {
+            layer.destroy();
+        }
+        this._selectionLayers = [];
+    }
+
+    private getSelectionOverlayLayers(outlineWidthWorld: number): readonly Layer[] {
+        if (this._selectionLayersDirty) {
+            this.destroySelectionLayers();
+            if (!this._isInitialized || !this._renderer.device || !this._layerManager.hasOrigin) {
+                return this._selectionLayers;
+            }
+            this._selectionLayersDirty = false;
+            const origin = this._layerManager.origin;
+            let regionIndex = 0;
+
+            for (const selection of this._namedSelections) {
+                for (const place of selection.places) {
+                    if (place.kind !== 'region') continue;
+                    const visual = this._selectionOverlay?.getRegionVisualState(selection, place.ring) ?? {
+                        delta: [0, 0] as LonLat,
+                        isDragged: false,
+                        isHoveredDelete: false,
+                    };
+                    const [dLon, dLat] = visual.delta;
+                    const projected: [number, number][] = [];
+                    let valid = true;
+                    for (const [lon, lat] of place.ring) {
+                        try {
+                            const pt = lonLatToCrs(this._workspaceCrs, lon + dLon, lat + dLat);
+                            if (!Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) {
+                                valid = false;
+                                break;
+                            }
+                            projected.push(pt);
+                        } catch {
+                            valid = false;
+                            break;
+                        }
+                    }
+                    if (!valid || projected.length < 4) continue;
+
+                    const colorRgb = parseCssColorToRgb(visual.isHoveredDelete ? '#dc2626' : (selection.color || '#126a82'));
+                    const fillOpacity = visual.isHoveredDelete || visual.isDragged ? 0.34 : 0.24;
+                    const polygonGeoJson: FeatureCollection = {
+                        type: 'FeatureCollection',
+                        features: [{
+                            type: 'Feature',
+                            properties: {},
+                            geometry: { type: 'Polygon', coordinates: [projected] },
+                        }],
+                    };
+                    const mesh = TriangulatorPolygons.buildMesh(polygonGeoJson, origin);
+                    if (mesh[0].length > 0 && mesh[1].length > 0) {
+                        const fillLayer = new Triangles2DLayer(
+                            { id: `__autk_selection_fill_${regionIndex}`, typeLayer: 'polygons' },
+                            {
+                                color: colorRgb,
+                                opacity: fillOpacity,
+                                showBorders: false,
+                                colormap: { config: this.defaultColorMap() },
+                                isColorMap: false,
+                                isClick: false,
+                                isSkip: false,
+                            },
+                            {
+                                geometry: mesh[0],
+                                components: mesh[1],
+                                border: [],
+                                borderComponents: [],
+                                thematic: mesh[1].map(() => ({ value: 0, valid: 1 })),
+                            },
+                        );
+                        fillLayer.createPipeline(this._renderer);
+                        this._selectionLayers.push(fillLayer);
+                    }
+
+                    const lineGeoJson: FeatureCollection = {
+                        type: 'FeatureCollection',
+                        features: [{
+                            type: 'Feature',
+                            properties: {},
+                            geometry: { type: 'LineString', coordinates: projected },
+                        }],
+                    };
+                    const lines = PolylineBuilder.build(lineGeoJson, origin);
+                    if (lines.geometry.length > 0 && lines.components.length > 0) {
+                        const outlineLayer = new PolylineLayer(
+                            { id: `__autk_selection_outline_${regionIndex}`, typeLayer: 'polylines' },
+                            {
+                                color: colorRgb,
+                                opacity: 0.95,
+                                polylinesWidth: outlineWidthWorld,
+                                colormap: { config: this.defaultColorMap() },
+                                isColorMap: false,
+                                isClick: false,
+                                isSkip: false,
+                            },
+                            {
+                                geometry: lines.geometry,
+                                components: lines.components,
+                                polylineAttributes: lines.attributes,
+                                thematic: lines.components.map(() => ({ value: 0, valid: 1 })),
+                            },
+                        );
+                        outlineLayer.createPipeline(this._renderer);
+                        this._selectionLayers.push(outlineLayer);
+                    }
+                    regionIndex++;
+                }
+            }
+        }
+
+        for (const layer of this._selectionLayers) {
+            if (layer instanceof PolylineLayer) {
+                const prev = layer.layerRenderInfo.polylinesWidth ?? 0;
+                if (Math.abs(prev - outlineWidthWorld) > 1e-3) {
+                    layer.layerRenderInfo.polylinesWidth = outlineWidthWorld;
+                    layer.makeLayerRenderInfoDirty();
+                }
+            }
+        }
+        return this._selectionLayers;
+    }
+
+    /** @internal Forwards canvas pointerdown from `MouseEvents` to the selection editor before camera pan. */
+    handleSelectionPointerDown(event: PointerEvent): boolean {
+        return this._selectionOverlay?.handlePointerDown(event) ?? false;
+    }
+
+    /** @internal Forwards document pointermove from `MouseEvents` to the selection editor. */
+    handleSelectionPointerMove(event: PointerEvent): boolean {
+        return this._selectionOverlay?.handlePointerMove(event) ?? false;
+    }
+
+    /** @internal Forwards document pointerup from `MouseEvents` to the selection editor. */
+    handleSelectionPointerUp(event: PointerEvent): boolean {
+        return this._selectionOverlay?.handlePointerUp(event) ?? false;
+    }
+
+    /** @internal Forwards document pointercancel from `MouseEvents` to the selection editor. */
+    handleSelectionPointerCancel(event: PointerEvent): boolean {
+        return this._selectionOverlay?.handlePointerCancel(event) ?? false;
+    }
+
+    private ensureSelectionOverlay(): void {
+        if (this._selectionOverlay || this._isDestroyed) return;
+        if (!this._canvas.parentElement) return;
+        if (typeof document === 'undefined' || typeof document.createElementNS !== 'function') return;
+        this._selectionOverlay = new SelectionOverlay(this, this._canvas.parentElement, {
+            onStatus: (message) => this._ui.setSelectionStatus(message),
+            onToolChange: (tool) => {
+                this._selectionTool = tool;
+                this._ui.refreshSelectionUi();
+            },
+            onVisualChange: () => {
+                this.invalidateSelectionLayers();
+            },
+            previewColor: () => {
+                const palette = AutkMap.SELECTION_PALETTE;
+                return palette[this._nextSelectionIndex % palette.length];
+            },
+            createPopulatedSelection: (populate) => {
+                const identity = this.allocateSelectionIdentity();
+                const selection = new NamedSelection(identity.name, identity.color);
+                populate(selection);
+                return this.addNamedSelection(selection, true);
+            },
+        });
+        if (this._selectionTool !== 'none') {
+            this._selectionOverlay.setTool(this._selectionTool);
+        }
     }
 
     /** Public typed map-event bus (e.g., picking). */
@@ -391,9 +778,14 @@ export class AutkMap {
 
         this.render();
 
-        if (this._showUi) {
-            this._ui.buildUi();
+        this._isInitialized = true;
+        if (this._uiConfig.selection || this._namedSelections.length > 0 || this._selectionTool !== 'none') {
+            this.ensureSelectionOverlay();
         }
+        if (this._namedSelections.length > 0) {
+            this.invalidateSelectionLayers();
+        }
+        this._ui.applyConfig(this._uiConfig);
         this._ui.buildBranding();
     }
 
@@ -1316,6 +1708,7 @@ export class AutkMap {
         this._terrainRenderPath = null;
         this._picking.invalidatePickCache();
         this.clearTerrainTiles();
+        this._selectionOverlay?.scheduleRender();
         this.requestRender();
     }
 
@@ -1388,7 +1781,8 @@ export class AutkMap {
         try {
             path = new TerrainMapRenderPath(this._renderer, this._camera, this._layerManager, this._picking,
                 this._style, heights instanceof TileHeightSource ? heights : new StaticHeightSource(heights),
-                () => this.requestRender(), size, !hadOrigin);
+                () => this.requestRender(), size, !hadOrigin,
+                (outlineWidth) => this.getSelectionOverlayLayers(outlineWidth));
         } catch (error) {
             if (heights instanceof TileHeightSource) heights.destroy();
             throw error;
@@ -1402,6 +1796,7 @@ export class AutkMap {
         this._terrainCredits = resolved?.attribution ?? [];
         this._reportedTerrainErrors = 0;
         this.refreshAttribution();
+        this._selectionOverlay?.scheduleRender();
         this.requestRender();
     }
 
@@ -1684,6 +2079,19 @@ export class AutkMap {
             layer.destroy();
         });
         this._layerManager.clear();
+
+        this._selectionOverlay?.destroy();
+        this._selectionOverlay = null;
+        this.destroySelectionLayers();
+        this._selectionLayersDirty = false;
+        for (const unsubscribe of this._namedSelectionUnsubs.values()) {
+            unsubscribe();
+        }
+        this._namedSelectionUnsubs.clear();
+        this._namedSelections = [];
+        this._activeNamedSelection = null;
+        this._selectionTool = 'none';
+        this._isInitialized = false;
 
         this._ui.destroy();
         PipelineBuildingSSAO.releaseSharedState(this._renderer);
@@ -2124,4 +2532,33 @@ export class AutkMap {
             domainSpec: { type: ColorMapDomainStrategy.MIN_MAX },
         };
     }
+}
+
+function parseCssColorToRgb(css: string): ColorRGB {
+    const trimmed = css.trim();
+    const hex6 = /^#([0-9a-f]{6})$/i.exec(trimmed);
+    if (hex6) {
+        const value = parseInt(hex6[1], 16);
+        return { r: (value >> 16) & 255, g: (value >> 8) & 255, b: value & 255, alpha: 1 };
+    }
+    const hex3 = /^#([0-9a-f]{3})$/i.exec(trimmed);
+    if (hex3) {
+        const h = hex3[1];
+        return {
+            r: parseInt(h[0] + h[0], 16),
+            g: parseInt(h[1] + h[1], 16),
+            b: parseInt(h[2] + h[2], 16),
+            alpha: 1,
+        };
+    }
+    const rgb = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(trimmed);
+    if (rgb) {
+        return {
+            r: Math.max(0, Math.min(255, Number(rgb[1]))),
+            g: Math.max(0, Math.min(255, Number(rgb[2]))),
+            b: Math.max(0, Math.min(255, Number(rgb[3]))),
+            alpha: 1,
+        };
+    }
+    return { r: 18, g: 106, b: 130, alpha: 1 };
 }

@@ -9,6 +9,7 @@
 
 import { Camera } from '@urban-toolkit/autk-core';
 
+import { Layer } from './layer';
 import { LayerManager } from './layer-manager';
 import { Triangles3DLayer } from './layer-triangles3D';
 import { MapPickingController } from './map-picking';
@@ -46,6 +47,8 @@ export class FlatMapRenderPath {
         private readonly layerManager: LayerManager,
         /** Shared picking helper used before and after render submission. */
         private readonly picking: MapPickingController,
+        /** Optional internal 2D overlay layers (such as native selection polygons) rendered on the ground plane. */
+        private readonly getOverlayLayers?: (outlineWidthWorld: number) => readonly Layer[],
     ) {}
 
     /** The rectangle last framed by {@link fitBounds}, which {@link resetCamera} returns to; `null` before one. */
@@ -138,8 +141,23 @@ export class FlatMapRenderPath {
         const visible3DLayers = this.layerManager.layers.filter(
             (layer): layer is Triangles3DLayer => !layer.layerRenderInfo.isSkip && layer instanceof Triangles3DLayer
         );
+        let overlayLayers: readonly Layer[] = [];
+        if (this.getOverlayLayers) {
+            const eye = this.camera.getEye();
+            const lookAt = this.camera.getLookAt();
+            const viewDist = Math.hypot(eye[0] - lookAt[0], eye[1] - lookAt[1], eye[2] - lookAt[2]);
+            const cssHeight = Math.max(1, this.renderer.pixelHeight / Math.max(1, this.renderer.devicePixelRatio));
+            const unitsPerCssPx = (2 * Math.max(viewDist, 1) * Math.tan(this.camera.getFovyRadians() * 0.5)) / cssHeight;
+            overlayLayers = this.getOverlayLayers(Math.max(2.5 * unitsPerCssPx, 1));
+        }
+
         this.layerManager.layers.forEach((layer) => {
             if (!layer.layerRenderInfo.isSkip) {
+                layer.prepareRender(this.camera);
+            }
+        });
+        overlayLayers.forEach((layer) => {
+            if (!layer.layerRenderInfo.isSkip && !(layer instanceof Triangles3DLayer)) {
                 layer.prepareRender(this.camera);
             }
         });
@@ -152,6 +170,11 @@ export class FlatMapRenderPath {
         }
         const mainPassEncoder = this.renderer.beginMainRenderPass();
         this.layerManager.layers.forEach((layer) => {
+            if (!layer.layerRenderInfo.isSkip && !(layer instanceof Triangles3DLayer)) {
+                layer.renderPass(this.camera, mainPassEncoder);
+            }
+        });
+        overlayLayers.forEach((layer) => {
             if (!layer.layerRenderInfo.isSkip && !(layer instanceof Triangles3DLayer)) {
                 layer.renderPass(this.camera, mainPassEncoder);
             }

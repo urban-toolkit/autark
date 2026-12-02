@@ -33,12 +33,27 @@ import type {
 
 import type { RasterRgbBands, RasterRgbRange } from './raster-rgb';
 
+/** Per-element visibility settings for floating map UI controls. */
+export interface MapUiConfig {
+    /** Layer hamburger toggle button and layer-control submenu. */
+    menu?: boolean;
+    /** Thematic colormap legend panel. */
+    legend?: boolean;
+    /** Native region & flow-arrow selection editor toolbar (hidden by default). */
+    selection?: boolean;
+}
+
 /** Construction options for a map instance. */
 export interface MapOptions {
     /** Workspace CRS understood by Proj4js; defaults to the same EPSG:3395 CRS as AutkDb. */
     crs?: string;
-    /** Whether floating UI controls are drawn. Defaults to `true`; the credit strip always remains. */
-    showUi?: boolean;
+    /**
+     * Floating UI controls to display.
+     * - `true` (default): shows `{ menu: true, legend: true, selection: false }`.
+     * - `false`: hides all optional controls (the credit strip always remains).
+     * - `MapUiConfig`: enables only keys explicitly set to `true` (omitted keys default to `false`).
+     */
+    showUi?: boolean | MapUiConfig;
 }
 
 /** Returns optional pointer tooltip content for a feature index in the target layer. */

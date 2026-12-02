@@ -172,6 +172,8 @@ export class MouseEvents {
 
         this._map.canvas.focus({ preventScroll: true });
 
+        if (this._map.handleSelectionPointerDown?.(event)) return;
+
         if (event.button === 0 || event.button === 1) {
             if (event.pointerType === 'touch') this.endHover();
             event.preventDefault();
@@ -206,6 +208,8 @@ export class MouseEvents {
      * @returns Updates the camera and the stored pointer position while an active drag is in progress.
      */
     pointerMove(event: PointerEvent): void {
+        if (this._map.handleSelectionPointerMove?.(event)) return;
+
         if (event.pointerType === 'touch' && this._activePointers.has(event.pointerId)) {
             this._activePointers.set(event.pointerId, this._getPoint(event));
             if (this._activePointers.size >= 2) {
@@ -273,6 +277,11 @@ export class MouseEvents {
      * @returns Resets the interaction state to idle and suppresses the handled release event.
      */
     pointerUp(event: PointerEvent): void {
+        const consumed = event.type === 'pointercancel'
+            ? this._map.handleSelectionPointerCancel?.(event)
+            : this._map.handleSelectionPointerUp?.(event);
+        if (consumed) return;
+
         const canvas = this._map.renderer.canvas;
         const wasTouchPointer = this._activePointers.delete(event.pointerId);
         if (canvas.hasPointerCapture?.(event.pointerId)) {

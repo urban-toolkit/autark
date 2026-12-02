@@ -110,6 +110,72 @@ describe('NamedSelection', () => {
         expect(() => s.addPlace({ kind: 'feature', layer: 'zones', id: '' })).toThrow(/non-empty/i);
         expect(() => s.addPlace({ kind: 'feature', layer: 'zones', id: NaN })).toThrow(/finite/i);
     });
+
+    it('moves a region and updates connected flow endpoints and anchors atomically', () => {
+        const { selection: s, log } = watched('Flow', '#126a82');
+        const dest: Ring = [[10, 10], [12, 10], [12, 12], [10, 12], [10, 10]];
+        s.addPlace({ kind: 'region', ring: square });
+        s.addPlace({ kind: 'region', ring: dest });
+        s.addFlow({
+            from: { kind: 'region', ring: square },
+            to: { kind: 'region', ring: dest },
+            a: [1, 1],
+            b: [11, 11],
+        });
+        expect(log.changes).toBe(3);
+
+        expect(s.moveRegion(square, [0, 0])).toBe(false);
+        expect(log.changes).toBe(3);
+        expect(() => s.moveRegion(square, [NaN, 1])).toThrow(/finite/i);
+
+        expect(s.moveRegion(square, [0.5, -0.25])).toBe(true);
+        expect(log.changes).toBe(4);
+        const moved = s.places[0];
+        expect(moved.kind).toBe('region');
+        if (moved.kind === 'region') {
+            expect(moved.ring[0]).toEqual([0.5, -0.25]);
+            expect(moved.ring[2]).toEqual([2.5, 1.75]);
+        }
+        expect(s.flows[0].a).toEqual([1.5, 0.75]);
+        expect(s.flows[0].b).toEqual([11, 11]);
+        expect(samePlace(s.flows[0].from, moved)).toBe(true);
+        expect(samePlace(s.flows[0].to, s.places[1])).toBe(true);
+
+        // Also shifts flow-only selections referencing the same ring.
+        const flowOnly = new NamedSelection('Flow only', '#ad501f');
+        flowOnly.addFlow({
+            from: { kind: 'region', ring: dest },
+            to: { kind: 'region', ring: square },
+            a: [11, 11],
+            b: [1, 1],
+        });
+        expect(flowOnly.moveRegion(dest, [1, 2])).toBe(true);
+        expect(flowOnly.flows[0].a).toEqual([12, 13]);
+        expect(flowOnly.flows[0].b).toEqual([1, 1]);
+        expect(flowOnly.flows[0].from.kind).toBe('region');
+        if (flowOnly.flows[0].from.kind === 'region') {
+            expect(flowOnly.flows[0].from.ring[0]).toEqual([11, 12]);
+        }
+    });
+
+    it('optionally cascades flow removal when deleting a place', () => {
+        const { selection: s, log } = watched();
+        const dest: Ring = [[10, 10], [12, 10], [12, 12], [10, 12], [10, 10]];
+        s.addPlace({ kind: 'region', ring: square });
+        s.addPlace({ kind: 'region', ring: dest });
+        s.addFlow({
+            from: { kind: 'region', ring: square },
+            to: { kind: 'region', ring: dest },
+            a: [1, 1],
+            b: [11, 11],
+        });
+        expect(s.removePlace({ kind: 'region', ring: square }, { cascadeFlows: true })).toBe(true);
+        expect(s.places).toHaveLength(1);
+        expect(s.flows).toHaveLength(0);
+        expect(log.changes).toBe(4);
+        expect(s.undo()).toBe(true);
+        expect(s.isEmpty).toBe(true);
+    });
 });
 
 describe('place keys', () => {

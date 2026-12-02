@@ -1,0 +1,416 @@
+import { EventEmitter, lonLatToCrs } from '@urban-toolkit/autk-core';
+import type { Ring } from '@urban-toolkit/autk-core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { AutkMap } from '../src/map';
+import { MapCamera } from '../src/map-camera';
+import { StaticHeightSource } from '../src/height-source';
+import { TerrainMapRenderPath } from '../src/map-terrain';
+import { AutkMapUi, resolveMapUiConfig } from '../src/map-ui';
+import { SelectionOverlay } from '../src/selection-overlay';
+import { MapEvent } from '../src/types-events';
+import type { MapEventRecord, NamedSelectionEventData } from '../src/types-events';
+
+class FakeNode {
+    id = '';
+    className = '';
+    textContent = '';
+    innerHTML = '';
+    type = '';
+    title = '';
+    disabled = false;
+    style: Record<string, string> = {};
+    attributes: Record<string, string> = {};
+    children: FakeNode[] = [];
+    parentNode: FakeNode | null = null;
+    listeners: Record<string, ((event: unknown) => void)[]> = {};
+    offsetLeft = 0;
+    offsetTop = 0;
+    offsetWidth = 220;
+    offsetHeight = 64;
+    clientWidth = 800;
+    clientHeight = 600;
+
+    constructor(readonly tag: string) {}
+
+    setAttribute(name: string, value: string): void {
+        this.attributes[name] = value;
+        if (name === 'class') this.className = value;
+        if (name === 'id') this.id = value;
+    }
+
+    getAttribute(name: string): string | null {
+        return this.attributes[name] ?? null;
+    }
+
+    appendChild(child: FakeNode): FakeNode {
+        child.parentNode = this;
+        this.children.push(child);
+        return child;
+    }
+
+    append(...nodes: FakeNode[]): void {
+        for (const node of nodes) this.appendChild(node);
+    }
+
+    replaceChildren(...nodes: FakeNode[]): void {
+        this.children = [];
+        this.append(...nodes);
+    }
+
+    remove(): void {
+        if (!this.parentNode) return;
+        const idx = this.parentNode.children.indexOf(this);
+        if (idx >= 0) this.parentNode.children.splice(idx, 1);
+        this.parentNode = null;
+    }
+
+    querySelector(selector: string): FakeNode | null {
+        if (selector.startsWith('#')) {
+            const targetId = selector.slice(1);
+            for (const child of this.children) {
+                if (child.id === targetId) return child;
+                const nested = child.querySelector(selector);
+                if (nested) return nested;
+            }
+        }
+        return null;
+    }
+
+    addEventListener(type: string, listener: (event: unknown) => void): void {
+        this.listeners[type] ??= [];
+        this.listeners[type].push(listener);
+    }
+
+    removeEventListener(type: string, listener: (event: unknown) => void): void {
+        const list = this.listeners[type];
+        if (!list) return;
+        const idx = list.indexOf(listener);
+        if (idx >= 0) list.splice(idx, 1);
+    }
+
+    dispatch(type: string, event: Record<string, unknown> = {}): void {
+        for (const fn of this.listeners[type] ?? []) fn(event);
+    }
+
+    getBoundingClientRect() {
+        return { left: 0, top: 0, width: this.clientWidth, height: this.clientHeight };
+    }
+
+    setPointerCapture(): void {}
+    hasPointerCapture(): boolean { return true; }
+    releasePointerCapture(): void {}
+    focus(): void {}
+}
+
+function createFakeMap(showUi?: boolean | { menu?: boolean; legend?: boolean; selection?: boolean }) {
+    const parent = new FakeNode('div');
+    const canvas = new FakeNode('canvas');
+    parent.appendChild(canvas);
+    Object.assign(canvas, {
+        parentElement: parent,
+        dispatchEvent: vi.fn(),
+    });
+    const map = new AutkMap(canvas as unknown as HTMLCanvasElement, { crs: 'EPSG:3857', showUi });
+    const camera = map.camera as MapCamera;
+    camera.resize(800, 600);
+    camera.resetCamera([0, 1, 0], [0, 0, 0], [0, 0, 5000]);
+    camera.update();
+    const origin = lonLatToCrs('EPSG:3857', -73.985, 40.758);
+    map.layerManager.initializeOrigin({ type: 'FeatureCollection', features: [], bbox: [origin[0], origin[1], origin[0], origin[1]] });
+    return { map, parent, canvas };
+}
+
+beforeEach(() => {
+    vi.stubGlobal('window', { devicePixelRatio: 1 });
+    vi.stubGlobal('document', {
+        createElement: (tag: string) => new FakeNode(tag),
+        createElementNS: (_ns: string, tag: string) => new FakeNode(tag),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+    });
+    vi.stubGlobal('requestAnimationFrame', (cb: () => void) => { cb(); return 1; });
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+});
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
+
+describe('MapUiConfig and AutkMap.updateUi', () => {
+    it('keeps selection hidden by default for showUi: true and defaults omitted object keys to false', () => {
+        expect(resolveMapUiConfig(undefined)).toEqual({ menu: true, legend: true, selection: false });
+        expect(resolveMapUiConfig(true)).toEqual({ menu: true, legend: true, selection: false });
+        expect(resolveMapUiConfig(false)).toEqual({ menu: false, legend: false, selection: false });
+        expect(resolveMapUiConfig({ selection: true })).toEqual({ menu: false, legend: false, selection: true });
+        expect(resolveMapUiConfig({ menu: true, selection: true })).toEqual({ menu: true, legend: false, selection: true });
+        expect(resolveMapUiConfig({ legend: true })).toEqual({ menu: false, legend: true, selection: false });
+    });
+
+    it('individually toggles hamburger menu, legend, and selection editor at runtime via updateUi()', () => {
+        const { map, parent } = createFakeMap({ selection: true });
+        expect(map.uiConfig).toEqual({ menu: false, legend: false, selection: true });
+        expect(map.showUi).toBe(true);
+
+        // Simulate initialized UI state
+        (map as unknown as { _isInitialized: boolean })._isInitialized = true;
+        map.ui.applyConfig(map.uiConfig);
+
+        const hasPanel = (prefix: string) => parent.children.find((n) => n.id.startsWith(prefix));
+        expect(hasPanel('autkMapUi')).toBeUndefined();
+        expect(hasPanel('autkMapLegend')).toBeUndefined();
+        expect(hasPanel('autkMapSelectionUi')?.style.display).toBe('flex');
+
+        // Enable hamburger menu only alongside selection
+        map.updateUi({ menu: true });
+        expect(map.uiConfig).toEqual({ menu: true, legend: false, selection: true });
+        expect(hasPanel('autkMapUi')?.style.display).toBe('flex');
+        expect(hasPanel('autkMapLegend')).toBeUndefined();
+
+        // Hide selection panel and verify active tool resets to 'none'
+        map.setSelectionTool('move');
+        expect(map.selectionTool).toBe('move');
+        map.updateUi({ selection: false });
+        expect(map.selectionTool).toBe('none');
+        expect(hasPanel('autkMapSelectionUi')?.style.display).toBe('none');
+
+        // Hide all controls
+        map.updateUi(false);
+        expect(map.showUi).toBe(false);
+        expect(map.uiConfig).toEqual({ menu: false, legend: false, selection: false });
+        expect(hasPanel('autkMapUi')?.style.display).toBe('none');
+
+        // Restore default true (menu + legend, selection still hidden)
+        map.updateUi(true);
+        expect(map.uiConfig).toEqual({ menu: true, legend: true, selection: false });
+        expect(hasPanel('autkMapUi')?.style.display).toBe('flex');
+        expect(hasPanel('autkMapLegend')).toBeDefined();
+        expect(hasPanel('autkMapSelectionUi')?.style.display).toBe('none');
+
+        // Opening the hamburger menu populates the scoped layer list section.
+        const fakeLayer = {
+            layerInfo: { id: 'buildings', typeLayer: 'buildings' },
+            layerRenderInfo: { isSkip: false, isClick: false, isColorMap: false },
+            supportsColorMap: true,
+            supportsHighlight: true,
+        };
+        (map.layerManager as unknown as { _layers: unknown[] })._layers = [fakeLayer];
+        const menuIcon = hasPanel('autkMapUi')!;
+        const subMenu = hasPanel('autkMapSubMenu')!;
+        menuIcon.dispatch('click', { stopPropagation: vi.fn() });
+        expect(subMenu.style.visibility).toBe('visible');
+        const layerListSection = subMenu.children.find((child) => child.id.startsWith('layerListSection-'))!;
+        expect(layerListSection.children).toHaveLength(1);
+    });
+});
+
+describe('AutkMap multi-selection lifecycle and SelectionOverlay editing', () => {
+    it('creates, switches, and removes named selections and emits MapEvent.NAMED_SELECTION', () => {
+        const { map } = createFakeMap({ selection: true });
+        const events: NamedSelectionEventData[] = [];
+        map.events.on(MapEvent.NAMED_SELECTION, (payload) => events.push(payload));
+
+        const a = map.createNamedSelection();
+        const b = map.createNamedSelection();
+        expect(a.name).toBe('Selection A');
+        expect(b.name).toBe('Selection B');
+        expect(a.color).not.toBe(b.color);
+        expect(map.activeNamedSelection).toBe(b);
+        expect(map.namedSelections).toEqual([a, b]);
+
+        map.setActiveNamedSelection(a);
+        expect(map.activeNamedSelection).toBe(a);
+
+        // Editing a selection forwards through MapEvent.NAMED_SELECTION
+        const ring: Ring = [[-73.99, 40.75], [-73.98, 40.75], [-73.98, 40.76], [-73.99, 40.76], [-73.99, 40.75]];
+        a.addPlace({ kind: 'region', ring });
+        expect(events[events.length - 1].changed).toBe(a);
+
+        // Deleting active selection falls back to remaining selection
+        expect(map.removeNamedSelection(a)).toBe(true);
+        expect(map.activeNamedSelection).toBe(b);
+        expect(map.namedSelections).toEqual([b]);
+
+        expect(map.removeNamedSelection(b)).toBe(true);
+        expect(map.activeNamedSelection).toBeNull();
+        expect(map.namedSelections).toEqual([]);
+    });
+
+    it('moves a region across separate polygon and flow selections and cascades delete cleanly via canvas hit-testing', () => {
+        const { map, parent, canvas } = createFakeMap({ selection: true });
+        (map as unknown as { _isInitialized: boolean })._isInitialized = true;
+        map.ui.applyConfig(map.uiConfig);
+
+        const panel = parent.children.find((n) => n.id.startsWith('autkMapSelectionUi'))!;
+        // Two vertical stacks only: Draw (Arrow, Polygon, Rectangle) and Edit (Move, Undo, Delete).
+        expect(panel.children).toHaveLength(2);
+        expect(panel.children[0].children).toHaveLength(3);
+        expect(panel.children[1].children).toHaveLength(3);
+
+        const selA = map.createNamedSelection('Midtown', '#126a82');
+        const selB = map.createNamedSelection('Lower Manhattan', '#ad501f');
+        const flowSel = map.createNamedSelection('Midtown → Lower', '#6d28d9');
+
+        const originRing: Ring = [[-73.992, 40.754], [-73.982, 40.754], [-73.982, 40.762], [-73.992, 40.762], [-73.992, 40.754]];
+        const destRing: Ring = [[-73.988, 40.745], [-73.978, 40.745], [-73.978, 40.752], [-73.988, 40.752], [-73.988, 40.745]];
+        selA.addPlace({ kind: 'region', ring: originRing });
+        selB.addPlace({ kind: 'region', ring: destRing });
+        flowSel.addFlow({
+            from: { kind: 'region', ring: originRing },
+            to: { kind: 'region', ring: destRing },
+            a: [-73.987, 40.758],
+            b: [-73.983, 40.748],
+        });
+
+        // Committed polygons are rendered in WebGPU (not SVG), while arrows render in the SVG overlay.
+        const svg = parent.children.find((node) => node.className === 'autk-selection-overlay')!;
+        expect(svg.children.filter((node) => node.tag === 'polygon')).toHaveLength(0);
+        expect(svg.children.filter((node) => node.tag === 'g')).toHaveLength(1);
+
+        // Route events through MouseEvents (document capture phase), matching real browser delivery.
+        const mouse = (map as unknown as {
+            _mouseEvents: {
+                pointerDown(e: PointerEvent): void;
+                pointerMove(e: PointerEvent): void;
+                pointerUp(e: PointerEvent): void;
+            };
+        })._mouseEvents;
+        const makePointerEvent = (overrides: Record<string, unknown>) => ({
+            type: 'pointerdown',
+            target: canvas,
+            button: 0,
+            buttons: 1,
+            pointerId: 1,
+            pointerType: 'mouse',
+            shiftKey: false,
+            stopPropagation: vi.fn(),
+            preventDefault: vi.fn(),
+            ...overrides,
+        }) as unknown as PointerEvent;
+
+        // Switch to move tool; clicking empty map passes through to MouseEvents (not consumed by selection editor).
+        map.setSelectionTool('move');
+        expect(map.handleSelectionPointerDown(makePointerEvent({ clientX: 10, clientY: 10 }))).toBe(false);
+
+        // Dragging inside selA via MouseEvents moves selA and its connected flow arrow anchor without panning camera.
+        const startPt = map.lonLatToScreen(-73.987, 40.758)!;
+        const endPt = [startPt[0] + 40, startPt[1] - 20];
+        const expectedStart = map.screenToLonLat(startPt[0], startPt[1])!;
+        const expectedEnd = map.screenToLonLat(endPt[0], endPt[1])!;
+        const eyeBefore = [...map.camera.getEye()];
+
+        mouse.pointerDown(makePointerEvent({ clientX: startPt[0], clientY: startPt[1] }));
+        mouse.pointerMove(makePointerEvent({ type: 'pointermove', clientX: endPt[0], clientY: endPt[1] }));
+        mouse.pointerUp(makePointerEvent({ type: 'pointerup', clientX: endPt[0], clientY: endPt[1] }));
+
+        // Camera did not pan while dragging the region.
+        expect(map.camera.getEye()).toEqual(eyeBefore);
+
+        const movedPlace = selA.places[0];
+        expect(movedPlace.kind).toBe('region');
+        if (movedPlace.kind === 'region') {
+            expect(movedPlace.ring[0][0]).toBeCloseTo(originRing[0][0] + (expectedEnd[0] - expectedStart[0]), 5);
+            expect(movedPlace.ring[0][1]).toBeCloseTo(originRing[0][1] + (expectedEnd[1] - expectedStart[1]), 5);
+        }
+        expect(flowSel.flows[0].a[0]).toBeCloseTo(-73.987 + (expectedEnd[0] - expectedStart[0]), 5);
+
+        // Switch to delete tool and click inside moved selA (near its corner, away from the arrow): cascades flow deletion.
+        map.setSelectionTool('delete');
+        const movedA = selA.places[0];
+        const deleteAPt = movedA.kind === 'region'
+            ? map.lonLatToScreen(movedA.ring[0][0] + 0.001, movedA.ring[0][1] + 0.001)!
+            : [0, 0];
+        mouse.pointerDown(makePointerEvent({ clientX: deleteAPt[0], clientY: deleteAPt[1] }));
+        expect(map.namedSelections).toEqual([selB]);
+
+        // Delete remaining polygon selection -> map has no selections left and exits delete mode.
+        const deleteBPt = map.lonLatToScreen(-73.983, 40.748)!;
+        mouse.pointerDown(makePointerEvent({ clientX: deleteBPt[0], clientY: deleteBPt[1] }));
+        expect(map.namedSelections).toEqual([]);
+        expect(map.selectionTool).toBe('none');
+    });
+
+    it('projects and raycasts lon/lat accurately on elevated terrain when the camera is tilted', () => {
+        const { map } = createFakeMap({ selection: true });
+        const camera = map.camera as MapCamera;
+        // Tilt the camera so elevation changes shift screen projection dramatically.
+        camera.resetCamera([0, 0, 1], [0, 0, 0], [0, -3500, 2200]);
+        camera.update();
+
+        const flatScreen = map.lonLatToScreen(-73.985, 40.758)!;
+
+        // Attach a 400-unit elevated terrain plateau centered on the origin.
+        const width = 4;
+        const height = 4;
+        const elevation = 400;
+        const source = new StaticHeightSource({
+            width,
+            height,
+            originX: -2000,
+            originY: -2000,
+            cellSizeX: 4000 / (width - 1),
+            cellSizeY: 4000 / (height - 1),
+            bounds: [-2000, -2000, 2000, 2000],
+            minHeight: elevation,
+            maxHeight: elevation,
+            data: new Float32Array(width * height).fill(elevation),
+        });
+        const terrainProto = Object.create(TerrainMapRenderPath.prototype) as TerrainMapRenderPath;
+        Object.assign(terrainProto, { heightSource: source });
+        (map as unknown as { _terrainRenderPath: TerrainMapRenderPath | null })._terrainRenderPath = terrainProto;
+
+        expect(map.hasTerrain).toBe(true);
+        const terrainScreen = map.lonLatToScreen(-73.985, 40.758)!;
+        // Elevated terrain point must project higher up on screen (smaller Y) than flat z = 0.
+        expect(terrainScreen[1]).toBeLessThan(flatScreen[1] - 20);
+
+        // Raycasting back from the projected terrain pixel recovers the exact lon/lat on the plateau.
+        const roundTrip = map.screenToLonLat(terrainScreen[0], terrainScreen[1])!;
+        expect(roundTrip[0]).toBeCloseTo(-73.985, 4);
+        expect(roundTrip[1]).toBeCloseTo(40.758, 4);
+    });
+
+    it('creates one selection per drawn polygon, connects arrows across polygons, and supports undo', () => {
+        const { map, parent } = createFakeMap({ selection: true });
+        (map as unknown as { _isInitialized: boolean })._isInitialized = true;
+        map.ui.applyConfig(map.uiConfig);
+        const overlay = new SelectionOverlay(map, parent as unknown as HTMLElement);
+
+        const ringA: Ring = [[-73.992, 40.754], [-73.982, 40.754], [-73.982, 40.762], [-73.992, 40.762], [-73.992, 40.754]];
+        const ringB: Ring = [[-73.988, 40.745], [-73.978, 40.745], [-73.978, 40.752], [-73.988, 40.752], [-73.988, 40.745]];
+        const internal = overlay as unknown as {
+            handleDrawnRegion(ring: Ring): void;
+            handleDrawnArrow(from: [number, number], to: [number, number]): void;
+        };
+
+        internal.handleDrawnRegion(ringA);
+        internal.handleDrawnRegion(ringB);
+        expect(map.namedSelections).toHaveLength(2);
+        expect(map.namedSelections[0].color).not.toBe(map.namedSelections[1].color);
+
+        // Draw arrow connecting polygon A to polygon B -> creates a third flow selection
+        internal.handleDrawnArrow([-73.987, 40.758], [-73.983, 40.748]);
+        expect(map.namedSelections).toHaveLength(3);
+        expect(map.namedSelections[2].flows).toHaveLength(1);
+        expect(map.namedSelections[2].places).toHaveLength(0);
+
+        // Click Undo button in Edit stack: removes flow selection first, then polygon B
+        const panel = parent.children.find((n) => n.id.startsWith('autkMapSelectionUi'))!;
+        const undoBtn = () => panel.children[1].children[1];
+        undoBtn().dispatch('click', { stopPropagation: vi.fn() });
+        expect(map.namedSelections).toHaveLength(2);
+        undoBtn().dispatch('click', { stopPropagation: vi.fn() });
+        expect(map.namedSelections).toHaveLength(1);
+
+        overlay.destroy();
+    });
+
+    it('keeps AutkMapUi and EventEmitter cleanly typed for NAMED_SELECTION', () => {
+        const events = new EventEmitter<MapEventRecord>();
+        let received = 0;
+        events.on(MapEvent.NAMED_SELECTION, ({ selections }) => { received = selections.length; });
+        events.emit(MapEvent.NAMED_SELECTION, { active: null, selections: [], changed: null });
+        expect(received).toBe(0);
+        expect(typeof AutkMapUi).toBe('function');
+    });
+});

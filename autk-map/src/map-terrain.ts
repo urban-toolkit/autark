@@ -9,6 +9,7 @@
 
 import { Camera } from '@urban-toolkit/autk-core';
 
+import { Layer } from './layer';
 import { LayerManager } from './layer-manager';
 import { Triangles3DLayer } from './layer-triangles3D';
 import { Triangles2DLayer } from './layer-triangles2D';
@@ -87,6 +88,8 @@ export class TerrainMapRenderPath {
         /** Maximum imagery-overlay edge; fixed GeoTIFF terrain retains its previous default. */
         private readonly maximumOverlaySize = TERRAIN_OVERLAY_TEXTURE_SIZE,
         fitInitialView = true,
+        /** Optional internal 2D overlay layers (such as native selection polygons) draped on top of terrain. */
+        private readonly getOverlayLayers?: (outlineWidthWorld: number) => readonly Layer[],
     ) {
         this.heightSource = heightSource;
         const overlaySize = this.getTerrainOverlayTextureSize();
@@ -97,6 +100,81 @@ export class TerrainMapRenderPath {
 
     /** Highest elevation in the active terrain source, in workspace units. */
     get maxHeight(): number { return this.heightSource.maxHeight; }
+
+    /** Terrain elevation at local workspace `(x, y)`, matching the terrain shader. */
+    sampleHeight(x: number, y: number): number {
+        return heightAt(this.heightSource, x, y);
+    }
+
+    /**
+     * Intersects a world-space ray `origin + t * direction` with the terrain heightfield.
+     *
+     * Uses coarse marching across the terrain height slab followed by binary refinement
+     * so tilted clicks hit the visible hillside rather than the flat `z = 0` plane behind it.
+     */
+    raycast(
+        origin: readonly [number, number, number],
+        direction: readonly [number, number, number],
+        maxDistance: number,
+    ): [number, number, number] | null {
+        if (!(maxDistance > 0)) return null;
+        const [ox, oy, oz] = origin;
+        const [dx, dy, dz] = direction;
+        const maxZ = Math.max(this.heightSource.maxHeight, 0) + 1;
+        const minZ = Math.min(this.heightSource.minHeight, 0) - 1;
+
+        let tStart = 0;
+        let tEnd = maxDistance;
+        if (dz < -1e-6) {
+            if (oz > maxZ) tStart = Math.max(tStart, (maxZ - oz) / dz);
+            tEnd = Math.min(tEnd, (minZ - oz) / dz);
+        } else if (dz > 1e-6) {
+            if (oz > maxZ) return null;
+            tEnd = Math.min(tEnd, (maxZ - oz) / dz);
+        } else if (oz > maxZ) {
+            return null;
+        }
+        if (!(tEnd > tStart)) return null;
+
+        const steps = 128;
+        const span = tEnd - tStart;
+        const sampleDiff = (t: number): number => {
+            const x = ox + dx * t;
+            const y = oy + dy * t;
+            const z = oz + dz * t;
+            return z - heightAt(this.heightSource, x, y);
+        };
+
+        let prevT = tStart;
+        let prevDiff = sampleDiff(prevT);
+        if (prevDiff <= 0) {
+            return [ox + dx * prevT, oy + dy * prevT, oz + dz * prevT];
+        }
+
+        for (let i = 1; i <= steps; i++) {
+            // Mild quadratic spacing puts denser samples near the camera while still covering the full ray.
+            const u = i / steps;
+            const t = tStart + span * (0.35 * u + 0.65 * u * u);
+            const diff = sampleDiff(t);
+            if (diff <= 0) {
+                let lo = prevT;
+                let hi = t;
+                for (let iter = 0; iter < 18; iter++) {
+                    const mid = 0.5 * (lo + hi);
+                    if (sampleDiff(mid) <= 0) hi = mid;
+                    else lo = mid;
+                }
+                const hitT = 0.5 * (lo + hi);
+                const hx = ox + dx * hitT;
+                const hy = oy + dy * hitT;
+                return [hx, hy, heightAt(this.heightSource, hx, hy)];
+            }
+            prevT = t;
+            prevDiff = diff;
+        }
+        void prevDiff;
+        return null;
+    }
 
     /**
      * Renders one terrain-mode frame.
@@ -170,10 +248,30 @@ export class TerrainMapRenderPath {
             viewport: [this.renderer.pixelWidth, this.renderer.pixelHeight],
             heightAt: (x, y) => heightAt(activeTerrain.heightSource, x, y),
         };
+        let extraOverlayLayers: readonly Layer[] = [];
+        if (this.getOverlayLayers) {
+            const overlayUnitsPerTexel = Math.max(
+                (overlayBounds[2] - overlayBounds[0]) / Math.max(overlayPixelRect.width, 1),
+                (overlayBounds[3] - overlayBounds[1]) / Math.max(overlayPixelRect.height, 1),
+            );
+            const eye = this.camera.getEye();
+            const lookAt = this.camera.getLookAt();
+            const viewDist = Math.hypot(eye[0] - lookAt[0], eye[1] - lookAt[1], eye[2] - lookAt[2]);
+            const cssHeight = Math.max(1, this.renderer.pixelHeight / Math.max(1, this.renderer.devicePixelRatio));
+            const unitsPerCssPx = (2 * Math.max(viewDist, 1) * Math.tan(this.camera.getFovyRadians() * 0.5)) / cssHeight;
+            const overlayOutlineWidth = Math.max(2.5 * unitsPerCssPx, 2.5 * overlayUnitsPerTexel, 1);
+            extraOverlayLayers = this.getOverlayLayers(overlayOutlineWidth);
+        }
+
         this.layerManager.layers.forEach((layer) => {
             if (!layer.layerRenderInfo.isSkip && !(layer instanceof Triangles3DLayer)) {
                 if (layer instanceof TileLayer) layer.prepareRender(this.terrainOverlayCamera, overlayViewport, imageryDetail);
                 else layer.prepareRender(this.terrainOverlayCamera, overlayViewport);
+            }
+        });
+        extraOverlayLayers.forEach((layer) => {
+            if (!layer.layerRenderInfo.isSkip && !(layer instanceof Triangles3DLayer)) {
+                layer.prepareRender(this.terrainOverlayCamera, overlayViewport);
             }
         });
         // An opaque shaded surface keeps terrain visible without imagery or data.
@@ -184,6 +282,11 @@ export class TerrainMapRenderPath {
         overlayPass.setViewport(overlayPixelRect.x, overlayPixelRect.y, overlayPixelRect.width, overlayPixelRect.height, 0, 1);
         overlayPass.setScissorRect(overlayPixelRect.x, overlayPixelRect.y, overlayPixelRect.width, overlayPixelRect.height);
         this.layerManager.layers.forEach((layer) => {
+            if (!layer.layerRenderInfo.isSkip && !(layer instanceof Triangles3DLayer)) {
+                layer.renderPass(this.terrainOverlayCamera, overlayPass);
+            }
+        });
+        extraOverlayLayers.forEach((layer) => {
             if (!layer.layerRenderInfo.isSkip && !(layer instanceof Triangles3DLayer)) {
                 layer.renderPass(this.terrainOverlayCamera, overlayPass);
             }

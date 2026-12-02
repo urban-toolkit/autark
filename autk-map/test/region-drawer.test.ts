@@ -27,10 +27,11 @@ function mapAt(tilt = 0, options: { hasOrigin?: boolean; width?: number; height?
 /** Just enough DOM for the drawer: an element that records its listeners, and animation frames run by hand. */
 class FakeElement {
     style = { cssText: '', pointerEvents: '' };
+    attributes: Record<string, string> = {};
     children: FakeElement[] = [];
     listeners: Record<string, (event: unknown) => void> = {};
     constructor(readonly tag = 'svg') {}
-    setAttribute(): void {}
+    setAttribute(name: string, value: string): void { this.attributes[name] = value; }
     appendChild(child: FakeElement): void { this.children.push(child); }
     replaceChildren(): void { this.children = []; }
     addEventListener(type: string, listener: (event: unknown) => void): void { this.listeners[type] = listener; }
@@ -184,5 +185,39 @@ describe('RegionDrawer', () => {
         drawn.destroy();
         drawn.setTool('polygon');
         expect(drawn.tool).toBe('none');
+    });
+
+    it('draws rectangles as true ground-plane rectangles projected in perspective when the map is tilted', () => {
+        const { map } = mapAt(-0.8);
+        const { drawn, svg, at } = drawer(map);
+        const rings: [number, number][][] = [];
+        drawn.events.on(RegionDrawerEvent.REGION, ({ ring }) => rings.push(ring));
+
+        drawn.setTool('rectangle');
+        at('pointerdown', [260, 520]);
+        at('pointermove', [540, 340]);
+
+        // Live preview must be a perspective <polygon>, not an upright screen-space <rect>.
+        expect(svg.children).toHaveLength(1);
+        expect(svg.children[0].tag).toBe('polygon');
+        const previewPts = svg.children[0].attributes.points
+            .split(' ')
+            .map((pair) => pair.split(',').map(Number) as [number, number]);
+        expect(previewPts).toHaveLength(4);
+        const nearWidthPx = Math.hypot(previewPts[1][0] - previewPts[0][0], previewPts[1][1] - previewPts[0][1]);
+        const farWidthPx = Math.hypot(previewPts[2][0] - previewPts[3][0], previewPts[2][1] - previewPts[3][1]);
+        // In perspective on a tilted view, the farther edge is visibly narrower in screen pixels.
+        expect(farWidthPx).toBeLessThan(nearWidthPx * 0.85);
+
+        at('pointerup', [540, 340]);
+        expect(rings).toHaveLength(1);
+        const crsCorners = rings[0].slice(0, 4).map(([lon, lat]) => lonLatToCrs('EPSG:3857', lon, lat));
+        const edge01 = [crsCorners[1][0] - crsCorners[0][0], crsCorners[1][1] - crsCorners[0][1]];
+        const edge32 = [crsCorners[2][0] - crsCorners[3][0], crsCorners[2][1] - crsCorners[3][1]];
+        const edge03 = [crsCorners[3][0] - crsCorners[0][0], crsCorners[3][1] - crsCorners[0][1]];
+        // Opposite ground edges are equal and adjacent edges are perpendicular (90 degrees).
+        expect(Math.hypot(edge01[0], edge01[1])).toBeCloseTo(Math.hypot(edge32[0], edge32[1]), 3);
+        expect(edge01[0] * edge03[0] + edge01[1] * edge03[1]).toBeCloseTo(0, 3);
+        drawn.destroy();
     });
 });

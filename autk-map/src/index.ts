@@ -31,6 +31,7 @@ export type {
     /** A rectangle `[minX, minY, maxX, maxY]` in the coordinates of the data given to the map. */
     MapBounds,
     MapOptions,
+    MapUiConfig,
     SetViewParams,
     TooltipProvider,
     LoadTerrainParams,
@@ -79,6 +80,9 @@ export type { FrameStatsSnapshot } from './frame-stats';
 /** A drawing tool over the map: polygons, rectangles and arrows, reported as longitude and latitude. */
 export { RegionDrawer, RegionDrawerEvent } from './region-drawer';
 export type { DrawTool, RegionDrawerOptions, RegionDrawerEvents } from './region-drawer';
+/** Native overlay rendering and editing named selections (regions and flow arrows) over `AutkMap`. */
+export { SelectionOverlay } from './selection-overlay';
+export type { SelectionTool } from './selection-overlay';
 
 /** Layer state and configuration types exposed by the map API. */
 export type {
@@ -110,6 +114,6 @@ export type { MapStylePresetId, MapStyleShape } from './map-style';
 export { MapEvent, MouseStatus } from './types-events';
 
 /** Typed event payloads emitted by the map event bus. */
-export type { MapEventData, MapEventRecord } from './types-events';
+export type { MapEventData, MapEventRecord, NamedSelectionEventData } from './types-events';
 
 export type { ElevationValidationOptions, ElevationValidationStats } from '@urban-toolkit/autk-core';

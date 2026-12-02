@@ -183,9 +183,74 @@ export class NamedSelection {
         return true;
     }
 
-    /** Removes the place equal to `place`. Returns whether there was one. */
-    removePlace(place: Place): boolean {
-        return this.remove(this._places, this._places.findIndex(p => samePlace(p, place)));
+    /**
+     * Removes the place equal to `place`. Returns whether there was one.
+     * Pass `{ cascadeFlows: true }` to also remove any flows referencing that place in one change event.
+     */
+    removePlace(place: Place, options?: { cascadeFlows?: boolean }): boolean {
+        const index = this._places.findIndex(p => samePlace(p, place));
+        if (index < 0) return false;
+        const [gone] = this._places.splice(index, 1);
+        const historyIdx = this._history.indexOf(gone);
+        if (historyIdx >= 0) this._history.splice(historyIdx, 1);
+        if (options?.cascadeFlows) {
+            for (let i = this._flows.length - 1; i >= 0; i--) {
+                const flow = this._flows[i];
+                if (samePlace(flow.from, gone) || samePlace(flow.to, gone)) {
+                    this._flows.splice(i, 1);
+                    const flowHistoryIdx = this._history.indexOf(flow);
+                    if (flowHistoryIdx >= 0) this._history.splice(flowHistoryIdx, 1);
+                }
+            }
+        }
+        this.changed();
+        return true;
+    }
+
+    /**
+     * Translates a region by `[deltaLon, deltaLat]` in degrees and shifts any connected
+     * flow endpoints and arrow anchors atomically, emitting a single change event.
+     *
+     * Also updates flows that reference `ring` even when the region place itself is stored
+     * in another `NamedSelection`.
+     *
+     * @returns Whether a matching region place or flow endpoint was found and moved.
+     */
+    moveRegion(ring: Ring, delta: LonLat): boolean {
+        if (!isFinitePoint(delta)) {
+            throw new Error('NamedSelection: move delta must be a finite [deltaLon, deltaLat] pair.');
+        }
+        const [dLon, dLat] = delta;
+        if (dLon === 0 && dLat === 0) return false;
+
+        const target: Place = { kind: 'region', ring };
+        const place = this._places.find(p => samePlace(p, target));
+        const baseRing = place && place.kind === 'region' ? place.ring : ring;
+        const movedRing: Ring = baseRing.map(([lon, lat]) => [lon + dLon, lat + dLat] as LonLat);
+        const oldSnapshot: Place = place ? clonePlace(place) : clonePlace(target);
+
+        let moved = false;
+        if (place && place.kind === 'region') {
+            place.ring = movedRing;
+            moved = true;
+        }
+
+        for (const flow of this._flows) {
+            if (samePlace(flow.from, oldSnapshot) && flow.from.kind === 'region') {
+                flow.from = { kind: 'region', ring: movedRing.map(([lon, lat]) => [lon, lat] as LonLat) };
+                flow.a = [flow.a[0] + dLon, flow.a[1] + dLat];
+                moved = true;
+            }
+            if (samePlace(flow.to, oldSnapshot) && flow.to.kind === 'region') {
+                flow.to = { kind: 'region', ring: movedRing.map(([lon, lat]) => [lon, lat] as LonLat) };
+                flow.b = [flow.b[0] + dLon, flow.b[1] + dLat];
+                moved = true;
+            }
+        }
+
+        if (!moved) return false;
+        this.changed();
+        return true;
     }
 
     hasPlace(place: Place): boolean {

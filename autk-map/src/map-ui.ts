@@ -9,15 +9,45 @@
  * selection stay aligned with the current map contents.
  */
 
-import { ColorMap } from '@urban-toolkit/autk-core';
-import type { ColorRGB } from '@urban-toolkit/autk-core';
+import { ColorMap, samePlace } from '@urban-toolkit/autk-core';
+import type { ColorRGB, Ring } from '@urban-toolkit/autk-core';
+import type { MapUiConfig } from './api';
 import { AUTARK_CREDIT, createAttributionElement, mergeCredits } from './attribution';
 import type { TileCredit } from './attribution';
 import type { Layer } from './layer';
 import { legendLabelPlacements } from './legend-labels';
 import type { AutkMap } from './map';
+import type { SelectionTool } from './selection-overlay';
 
 import * as d3 from 'd3';
+
+/** Resolves a boolean or partial `MapUiConfig` into explicit per-element flags. */
+export function resolveMapUiConfig(input: boolean | MapUiConfig | undefined): Required<MapUiConfig> {
+    if (input === undefined || input === true) {
+        return { menu: true, legend: true, selection: false };
+    }
+    if (input === false) {
+        return { menu: false, legend: false, selection: false };
+    }
+    return {
+        menu: Boolean(input.menu),
+        legend: Boolean(input.legend),
+        selection: Boolean(input.selection),
+    };
+}
+
+const RAIL_ICON_ARROW = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="18.5" r="2.2" fill="currentColor" stroke="none"/><path d="M7.2 16.8L18 6"/><path d="M12 6h6v6"/></svg>';
+const RAIL_ICON_POLYGON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><polygon points="12,3.5 20.5,9.8 17.2,19.5 6.8,19.5 3.5,9.8"/></svg>';
+const RAIL_ICON_RECT = '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="1"/></svg>';
+const RAIL_ICON_MOVE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18"/><path d="M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>';
+const RAIL_ICON_UNDO = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a5 5 0 0 1 0 10h-3"/></svg>';
+const RAIL_ICON_DELETE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/><path d="M10 11v5M14 11v5"/></svg>';
+
+const DRAW_RAIL_TOOLS: readonly { id: SelectionTool; title: string; icon: string }[] = [
+    { id: 'arrow', title: 'Draw flow arrow (drag from origin to destination)', icon: RAIL_ICON_ARROW },
+    { id: 'polygon', title: 'Draw polygon region (click vertices, double-click or Enter to finish)', icon: RAIL_ICON_POLYGON },
+    { id: 'rectangle', title: 'Draw rectangle region (drag on map)', icon: RAIL_ICON_RECT },
+];
 
 const EYE_SVG = `<svg viewBox="0 0 16 16" width="20" height="20" fill="#555"><path d="M8 3C4.134 3 1 8 1 8s3.134 5 7 5 7-5 7-5-3.134-5-7-5zm0 8.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7zm0-5.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>`;
 const RAMP_SVG  = `<svg viewBox="0 0 16 16" width="20" height="20"><rect x="1"   y="6" width="3.5" height="5" rx="1" fill="#4169e1"/><rect x="4.5" y="6" width="3"   height="5"        fill="#44cccc"/><rect x="7.5" y="6" width="3"   height="5"        fill="#fdd34d"/><rect x="10.5" y="6" width="3.5" height="5" rx="1" fill="#e04444"/></svg>`;
@@ -64,6 +94,12 @@ export class AutkMapUi {
     protected _subMenu: HTMLDivElement | null = null;
     /** Legend panel for thematic colormap display. */
     protected _legend: HTMLDivElement | null = null;
+    /** Floating vertical selection editor rail (draw tools and move/undo/delete). */
+    protected _selectionPanel: HTMLDivElement | null = null;
+    private _selectionDrawStack: HTMLDivElement | null = null;
+    private _selectionEditStack: HTMLDivElement | null = null;
+    /** Per-element visibility configuration currently applied. */
+    private _uiConfig: Required<MapUiConfig> = { menu: false, legend: false, selection: false };
     /** Performance overlay showing smoothed FPS and render time. */
     protected _performanceOverlay: HTMLDivElement | null = null;
     /** Persistent menu toggle handler removed during teardown. */
@@ -139,6 +175,12 @@ export class AutkMapUi {
         if (this._performanceOverlay) {
             this._performanceOverlay.style.left = (this.map.canvas.offsetLeft + this.map.canvas.clientWidth - 92 - this._uiMargin) + 'px';
             this._performanceOverlay.style.top = (this.map.canvas.offsetTop + this._uiMargin) + 'px';
+        }
+        if (this._selectionPanel) {
+            const panelWidth = this._selectionPanel.offsetWidth || 34;
+            const rightEdge = this.map.canvas.offsetLeft + this.map.canvas.clientWidth - this._uiMargin;
+            this._selectionPanel.style.left = `${Math.max(this.map.canvas.offsetLeft + this._uiMargin, rightEdge - panelWidth)}px`;
+            this._selectionPanel.style.top = `${this.map.canvas.offsetTop + this._uiMargin}px`;
         }
     }
 
@@ -221,23 +263,229 @@ export class AutkMapUi {
     // ── Public API ────────────────────────────────────────────────────────────
 
     /**
-     * Builds the map UI overlays.
+     * Builds the map UI overlays according to the active UI configuration.
      *
-     * This method creates the menu icon, submenu structure, layer list section,
-     * legend container, and optional performance overlay. Repeated calls are
-     * safe and reuse already-created elements.
+     * Calling `buildUi()` directly without arguments builds the default menu and
+     * legend controls (preserving backward compatibility); `AutkMap` calls
+     * {@link applyConfig} with its resolved {@link MapUiConfig}.
      *
-     * @returns Ensures the UI DOM structure exists for the current map.
+     * @param config Optional per-element UI configuration.
+     * @returns Ensures the enabled UI DOM structure exists for the current map.
      */
-    buildUi(): void {
-        this.buildMenuIcon();
-        this.buildSubMenu();
-        this.buildLayerList();
-        this.buildLegend();
+    buildUi(config?: Required<MapUiConfig>): void {
+        this.applyConfig(config ?? { menu: true, legend: true, selection: false });
+    }
 
-        if(DEBUG_FPS) {
-            this.buildPerformanceOverlay(); 
+    /**
+     * Applies per-element UI visibility settings, building enabled panels lazily
+     * and hiding disabled panels without losing map state.
+     */
+    applyConfig(config: Required<MapUiConfig>): void {
+        this._uiConfig = { ...config };
+
+        if (config.menu) {
+            this.buildMenuIcon();
+            this.buildSubMenu();
+            this.buildLayerList();
+            if (this._menuIcon) this._menuIcon.style.display = 'flex';
+        } else {
+            if (this._menuIcon) this._menuIcon.style.display = 'none';
+            if (this._subMenu) this._subMenu.style.visibility = 'hidden';
         }
+
+        if (config.legend) {
+            this.buildLegend();
+            this.syncLegendVisibility();
+        } else if (this._legend) {
+            this._legend.style.visibility = 'hidden';
+        }
+
+        if (config.selection) {
+            this.buildSelectionPanel();
+            if (this._selectionPanel) this._selectionPanel.style.display = 'flex';
+            this.refreshSelectionUi();
+        } else {
+            if (this._selectionPanel) this._selectionPanel.style.display = 'none';
+            if (this.map.selectionTool !== 'none') {
+                this.map.setSelectionTool('none');
+            }
+        }
+
+        if (DEBUG_FPS) {
+            this.buildPerformanceOverlay();
+        }
+
+        this.handleResize();
+    }
+
+    /** Updates the selection panel tooltip/aria status without rendering an intrusive flyout bubble. */
+    setSelectionStatus(message: string | null): void {
+        if (this._selectionPanel) {
+            if (message) this._selectionPanel.setAttribute('data-selection-status', message);
+            else this._selectionPanel.removeAttribute('data-selection-status');
+        }
+    }
+
+    /** Synchronizes the vertical icon rail (draw tools and move/undo/delete controls). */
+    refreshSelectionUi(): void {
+        if (!this._selectionPanel || !this._selectionDrawStack || !this._selectionEditStack) {
+            return;
+        }
+
+        const selections = this.map.namedSelections;
+        const currentTool = this.map.selectionTool;
+        const hasRegions = selections.some((s) => s.places.some((p) => p.kind === 'region'));
+        const hasItems = selections.some((s) => !s.isEmpty);
+        const accentColor = '#126a82';
+
+        const makeRailButton = (opts: {
+            title: string;
+            icon?: string;
+            active?: boolean;
+            activeBg?: string;
+            hoverBg?: string;
+            disabled?: boolean;
+            hasBottomBorder?: boolean;
+            dataAttr?: [string, string];
+            onClick: () => void;
+        }): HTMLButtonElement => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.title = opts.title;
+            btn.setAttribute('aria-label', opts.title);
+            if (opts.active !== undefined) btn.setAttribute('aria-pressed', String(opts.active));
+            if (opts.dataAttr) btn.setAttribute(opts.dataAttr[0], opts.dataAttr[1]);
+            btn.disabled = Boolean(opts.disabled);
+            if (opts.icon) btn.innerHTML = opts.icon;
+
+            const restBg = opts.active ? (opts.activeBg ?? accentColor) : '#ffffff';
+            const restColor = opts.active ? '#ffffff' : '#333333';
+            Object.assign(btn.style, {
+                boxSizing: 'border-box',
+                width: '100%',
+                minWidth: '0',
+                height: '32px',
+                minHeight: '32px',
+                maxHeight: '32px',
+                padding: '0',
+                margin: '0',
+                border: '0',
+                borderBottom: opts.hasBottomBorder ? '1px solid #e2e8f0' : 'none',
+                borderRadius: '0',
+                boxShadow: 'none',
+                outline: 'none',
+                lineHeight: '0',
+                flexShrink: '0',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: restBg,
+                color: restColor,
+                cursor: opts.disabled ? 'default' : 'pointer',
+                opacity: opts.disabled ? '0.35' : '1',
+                transition: 'background-color 0.12s ease',
+            });
+            if (!opts.disabled && !opts.active) {
+                btn.addEventListener('pointerenter', () => {
+                    btn.style.backgroundColor = opts.hoverBg ?? '#f4f4f4';
+                });
+                btn.addEventListener('pointerleave', () => {
+                    btn.style.backgroundColor = restBg;
+                });
+            }
+            btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                opts.onClick();
+            });
+            return btn;
+        };
+
+        // ── Stack 1: Draw tools (Arrow, Polygon, Rectangle) ──
+        this._selectionDrawStack.replaceChildren();
+        DRAW_RAIL_TOOLS.forEach((tool, idx) => {
+            const isActive = currentTool === tool.id;
+            this._selectionDrawStack!.appendChild(makeRailButton({
+                title: tool.title,
+                icon: tool.icon,
+                active: isActive,
+                activeBg: accentColor,
+                hasBottomBorder: idx < DRAW_RAIL_TOOLS.length - 1,
+                dataAttr: ['data-selection-tool', tool.id],
+                onClick: () => {
+                    this.map.setSelectionTool(isActive ? 'none' : tool.id);
+                },
+            }));
+        });
+
+        // ── Stack 2: Edit & Delete (Move, Undo, Delete) ──
+        this._selectionEditStack.replaceChildren();
+
+        const moveActive = currentTool === 'move';
+        this._selectionEditStack.appendChild(makeRailButton({
+            title: 'Move regions and attached arrows',
+            icon: RAIL_ICON_MOVE,
+            active: moveActive,
+            activeBg: accentColor,
+            disabled: !hasRegions,
+            hasBottomBorder: true,
+            dataAttr: ['data-selection-tool', 'move'],
+            onClick: () => {
+                this.map.setSelectionTool(moveActive ? 'none' : 'move');
+            },
+        }));
+
+        this._selectionEditStack.appendChild(makeRailButton({
+            title: 'Undo last selection edit',
+            icon: RAIL_ICON_UNDO,
+            disabled: !hasItems,
+            hasBottomBorder: true,
+            dataAttr: ['data-selection-action', 'undo'],
+            onClick: () => {
+                const target = [...this.map.namedSelections].reverse().find((s) => !s.isEmpty);
+                if (!target) return;
+                const prevRegions = target.places.filter(
+                    (place): place is { kind: 'region'; ring: Ring } => place.kind === 'region',
+                );
+                target.undo();
+                const removedRegions = prevRegions.filter((place) => !target.hasPlace(place));
+                if (removedRegions.length > 0) {
+                    for (const other of [...this.map.namedSelections]) {
+                        if (other === target) continue;
+                        for (const flow of [...other.flows]) {
+                            if (removedRegions.some((r) => samePlace(flow.from, r) || samePlace(flow.to, r))) {
+                                other.removeFlow(flow);
+                            }
+                        }
+                        if (other.isEmpty) {
+                            this.map.removeNamedSelection(other);
+                        }
+                    }
+                }
+                if (target.isEmpty) {
+                    this.map.removeNamedSelection(target);
+                }
+                if (!this.map.namedSelections.some((s) => !s.isEmpty) && (currentTool === 'move' || currentTool === 'delete')) {
+                    this.map.setSelectionTool('none');
+                }
+            },
+        }));
+
+        const deleteActive = currentTool === 'delete';
+        this._selectionEditStack.appendChild(makeRailButton({
+            title: 'Delete mode: click a region or flow arrow to remove it',
+            icon: RAIL_ICON_DELETE,
+            active: deleteActive,
+            activeBg: '#dc2626',
+            disabled: !hasItems,
+            hasBottomBorder: false,
+            dataAttr: ['data-selection-tool', 'delete'],
+            onClick: () => {
+                this.map.setSelectionTool(deleteActive ? 'none' : 'delete');
+            },
+        }));
+
+        this.handleResize();
     }
 
     /**
@@ -262,12 +510,16 @@ export class AutkMapUi {
         this._menuIcon?.remove();
         this._subMenu?.remove();
         this._legend?.remove();
+        this._selectionPanel?.remove();
         this._performanceOverlay?.remove();
 
         this._onMenuIconClick = null;
         this._menuIcon = null;
         this._subMenu = null;
         this._legend = null;
+        this._selectionPanel = null;
+        this._selectionDrawStack = null;
+        this._selectionEditStack = null;
         this._performanceOverlay = null;
         this._activeLayer = null;
         this._legendSelectionExplicit = false;
@@ -352,6 +604,11 @@ export class AutkMapUi {
      */
     protected syncLegendVisibility(): void {
         if (!this._legend) return;
+        if (!this._uiConfig.legend) {
+            this._legend.style.visibility = 'hidden';
+            this.handleResize();
+            return;
+        }
         this._activeLayer = this._resolveActiveLayer(this._activeLayer);
         const isColorMap = this._activeLayer?.layerRenderInfo.isColorMap ?? false;
         this._legend.style.visibility = isColorMap ? 'visible' : 'hidden';
@@ -444,7 +701,7 @@ export class AutkMapUi {
      * @returns Ensures the submenu contains the layer-list structure.
      */
     protected buildLayerList(): void {
-        if (!this._subMenu || this._subMenu.querySelector('#layersTitle')) return;
+        if (!this._subMenu || this._subMenu.querySelector(`#${this.scopedId('layersTitle')}`)) return;
 
         this._subMenu.appendChild(this.makeHeading('layersTitle', 'Layers'));
 
@@ -452,6 +709,55 @@ export class AutkMapUi {
         section.id = this.scopedId('layerListSection');
         Object.assign(section.style, { padding: '4px 0 6px' });
         this._subMenu.appendChild(section);
+    }
+
+    /**
+     * Creates the floating vertical selection editor rail along the top-right edge of the map
+     * (named selection group dots, draw tools, and move/undo/delete controls).
+     */
+    protected buildSelectionPanel(): void {
+        if (this._selectionPanel || !this.map.canvas.parentElement) return;
+
+        const panel = document.createElement('div');
+        panel.id = this.scopedId('autkMapSelectionUi');
+        panel.className = 'autk-map-selection-ui';
+        panel.setAttribute('role', 'toolbar');
+        panel.setAttribute('aria-label', 'Selection editor');
+        panel.setAttribute('aria-orientation', 'vertical');
+        Object.assign(panel.style, {
+            boxSizing: 'border-box',
+            position: 'absolute', display: 'flex', flexDirection: 'column', gap: '8px',
+            zIndex: '11', width: '34px', padding: '0', margin: '0',
+            top: `${this.map.canvas.offsetTop + this._uiMargin}px`,
+            left: `${this.map.canvas.offsetLeft + this.map.canvas.clientWidth - 34 - this._uiMargin}px`,
+        });
+        panel.addEventListener('pointerdown', (e) => e.stopPropagation());
+
+        const makeStack = (): HTMLDivElement => {
+            const stack = document.createElement('div');
+            Object.assign(stack.style, {
+                boxSizing: 'border-box',
+                display: 'flex', flexDirection: 'column', width: '34px',
+                padding: '0', margin: '0',
+                backgroundColor: '#ffffff',
+                border: '1px solid rgba(15, 23, 42, 0.2)',
+                borderRadius: '4px',
+                boxShadow: '0 1px 5px rgba(0, 0, 0, 0.22)',
+                overflow: 'hidden',
+            });
+            return stack;
+        };
+
+        const drawStack = makeStack();
+        const editStack = makeStack();
+
+        panel.append(drawStack, editStack);
+        this.map.canvas.parentElement.appendChild(panel);
+        this._brandingResizeObserver?.observe(panel);
+
+        this._selectionPanel = panel;
+        this._selectionDrawStack = drawStack;
+        this._selectionEditStack = editStack;
     }
 
     /**
@@ -527,7 +833,7 @@ export class AutkMapUi {
      * @returns Recreates the layer list DOM when the section is available.
      */
     protected populateLayerList(): void {
-        const section = this._subMenu?.querySelector('#layerListSection') as HTMLDivElement | null;
+        const section = this._subMenu?.querySelector(`#${this.scopedId('layerListSection')}`) as HTMLDivElement | null;
         if (!section) return;
         section.innerHTML = '';
 
@@ -733,9 +1039,12 @@ export class AutkMapUi {
      */
     private makeIconButton(svg: string, active: boolean, onClick: () => void): HTMLButtonElement {
         const btn = document.createElement('button');
+        btn.type = 'button';
         btn.innerHTML = svg;
         Object.assign(btn.style, {
-            width: '28px', height: '28px', flexShrink: '0',
+            boxSizing: 'border-box',
+            width: '28px', minWidth: '0', height: '28px', minHeight: '28px', maxHeight: '28px',
+            flexShrink: '0', margin: '0',
             border: 'none', borderRadius: '4px', cursor: 'pointer',
             background: 'none', padding: '2px', display: 'flex',
             alignItems: 'center', justifyContent: 'center',

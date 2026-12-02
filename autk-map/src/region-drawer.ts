@@ -16,7 +16,7 @@
  * drawer.events.on(RegionDrawerEvent.ARROW, ({ from, to }) => console.log('from', from, 'to', to));
  * drawer.setTool('polygon');   // click vertices; double-click, Enter or the first vertex finishes; Escape cancels
  */
-import { EventEmitter } from '@urban-toolkit/autk-core';
+import { EventEmitter, crsToLonLat, lonLatToCrs } from '@urban-toolkit/autk-core';
 import type { LonLat, Ring } from '@urban-toolkit/autk-core';
 
 import type { AutkMap } from './map';
@@ -265,10 +265,10 @@ export class RegionDrawer {
         this.draw();
         if (!start || distance(start, point) < MIN_DRAG) return;
         if (this._tool === 'rectangle') {
-            // The rectangle is upright on the screen when it is finished.
-            const corners = ([[point[0], start[1]], point, [start[0], point[1]]] as XY[]).map(corner => this.lonLat(corner));
-            if (corners.every(corner => corner)) {
-                this.events.emit(RegionDrawerEvent.REGION, { ring: closed([from, ...corners as LonLat[]]) });
+            const to = this.lonLat(point);
+            const corners = to ? this.groundRectangle(from, to) : null;
+            if (corners) {
+                this.events.emit(RegionDrawerEvent.REGION, { ring: closed(corners) });
             }
         } else {
             const to = this.lonLat(point);
@@ -293,6 +293,79 @@ export class RegionDrawer {
         return element;
     }
 
+    /**
+     * Builds the four ground-plane corners of a rectangle from `from` to `to`, aligned to the
+     * camera's horizontal ground-plane right and forward axes so rectangles stay truly rectangular
+     * on the ground and project in perspective when the map is tilted or rotated.
+     */
+    private groundRectangle(from: LonLat, to: LonLat): [LonLat, LonLat, LonLat, LonLat] | null {
+        const crs = this.map.workspaceCrs;
+        let a: [number, number], b: [number, number];
+        try {
+            a = lonLatToCrs(crs, from[0], from[1]);
+            b = lonLatToCrs(crs, to[0], to[1]);
+        } catch {
+            return null;
+        }
+        const [rx, ry] = this.groundRightAxis();
+        const fx = -ry;
+        const fy = rx;
+        const dx = b[0] - a[0];
+        const dy = b[1] - a[1];
+        const u = dx * rx + dy * ry;
+        const v = dx * fx + dy * fy;
+        if (Math.abs(u) <= 1e-6 || Math.abs(v) <= 1e-6) return null;
+
+        const c1xy: [number, number] = [a[0] + u * rx, a[1] + u * ry];
+        const c3xy: [number, number] = [a[0] + v * fx, a[1] + v * fy];
+        try {
+            const c1 = crsToLonLat(crs, c1xy[0], c1xy[1]);
+            const c3 = crsToLonLat(crs, c3xy[0], c3xy[1]);
+            if (!c1.every(Number.isFinite) || !c3.every(Number.isFinite)) return null;
+            return [
+                [from[0], from[1]],
+                c1,
+                [to[0], to[1]],
+                c3,
+            ];
+        } catch {
+            return null;
+        }
+    }
+
+    /** Normalized horizontal XY screen-right unit vector derived from the active camera orientation. */
+    private groundRightAxis(): [number, number] {
+        const eye = this.map.camera.getEye();
+        const lookAt = this.map.camera.getLookAt();
+        const up = this.map.camera.getUp();
+        const fx = lookAt[0] - eye[0];
+        const fy = lookAt[1] - eye[1];
+        const fz = lookAt[2] - eye[2];
+        const rx = fy * up[2] - fz * up[1];
+        const ry = fz * up[0] - fx * up[2];
+        const len = Math.hypot(rx, ry);
+        return len > 1e-9 ? [rx / len, ry / len] : [1, 0];
+    }
+
+    /** Projects a geographic polyline, subdividing edges on terrain so live previews follow elevation. */
+    private projectPath(lonLats: readonly LonLat[], close: boolean, shift: (p: XY) => XY): XY[] | null {
+        const steps = this.map.hasTerrain ? 12 : 1;
+        const projected: XY[] = [];
+        const edgeCount = close ? lonLats.length : lonLats.length - 1;
+        for (let i = 0; i < edgeCount; i++) {
+            const a = lonLats[i];
+            const b = lonLats[(i + 1) % lonLats.length];
+            const end = i === edgeCount - 1 && !close ? steps : steps - 1;
+            for (let s = 0; s <= end; s++) {
+                const t = s / steps;
+                const pt = this.screen([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+                if (!pt) return null;
+                projected.push(shift(pt));
+            }
+        }
+        return projected;
+    }
+
     private draw(): void {
         this._svg.replaceChildren();
         if (this._isDestroyed) return;
@@ -302,30 +375,44 @@ export class RegionDrawer {
         const outline = { fill: color, 'fill-opacity': 0.15, stroke: color, 'stroke-width': 2, 'stroke-dasharray': '5 4' };
         const points = (list: XY[]) => list.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
         if (this._tool === 'polygon' && this._points.length) {
+            const cursorLonLat = this._cursor ? this.lonLat(this._cursor) : null;
+            const ringLonLats = cursorLonLat ? [...this._points, cursorLonLat] : this._points;
             const vertices = this._points.map(point => this.screen(point));
             if (vertices.every(vertex => vertex)) {
                 const placed = (vertices as XY[]).map(shift);
-                this.shape('polygon', { ...outline, points: points(this._cursor ? [...placed, shift(this._cursor)] : placed) });
+                if (ringLonLats.length >= 2) {
+                    const polyPts = this.projectPath(ringLonLats, ringLonLats.length >= 3, shift);
+                    if (polyPts && polyPts.length >= 2) {
+                        this.shape(ringLonLats.length >= 3 ? 'polygon' : 'polyline', { ...outline, points: points(polyPts) });
+                    }
+                }
                 for (const [cx, cy] of placed) this.shape('circle', { cx, cy, r: 4, fill: '#fff', stroke: color, 'stroke-width': 2 });
             }
         }
         if (!this._drag) return;
-        const rawFrom = this.screen(this._drag.from);
-        if (!rawFrom) return;
-        const from = shift(rawFrom);
-        const to = shift(this._drag.to);
+        const toLonLat = this.lonLat(this._drag.to);
         if (this._tool === 'rectangle') {
-            this.shape('rect', {
-                ...outline, x: Math.min(from[0], to[0]), y: Math.min(from[1], to[1]),
-                width: Math.abs(to[0] - from[0]), height: Math.abs(to[1] - from[1]),
-            });
+            const corners = toLonLat ? this.groundRectangle(this._drag.from, toLonLat) : null;
+            if (!corners) return;
+            const screenPoly = this.projectPath(corners, true, shift);
+            if (screenPoly && screenPoly.length >= 3) {
+                this.shape('polygon', { ...outline, points: points(screenPoly) });
+            }
             return;
         }
-        const angle = Math.atan2(to[1] - from[1], to[0] - from[0]);
-        const head = [Math.PI - 0.45, Math.PI + 0.45].map(d => [to[0] + 14 * Math.cos(angle + d), to[1] + 14 * Math.sin(angle + d)] as XY);
+        const rawFrom = this.screen(this._drag.from);
+        if (!rawFrom) return;
+        const arrowPts = toLonLat
+            ? this.projectPath([this._drag.from, toLonLat], false, shift)
+            : [shift(rawFrom), shift(this._drag.to)];
+        if (!arrowPts || arrowPts.length < 2) return;
+        const prev = arrowPts[arrowPts.length - 2];
+        const tip = arrowPts[arrowPts.length - 1];
+        const angle = Math.atan2(tip[1] - prev[1], tip[0] - prev[0]);
+        const head = [Math.PI - 0.45, Math.PI + 0.45].map(d => [tip[0] + 14 * Math.cos(angle + d), tip[1] + 14 * Math.sin(angle + d)] as XY);
         const line = { stroke: color, 'stroke-width': 3, fill: 'none' };
-        this.shape('polyline', { ...line, points: points([from, to]) });
-        this.shape('polyline', { ...line, points: points([head[0], to, head[1]]) });
+        this.shape('polyline', { ...line, points: points(arrowPts) });
+        this.shape('polyline', { ...line, points: points([head[0], tip, head[1]]) });
     }
 }
 
