@@ -103,7 +103,12 @@ function rerunExample(): void {
 }
 
 /** A variant control updates the current example, never navigates or reloads the document. */
-export function exampleVariant(label: string, choices: Record<string, string>, parameter = 'variant'): string {
+export function exampleVariant(
+    label: string,
+    choices: Record<string, string>,
+    parameter = 'variant',
+    onChange?: (value: string) => void | Promise<void>,
+): string {
     const value = new URL(location.href).searchParams.get(parameter);
     const selected = value && Object.prototype.hasOwnProperty.call(choices, value) ? value : Object.keys(choices)[0]!;
     const existing = [...document.querySelectorAll<HTMLSelectElement>('select[data-variant-parameter]')].find(control => control.dataset.variantParameter === parameter);
@@ -117,6 +122,11 @@ export function exampleVariant(label: string, choices: Record<string, string>, p
     select.addEventListener('change', () => {
         const url = new URL(location.href); url.searchParams.set(parameter, select.value);
         history.replaceState(null, '', url);
+        if (onChange) {
+            setExampleControlsDisabled(true);
+            void Promise.resolve(onChange(select.value)).finally(() => { setExampleControlsDisabled(false); });
+            return;
+        }
         rerunExample();
     });
     field.append(select); controls.append(field); document.querySelector('.introduction')!.after(controls);

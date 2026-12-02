@@ -62,3 +62,35 @@ it('replaces and clears box plot hover dots without removing selected dots', () 
     expect(dots()).toEqual(['0']);
     expect(div.querySelector('circle.autkPartial')).toBe(selected);
 });
+
+it('draws and clears the hover line path on a linechart subgroup hover', () => {
+    const div = document.createElement('div');
+    document.body.appendChild(div);
+    const eventsCollection: FeatureCollection = {
+        type: 'FeatureCollection',
+        features: [
+            { type: 'Feature', geometry: { type: 'Point', coordinates: [0, 0] },
+                properties: { events: [{ date: '2025-03-01' }, { date: '2025-03-02' }, { date: '2025-03-03' }] } },
+            { type: 'Feature', geometry: { type: 'Point', coordinates: [1, 1] },
+                properties: { events: [{ date: '2025-03-01' }, { date: '2025-03-02' }, { date: '2025-03-03' }] } },
+        ],
+    };
+    const plot = new AutkPlot(div, {
+        type: 'linechart',
+        collection: eventsCollection,
+        attributes: { axis: ['events', '@transform'] },
+        transform: { preset: 'binning-events', options: { timestamp: 'date', resolution: 'day', reducer: 'count' } },
+    });
+
+    plot.setHover([0]);
+    const hoverPath = div.querySelector<SVGPathElement>('path.autkHoverPart');
+    expect(hoverPath).not.toBeNull();
+    expect(hoverPath!.getAttribute('d')).toBeTruthy();
+    expect(hex(hoverPath!.style.stroke)).toBe(hex(PlotStyle.hover));
+    expect(div.querySelectorAll('circle.autkHoverPart').length).toBeGreaterThan(0);
+
+    plot.setHover([]);
+    expect(div.querySelector('path.autkHoverPart')).toBeNull();
+    expect(div.querySelectorAll('circle.autkHoverPart')).toHaveLength(0);
+    plot.destroy();
+});

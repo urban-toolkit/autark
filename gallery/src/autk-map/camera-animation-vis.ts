@@ -82,6 +82,20 @@ async function main(): Promise<void> {
     let frame = 0;
     let startTime: number | undefined;
     let playing = false;
+
+    const placeCameraAtDriveDistance = (distance: number) => {
+        const position = positionAt(distance);
+        // Look along a centered road tangent to keep turns gradual and avoid an end-of-path jump.
+        const behind = positionAt(distance - LOOK_AHEAD / 2);
+        const ahead = positionAt(distance + LOOK_AHEAD / 2);
+        const angle = Math.atan2(ahead[1] - behind[1], ahead[0] - behind[0]);
+        map.camera.resetCamera([0, 0, 1],
+            [position[0] + Math.cos(angle) * LOOK_AHEAD, position[1] + Math.sin(angle) * LOOK_AHEAD, EYE_HEIGHT + 3],
+            [position[0], position[1], EYE_HEIGHT]);
+    };
+
+    // Position the camera at the street-level start before the first draw so the top-down fitBounds frame never flashes.
+    placeCameraAtDriveDistance(0);
     map.draw();
 
     const animate = (time: number) => {
@@ -89,15 +103,7 @@ async function main(): Promise<void> {
         startTime ??= time;
         const elapsed = (time - startTime) / 1000;
         if (elapsed < DRIVE_SECONDS) {
-            const distance = ease(elapsed / DRIVE_SECONDS) * total;
-            const position = positionAt(distance);
-            // Look along a centered road tangent to keep turns gradual and avoid an end-of-path jump.
-            const behind = positionAt(distance - LOOK_AHEAD / 2);
-            const ahead = positionAt(distance + LOOK_AHEAD / 2);
-            const angle = Math.atan2(ahead[1] - behind[1], ahead[0] - behind[0]);
-            map.camera.resetCamera([0, 0, 1],
-                [position[0] + Math.cos(angle) * LOOK_AHEAD, position[1] + Math.sin(angle) * LOOK_AHEAD, EYE_HEIGHT + 3],
-                [position[0], position[1], EYE_HEIGHT]);
+            placeCameraAtDriveDistance(ease(elapsed / DRIVE_SECONDS) * total);
             status.textContent = 'Street-level drive';
         } else if (elapsed < DRIVE_SECONDS + TURN_SECONDS) {
             const t = ease((elapsed - DRIVE_SECONDS) / TURN_SECONDS);

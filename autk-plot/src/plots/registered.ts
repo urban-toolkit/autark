@@ -1274,6 +1274,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
             selected: new Set(this._hoverFeatureIds),
             className: 'autkHoverPart',
             series: false,
+            seriesPath: { color: PlotStyle.hover, className: 'autkHoverPart' },
         });
         group.selectAll('.autkHoverPart').style('pointer-events', 'none');
     }
@@ -1289,6 +1290,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
             selected?: Set<number>;
             className?: string;
             series?: boolean;
+            seriesPath?: { color: string; className: string };
         } = {},
     ): void {
         const color = options.color ?? this.highlightColor;
@@ -1327,10 +1329,10 @@ export class RegisteredPlot extends PlotBaseInteractive {
             for (const mark of marks.get(part.datum) ?? []) this.copyPart(mark, part, designs, partContext, writes, seriesColor !== undefined);
         }
         for (const write of writes) write();
-        if (options.series === false) return;
+        if (options.series === false && !options.seriesPath) return;
         const partOf = new Map(parts.map(part => [part.datum as object, part]));
-        if (this._series.length > 0) this.drawPlotSeries(partOf);
-        else if (!this._inputSeries) this.drawSeries(group, marks, partOf, designs);
+        if (this._series.length > 0) this.drawPlotSeries(partOf, options.seriesPath);
+        else if (!this._inputSeries && !options.seriesPath) this.drawSeries(group, marks, partOf, designs);
         // Moved points stay over the series drawn through them; traced lines over the lines they cross.
         for (const point of this._moved) point.parentNode?.appendChild(point);
     }
@@ -1379,7 +1381,10 @@ export class RegisteredPlot extends PlotBaseInteractive {
     }
 
     /** Draws the series the plot returned through the selected parts of their rows. */
-    private drawPlotSeries(partOf: Map<object, SegregatedPart>): void {
+    private drawPlotSeries(
+        partOf: Map<object, SegregatedPart>,
+        override?: { color: string; className: string },
+    ): void {
         const additive = this.partsAddUp;
         for (const series of this._series) {
             if (!series.rows.some(row => partOf.has(row))) continue;
@@ -1393,16 +1398,23 @@ export class RegisteredPlot extends PlotBaseInteractive {
                 const part = partOf.get(row);
                 return part ? part.part.value : additive ? 0 : null;
             });
-            if (d) this.appendSeriesPart(series.element, d, this._inputSeries?.colorByRow.get(first));
+            if (d) {
+                this.appendSeriesPart(
+                    series.element,
+                    d,
+                    override?.color ?? this._inputSeries?.colorByRow.get(first),
+                    override?.className,
+                );
+            }
         }
     }
 
     /**
      * Inserts the subset path under its points, using a heavier stroke for grouped series.
      */
-    private appendSeriesPart(series: SVGPathElement, d: string, color?: string): void {
+    private appendSeriesPart(series: SVGPathElement, d: string, color?: string, className = 'autkPartialSeries'): void {
         const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        path.setAttribute('class', 'autkPartialSeries');
+        path.setAttribute('class', className);
         path.setAttribute('d', d);
         const filled = isFilled(series);
         const stroke = series.style.stroke || series.getAttribute('stroke');

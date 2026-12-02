@@ -22,12 +22,6 @@ const BERLIN_BEZIRKE = [
 ];
 
 async function main(): Promise<void> {
-    const variant = exampleVariant('Coloring', {
-        category: 'By borough (category)',
-        sequential: 'By area (white–blue)',
-        diverging: 'By area (red–blue)',
-    });
-
     const db = new AutkDb();
     onExampleDispose(() => { void db.destroy(); });
     await db.init();
@@ -40,21 +34,30 @@ async function main(): Promise<void> {
     const ortsteile = await db.getLayer('ortsteile');
     map.loadCollection('ortsteile', { collection: ortsteile });
 
-    if (variant === 'category') {
-        map.updateColorMap('ortsteile', { colorMap: {
-            interpolator: ColorMapInterpolator.CAT_PAIRED,
-            domainSpec: { type: ColorMapDomainStrategy.USER, params: BERLIN_BEZIRKE },
-        } });
-        map.updateThematic('ortsteile', { collection: ortsteile, property: 'properties.bezirk' });
-    } else {
-        map.updateColorMap('ortsteile', { colorMap: {
-            interpolator: variant === 'diverging' ? ColorMapInterpolator.DIV_RED_BLUE : ColorMapInterpolator.SEQ_BLUES,
-            domainSpec: { type: ColorMapDomainStrategy.PERCENTILE },
-        } });
-        map.updateThematic('ortsteile', { collection: ortsteile, property: 'properties.area_km2' });
-    }
+    const applyColoring = (variant: string) => {
+        if (variant === 'category') {
+            map.updateColorMap('ortsteile', { colorMap: {
+                interpolator: ColorMapInterpolator.CAT_PAIRED,
+                domainSpec: { type: ColorMapDomainStrategy.USER, params: BERLIN_BEZIRKE },
+            } });
+            map.updateThematic('ortsteile', { collection: ortsteile, property: 'properties.bezirk' });
+        } else {
+            map.updateColorMap('ortsteile', { colorMap: {
+                interpolator: variant === 'diverging' ? ColorMapInterpolator.DIV_RED_BLUE : ColorMapInterpolator.SEQ_BLUES,
+                domainSpec: { type: ColorMapDomainStrategy.PERCENTILE },
+            } });
+            map.updateThematic('ortsteile', { collection: ortsteile, property: 'properties.area_km2' });
+        }
+        map.updateRenderInfo('ortsteile', { isColorMap: true });
+    };
 
-    map.updateRenderInfo('ortsteile', { isColorMap: true });
+    const initialVariant = exampleVariant('Coloring', {
+        category: 'By borough (category)',
+        sequential: 'By area (white–blue)',
+        diverging: 'By area (red–blue)',
+    }, 'variant', applyColoring);
+
+    applyColoring(initialVariant);
     map.fitBounds();
     map.draw();
 }
