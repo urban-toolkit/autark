@@ -22,6 +22,7 @@ export class MapCamera extends Camera {
     private static readonly ZOOM_CLEARANCE = 1;
     /** Callback run after each change. Unset while the base constructor resets the camera. */
     private _onChange?: () => void;
+    private _listeners?: Set<() => void>;
 
     /**
      * Creates a camera at the default map view.
@@ -35,16 +36,32 @@ export class MapCamera extends Camera {
         this._onChange = onChange;
     }
 
+    /** Subscribes an additional listener to camera changes and returns an unsubscribe function. */
+    addChangeListener(listener: () => void): () => void {
+        (this._listeners ??= new Set()).add(listener);
+        return () => {
+            this._listeners?.delete(listener);
+        };
+    }
+
+    private notify(): void {
+        this._onChange?.();
+        if (!this._listeners) return;
+        for (const listener of this._listeners) {
+            listener();
+        }
+    }
+
     /** Resets the camera, then reports the change. */
     override resetCamera(wUp: number[], wLookAt: number[], wEye: number[], far?: number, near?: number): void {
         super.resetCamera(wUp, wLookAt, wEye, far, near);
-        this._onChange?.();
+        this.notify();
     }
 
     /** Resizes the viewport, then reports the change. */
     override resize(width: number, height: number): void {
         super.resize(width, height);
-        this._onChange?.();
+        this.notify();
     }
 
     protected override getZoomFloor(): number {
@@ -62,42 +79,42 @@ export class MapCamera extends Camera {
     /** Zooms at the cursor, then reports the change. */
     override zoom(delta: number, x: number, y: number): void {
         super.zoom(delta, x, y);
-        this._onChange?.();
+        this.notify();
     }
 
     /** Pans, then reports the change. */
     override translate(dx: number, dy: number): void {
         super.translate(dx, dy);
-        this._onChange?.();
+        this.notify();
     }
 
     /** Rotates around the world Z axis, then reports the change. */
     override yaw(delta: number): void {
         super.yaw(delta);
-        this._onChange?.();
+        this.notify();
     }
 
     /** Tilts, then reports the change. */
     override pitch(delta: number): void {
         super.pitch(delta);
-        this._onChange?.();
+        this.notify();
     }
 
     /** Switches to an orthographic view, then reports the change. */
     override setOrthographicBounds(left: number, right: number, bottom: number, top: number): void {
         super.setOrthographicBounds(left, right, bottom, top);
-        this._onChange?.();
+        this.notify();
     }
 
     /** Restores the complete camera view, then reports the change for on-demand rendering. */
     override restoreState(state: CameraState): void {
         super.restoreState(state);
-        this._onChange?.();
+        this.notify();
     }
 
     /** Switches between a perspective and a lasting orthographic projection, then reports the change. */
     override setProjection(projection: CameraProjection): void {
         super.setProjection(projection);
-        this._onChange?.();
+        this.notify();
     }
 }

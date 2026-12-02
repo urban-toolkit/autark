@@ -76,6 +76,9 @@ export type { TileLayerOptions, TileLayerStats } from './layer-tiles';
 export type { TileSelectionOptions, TerrainImageryDetail } from './tile-selection';
 export type { TileStoreStats } from './tile-store';
 export type { FrameStatsSnapshot } from './frame-stats';
+/** A drawing tool over the map: polygons, rectangles and arrows, reported as longitude and latitude. */
+export { RegionDrawer, RegionDrawerEvent } from './region-drawer';
+export type { DrawTool, RegionDrawerOptions, RegionDrawerEvents } from './region-drawer';
 
 /** Layer state and configuration types exposed by the map API. */
 export type {
