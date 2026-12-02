@@ -219,3 +219,9 @@ export { nextPowerOfTwo, clamp, bilerp } from './utils-math';
 
 export { resolveElevationValidation, isPotentialElevationOutlier, assessElevationSample, replaceElevationOutlier, replaceElevationDiscontinuity, validateElevationGrid } from './elevation-validation';
 export type { ElevationValidationOptions, ElevationValidationStats, ResolvedElevationValidation, ElevationAssessment } from './elevation-validation';
+
+// ─── Named selections ───────────────────────────────────────────────────────
+
+/** Named, colored sets of places (map features or drawn regions) and flows between them. */
+export { NamedSelection, SelectionEvent, placeKey, samePlace, ringKey, pointInRing, pointInGeometry } from './selection';
+export type { LonLat, Ring, Place, Flow, NamedSelectionEvents } from './selection';
