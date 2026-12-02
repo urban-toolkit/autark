@@ -1,5 +1,4 @@
 import { onExampleDispose, runExample } from '../example';
-import { lonLatToCrs } from '@urban-toolkit/autk-core';
 import { AutkMap, RegionDrawer, RegionDrawerEvent } from '@urban-toolkit/autk-map';
 import type { DrawTool } from '@urban-toolkit/autk-map';
 import type { Feature, FeatureCollection, LineString, Polygon } from 'geojson';
@@ -17,15 +16,13 @@ type Shape = { kind: 'region'; ring: [number, number][] } | { kind: 'arrow'; fro
 const degrees = ([lon, lat]: [number, number]) => `${Math.abs(lat).toFixed(4)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(4)}°${lon >= 0 ? 'E' : 'W'}`;
 
 async function main(): Promise<void> {
-    const zones: FeatureCollection = await fetch(`${BASE_URL}data/taxi-gallery-zones.geojson`).then(response => response.json());
+    const neighborhoods: FeatureCollection = await fetch(`${BASE_URL}data/mnt_neighs.geojson`).then(response => response.json());
     const canvas = document.querySelector<HTMLCanvasElement>('canvas')!;
     const map = new AutkMap(canvas, { crs: 'EPSG:3857', showUi: false });
     await map.init();
-    map.loadCollection('zones', { collection: zones, sourceCrs: 'EPSG:4326' });
-    map.updateRenderInfo('zones', { opacity: 0.5, showBorders: true });
-    const [x0, y0] = lonLatToCrs(map.workspaceCrs, -74.03, 40.69);
-    const [x1, y1] = lonLatToCrs(map.workspaceCrs, -73.9, 40.82);
-    map.fitBounds([x0, y0, x1, y1]);
+    map.loadCollection('neighborhoods', { collection: neighborhoods, sourceCrs: 'EPSG:4326' });
+    map.updateRenderInfo('neighborhoods', { opacity: 0.5, showBorders: true });
+    map.fitBounds();
 
     // The drawer reports finished shapes in longitude and latitude; this page keeps them and shows them as layers.
     const drawer = new RegionDrawer(map, canvas.parentElement!, { color: () => '#c2410c' });

@@ -61,11 +61,20 @@ const step = () => {
 };
 requestAnimationFrame(step);`;
         case 'I04': return `const drawer = new RegionDrawer(map, canvas.parentElement!);
-drawer.events.on('region', ({ ring }) => console.log('region', ring));   // [[lon, lat], ...]
-drawer.events.on('arrow', ({ from, to }) => console.log('arrow', from, to));
+drawer.events.on(RegionDrawerEvent.REGION, ({ ring }) => console.log('region', ring));
+drawer.events.on(RegionDrawerEvent.ARROW, ({ from, to }) => console.log('arrow', from, to));
 drawer.setTool('polygon');   // 'none' gives the pointer back to the map
 
 const lonLat = map.screenToLonLat(120, 80);   // [lon, lat] | null at any canvas position`;
+        case 'I05': return `const selection = new NamedSelection('Drawn regions', '#c2410c');
+const drawer = new RegionDrawer(map, canvas.parentElement!, { color: () => selection.color });
+const layout: TableLayout = { report: { geometry: 'geometry', crs: db.getWorkspaceConfiguration().crs } };
+
+drawer.events.on(RegionDrawerEvent.REGION, ({ ring }) => selection.addPlace({ kind: 'region', ring }));
+selection.events.on(SelectionEvent.CHANGE, async () => {
+  const where = selectionSql(selection, layout, { at: ['report'] });
+  const rows = await db.rawQuery({ query: \`SELECT count(*) AS n FROM noise WHERE \${where}\`, output: { type: 'RETURN_OBJECT' } });
+});`;
         case 'S01': return variant === 'category'
             ? `// Explicit color per category, in domain order.
 map.updateColorMap('ortsteile', { colorMap: {

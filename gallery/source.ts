@@ -168,8 +168,8 @@ requestAnimationFrame(step);`;
 const canvas = document.querySelector('canvas')!;   // inside a position: relative element
 const map = new AutkMap(canvas, { crs: 'EPSG:3857' });
 await map.init();
-const zones = await fetch('/data/taxi-gallery-zones.geojson').then(response => response.json());
-map.loadCollection('zones', { collection: zones, sourceCrs: 'EPSG:4326' });
+const neighborhoods = await fetch('/data/mnt_neighs.geojson').then(response => response.json());
+map.loadCollection('neighborhoods', { collection: neighborhoods, sourceCrs: 'EPSG:4326' });
 map.fitBounds();
 map.draw();
 
@@ -182,6 +182,44 @@ drawer.events.on('region', ({ ring }) => {
   map.draw();
 });
 drawer.setTool('polygon');   // click vertices; double-click, Enter, or the first vertex finishes`;
+        case 'I05': return `import { NamedSelection, SelectionEvent } from '@urban-toolkit/autk-core';
+import { AutkDb, isVectorFeatureCollection, selectionSql } from '@urban-toolkit/autk-db';
+import type { TableLayout } from '@urban-toolkit/autk-db';
+import { AutkMap, RegionDrawer, RegionDrawerEvent } from '@urban-toolkit/autk-map';
+
+const db = new AutkDb();
+await db.init();
+await db.loadGeojson({ geojsonFileUrl: '/data/mnt_neighs.geojson', outputTableName: 'neighborhoods', layerType: 'polygons' });
+await db.loadCsv({
+  csvFileUrl: '/data/noise_manhattan_clean.csv',
+  outputTableName: 'noise',
+  geometryColumns: { latColumnName: 'latitude', longColumnName: 'longitude' },
+});
+
+const canvas = document.querySelector('canvas')!;
+const map = new AutkMap(canvas);
+await map.init();
+const neighborhoods = await db.getLayer('neighborhoods');
+const noise = await db.getLayer('noise');
+if (isVectorFeatureCollection(neighborhoods)) map.loadCollection('neighborhoods', { collection: neighborhoods, type: 'polygons' });
+if (isVectorFeatureCollection(noise)) map.loadCollection('noise', { collection: noise, type: 'points' });
+map.fitBounds();
+map.draw();
+
+const selection = new NamedSelection('Drawn regions', '#c2410c');
+const drawer = new RegionDrawer(map, canvas.parentElement!, { color: () => selection.color });
+const layout: TableLayout = { report: { geometry: 'geometry', crs: db.getWorkspaceConfiguration().crs } };
+
+drawer.events.on(RegionDrawerEvent.REGION, ({ ring }) => selection.addPlace({ kind: 'region', ring }));
+selection.events.on(SelectionEvent.CHANGE, async () => {
+  const where = selectionSql(selection, layout, { at: ['report'] });
+  const rows = await db.rawQuery({
+    query: \`SELECT count(*) AS n FROM noise WHERE \${where}\`,
+    output: { type: 'RETURN_OBJECT' },
+  });
+  console.log('Matching reports:', rows[0]);
+});
+drawer.setTool('polygon');`;
         case 'S01': return `${DB_MAP.replace("import { AutkMap }", "import { ColorMapDomainStrategy, ColorMapInterpolator } from '@urban-toolkit/autk-core';\nimport { AutkMap }")}
 await db.loadGeojson({ geojsonFileUrl: '/data/berlin-ortsteile.geojson', outputTableName: 'ortsteile' });
 const ortsteile = await db.getLayer('ortsteile');
