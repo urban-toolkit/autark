@@ -47,6 +47,8 @@ export interface MapUiConfig {
 export interface MapOptions {
     /** Workspace CRS understood by Proj4js; defaults to the same EPSG:3395 CRS as AutkDb. */
     crs?: string;
+    /** Fixed color for automatically created selections and drawing previews; omitted uses the selection palette. */
+    selectionColor?: string;
     /**
      * Floating UI controls to display.
      * - `true` (default): shows `{ menu: true, legend: true, selection: false }`.

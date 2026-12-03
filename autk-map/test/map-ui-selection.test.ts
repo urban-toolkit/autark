@@ -103,7 +103,7 @@ class FakeNode {
     focus(): void {}
 }
 
-function createFakeMap(showUi?: boolean | { menu?: boolean; legend?: boolean; selection?: boolean }) {
+function createFakeMap(showUi?: boolean | { menu?: boolean; legend?: boolean; selection?: boolean }, selectionColor?: string) {
     const parent = new FakeNode('div');
     const canvas = new FakeNode('canvas');
     parent.appendChild(canvas);
@@ -111,7 +111,7 @@ function createFakeMap(showUi?: boolean | { menu?: boolean; legend?: boolean; se
         parentElement: parent,
         dispatchEvent: vi.fn(),
     });
-    const map = new AutkMap(canvas as unknown as HTMLCanvasElement, { crs: 'EPSG:3857', showUi });
+    const map = new AutkMap(canvas as unknown as HTMLCanvasElement, { crs: 'EPSG:3857', showUi, selectionColor });
     const camera = map.camera as MapCamera;
     camera.resize(800, 600);
     camera.resetCamera([0, 1, 0], [0, 0, 0], [0, 0, 5000]);
@@ -368,6 +368,25 @@ describe('AutkMap multi-selection lifecycle and SelectionOverlay editing', () =>
         const roundTrip = map.screenToLonLat(terrainScreen[0], terrainScreen[1])!;
         expect(roundTrip[0]).toBeCloseTo(-73.985, 4);
         expect(roundTrip[1]).toBeCloseTo(40.758, 4);
+    });
+
+    it('uses the fixed selection color for previews and consecutive committed regions', () => {
+        const { map } = createFakeMap({ selection: true }, '#126a82');
+        (map as unknown as { _isInitialized: boolean })._isInitialized = true;
+        const seed = map.createNamedSelection();
+        const overlay = (map as unknown as { _selectionOverlay: {
+            _previewColor(): string;
+            handleDrawnRegion(ring: Ring): void;
+        } })._selectionOverlay;
+        const ring: Ring = [[-73.99, 40.75], [-73.98, 40.75], [-73.98, 40.76], [-73.99, 40.75]];
+        expect(seed.color).toBe('#126a82');
+        for (let i = 0; i < 3; i++) {
+            expect(overlay._previewColor()).toBe('#126a82');
+            overlay.handleDrawnRegion(ring);
+            expect(map.activeNamedSelection?.color).toBe('#126a82');
+        }
+        expect(map.namedSelections).toHaveLength(4);
+        expect(map.createNamedSelection('Explicit', '#ff0000').color).toBe('#ff0000');
     });
 
     it('creates one selection per drawn polygon, connects arrows across polygons, and supports undo', () => {

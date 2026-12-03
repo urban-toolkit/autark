@@ -70,6 +70,11 @@ Use `map.style.setHighlightColor()` and `map.style.setHoverColor()` to configure
 selection and hover colors. Hover temporarily takes precedence on the hovered feature.
 The layer menu cycles through Interaction only, Hover, Click, and Hover + Click.
 
+For named region selections, pass `selectionColor: '#126a82'` to the `AutkMap`
+constructor to use one color for drawing previews and automatically created selections.
+Omit it to retain the rotating palette. An explicit color passed to
+`createNamedSelection(name, color)` overrides this default.
+
 Click and hover reuse the same offscreen feature-ID image while targeting the same vector layer and view. Camera, geometry, visible feature, or picking size changes refresh the image. In flat on-demand mode, a pointer-only pick does not redraw the visible scene; a changed highlight still triggers a redraw. Terrain mode reuses the ID image when its elevation, surface, and overlay are unchanged, but still prepares the visible terrain frame.
 
 Pointer interactions work when the canvas or an ancestor is translated or

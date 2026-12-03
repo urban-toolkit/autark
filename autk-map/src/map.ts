@@ -185,6 +185,7 @@ export class AutkMap {
     private _selectionLayersDirty = false;
     private _selectionTool: SelectionTool = 'none';
     private _nextSelectionIndex = 0;
+    private readonly _selectionColor?: string;
     /** Set after the first render-loop error to deduplicate repeated frame failures. */
     protected _renderErrorLogged: boolean = false;
     /** CPU time and rate of the frames rendered so far. */
@@ -217,6 +218,7 @@ export class AutkMap {
      * new AutkMap(canvas, { crs: 'EPSG:3857', showUi: false });
      */
     constructor(canvas: HTMLCanvasElement, options: MapOptions = {}) {
+        this._selectionColor = options.selectionColor;
         if (options.crs !== undefined && !isSupportedCrs(options.crs)) throw new Error("Unsupported workspace CRS.");
         this._workspaceCrs = options.crs ?? DEFAULT_WORKSPACE_CRS;
         this._canvas = canvas;
@@ -476,12 +478,12 @@ export class AutkMap {
             } while (existingNames.has(resolvedName));
         }
         const palette = AutkMap.SELECTION_PALETTE;
-        const resolvedColor = color ?? palette[this._nextSelectionIndex++ % palette.length];
+        const resolvedColor = color ?? this._selectionColor ?? palette[this._nextSelectionIndex++ % palette.length];
         return { name: resolvedName, color: resolvedColor };
     }
 
     /**
-     * Creates a new named selection with an automatic label and distinct color,
+     * Creates a new named selection with an automatic label and configured or palette color,
      * registers it on the map, and makes it the active selection.
      */
     createNamedSelection(name?: string, color?: string): NamedSelection {
@@ -727,7 +729,7 @@ export class AutkMap {
             },
             previewColor: () => {
                 const palette = AutkMap.SELECTION_PALETTE;
-                return palette[this._nextSelectionIndex % palette.length];
+                return this._selectionColor ?? palette[this._nextSelectionIndex % palette.length];
             },
             createPopulatedSelection: (populate) => {
                 const identity = this.allocateSelectionIdentity();

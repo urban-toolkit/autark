@@ -143,9 +143,8 @@ export class FlatMapRenderPath {
         );
         let overlayLayers: readonly Layer[] = [];
         if (this.getOverlayLayers) {
-            const eye = this.camera.getEye();
-            const lookAt = this.camera.getLookAt();
-            const viewDist = Math.hypot(eye[0] - lookAt[0], eye[1] - lookAt[1], eye[2] - lookAt[2]);
+            // Navigation stores a unit-distance look-at point; use the retained framing distance.
+            const viewDist = this.camera.saveState().framingDistance;
             const cssHeight = Math.max(1, this.renderer.pixelHeight / Math.max(1, this.renderer.devicePixelRatio));
             const unitsPerCssPx = (2 * Math.max(viewDist, 1) * Math.tan(this.camera.getFovyRadians() * 0.5)) / cssHeight;
             overlayLayers = this.getOverlayLayers(Math.max(2.5 * unitsPerCssPx, 1));
