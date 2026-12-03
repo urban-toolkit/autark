@@ -123,7 +123,24 @@ describe('Tick labels of a plot given custom tick formats', () => {
 
         expect(ticks({ type: 'barchart', collection: bars, attributes: { axis: ['zip', 'count'] }, ticks: { x: { format: ',' } } }, '.x.axis .tick text'))
             .toEqual(names);
+        expect(ticks({ type: 'barchart', collection: zips, attributes: { axis: ['zip', 'count'] }, ticks: { x: { format: ',' } } }, 'rect.autkMark title'))
+            .toEqual(['10,001: 1', '10,002: 2', '10,003: 3']);
+        expect(ticks({ type: 'barchart', collection: zips, attributes: { axis: ['zip', 'count'] }, ticks: { x: { format: ',', label: key => `#${key}` } } }, '.x.axis .tick text'))
+            .toEqual(['#10001', '#10002', '#10003']);
         expect(ticks({ type: 'linechart', collection: buckets, ...series, ticks: { x: { format: ',' } } }, '.x.axis .tick text')).toEqual(codes);
+
+        const stacked = featuresOf([
+            { zone: '00501', kind: 'a' },
+            { zone: '2', kind: 'b' },
+            { zone: 'other', kind: 'a' },
+        ]);
+        expect(ticks({
+            type: 'stackedbar',
+            collection: stacked,
+            attributes: { axis: ['zone', 'kind', '@transform'] },
+            transform: { preset: 'hierarchy' },
+            ticks: { x: { format: '.1f' } },
+        }, '.x.axis .tick text')).toEqual(['00501', '2.0', 'other']);
     });
 
     it('keeps the SI format a caller gives, under one too', () => {

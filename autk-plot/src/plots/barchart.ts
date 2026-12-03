@@ -98,13 +98,14 @@ export const barchart: PlotDefinition = {
             }
         }
         const tick = xTickLabel ? undefined : format(0, '~s');
-        const xAxis = axisX(d3.axisBottom(x).tickSizeOuter(0).tickFormat(key => {
+        const displayLabel = (key: string) => {
             if (xTickLabel) return xTickLabel(key);
             const n = tick && hasFormat(0) ? numberOfKey(key) : undefined;
             if (tick && n !== undefined) return tick(n);
             const display = labels.get(key) ?? key;
             return displayCounts.get(display) === 1 ? display : key;
-        }));
+        };
+        const xAxis = axisX(d3.axisBottom(x).tickSizeOuter(0).tickFormat(displayLabel));
         if (!xTickLabel) {
             xAxis.selectAll('.tick text')
                 .style('text-anchor', 'end')
@@ -126,6 +127,6 @@ export const barchart: PlotDefinition = {
             .attr('height', row => Math.abs(baseline - y(amount(row))))
             .style('stroke', '#2f2f2f')
             .append('title')
-            .text(row => `${label(row)}: ${d3.format('~s')(amount(row))}`);
+            .text(row => `${displayLabel(label(row))}: ${d3.format('~s')(amount(row))}`);
     },
 };

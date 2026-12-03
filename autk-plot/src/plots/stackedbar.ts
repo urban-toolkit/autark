@@ -18,6 +18,7 @@
 
 import * as d3 from 'd3';
 
+import { numberOfKey } from '../number-format';
 import { PlotStyle } from '../plot-style';
 import type { HierarchyNodeRow } from '../transforms';
 import type { AutkDatum } from '../types-plot';
@@ -51,7 +52,7 @@ export const stackedbar: PlotDefinition = {
     },
     highlight: { rect: { mode: 'subset', channel: 'length', axis: 'y', anchor: 'end' } },
 
-    draw({ group, rows, width, height, axisX, axisY, format, tickCount, legend, scaleDomain, visibleRows }) {
+    draw({ group, rows, width, height, axisX, axisY, format, hasFormat, tickCount, legend, xTickLabel, scaleDomain, visibleRows }) {
         const groups = rows.filter(row => nodeOf(row).level === 0);
         const { subgroups, shade } = subgroupShades(rows);
         const xDomain = scaleDomain?.('x', 'categorical');
@@ -70,7 +71,13 @@ export const stackedbar: PlotDefinition = {
         // Each group is drawn as its category on the x axis.
         const groupOf = new Map(shownGroups.map(row => [nodeOf(row).label, row]));
         const rotate = x.domain().length > 6;
-        const ticks = axisX(d3.axisBottom(x).tickSizeOuter(0)).selectAll<SVGGElement, string>('.tick');
+        const tick = xTickLabel ? undefined : format(0, '~s');
+        const ticks = axisX(d3.axisBottom(x).tickSizeOuter(0).tickFormat(key => {
+            if (xTickLabel) return xTickLabel(key);
+            const n = tick && hasFormat(0) ? numberOfKey(key) : undefined;
+            if (tick && n !== undefined) return tick(n);
+            return key;
+        })).selectAll<SVGGElement, string>('.tick');
         ticks.filter(label => groupOf.has(label)).datum(label => groupOf.get(label)!).classed('autkContext', true);
         ticks.select('text')
             .style('text-anchor', rotate ? 'end' : 'middle')
