@@ -49,7 +49,7 @@ Autark 5.0.0 is a **major release** containing breaking API unifications, a rewr
 
 ### `@urban-toolkit/autk-plot`
 - **Unified registered plot & provenance architecture:** Rewrote built-in plots onto a single extensible registry (`registerPlot`, `unregisterPlot`, `registeredPlot`, `hasRegisteredPlot`, `checkPlot`) covering 18+ chart types, granular provenance (`ProvenanceModel`, `compose`, `transpose`, `image`, `cardinality`), three highlight modes, and segregated views.
-- **Series grouping, annotations & manual domains:** Added multi-series grouping (`attributes.series`, series-aware linked selection/hover), reference annotations (`setAnnotations()`), manual display domains (`scales`), configurable numeric tick density & formatting (`ticks`, `defaultTickFormat`, `formatSiOrDecimal`), map-compatible `style.colorMap`, and `style.radius` across point-bearing charts (scatterplot, line, area, cumulative, density, radar).
+- **Series grouping, annotations & manual domains:** Added multi-series grouping (`attributes.series`, series-aware linked selection/hover), reference annotations (`setAnnotations()`), manual display domains (`scales`), configurable numeric tick density & formatting (`ticks`, including `ticks.x.format` on numeric category/bucket keys for bar, stacked bar, line, and area charts with `ticks.x.label` taking priority, plus `defaultTickFormat` and `formatSiOrDecimal`), map-compatible `style.colorMap`, and `style.radius` across point-bearing charts (scatterplot, line, area, cumulative, density, radar).
 - **Lifecycle & domain hardening:** Atomic rollback and stale hover cleanup in `updateCollection()`, detached host listeners and cancelled resize `rAF` frames on `destroy()`, preserved local series selection across resize, and hardened empty/`NaN`/negative domains.
 
 ### `@urban-toolkit/autk-compute`
@@ -89,6 +89,13 @@ Review every item below when upgrading from `4.1.1`.
 - **Nullable raster geometry (`getLayer()`):** `db.getLayer()` now returns `Promise<FeatureCollection<Geometry | null>>` because compact rasters intentionally have `geometry: null`. Narrow vector layers with `isVectorFeatureCollection(collection)` before passing them to vector-only APIs.
 - **Explicit disposal:** Call `await db.destroy()` when tearing down an `AutkDb` instance to terminate its DuckDB worker and release its `RasterStore`.
 - **Browser DuckDB assets:** Ordinary `http:`/`https:`/`file:` deployments now load sibling self-hosted `.wasm`/`.worker.js` files by default rather than silently contacting jsDelivr. Pass `assetBaseUrl`, `duckdbBundles`, or `{ useCdn: true }` to `db.init(options)` if your deployment serves assets elsewhere.
+- **Vite dev server (`optimizeDeps.exclude`):** Because `autk-db` now externalizes `@turf/turf` (which transitively depends on CommonJS `fast-deep-equal`), Vite apps that exclude `@urban-toolkit/autk-db` from dependency pre-bundling should also include `'@urban-toolkit/autk-db > @turf/turf'`:
+  ```ts
+  optimizeDeps: {
+    exclude: ['@urban-toolkit/autk-db'],
+    include: ['@urban-toolkit/autk-db > @turf/turf'],
+  }
+  ```
 - **GeoTIFF limits & building parts:** Use `maxRasterCells` for GeoTIFF cell limits and provide explicit `geometryIndex` values on `properties.parts[]`.
 - **Heatmap `groupBy` & multi-count spatial joins:** Explicit `buildHeatmap()` `groupBy` entries must specify a supported `aggregateFn` (omit `groupBy` or pass `[]` for default nearby-row counts). When `spatialQuery()` counts multiple distinct columns, named counts use qualified keys (`properties.sjoin.count[tableName + '.' + column]`), while `count(*)` retains `properties.sjoin.count[tableName]`.
 
