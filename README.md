@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="./logo.svg" alt="Autark Logo" height="120" />
+  <img src="./.doc/images/logo.svg" alt="Autark Logo" height="120" />
 
   <h1>Autark</h1>
 
@@ -16,7 +16,7 @@
 <br>
 
 <p align="center">
-  <img src="./nit.png" alt="Autark terrain rendering in Niterói" width="600" style="border-radius: 12px;" />
+  <img src="./.doc/images/nit.png" alt="Autark terrain rendering in Niterói" width="600" style="border-radius: 12px;" />
 </p>
 
 <p align="justify">
@@ -52,7 +52,7 @@ npm install @urban-toolkit/autk-plot
 npm install @urban-toolkit/autk-map
 ```
 
-All packages support ESM imports, CommonJS requires (Node.js 22.14+), and browser-script UMD builds. Each functional package works independently and uses its declared shared-core dependency rather than embedding another copy. See [package formats and loading instructions](.doc/PACKAGE-FORMATS.md) for script order, runtime ownership, migration notes, and verification.
+All packages support ESM imports, CommonJS requires (Node.js 22.14+), and browser-script UMD builds. Each functional package works independently and uses its declared shared-core dependency rather than embedding another copy.
 
 ### Web apps and notebooks
 
@@ -189,7 +189,6 @@ Autark requires WebGPU. Please make sure it is enabled in your browser. In Chrom
 - [Getting Started](https://autarkjs.org/introduction.html)
 - [Examples Gallery](https://autarkjs.org/gallery/)
 - [Demo Apps](https://autarkjs.org/demo-apps/)
-- [Package Formats](.doc/PACKAGE-FORMATS.md)
 
 ## License and acknowledgements
 
@@ -210,4 +209,4 @@ Autark is developed by a team of researchers from UFF, FGV, NYU, and UIC.
 
 Autark is part of [OSCUR](https://oscur.org/), the Open-Source Cyberinfrastructure for Urban Computing project, supported by the National Science Foundation under Awards [#2411221](https://www.nsf.gov/awardsearch/show-award/?AWD_ID=2411221), [#2411222](https://www.nsf.gov/awardsearch/show-award/?AWD_ID=2411222), and [#2411223](https://www.nsf.gov/awardsearch/show-award/?AWD_ID=2411223), with additional support from CNPq and FAPERJ. Any opinions, findings, and conclusions or recommendations expressed in this material are those of the authors and do not necessarily reflect the views of the National Science Foundation or other funding agencies.
 
-<a href="https://oscur.org/"><img src="oscur-logo-gray.png" alt="OSCUR: Open-Source Cyberinfrastructure for Urban Computing" width="220"></a>
+<a href="https://oscur.org/"><img src=".doc/images/oscur-logo-gray.png" alt="OSCUR: Open-Source Cyberinfrastructure for Urban Computing" width="220"></a>
