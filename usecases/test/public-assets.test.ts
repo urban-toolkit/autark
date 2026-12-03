@@ -14,5 +14,6 @@ it('serves only datasets used by the examples, with no inactive extracts or mark
         'niteroi_lst_verao_2001_2024.tif', 'shadows_chicago.csv', 'mnt_neighs.geojson',
         ...DATASETS.map(dataset => `${dataset}_manhattan_clean.csv`),
         ...Object.values(PROVENANCE_DATA),
+        'urban-pulse',
     ])].sort());
 });

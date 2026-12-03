@@ -33,6 +33,7 @@ export default defineConfig({
         provenance: fileURLToPath(new URL('./src/provenance/main.html', import.meta.url)),
         shadows: fileURLToPath(new URL('./src/shadows/main.html', import.meta.url)),
         urbane: fileURLToPath(new URL('./src/urbane/main.html', import.meta.url)),
+        'urban-pulse': fileURLToPath(new URL('./src/urban-pulse/main.html', import.meta.url)),
       },
     },
   },

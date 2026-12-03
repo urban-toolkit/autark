@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Urban Pulse — Cross-City Rhythm Explorer</title>
+    <link rel="stylesheet" href="./main.css" />
+</head>
+<body>
+    <div id="loading-overlay" role="status" aria-live="polite">
+        <div id="loading-box">
+            <div id="loading-spinner"></div>
+            <h2 id="loading-title">Loading Urban Pulse</h2>
+            <p id="loading-text"></p>
+            <p id="loading-note"></p>
+        </div>
+    </div>
+
+    <header class="masthead">
+        <h1>Urban Pulse</h1>
+        <span class="masthead-subtitle">Cross-city pulse monitor</span>
+    </header>
+
+    <main id="app">
+        <section class="maps-column" aria-label="City pulse maps">
+            <article class="map-card" aria-labelledby="mapTitle0">
+                <div class="toolbar map-toolbar">
+                    <div class="map-heading">
+                        <span class="city-swatch nyc" aria-hidden="true"></span>
+                        <h2 id="mapTitle0">New York City</h2>
+                        <span id="mapMeta0" class="chart-note"></span>
+                    </div>
+                    <span id="mapBadge0" class="bin-badge" data-state="loading">Loading…</span>
+                    <div class="map-layer-toggles">
+                        <label class="basemap-toggle"><input id="mapBasemap0" type="checkbox" checked /> Imagery</label>
+                        <label class="basemap-toggle"><input id="mapOverlay0" type="checkbox" checked /> Density</label>
+                    </div>
+                </div>
+                <div class="map-stage">
+                    <canvas id="mapCanvas0" aria-label="Interactive pulse map for New York City"></canvas>
+                    <div id="mapBusy0" class="map-loading" hidden>
+                        <span class="spinner" aria-hidden="true"></span>
+                        <span>Updating…</span>
+                    </div>
+                    <div class="map-error-bar" id="mapStatusWrap0">
+                        <p id="mapStatus0" class="map-error-text" role="status" hidden></p>
+                        <button type="button" id="mapRetry0" class="primary" hidden>Retry</button>
+                    </div>
+                </div>
+            </article>
+
+            <article class="map-card" aria-labelledby="mapTitle1">
+                <div class="toolbar map-toolbar">
+                    <div class="map-heading">
+                        <span class="city-swatch sf" aria-hidden="true"></span>
+                        <h2 id="mapTitle1">San Francisco</h2>
+                        <span id="mapMeta1" class="chart-note"></span>
+                    </div>
+                    <span id="mapBadge1" class="bin-badge" data-state="loading">Loading…</span>
+                    <div class="map-layer-toggles">
+                        <label class="basemap-toggle"><input id="mapBasemap1" type="checkbox" checked /> Imagery</label>
+                        <label class="basemap-toggle"><input id="mapOverlay1" type="checkbox" checked /> Density</label>
+                    </div>
+                </div>
+                <div class="map-stage">
+                    <canvas id="mapCanvas1" aria-label="Interactive pulse map for San Francisco"></canvas>
+                    <div id="mapBusy1" class="map-loading" hidden>
+                        <span class="spinner" aria-hidden="true"></span>
+                        <span>Updating…</span>
+                    </div>
+                    <div class="map-error-bar" id="mapStatusWrap1">
+                        <p id="mapStatus1" class="map-error-text" role="status" hidden></p>
+                        <button type="button" id="mapRetry1" class="primary" hidden>Retry</button>
+                    </div>
+                </div>
+            </article>
+        </section>
+
+        <aside class="monitor-column" aria-label="Pulse Monitor">
+            <section class="monitor-card timeline-card" aria-label="Shared time bin and event density controls">
+                <div class="timeline-row">
+                    <div id="resolutionTabs" class="segmented compact-segmented" role="group" aria-label="Temporal resolution"></div>
+                    <div class="bin-scrubber">
+                        <button type="button" id="playBin" class="play-btn" aria-pressed="false" title="Animate across time bins">&#9654;</button>
+                        <button type="button" id="prevBin" aria-label="Previous time bin">&lsaquo;</button>
+                        <input id="binRange" type="range" min="0" max="23" step="1" value="14" aria-label="Time bin slider" />
+                        <select id="binSelect" aria-label="Select time bin"></select>
+                        <button type="button" id="nextBin" aria-label="Next time bin">&rsaquo;</button>
+                    </div>
+                    <span id="binReadout" class="bin-readout">14:00</span>
+                </div>
+                <div class="legend-row" aria-label="Event density legend">
+                    <span class="control-label">Event density</span>
+                    <span class="legend-num">0</span>
+                    <div id="densityLegendBar" class="legend-bar"></div>
+                    <span id="densityLegendMax" class="legend-num">6+</span>
+                    <span id="overlaySummary" class="chart-note overlay-summary"></span>
+                </div>
+            </section>
+
+            <section class="monitor-card explorer-card" aria-label="Pulse Monitor rank and similarity">
+                <div class="toolbar monitor-toolbar">
+                    <div id="monitorTabs" class="tabs" role="tablist" aria-label="Pulse Monitor views">
+                        <button type="button" role="tab" aria-selected="true" data-panel="rankPanel">Rank Overview</button>
+                        <button type="button" role="tab" aria-selected="false" data-panel="similarityPanel" tabindex="-1">Similarity Search</button>
+                        <button type="button" role="tab" aria-selected="false" data-panel="pulsesPanel" tabindex="-1">Pulses</button>
+                    </div>
+                    <div class="selection-actions">
+                        <span id="selectionCount" class="chart-note"></span>
+                        <button type="button" id="clearSelectionBtn" disabled>Clear</button>
+                    </div>
+                </div>
+
+                <div id="rankPanel" role="tabpanel" class="card-body explorer-panel">
+                    <div class="trio-grid" aria-label="Rank scatterplots by temporal resolution">
+                        <div class="trio-col" data-res-col="hour">
+                            <div class="trio-col-head"><span>Hour of day</span><span class="chart-note">24 bins</span></div>
+                            <div id="rankHostHour" class="plot-host"></div>
+                        </div>
+                        <div class="trio-col" data-res-col="dayOfWeek">
+                            <div class="trio-col-head"><span>Day of week</span><span class="chart-note">7 bins</span></div>
+                            <div id="rankHostDay" class="plot-host"></div>
+                        </div>
+                        <div class="trio-col" data-res-col="month">
+                            <div class="trio-col-head"><span>Month of year</span><span class="chart-note">12 bins</span></div>
+                            <div id="rankHostMonth" class="plot-host"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="similarityPanel" role="tabpanel" class="card-body explorer-panel" hidden>
+                    <div class="similarity-header">
+                        <span id="similarityScope" class="chart-note"></span>
+                    </div>
+                    <div id="similarityPlotHost" class="plot-host"></div>
+                </div>
+
+                <div id="pulsesPanel" role="tabpanel" class="card-body explorer-panel" hidden>
+                    <div id="pulseList" class="pulses-grid"></div>
+                </div>
+            </section>
+
+            <section class="monitor-card beats-card" aria-labelledby="beatsTitle">
+                <div class="toolbar monitor-toolbar beats-toolbar">
+                    <div class="beats-title-group">
+                        <h2 id="beatsTitle">Pulse Beats</h2>
+                        <span id="beatSummary" class="chart-note"></span>
+                    </div>
+                    <div class="beats-controls" role="group" aria-label="Beat display controls">
+                        <select id="beatType" aria-label="Beat type">
+                            <option value="function">Function beats</option>
+                            <option value="significant">Significant beats</option>
+                            <option value="maxima">Maxima beats</option>
+                        </select>
+                        <button id="clearBeatFilters" type="button" disabled>Reset filters</button>
+                        <label class="basemap-toggle" title="Show original activity values instead of normalized values. Applies to Function beats only."><input id="beatRawToggle" type="checkbox" /> Original values</label>
+                    </div>
+                    <span class="beat-legend" aria-label="Beat circle legend">
+                        <span class="b-circle sig">Significant</span>
+                        <span class="b-circle max">Maximum</span>
+                        <span class="b-circle none">None</span>
+                    </span>
+                </div>
+                <div class="card-body beats-body">
+                    <div class="beat-filter-toolbar">
+                        <span class="chart-note" title="Click dots to cycle Significant → Local only → Not a maximum → Off. Active filters combine.">Time filters</span>
+                    </div>
+                    <div id="beatFilters" class="beat-filters" role="group" aria-label="Filter pulses by beat state at each time period"></div>
+                    <div id="beatPlotHost" class="plot-host"></div>
+                </div>
+            </section>
+        </aside>
+    </main>
+
+    <script type="module" src="./main.ts"></script>
+</body>
+</html>
