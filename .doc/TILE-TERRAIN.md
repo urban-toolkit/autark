@@ -39,16 +39,16 @@ When surface layers are loaded without visible imagery, their original geometry 
 ## API and limits
 
 ```ts
-map.loadTerrain({ source: TERRAIN_TILE_SOURCES.awsTerrarium, crs: 'EPSG:3395', levels: 6,
+map.loadTerrain({ source: TERRAIN_TILE_SOURCES.awsTerrarium, levels: 6,
     windowSize: 512, zoomBias: 0, maxCachedTiles: 128, verticalScale: 1, composeBudgetMs: 4, overlaySize: 2048 });
 map.getTerrainTileStats();      // levels, tiles, memory, timing (p50/p95/p99), pendingLevels, idle
 map.resetTerrainTileTiming();
 map.removeTerrain();
 ```
 
-- **Origin and view.** Existing vector or imagery layers supply the shared origin and camera; neither center nor zoom is needed. On an empty map, tile terrain requires a WGS84 `center` and optional `zoom` (default 12). Raster terrain uses `source: { collection, property }` and can initialize from its bounds. Calling `loadTerrain` again replaces terrain after successful setup. Imagery remains independently optional, and terrain without imagery uses a shaded surface color.
-- **Shared CRS.** The map defaults to the same EPSG:3395 constant as AutkDb. Declare custom normalized data with `new AutkMap(canvas, true, { crs: 'EPSG:3857' })`. Terrain and imagery inherit this context; the existing first-load `crs` parameter can also declare a custom workspace. Subsequent conflicting CRS values are rejected. No reprojection of already-normalized database vectors occurs.
-- **Compatibility.** Previous terrain methods delegate to `loadTerrain`/`removeTerrain`; both elevation inputs share setup, replacement, rendering, and cleanup.
+- **Origin and view.** Existing vector or imagery layers supply the shared origin and camera; neither center nor zoom is needed. On an empty map, call `map.setView({ center, zoom })` first (a WGS84 `center` and optional `zoom`, default 12); `loadTerrain()` itself takes neither. Raster terrain uses `source: { collection, property }` and can initialize from its bounds. Calling `loadTerrain` again replaces terrain after successful setup. Imagery remains independently optional, and terrain without imagery uses a shaded surface color.
+- **Shared CRS.** The map defaults to the same EPSG:3395 constant as AutkDb. Declare custom normalized data with `new AutkMap(canvas, { crs: 'EPSG:3857' })`. Terrain and imagery inherit this context; `loadTerrain()` and `loadTiles()` take no `crs`. No reprojection of already-normalized database vectors occurs.
+- **Compatibility.** The earlier terrain enable/disable methods were removed in 5.0.0; use `loadTerrain`/`removeTerrain`. Both elevation inputs share setup, replacement, rendering, and cleanup.
 - **Sources.** A `TerrainTileSource` is a `TileSource` plus `encoding: 'terrarium' | 'mapbox'`. The only preset is `awsTerrarium` (zooms 0 to 15). A Mapbox source needs your token in the URL (README has a recipe).
 - **Attribution** is shown while terrain tiles are active. The provider asks for "Mapzen" plus a statement per data source used in your area; the preset shows "Mapzen" with a link to the list, and callers add the area's statements. Mapbox also requires its logo, which the library does not draw. Following provider terms is the caller's job.
 - **Provider.** The AWS S3 endpoints are meant for EC2 networking, are not cached by CloudFront and state no rate limits: use your own CDN beyond development.
