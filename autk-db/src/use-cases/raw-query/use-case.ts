@@ -2,7 +2,7 @@ import { AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 
 import { RawQueryParams, RawQueryOutput } from './interfaces';
 import { Table } from '../../interfaces';
-import { getColumnsFromDuckDbTableDescribe, quoteSqlIdentifier, toPlain } from '../../utils';
+import { getColumnsFromDuckDbTableDescribe, quoteSqlIdentifier, rowsToPlain } from '../../utils';
 import { validateRawQuery } from './validate-query';
 
 /**
@@ -45,7 +45,7 @@ export class RawQueryUseCase {
     }
 
     const res = await this.conn.query(query);
-    return res.toArray().map((row) => toPlain(row.toJSON())) as RawQueryOutput;
+    return rowsToPlain(res) as RawQueryOutput;
   }
 
 }

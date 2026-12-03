@@ -118,6 +118,56 @@ export function toPlain<T = unknown>(value: T): T {
   return plainObj as T;
 }
 
+/** Arrow's type id for DECIMAL columns (`Type.Decimal`). */
+const ARROW_DECIMAL_TYPE_ID = 7;
+
+/** The part of an Arrow query result that {@link rowsToPlain} reads. */
+interface ArrowRows {
+  schema: { fields: ReadonlyArray<{ name: string; type: { typeId: number; scale?: number } }> };
+  toArray(): Array<{ toJSON(): Record<string, unknown> } & Record<string, unknown>>;
+}
+
+/**
+ * Places the decimal point in the unscaled digits Arrow holds for a DECIMAL value.
+ *
+ * @param unscaled - Unscaled integer digits, optionally signed (`"-12345"`).
+ * @param scale - Number of digits after the decimal point.
+ * @returns The value as a number.
+ */
+function decimalToNumber(unscaled: string, scale: number): number {
+  if (scale <= 0) return Number(unscaled) * 10 ** -scale;
+  const negative = unscaled.startsWith('-');
+  const digits = (negative ? unscaled.slice(1) : unscaled).padStart(scale + 1, '0');
+  const cut = digits.length - scale;
+  return Number(`${negative ? '-' : ''}${digits.slice(0, cut)}.${digits.slice(cut)}`);
+}
+
+/**
+ * Converts the rows of a DuckDB-Wasm query result into plain JavaScript objects.
+ *
+ * Like {@link toPlain} on each row, and additionally returns top-level DECIMAL columns as numbers. Arrow holds a
+ * DECIMAL as unscaled integer digits and keeps the scale in the schema, so without this step `SELECT 2.5` reads as
+ * `"25"`. As with any JavaScript number, a DECIMAL of more than about 15 significant digits is rounded.
+ *
+ * @param result - Arrow table returned by `conn.query()`.
+ * @returns One plain object per row.
+ * @throws Never throws.
+ * @example
+ * const rows = rowsToPlain(await conn.query('SELECT 2.5 AS x'));
+ * console.log(rows); // [{ x: 2.5 }]
+ */
+export function rowsToPlain(result: ArrowRows): Array<Record<string, unknown>> {
+  const decimals = result.schema.fields.filter((field) => field.type.typeId === ARROW_DECIMAL_TYPE_ID);
+  return result.toArray().map((row) => {
+    const plain = toPlain(row.toJSON());
+    for (const field of decimals) {
+      const value = row[field.name];
+      if (value !== null && value !== undefined) plain[field.name] = decimalToNumber(String(value), field.type.scale ?? 0);
+    }
+    return plain;
+  });
+}
+
 /**
  * Quotes a key for a DuckDB JSONPath, as in `$."key"`.
  *
