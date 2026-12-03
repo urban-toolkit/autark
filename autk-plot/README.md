@@ -146,7 +146,7 @@ Registered plots can call `setAnnotationObservations?.({ axes: ['x', 'y'], rows 
 
 ### Numeric axis ticks
 
-Set `ticks: { x: { count: 4 }, y: { count: 6, format: ',d' } }` to request about four X ticks and six Y ticks, formatting Y labels as comma-separated integers. Both axes and both settings are optional. D3 may choose a different count to keep tick values round. Missing, nonpositive, or nonfinite counts use the axis default. Set the D3 number format with `ticks.x.format` or `ticks.y.format`. For parallel coordinates, set a format by field with `ticks.dimensions`, such as `{ population: { format: ',d' } }`.
+Set `ticks: { x: { count: 4 }, y: { count: 6, format: ',d' } }` to request about four X ticks and six Y ticks, formatting Y labels as comma-separated integers. Both axes and both settings are optional. D3 may choose a different count to keep tick values round. Missing, nonpositive, or nonfinite counts use the axis default. Set the D3 number format with `ticks.x.format` or `ticks.y.format`. On the category or bucket axis of a bar, line, or area chart, the format applies to a key that writes a number, such as `3` or `0.5`; a key such as `00501` or `3.0` is a name and stays as it is. For parallel coordinates, set a format by field with `ticks.dimensions`, such as `{ population: { format: ',d' } }`.
 
 The option applies to numeric axes that generate their tick positions:
 

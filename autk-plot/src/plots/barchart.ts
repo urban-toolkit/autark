@@ -17,6 +17,7 @@
 
 import * as d3 from 'd3';
 
+import { numberOfKey } from '../number-format';
 import type { AutkDatum } from '../types-plot';
 
 import type { PlotDefinition } from './registered';
@@ -99,7 +100,8 @@ export const barchart: PlotDefinition = {
         const tick = xTickLabel ? undefined : format(0, '~s');
         const xAxis = axisX(d3.axisBottom(x).tickSizeOuter(0).tickFormat(key => {
             if (xTickLabel) return xTickLabel(key);
-            if (tick && hasFormat(0) && key.trim() !== '' && Number.isFinite(Number(key))) return tick(Number(key));
+            const n = tick && hasFormat(0) ? numberOfKey(key) : undefined;
+            if (tick && n !== undefined) return tick(n);
             const display = labels.get(key) ?? key;
             return displayCounts.get(display) === 1 ? display : key;
         }));

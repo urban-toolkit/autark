@@ -20,6 +20,7 @@
 import * as d3 from 'd3';
 
 import type { PlotConfig } from '../api';
+import { numberOfKey } from '../number-format';
 import { PlotStyle } from '../plot-style';
 import type { AutkDatum } from '../types-plot';
 
@@ -67,8 +68,8 @@ function drawSeries(context: PlotDrawContext, filled: boolean): { highlight: Par
     const positionOf = (row: AutkDatum) => index.get(row)!;
     // A bucket is written as it is ("2020"), or with the x format the configuration gives, when it reads as a number.
     const label = (key: string) => {
-        const n = Number(key);
-        return hasFormat(0) && Number.isFinite(n) && String(n) === key ? format(0)(n) : key;
+        const n = hasFormat(0) ? numberOfKey(key) : undefined;
+        return n === undefined ? key : format(0)(n);
     };
 
     // Parts lie between 0 and their bucket (count, sum), or anywhere in the reduced values (avg, min, max).
