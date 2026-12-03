@@ -1,6 +1,6 @@
 {
   "name": "@urban-toolkit/autk-compute",
-  "version": "5.0.0-rc.1",
+  "version": "5.0.0-rc.2",
   "license": "MIT",
   "keywords": [
     "urban",
@@ -48,7 +48,7 @@
   },
   "dependencies": {
     "@types/geojson": "^7946.0.16",
-    "@urban-toolkit/autk-core": "5.0.0-rc.1"
+    "@urban-toolkit/autk-core": "5.0.0-rc.2"
   },
   "devDependencies": {
     "@webgpu/types": "^0.1.74",

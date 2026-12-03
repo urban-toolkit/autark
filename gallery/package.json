@@ -17,11 +17,11 @@
     "vite": "^8.3.4"
   },
   "dependencies": {
-    "@urban-toolkit/autk-compute": "5.0.0-rc.1",
-    "@urban-toolkit/autk-core": "5.0.0-rc.1",
-    "@urban-toolkit/autk-db": "5.0.0-rc.1",
-    "@urban-toolkit/autk-map": "5.0.0-rc.1",
-    "@urban-toolkit/autk-plot": "5.0.0-rc.1",
+    "@urban-toolkit/autk-compute": "5.0.0-rc.2",
+    "@urban-toolkit/autk-core": "5.0.0-rc.2",
+    "@urban-toolkit/autk-db": "5.0.0-rc.2",
+    "@urban-toolkit/autk-map": "5.0.0-rc.2",
+    "@urban-toolkit/autk-plot": "5.0.0-rc.2",
     "d3-dsv": "^3.0.1",
     "highlight.js": "^11.12.0"
   }
