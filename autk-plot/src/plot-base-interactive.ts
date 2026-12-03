@@ -97,6 +97,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
     private _resizeObserver: ResizeObserver | null = null;
     /** Pending `requestAnimationFrame` id queued by `_resizeObserver`. */
     private _resizeFrame = 0;
+    private readonly _preserveBrushOnResize: boolean;
 
     /**
      * Brush combine mode for multi-brush interactions.
@@ -116,6 +117,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
         super(config);
         this._plotEvents = new EventEmitter();
         this._enabledEvents = config.events ?? [];
+        this._preserveBrushOnResize = config.preserveBrushOnResize ?? false;
         this._selectionProjection = this.resolveSelectionProjection(config.transform, config.topK ? othersLabelOf(config.topK) !== null : false);
         this._pathView = config.provenance?.path === true || config.provenance?.path === 'open';
         this._pathOpen = config.provenance?.path === 'open';
@@ -166,10 +168,9 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
     }
 
     /**
-     * Redraws at the new host width and keeps the selection. Brush rectangles
-     * are cleared, since their pixels no longer match the new scales; the
-     * features they selected stay selected. A host without layout (hidden, e.g.
-     * in a closed tab) is skipped: the plot keeps its drawing until it shows again.
+     * Redraws at the new host width and keeps the selection. Brush rectangles are
+     * cleared by default, or proportionally restored with preserveBrushOnResize.
+     * A hidden host is skipped until it shows again.
      */
     private resizeToHost(): void {
         if (hostOwners.get(this._div) !== this) {
@@ -177,9 +178,38 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
             return;
         }
         if (this._div.clientWidth === 0 || this.hostWidth() === this._width) return;
+        const previousWidth = Math.max(1, this._width - this._margins.left - this._margins.right);
+        const previousHeight = Math.max(1, this._height - this._margins.top - this._margins.bottom);
+        const savedBrushes = this._preserveBrushOnResize
+            ? new Map(this._activeBrushes)
+            : new Map<string, [number, number, number, number]>();
         this.clearBrushVisuals();
         this._activeBrushes.clear();
         this.draw();
+        if (savedBrushes.size > 0) {
+            const scaleX = Math.max(1, this._width - this._margins.left - this._margins.right) / previousWidth;
+            const scaleY = Math.max(1, this._height - this._margins.top - this._margins.bottom) / previousHeight;
+            const plot = this;
+            this._suppressBrushEvents = true;
+            try {
+                d3.select(this._div).selectAll<SVGGElement, unknown>('.autkBrush').each(function (_d, i) {
+                    const el = d3.select<SVGGElement, unknown>(this);
+                    const key = el.attr('autkBrushId') || String(i);
+                    const saved = savedBrushes.get(key);
+                    const brush = plot._brushBehaviors.get(key);
+                    if (!saved || !brush) return;
+                    const [x0, y0, x1, y1] = saved;
+                    const bounds: [number, number, number, number] = [x0 * scaleX, y0 * scaleY, x1 * scaleX, y1 * scaleY];
+                    plot._activeBrushes.set(key, bounds);
+                    const selection: d3.BrushSelection = plot._enabledEvents.includes(PlotEvent.BRUSH)
+                        ? [[bounds[0], bounds[1]], [bounds[2], bounds[3]]]
+                        : plot._enabledEvents.includes(PlotEvent.BRUSH_X) ? [bounds[0], bounds[2]] : [bounds[1], bounds[3]];
+                    brush.move(el, selection);
+                });
+            } finally {
+                this._suppressBrushEvents = false;
+            }
+        }
         this.syncSelectedMarksFromFeatures();
         this.renderSelection();
     }

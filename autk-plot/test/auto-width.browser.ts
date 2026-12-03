@@ -6,6 +6,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import * as d3 from 'd3';
 
 import * as autkPlot from '../src';
 import type { UnifiedPlotConfig } from '../src';
@@ -147,6 +148,35 @@ describe("width: 'auto'", () => {
         expect(marked.size).toBeGreaterThan(0);
         marked.forEach(datum => expect(data).toContain(datum));
     });
+
+    for (const event of [autkPlot.PlotEvent.BRUSH, autkPlot.PlotEvent.BRUSH_X, autkPlot.PlotEvent.BRUSH_Y]) {
+        test(`preserves an opted-in ${event} across a hidden-host resize without emitting`, () => {
+            const { div, plot } = mount({
+                type: 'scatterplot', attributes: { axis: ['shape_area', 'shape_leng'] },
+                width: 'auto', height: 280, preserveBrushOnResize: true, events: [event],
+            }, 480);
+            const node = div.querySelector<SVGGElement>('.autkBrush')!;
+            const behavior = (plot.instance['_brushBehaviors'] as Map<string, d3.BrushBehavior<unknown>>).get('0')!;
+            behavior.move(d3.select(node), event === autkPlot.PlotEvent.BRUSH ? [[30, 30], [100, 100]] : [30, 100]);
+            const selected = plot.selection;
+            const before = [...(plot.instance['_activeBrushes'] as Map<string, number[]>).get('0')!];
+            const margins = plot.instance['_margins'] as { left: number; right: number };
+            const previousAreaWidth = 480 - margins.left - margins.right;
+            const emitted = vi.fn();
+            plot.events.on(event, emitted);
+            resize(div, 0); // hidden tab: keep the brush until it has layout again
+            resize(div, 640);
+            const after = (plot.instance['_activeBrushes'] as Map<string, number[]>).get('0')!;
+            const newMargins = plot.instance['_margins'] as typeof margins;
+            const scale = (640 - newMargins.left - newMargins.right) / previousAreaWidth;
+            expect(after[0]).toBeCloseTo(before[0] * scale);
+            expect(after[2]).toBeCloseTo(before[2] * scale);
+            expect(div.querySelector<SVGRectElement>('.autkBrush .selection')?.style.display).not.toBe('none');
+            expect(plot.selection).toEqual(selected);
+            expect(emitted).not.toHaveBeenCalled();
+            plot.destroy();
+        });
+    }
 
     test('does nothing when only the height of the host changes', () => {
         const { div, plot } = mount(bars(), 480);

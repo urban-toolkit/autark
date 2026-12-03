@@ -63,6 +63,12 @@ export type PlotConfig = {
      * is also the width of `'auto'` while `div` has no layout.
      */
     width?: number | 'auto';
+    /**
+     * With automatic width, scale existing brush rectangles on resize instead of clearing them.
+     * Does not emit selection events. Use when resizing keeps the data and axis domains unchanged.
+     * Defaults to false.
+     */
+    preserveBrushOnResize?: boolean;
     /** Plot height in pixels. Defaults to `500`. */
     height?: number;
     /** Display labels for axes, title, and color legend. */
