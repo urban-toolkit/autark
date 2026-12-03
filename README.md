@@ -1,15 +1,17 @@
 <div align="center">
-  <img src="./logo.png" alt="Autark Logo" height="150"/></br>
+  <img src="./logo.svg" alt="Autark Logo" height="120" />
 
   <h1>Autark</h1>
 
-  <br>
-  <p><strong>A serverless, modular toolkit to streamline the prototyping of urban visual analytics systems.</strong></p>
+  <p><strong>Urban visual analytics. All in the browser.</strong></p>
 
   <p>
-    <a href="https://arxiv.org/abs/2604.20759">Paper</a> ·
-    <a href="https://autarkjs.org/">Website</a>
-  </p>  
+    <a href="https://autarkjs.org/">Website</a> ·
+    <a href="https://autarkjs.org/introduction.html">Docs</a> ·
+    <a href="https://autarkjs.org/gallery/">Examples</a> ·
+    <a href="https://autarkjs.org/demo-apps/">Demo Apps</a> ·
+    <a href="https://arxiv.org/abs/2604.20759">Paper</a>
+  </p>
 </div>
 <br>
 
@@ -31,11 +33,6 @@ Autark is available as a single package or as individual modules:
 * `@urban-toolkit/autk-plot`: A D3.js-based plot library designed to consume urban data in standard formats and facilitate linked views.
 
 For demonstration and documentation purposes, we created a large collection of examples illustrating the core functionality of each module in the `gallery/` directory. We also provide more complex examples in the `usecases/` folder.
-
-## License
-
-Autark is licensed under the [MIT License](LICENSE). Copyright (c) 2026 Autark.
-Third-party dependencies, datasets, imagery, and other third-party assets remain subject to their respective licenses and attribution requirements.
 
 ## Installation
 
@@ -186,3 +183,21 @@ Autark requires WebGPU. Please make sure it is enabled in your browser. In Chrom
   3. Set `dom.webgpu.enabled` to `true`.
   4. (Optional) You may also need to enable `gfx.webgpu.enabled` and `gfx.webgpu.force-enabled`.
   5. Restart Firefox.
+
+## Documentation
+
+- [Getting Started](https://autarkjs.org/introduction.html)
+- [Examples Gallery](https://autarkjs.org/gallery/)
+- [Demo Apps](https://autarkjs.org/demo-apps/)
+- [Package Formats](.doc/PACKAGE-FORMATS.md)
+
+## License and acknowledgements
+
+Autark is licensed under the [MIT License](LICENSE). Copyright (c) 2026 Autark.
+Third-party dependencies, datasets, imagery, and other third-party assets remain subject to their respective licenses and attribution requirements.
+
+Autark is developed by a team of researchers from UFF, FGV, NYU, and UIC.
+
+Autark is part of [OSCUR](https://oscur.org/), the Open-Source Cyberinfrastructure for Urban Computing project, supported by the National Science Foundation under Awards [#2411221](https://www.nsf.gov/awardsearch/show-award/?AWD_ID=2411221), [#2411222](https://www.nsf.gov/awardsearch/show-award/?AWD_ID=2411222), and [#2411223](https://www.nsf.gov/awardsearch/show-award/?AWD_ID=2411223), with additional support from CNPq and FAPERJ. Any opinions, findings, and conclusions or recommendations expressed in this material are those of the authors and do not necessarily reflect the views of the National Science Foundation or other funding agencies.
+
+<a href="https://oscur.org/"><img src="oscur-logo-gray.png" alt="OSCUR: Open-Source Cyberinfrastructure for Urban Computing" width="220"></a>
