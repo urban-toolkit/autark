@@ -792,6 +792,24 @@ export class AutkMap {
     }
 
     /**
+     * Warns when the collection that set the map origin looks like longitude/latitude degrees on a metric workspace.
+     *
+     * Such a collection is drawn a few meters wide at the origin, so the map looks blank. The check is a heuristic
+     * (every coordinate within ±180 by ±90 on EPSG:3395 or EPSG:3857), so it only warns.
+     *
+     * @param id Layer being loaded, named in the warning.
+     */
+    private warnIfLonLat(id: string): void {
+        if (this._workspaceCrs !== 'EPSG:3395' && this._workspaceCrs !== 'EPSG:3857') return;
+        const bounds = this.layerManager.bounds;
+        if (!bounds) return;
+        const [minX, minY, maxX, maxY] = bounds;
+        if (minX === maxX && minY === maxY) return;
+        if (minX < -180 || maxX > 180 || minY < -90 || maxY > 90) return;
+        console.warn(`Layer "${id}": the coordinates look like longitude/latitude degrees, but the map workspace is ${this._workspaceCrs} (meters). Pass sourceCrs: 'EPSG:4326' to loadCollection() to reproject them.`);
+    }
+
+    /**
      * Loads a GeoJSON feature collection as a map layer.
      *
      * When `type` is omitted the layer type is inferred from all non-null
@@ -833,6 +851,7 @@ export class AutkMap {
         const initializedOrigin = !this.layerManager.hasOrigin;
         if (initializedOrigin) {
             this.layerManager.initializeOrigin(collection);
+            if (sourceCrs === undefined) this.warnIfLonLat(id);
         }
 
         try {
@@ -1883,11 +1902,12 @@ export class AutkMap {
      *
      * A flat map starts at the middle of its first layer from a fixed height, which can show nothing of a spread-out
      * collection. Call this after loading the layers to frame them: without an argument it frames the collection that
-     * set the map origin (the first one loaded), otherwise the rectangle given, in the coordinates of the data. In
+     * set the map origin (the first one loaded), otherwise the rectangle given, in workspace CRS coordinates. In
      * terrain mode, which frames its heightfield itself, or before any layer is loaded, it does nothing. Nothing
      * calls it for you, so existing maps keep their view.
      *
-     * @param bounds Optional rectangle `[minX, minY, maxX, maxY]` in the coordinates of the data given to the map.
+     * @param bounds Optional rectangle `[minX, minY, maxX, maxY]` in the workspace CRS (not the `sourceCrs` of a
+     * reprojected collection; convert longitude/latitude with `reprojectBounds()` from autk-core).
      * @returns Nothing. The camera is moved and a frame is requested.
      * @throws Never throws.
      * @example

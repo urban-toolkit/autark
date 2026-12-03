@@ -7,11 +7,10 @@ Tile imagery is integrated with the current renderer and gallery. Flat maps and 
 ```ts
 import { AutkMap, TILE_SOURCES } from '@urban-toolkit/autk-map';
 
+// On an empty map, position the camera first; a data layer loaded earlier does this for you.
+map.setView({ center: { latitude: 40.7831, longitude: -73.9712 }, zoom: 12 });
 map.loadTiles('imagery', {
     source: TILE_SOURCES.esriWorldImagery,
-    center: { latitude: 40.7831, longitude: -73.9712 },
-    zoom: 12,
-    crs: 'EPSG:3395',
     opacity: 1,
     maxCachedTiles: 256,
     maxTiles: 64,
@@ -26,7 +25,7 @@ map.removeLayer('imagery');
 
 Custom sources accept `{z}`, `{x}`, `{y}` or `{reverseY}`, and optional `{s}` subdomains. Attribution is required and may contain HTTP(S) links. Credits are built from DOM text/anchors and merged across visible tile layers. Source requests need CORS support; provider access and usage terms still apply.
 
-Sources use the Web Mercator tile grid. The creation parameter `crs` selects EPSG:3395, EPSG:3857, or EPSG:4326. When omitted, it inherits the map workspace CRS, which defaults to `DEFAULT_WORKSPACE_CRS` from `autk-core`, the same constant used by `autk-db` (EPSG:3395). Configure a custom workspace in the map constructor; imagery and terrain inherit it, and no load call can change it. This is the workspace/output CRS, not an imported file's source CRS. It must match the data's actual coordinates. The optional `center` is always geographic WGS84 latitude/longitude and is projected into that CRS. `zoom` sets the initial Web Mercator horizontal scale in CSS pixels (source tile size applies); fractional values are supported. Zoom defaults to 12 when a center is supplied. Existing scene origins are preserved; only an explicit center positions the camera. Unsupported CRS values and invalid numeric options are rejected before GPU allocation. Cache and tile limits must be positive safe integers; zoom bias must be finite; initial opacity must be finite and between zero and one. Loading errors are reported through the existing console-based API convention.
+Sources use the Web Mercator tile grid. Tiles are drawn in the map workspace CRS (EPSG:3395, EPSG:3857, or EPSG:4326), which defaults to `DEFAULT_WORKSPACE_CRS` from `autk-core`, the same constant used by `autk-db` (EPSG:3395). Set a custom workspace only in the map constructor, `new AutkMap(canvas, { crs })`; `loadTiles()` takes no `crs`, `center`, or `zoom`, and no load call can change the workspace. This is the workspace/output CRS, not an imported file's source CRS. It must match the data's actual coordinates. Existing scene origins are preserved. On a map with no data layer, call `map.setView({ center, zoom })` before `loadTiles()`: `center` is geographic WGS84 latitude/longitude and is projected into the workspace CRS, and `zoom` (default 12, fractional values supported) sets the initial Web Mercator horizontal scale in CSS pixels. Unsupported CRS values and invalid numeric options are rejected before GPU allocation. Cache and tile limits must be positive safe integers; zoom bias must be finite; initial opacity must be finite and between zero and one. Loading errors are reported through the existing console-based API convention.
 
 ## Rendering and camera integration
 
@@ -80,7 +79,7 @@ node autk-compute/test/run-webgpu.mjs /autk-map/test/raster-rgb.webgpu.ts
 
 ## Remaining limits
 
-Vector tiles, WMS/WMTS discovery, offline prefetching, arbitrary tile grids, and antimeridian wrapping are not implemented. Without an explicit center, a tile layer still needs an existing origin established by data or terrain; center and zoom allow standalone maps. Near-horizontal views have a finite selection reach. Source zoom limits and tile caps can soften imagery or truncate coverage.
+Vector tiles, WMS/WMTS discovery, offline prefetching, arbitrary tile grids, and antimeridian wrapping are not implemented. A tile layer needs an existing origin established by data, terrain, or `map.setView()`; `setView()` allows standalone tile maps. Near-horizontal views have a finite selection reach. Source zoom limits and tile caps can soften imagery or truncate coverage.
 
 Geometry is rebuilt/uploaded per rendered frame, and texture uploads have no per-frame budget. These are profiling targets rather than reasons to add speculative scheduler changes. Memory statistics count pixel storage only: 256 RGBA textures of 256×256 pixels are approximately 64 MiB, excluding driver overhead. Planet-scale views are not an acceptance target.
 
