@@ -97,7 +97,7 @@ export class CameraMotion {
     /**
      * Pitches the camera around its right axis, keeping the scene center anchored.
      *
-     * @param degrees Pitch angle in degrees.
+     * @param degrees Pitch angle in degrees. Negative values tilt upward toward the horizon; positive values tilt downward.
      * @param durationSec Animation duration in seconds.
      * @param pan Optional forward translation of the orbit center in world units.
      * @returns The motion builder for fluent chaining.

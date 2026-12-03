@@ -655,6 +655,8 @@ export class AutkDb {
      * Loads a CSV file into the database, optionally creating geometry from coordinate or WKT columns.
      *
      * Supports the default `Latitude` / `Longitude` shorthand, custom lat/lng column names, or a single WKT geometry column.
+     * When `geometryColumns` is set, the table participates in the active workspace's spatial extent: if another geometry
+     * layer was loaded first, rows outside that extent are filtered or clipped (use `setWorkspace()` for an independent extent).
      *
      * @param params - File URL or array, table name, and optional geometry column mapping.
      * @returns The created CSV table metadata.
@@ -681,6 +683,8 @@ export class AutkDb {
      * Loads a JSON array into the database, optionally creating geometry from coordinate or WKT fields.
      *
      * Supports the default `Latitude` / `Longitude` shorthand, custom lat/lng field names, or a single WKT geometry field.
+     * When `geometryColumns` is set, the table participates in the active workspace's spatial extent: if another geometry
+     * layer was loaded first, rows outside that extent are filtered or clipped (use `setWorkspace()` for an independent extent).
      *
      * @param params - File URL or array, table name, and optional geometry field mapping.
      * @returns The created JSON table metadata, including a renderable `type` when geometry is materialized.
@@ -741,7 +745,8 @@ export class AutkDb {
     }
 
     /**
-     * Loads a GeoJSON FeatureCollection as a spatial layer, optionally auto-clipping to the workspace bbox when OSM data is present.
+     * Loads a GeoJSON FeatureCollection as a spatial layer. The first geometry table loaded into a workspace sets its
+     * spatial extent; subsequent geometry tables are filtered or clipped to that extent (use `setWorkspace()` for an independent extent).
      *
      * Building features keep their own identity and original parts; independent GeoJSON
      * features are never clustered merely because their geometries overlap.

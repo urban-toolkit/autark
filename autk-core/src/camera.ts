@@ -571,10 +571,10 @@ export class Camera {
     /**
      * Tilts the camera up or down (elevation angle).
      *
-     * @param delta - Tilt angle in radians. Positive values tilt upward.
+     * @param delta - Tilt angle in radians. Negative values tilt upward toward the horizon; positive values tilt downward.
      * @throws Never throws.
      * @example
-     * camera.pitch(-0.3);  // tilt downward ~17°
+     * camera.pitch(-0.3);  // tilt upward ~17° toward the horizon
      * camera.update();
      */
     public pitch(delta: number): void {

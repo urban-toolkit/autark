@@ -71,14 +71,12 @@ export type PlotConfig = {
     preserveBrushOnResize?: boolean;
     /** Plot height in pixels. Defaults to `500`. */
     height?: number;
-    /** Display labels for axes, title, and color legend. */
+    /** Display labels for axes and title. */
     labels?: {
         /** Plot title. */
         title?: string;
         /** Labels for each axis. */
         axis?: string[];
-        /** Color legend label. */
-        color?: string;
     };
     /**
      * Feature property names to map to visual channels. With a transform that
