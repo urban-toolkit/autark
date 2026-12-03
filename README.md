@@ -198,6 +198,16 @@ Third-party dependencies, datasets, imagery, and other third-party assets remain
 
 Autark is developed by a team of researchers from UFF, FGV, NYU, and UIC.
 
+<p>
+  <img src=".doc/images/uff.svg" alt="UFF" height="36">
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src=".doc/images/fgv.svg" alt="FGV" height="22">
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src=".doc/images/nyu.svg" alt="NYU" height="38">
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src=".doc/images/uic.svg" alt="UIC" height="36">
+</p>
+
 Autark is part of [OSCUR](https://oscur.org/), the Open-Source Cyberinfrastructure for Urban Computing project, supported by the National Science Foundation under Awards [#2411221](https://www.nsf.gov/awardsearch/show-award/?AWD_ID=2411221), [#2411222](https://www.nsf.gov/awardsearch/show-award/?AWD_ID=2411222), and [#2411223](https://www.nsf.gov/awardsearch/show-award/?AWD_ID=2411223), with additional support from CNPq and FAPERJ. Any opinions, findings, and conclusions or recommendations expressed in this material are those of the authors and do not necessarily reflect the views of the National Science Foundation or other funding agencies.
 
 <a href="https://oscur.org/"><img src="oscur-logo-gray.png" alt="OSCUR: Open-Source Cyberinfrastructure for Urban Computing" width="220"></a>
