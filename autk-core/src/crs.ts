@@ -4,7 +4,9 @@ import proj4 from 'proj4';
 import type { Converter } from 'proj4';
 import type { Position } from 'geojson';
 
-const registeredDefinitions = new Map<string, string>();
+const REGISTERED_CRS_SYMBOL = Symbol.for('@urban-toolkit/autk-core/registered-crs-definitions');
+const globalRegistry = globalThis as typeof globalThis & { [REGISTERED_CRS_SYMBOL]?: Map<string, string> };
+const registeredDefinitions = globalRegistry[REGISTERED_CRS_SYMBOL] ??= new Map<string, string>();
 const MAX_CACHED_TRANSFORMS = 128;
 const geographicTransforms = new Map<string, (position: Position) => Position>();
 export const EARTH_RADIUS = 6378137;
@@ -33,7 +35,14 @@ function getCachedGeographicTransform(key: string, create: () => (position: Posi
 export function registerCrs(name: string, definition: string): void {
     if (!name?.trim() || !definition?.trim()) throw new Error('CRS name and definition must be nonempty strings.');
     if (registeredDefinitions.get(name) === definition) return;
-    if (proj4.defs(name)) throw new Error(`Cannot redefine registered CRS ${name}.`);
+    const existing = proj4.defs(name) as (ReturnType<typeof proj4.defs> & { projStr?: string }) | undefined;
+    if (existing) {
+        if (existing.projStr === definition) {
+            registeredDefinitions.set(name, definition);
+            return;
+        }
+        throw new Error(`Cannot redefine registered CRS ${name}.`);
+    }
     try {
         // Validate the definition before publishing it to the shared registry.
         new proj4.Proj(definition);

@@ -1,3 +1,4 @@
+import proj4 from 'proj4';
 import { describe, expect, it } from 'vitest';
 import { crsScaleAt, crsToLonLat, lonLatToCrs, registerCrs, WEB_MERCATOR_MAX_LAT } from '../src/crs';
 
@@ -7,6 +8,20 @@ describe('CRS edge cases (R15)', () => {
             'EPSG:3395',
             '+proj=merc +lon_0=0 +k=1 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs',
         )).not.toThrow();
+    });
+
+    it('accepts a CRS already registered directly in proj4 with the same PROJ definition', () => {
+        const def = '+proj=utm +zone=24 +south +datum=WGS84 +units=m +no_defs';
+        proj4.defs('AUTK:PREEXISTING_UTM24S', def);
+        expect(() => registerCrs('AUTK:PREEXISTING_UTM24S', def)).not.toThrow();
+        expect(() => registerCrs('AUTK:PREEXISTING_UTM24S', '+proj=longlat')).toThrow(/Cannot redefine/);
+    });
+
+    it('treats re-registering a WKT CRS with the same definition as idempotent and rejects conflicts', () => {
+        const wkt = 'GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]]';
+        expect(() => registerCrs('AUTK:TEST_WKT_WGS84', wkt)).not.toThrow();
+        expect(() => registerCrs('AUTK:TEST_WKT_WGS84', wkt)).not.toThrow();
+        expect(() => registerCrs('AUTK:TEST_WKT_WGS84', '+proj=longlat')).toThrow(/Cannot redefine/);
     });
 
     it('rejects non-finite coordinates on fast-path CRS conversions', () => {
