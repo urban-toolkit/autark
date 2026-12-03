@@ -38,3 +38,15 @@ const decimalTick = d3.format('~r');
 export function defaultTickFormat(value: d3.NumberValue): string {
     return formatSiOrDecimal(+value, siTick, decimalTick);
 }
+
+/**
+ * Reads a category or bucket key as the number it writes: "3" and "0.5" are numbers, while "00501",
+ * "3.0", "1e3" and "" are names and stay as they are, since a format would not give them back.
+ *
+ * @param key Category or bucket key.
+ * @returns The number, or `undefined` for a key that does not write one.
+ */
+export function numberOfKey(key: string): number | undefined {
+    const n = Number(key);
+    return Number.isFinite(n) && String(n) === key ? n : undefined;
+}

@@ -114,6 +114,18 @@ describe('Tick labels of a plot given custom tick formats', () => {
             .toEqual(['2020.0', '2021.0', '2022.0']);
     });
 
+    it('leaves a key that does not write a number as it is, on a bar and a line chart alike', () => {
+        // Zip codes kept as text, a version, an exponent and an empty name: a format would not give them back.
+        const names = ['00501', '3.0', '1e3', ''];
+        const bars = featuresOf(names.map((zip, i) => ({ zip, count: i + 1 })));
+        const codes = ['00501', '00502', '00503'];
+        const buckets = featuresOf(codes.map((timestamp, i) => ({ series: [{ timestamp, value: i + 1 }] })));
+
+        expect(ticks({ type: 'barchart', collection: bars, attributes: { axis: ['zip', 'count'] }, ticks: { x: { format: ',' } } }, '.x.axis .tick text'))
+            .toEqual(names);
+        expect(ticks({ type: 'linechart', collection: buckets, ...series, ticks: { x: { format: ',' } } }, '.x.axis .tick text')).toEqual(codes);
+    });
+
     it('keeps the SI format a caller gives, under one too', () => {
         const bars: UnifiedPlotConfig = {
             type: 'barchart', collection: fractions, attributes: { axis: ['share', 'rate'] }, ticks: { x: { format: '~s' }, y: { format: '~s' } },
