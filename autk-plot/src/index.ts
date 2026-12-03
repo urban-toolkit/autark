@@ -53,7 +53,7 @@ export type { ResolvedPlotTransform } from './plot-base-data';
 /** Default and highlight style helpers shared by every plot. */
 export { PlotStyle } from './plot-style';
 /** Number formats of the axes and bin labels: SI prefixes from one up, decimals under one ("0.5", not "500m"). */
-export { defaultTickFormat, formatSiOrDecimal } from './number-format';
+export { defaultTickFormat, formatSiOrDecimal, numberOfKey } from './number-format';
 
 // ─── Provenance ─────────────────────────────────────────────────────────────
 
