@@ -1,6 +1,6 @@
 {
   "name": "@urban-toolkit/autk",
-  "version": "5.0.0-rc.2",
+  "version": "5.0.0-rc.3",
   "license": "MIT",
   "keywords": [
     "urban",
@@ -99,11 +99,11 @@
     "format": "prettier --write ."
   },
   "dependencies": {
-    "@urban-toolkit/autk-core": "5.0.0-rc.2",
-    "@urban-toolkit/autk-map": "5.0.0-rc.2",
-    "@urban-toolkit/autk-db": "5.0.0-rc.2",
-    "@urban-toolkit/autk-compute": "5.0.0-rc.2",
-    "@urban-toolkit/autk-plot": "5.0.0-rc.2"
+    "@urban-toolkit/autk-core": "5.0.0-rc.3",
+    "@urban-toolkit/autk-map": "5.0.0-rc.3",
+    "@urban-toolkit/autk-db": "5.0.0-rc.3",
+    "@urban-toolkit/autk-compute": "5.0.0-rc.3",
+    "@urban-toolkit/autk-plot": "5.0.0-rc.3"
   },
   "devDependencies": {
     "prettier": "^3.9.10",

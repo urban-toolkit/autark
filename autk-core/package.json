@@ -1,6 +1,6 @@
 {
   "name": "@urban-toolkit/autk-core",
-  "version": "5.0.0-rc.2",
+  "version": "5.0.0-rc.3",
   "license": "MIT",
   "description": "Shared runtime utilities for the Autark toolkit",
   "repository": {

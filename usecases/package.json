@@ -16,11 +16,11 @@
     "vite": "^8.3.4"
   },
   "dependencies": {
-    "@urban-toolkit/autk-compute": "5.0.0-rc.2",
-    "@urban-toolkit/autk-core": "5.0.0-rc.2",
-    "@urban-toolkit/autk-db": "5.0.0-rc.2",
-    "@urban-toolkit/autk-map": "5.0.0-rc.2",
-    "@urban-toolkit/autk-plot": "5.0.0-rc.2",
+    "@urban-toolkit/autk-compute": "5.0.0-rc.3",
+    "@urban-toolkit/autk-core": "5.0.0-rc.3",
+    "@urban-toolkit/autk-db": "5.0.0-rc.3",
+    "@urban-toolkit/autk-map": "5.0.0-rc.3",
+    "@urban-toolkit/autk-plot": "5.0.0-rc.3",
     "d3": "^7.9.0",
     "polyclip-ts": "0.16.8"
   }
