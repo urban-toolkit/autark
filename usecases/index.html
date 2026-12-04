@@ -1,86 +1,67 @@
 <!doctype html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Autark Use Cases</title>
-    <style>
-        body {
-            margin: 0;
-            padding: 2rem;
-            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-            color: #1f2937;
-            background: #f8fafc;
-        }
-
-        main {
-            max-width: 960px;
-            margin: 0 auto;
-        }
-
-        h1 {
-            margin: 0 0 0.5rem;
-        }
-
-        p {
-            margin: 0 0 2rem;
-            color: #64748b;
-        }
-
-        section {
-            margin-bottom: 2rem;
-            padding: 1.25rem;
-            border: 1px solid #e2e8f0;
-            border-radius: 12px;
-            background: white;
-        }
-
-        h2 {
-            margin: 0 0 0.5rem;
-            font-size: 1.25rem;
-        }
-
-        ul {
-            margin: 0;
-            padding-left: 1.25rem;
-        }
-
-        li {
-            margin-bottom: 0.5rem;
-        }
-
-        a {
-            color: #2563eb;
-            text-decoration: none;
-        }
-
-        a:hover {
-            text-decoration: underline;
-        }
-
-        @media (max-width: 720px) {
-            body {
-                padding: 1rem;
-            }
-        }
-    </style>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Explore end-to-end Autark urban visual analytics case studies combining spatial databases, WebGPU maps, GPU compute, and linked D3 charts." />
+    <title>Use Cases — Autark</title>
+    <link rel="stylesheet" href="./index.css" />
 </head>
-
 <body>
-    <main>
-        <h1>Autark Use Cases</h1>
-        <section>
-            <h2>Paper IEEE VIS</h2>
-            <ul>
-                <li><a href="./src/urbane/main.html">Urbane — Urban Development Explorer</a></li>
-                <li><a href="./src/shadows/main.html">Street-level shadow analysis</a></li>
-                <li><a href="./src/niteroi/main.html">Land surface temperature exploration</a></li>
-                <li><a href="./src/provenance/main.html">Provenance of linked chart selections</a></li>
-                <li><a href="./src/urban-pulse/main.html">Urban Pulse — Cross-city rhythm explorer</a></li>
-            </ul>
+    <a class="skip-link" href="#main">Skip to use cases</a>
+    <header class="site-header"><nav class="navigation" aria-label="Main navigation">
+        <a class="wordmark" href="./index.html">Autark<span>Use Cases</span></a>
+        <div class="nav-links">
+            <a href="https://autarkjs.org/introduction.html">Guide ↗</a>
+            <a href="https://autarkjs.org/gallery/">Gallery ↗</a>
+            <a href="https://github.com/urban-toolkit/autark">GitHub ↗</a>
+        </div>
+    </nav></header>
+    <main id="main">
+        <header class="introduction">
+            <p class="eyebrow">AUTARK USE CASES</p>
+            <h1>Urban visual analytics in action.</h1>
+            <p class="description">Explore end-to-end case studies combining spatial databases, WebGPU maps, GPU compute, and linked D3 charts — all running in your browser.</p>
+        </header>
+        <div class="browse-tools">
+            <div class="filters" role="group" aria-label="Filter by module">
+                <button type="button" data-filter="all" aria-pressed="true">All use cases</button>
+                <button type="button" data-filter="autk-map" aria-pressed="false"><span class="module-dot" style="--module-color:#0ea5e9" aria-hidden="true"></span>autk-map</button>
+                <button type="button" data-filter="autk-db" aria-pressed="false"><span class="module-dot" style="--module-color:#f59e0b" aria-hidden="true"></span>autk-db</button>
+                <button type="button" data-filter="autk-compute" aria-pressed="false"><span class="module-dot" style="--module-color:#10b981" aria-hidden="true"></span>autk-compute</button>
+                <button type="button" data-filter="autk-plot" aria-pressed="false"><span class="module-dot" style="--module-color:#8b5cf6" aria-hidden="true"></span>autk-plot</button>
+            </div>
+            <div class="search-field">
+                <label for="usecase-search">Search use cases</label>
+                <input id="usecase-search" type="search" placeholder="Search case studies, cities, or modules…" />
+            </div>
+        </div>
+        <p id="result-count" class="result-count" role="status" aria-live="polite"></p>
+        <section id="case-studies" class="example-group" aria-labelledby="case-studies-title">
+            <div class="section-header">
+                <div>
+                    <h2 id="case-studies-title">Case Studies <span class="group-count">5</span></h2>
+                    <p class="section-description">Full multi-view applications built with Autark.</p>
+                </div>
+            </div>
+            <ul id="usecase-grid" class="example-grid"></ul>
         </section>
+        <section class="empty-state" hidden>
+            <h2>No matching use cases</h2>
+            <p>Try a different search or module.</p>
+            <button type="button" id="reset-filters">Reset filters</button>
+        </section>
+        <noscript>
+            <p>Enable JavaScript to browse the interactive cards, or open a use case directly:
+                <a href="./src/urbane/main.html">Urbane</a> ·
+                <a href="./src/shadows/main.html">Shadows</a> ·
+                <a href="./src/niteroi/main.html">Niterói Heat</a> ·
+                <a href="./src/provenance/main.html">Provenance</a> ·
+                <a href="./src/urban-pulse/main.html">Urban Pulse</a>.
+            </p>
+        </noscript>
+        <footer class="page-footer"><span>Made with Autark · Runs in your browser</span><a href="https://autarkjs.org/">About Autark ↗</a></footer>
     </main>
+    <script type="module" src="./src/index.ts"></script>
 </body>
-
 </html>
