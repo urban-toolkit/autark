@@ -4,6 +4,8 @@ import type { PulseResolution } from './config';
 import type { PulseRecord } from './data';
 import { IndexLookup } from './selection';
 
+export type SimilarityCityScope = 'both' | 'same' | 'other';
+
 export interface SimilarityMatch {
     pulse: PulseRecord;
     distance: number;
@@ -77,13 +79,14 @@ export function computePulseDistance(
 }
 
 /**
- * Assigns each candidate to its nearest comparable map reference; references are omitted as candidates.
- * Incomparable candidates are excluded, never given distance 0.
+ * Assigns each candidate to its nearest comparable map reference matching `cityScope`; references are omitted as
+ * candidates. Incomparable candidates are excluded, never given distance 0.
  * Reference and candidate ties are broken by stable dataset-qualified pulse ID.
  */
 export function searchSimilarPulses(
     reference: PulseRecord | readonly PulseRecord[],
     candidates: readonly PulseRecord[],
+    cityScope: SimilarityCityScope = 'both',
 ): SimilaritySearchResult {
     const references: PulseRecord[] = [...(Array.isArray(reference) ? reference : [reference])]
         .sort((a, b) => a.id.localeCompare(b.id));
@@ -93,15 +96,19 @@ export function searchSimilarPulses(
 
     for (const candidate of candidates) {
         if (referenceIds.has(candidate.id)) continue;
+        let eligibleReferenceCount = 0;
         let closest: Omit<SimilarityMatch, 'matchOrder'> | undefined;
         for (const source of references) {
+            if (cityScope === 'same' && candidate.datasetId !== source.datasetId) continue;
+            if (cityScope === 'other' && candidate.datasetId === source.datasetId) continue;
+            eligibleReferenceCount += 1;
             const result = computePulseDistance(source, candidate);
             if (result && (!closest || result.distance < closest.distance)) {
                 closest = { pulse: candidate, referenceId: source.id, ...result };
             }
         }
         if (closest) rawMatches.push(closest);
-        else incomparableCount += 1;
+        else if (eligibleReferenceCount > 0) incomparableCount += 1;
     }
 
     rawMatches.sort((a, b) => {

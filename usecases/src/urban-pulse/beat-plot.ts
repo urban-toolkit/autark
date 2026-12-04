@@ -7,11 +7,91 @@ import type { AutkDatum, PlotDefinition } from '@urban-toolkit/autk-plot';
 import { DATASET_ACCENT_HEX, formatBinLabel, RESOLUTION_BIN_COUNT } from './config';
 import type { PulseResolution } from './config';
 import type { PulseRecord } from './data';
+import type { SimilaritySearchResult } from './similarity';
 
 export const URBAN_PULSE_BEAT_PLOT_TYPE = 'urban-pulse-beats';
 
 export type BeatState = 'sig' | 'max' | 'none' | 'missing';
 export type BeatType = 'function' | 'significant' | 'maxima';
+export type BeatSortOrder = 'rank' | 'similarity' | 'same-city' | 'other-city';
+
+function compareByRank(a: PulseRecord, b: PulseRecord): number {
+    return b.overallRank - a.overallRank || a.id.localeCompare(b.id);
+}
+
+/**
+ * Sorts visible beat pulses by overall rank or similarity order.
+ *
+ * When a similarity search is active and a similarity-based mode is chosen:
+ * - Multiple references group pulses by their assigned reference element first (in reference ID order).
+ * - Within each reference group, the reference pulse itself appears first, followed by matches ordered by
+ *   optional city preference (`same-city` or `other-city` relative to the assigned reference) and Euclidean distance.
+ * - Unmatched/incomparable pulses appear at the end in rank order.
+ */
+export function sortBeatPulses(
+    pulses: readonly PulseRecord[],
+    sortOrder: BeatSortOrder,
+    similarityResult?: SimilaritySearchResult,
+): PulseRecord[] {
+    if (sortOrder === 'rank' || !similarityResult || similarityResult.references.length === 0) {
+        return [...pulses].sort(compareByRank);
+    }
+
+    const referenceOrder = new Map<string, number>();
+    const referenceCity = new Map<string, string>();
+    similarityResult.references.forEach((ref, idx) => {
+        referenceOrder.set(ref.id, idx);
+        referenceCity.set(ref.id, ref.datasetId);
+    });
+
+    const matchByPulseId = new Map(similarityResult.matches.map((match) => [match.pulse.id, match]));
+
+    interface SortKey {
+        hasSimilarity: number;
+        refRank: number;
+        isReference: number;
+        cityBucket: number;
+        distance: number;
+    }
+
+    const keyFor = (pulse: PulseRecord): SortKey => {
+        const refIdx = referenceOrder.get(pulse.id);
+        if (refIdx !== undefined) {
+            return { hasSimilarity: 0, refRank: refIdx, isReference: 0, cityBucket: 0, distance: 0 };
+        }
+        const match = matchByPulseId.get(pulse.id);
+        if (!match) {
+            return { hasSimilarity: 1, refRank: Number.MAX_SAFE_INTEGER, isReference: 1, cityBucket: 2, distance: Number.POSITIVE_INFINITY };
+        }
+        const assignedRefRank = referenceOrder.get(match.referenceId) ?? Number.MAX_SAFE_INTEGER;
+        const sameCity = pulse.datasetId === referenceCity.get(match.referenceId);
+        const cityBucket = sortOrder === 'same-city'
+            ? (sameCity ? 0 : 1)
+            : sortOrder === 'other-city'
+                ? (sameCity ? 1 : 0)
+                : 0;
+        return {
+            hasSimilarity: 0,
+            refRank: assignedRefRank,
+            isReference: 1,
+            cityBucket,
+            distance: match.distance,
+        };
+    };
+
+    const keys = new Map(pulses.map((pulse) => [pulse.id, keyFor(pulse)]));
+
+    return [...pulses].sort((a, b) => {
+        const ka = keys.get(a.id)!;
+        const kb = keys.get(b.id)!;
+        return (ka.hasSimilarity - kb.hasSimilarity)
+            || (ka.refRank - kb.refRank)
+            || (ka.isReference - kb.isReference)
+            || (ka.cityBucket - kb.cityBucket)
+            || (ka.distance - kb.distance)
+            || compareByRank(a, b);
+    });
+}
 
 /** Show selected pulses only, then AND the active exact-state time filters without changing selection. */
 export function visibleBeatPulses(
@@ -19,8 +99,10 @@ export function visibleBeatPulses(
     selectedIds: ReadonlySet<string>,
     resolution: PulseResolution,
     filters: ReadonlyMap<number, BeatState>,
+    sortOrder: BeatSortOrder = 'rank',
+    similarityResult?: SimilaritySearchResult,
 ): PulseRecord[] {
-    return pulses.filter(pulse => {
+    const filtered = pulses.filter(pulse => {
         if (!selectedIds.has(pulse.id)) return false;
         const beats = pulse.beats[resolution];
         return [...filters].every(([bin, expected]) => {
@@ -28,7 +110,8 @@ export function visibleBeatPulses(
             const actual = beats.sigMaxTime[bin] === 1 ? 'sig' : beats.maxTime[bin] === 1 ? 'max' : 'none';
             return actual === expected;
         });
-    }).sort((a, b) => b.overallRank - a.overallRank || a.id.localeCompare(b.id));
+    });
+    return sortBeatPulses(filtered, sortOrder, similarityResult);
 }
 
 export interface BeatRowMeta {

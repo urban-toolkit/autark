@@ -7,8 +7,9 @@ import type { PulseResolution } from './config';
 import type { UrbanPulseApp, UrbanPulseStateSnapshot } from './app';
 import { UrbanPulsePlots } from './plot';
 import { formatComparisonScope } from './similarity';
+import type { SimilarityCityScope } from './similarity';
 import { visibleBeatPulses } from './beat-plot';
-import type { BeatState, BeatType } from './beat-plot';
+import type { BeatSortOrder, BeatState, BeatType } from './beat-plot';
 
 function byId<T extends HTMLElement>(id: string): T {
     const el = document.getElementById(id);
@@ -52,11 +53,13 @@ export function initUi(app: UrbanPulseApp): () => void {
     const beatScaleToggle = byId<HTMLInputElement>('beatRawToggle');
     const beatSummary = byId<HTMLElement>('beatSummary');
     const beatTypeSelect = byId<HTMLSelectElement>('beatType');
+    const beatSortSelect = byId<HTMLSelectElement>('beatSort');
     const beatFilters = byId<HTMLElement>('beatFilters');
     const clearBeatFilters = byId<HTMLButtonElement>('clearBeatFilters');
     const filtersByResolution = new Map<PulseResolution, Map<number, BeatState>>();
 
     const similarityScope = byId<HTMLElement>('similarityScope');
+    const similarityCityScopeSelect = byId<HTMLSelectElement>('similarityCityScope');
     const similarityPlotHost = byId<HTMLElement>('similarityPlotHost');
 
     const pulseList = byId<HTMLElement>('pulseList');
@@ -195,12 +198,18 @@ export function initUi(app: UrbanPulseApp): () => void {
     window.addEventListener('keydown', onKeyDown);
 
     const onBeatTypeChange = (): void => { if (latestState) renderPlots(latestState); };
+    const onBeatSortChange = (): void => { if (latestState) renderPlots(latestState); };
+    const onSimilarityCityScopeChange = (): void => {
+        app.setSimilarityCityScope?.(similarityCityScopeSelect.value as SimilarityCityScope);
+    };
     const onClearBeatFilters = (): void => {
         if (!latestState) return;
         filtersByResolution.delete(latestState.resolution);
         renderPlots(latestState);
     };
     beatTypeSelect.addEventListener('change', onBeatTypeChange);
+    beatSortSelect.addEventListener('change', onBeatSortChange);
+    similarityCityScopeSelect.addEventListener('change', onSimilarityCityScopeChange);
     clearBeatFilters.addEventListener('click', onClearBeatFilters);
 
     const renderPlots = (state: UrbanPulseStateSnapshot): void => {
@@ -220,7 +229,8 @@ export function initUi(app: UrbanPulseApp): () => void {
 
         // 2. Full-width paper-faithful Pulse Beats for the active resolution.
         const filters = filtersByResolution.get(state.resolution) ?? new Map<number, BeatState>();
-        const beatPulses = visibleBeatPulses(state.allPulses, state.selectedPulseIds, state.resolution, filters);
+        const beatSort = beatSortSelect.value as BeatSortOrder;
+        const beatPulses = visibleBeatPulses(state.allPulses, state.selectedPulseIds, state.resolution, filters, beatSort, state.similarityResult);
         const beatType = beatTypeSelect.value as BeatType;
         const distanceByPulseId = new Map(state.similarityResult?.matches.map(match => [match.pulse.id, match.distance]));
         beatFilters.replaceChildren();
@@ -262,6 +272,7 @@ export function initUi(app: UrbanPulseApp): () => void {
             state.useRawBeatValues ? 'raw' : 'norm',
             selectionSignature(state.searchReferenceIds),
             beatType,
+            beatSort,
             [...filters].map(([bin, value]) => `${bin}:${value}`).join(','),
         ].join('|');
 
@@ -288,7 +299,8 @@ export function initUi(app: UrbanPulseApp): () => void {
 
         // 3. Similarity scatterplot.
         const sim = state.similarityResult;
-        const simKey = `${selectionSignature(state.searchReferenceIds)}:${state.overviewFilterActive}:${selectionSignature(state.overviewPulseIds)}:${sim?.matches.map(match => `${match.pulse.id}:${match.referenceId}`).join(',') ?? ''}`;
+        const cityScope = state.similarityCityScope ?? 'both';
+        const simKey = `${selectionSignature(state.searchReferenceIds)}:${cityScope}:${state.overviewFilterActive}:${selectionSignature(state.overviewPulseIds)}:${sim?.matches.map(match => `${match.pulse.id}:${match.referenceId}`).join(',') ?? ''}`;
         if (simPanel && !simPanel.hidden && simKey !== lastSimilarityKey) {
             plots.renderSimilarityPlot(sim, state.selectedPulseIds);
             lastSimilarityKey = simKey;
@@ -430,13 +442,22 @@ export function initUi(app: UrbanPulseApp): () => void {
         overlaySummary.textContent = summaryParts.join(' · ');
 
         const sim = state.similarityResult;
+        const cityScope = state.similarityCityScope ?? 'both';
+        similarityCityScopeSelect.value = cityScope;
+        const cityScopeLabels: Record<SimilarityCityScope, string> = {
+            both: 'Both cities',
+            same: 'Same city',
+            other: 'Other city',
+        };
         if (!sim) {
-            similarityScope.textContent = 'Draw a selection on a map to search for similar pulses in both cities.';
+            similarityScope.textContent = 'Draw a selection on a map to search for similar pulses.';
         } else if (sim.matches.length === 0) {
-            similarityScope.textContent = 'No comparable pulses (no common complete resolutions).';
+            similarityScope.textContent = sim.incomparableCount > 0
+                ? 'No comparable pulses (no common complete resolutions).'
+                : `No matching pulses in ${cityScopeLabels[cityScope].toLowerCase()}.`;
         } else {
             const excludedNote = sim.incomparableCount > 0 ? ` · ${sim.incomparableCount} excluded` : '';
-            similarityScope.textContent = `${sim.references.length} map reference${sim.references.length === 1 ? '' : 's'} · Both cities · ${formatComparisonScope(sim.comparedResolutions)}${excludedNote}`;
+            similarityScope.textContent = `${sim.references.length} map reference${sim.references.length === 1 ? '' : 's'} · ${cityScopeLabels[cityScope]} · ${formatComparisonScope(sim.comparedResolutions)}${excludedNote}`;
         }
 
         const selectedCount = state.selectedPulseIds.size;
@@ -524,6 +545,8 @@ export function initUi(app: UrbanPulseApp): () => void {
         clearSelectionBtn.removeEventListener('click', onClearSelection);
         beatScaleToggle.removeEventListener('change', onBeatRawToggle);
         beatTypeSelect.removeEventListener('change', onBeatTypeChange);
+        beatSortSelect.removeEventListener('change', onBeatSortChange);
+        similarityCityScopeSelect.removeEventListener('change', onSimilarityCityScopeChange);
         clearBeatFilters.removeEventListener('click', onClearBeatFilters);
         window.removeEventListener('keydown', onKeyDown);
     };

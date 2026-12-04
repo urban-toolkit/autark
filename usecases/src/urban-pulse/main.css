@@ -44,6 +44,7 @@ a { color: var(--accent); }
 }
 .masthead h1 { font-size: 1.12rem; letter-spacing: -0.035em; }
 .masthead-subtitle { color: var(--muted); font-size: var(--font-caption); }
+.dataset-notice { margin-left: auto; color: #795200; font-size: var(--font-caption); text-align: right; }
 .city-key { display: inline-flex; align-items: center; gap: 0.65rem; margin-left: 0.5rem; }
 .city-dot { display: inline-flex; align-items: center; gap: 0.3rem; font-size: var(--font-caption); font-weight: 600; }
 .city-dot::before, .city-swatch {
@@ -308,7 +309,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .plot-host { width: 100%; min-height: 0; }
 
 /* Similarity view */
-.similarity-header { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.similarity-header { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
 
 /* Beats section */
 .beat-filter-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
@@ -336,6 +337,14 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
+}
+.up-beat-row {
+    transition: fill 120ms ease, stroke 120ms ease;
+}
+.up-beat-row[data-hovered="true"] {
+    fill: rgba(244, 162, 97, 0.14);
+    stroke: #f4a261;
+    stroke-width: 1.5;
 }
 .beat-legend {
     display: inline-flex;

@@ -1,0 +1,275 @@
+{
+  "method": "Simple random sampling without replacement independently in each city; equal probability for every eligible photo in that city. Seeds 2006 for NYC and 2007 for SF. 95% target per city, rounded to nearest integer, subject to the per-city sample size limit.",
+  "capture_timezone": "Local city time assumed; ambiguous times use fold=0, nonexistent local times omitted.",
+  "source": "https://huggingface.co/datasets/mehdidc/yfcc15m",
+  "source_revision": "7ef74d0624efc36c16fe3b82aa5438f7c7260706",
+  "period": {
+    "start": "2012-01-01",
+    "end": "2014-07-31"
+  },
+  "fraction": 0.95,
+  "max_events_per_city": 20000,
+  "random_seeds": {
+    "nyc": 2006,
+    "sf": 2007
+  },
+  "python_version": "3.9.6",
+  "areas": {
+    "nyc": [
+      40.6746,
+      40.8941,
+      -74.0492,
+      -73.8769,
+      "America/New_York"
+    ],
+    "sf": [
+      37.6542,
+      37.8361,
+      -122.534,
+      -122.344,
+      "America/Los_Angeles"
+    ]
+  },
+  "records_read": 14829396,
+  "exclusions": {
+    "invalid": 1423771,
+    "nyc_excluded_coordinate": 68134
+  },
+  "cities": {
+    "nyc": {
+      "population_events": 62017,
+      "sample_events": 20000,
+      "full_month_counts": [
+        4726,
+        4137,
+        6731,
+        7873,
+        5787,
+        6057,
+        3933,
+        3388,
+        4724,
+        6026,
+        4632,
+        4003
+      ],
+      "sample_month_counts": [
+        1513,
+        1379,
+        2177,
+        2513,
+        1838,
+        1985,
+        1294,
+        1095,
+        1514,
+        1927,
+        1483,
+        1282
+      ],
+      "total_variation_distance": {
+        "month": 0.005542681845300483,
+        "hour": 0.009767767708854033,
+        "weekday": 0.0036980021606978636,
+        "grid_8x8": 0.01339376461292872,
+        "month_grid": 0.04199242304529406
+      },
+      "grid_definition": "8 equal longitude bins by 8 equal latitude bins within the analysis bounds",
+      "pulse_count": 1,
+      "full_year_month_counts": {
+        "2012-01": 2081,
+        "2012-02": 2340,
+        "2012-03": 2460,
+        "2012-04": 3535,
+        "2012-05": 3847,
+        "2012-06": 3847,
+        "2012-07": 2751,
+        "2012-08": 2126,
+        "2012-09": 2985,
+        "2012-10": 4123,
+        "2012-11": 2818,
+        "2012-12": 2326,
+        "2013-01": 1347,
+        "2013-02": 1267,
+        "2013-03": 2840,
+        "2013-04": 2383,
+        "2013-05": 1940,
+        "2013-06": 2210,
+        "2013-07": 1182,
+        "2013-08": 1262,
+        "2013-09": 1739,
+        "2013-10": 1903,
+        "2013-11": 1814,
+        "2013-12": 1677,
+        "2014-01": 1298,
+        "2014-02": 530,
+        "2014-03": 1431,
+        "2014-04": 1955
+      },
+      "original_population_events": 130151
+    },
+    "sf": {
+      "population_events": 37281,
+      "sample_events": 20000,
+      "full_month_counts": [
+        3664,
+        4439,
+        2754,
+        3819,
+        2999,
+        2684,
+        2185,
+        2412,
+        3426,
+        4511,
+        2445,
+        1943
+      ],
+      "sample_month_counts": [
+        1989,
+        2364,
+        1507,
+        2061,
+        1595,
+        1431,
+        1170,
+        1309,
+        1820,
+        2433,
+        1320,
+        1001
+      ],
+      "total_variation_distance": {
+        "month": 0.005078912851050124,
+        "hour": 0.007512319948499243,
+        "weekday": 0.0033200517689975922,
+        "grid_8x8": 0.009379248142485445,
+        "month_grid": 0.029730621496204503
+      },
+      "grid_definition": "8 equal longitude bins by 8 equal latitude bins within the analysis bounds",
+      "pulse_count": 1,
+      "full_year_month_counts": {
+        "2012-01": 1607,
+        "2012-02": 1710,
+        "2012-03": 827,
+        "2012-04": 1615,
+        "2012-05": 2116,
+        "2012-06": 1128,
+        "2012-07": 1024,
+        "2012-08": 1126,
+        "2012-09": 1044,
+        "2012-10": 3103,
+        "2012-11": 1412,
+        "2012-12": 1463,
+        "2013-01": 1632,
+        "2013-02": 2333,
+        "2013-03": 1414,
+        "2013-04": 1909,
+        "2013-05": 883,
+        "2013-06": 1556,
+        "2013-07": 1161,
+        "2013-08": 1286,
+        "2013-09": 2382,
+        "2013-10": 1408,
+        "2013-11": 1033,
+        "2013-12": 480,
+        "2014-01": 425,
+        "2014-02": 396,
+        "2014-03": 513,
+        "2014-04": 295
+      }
+    }
+  },
+  "source_selection": "YFCC15M is a YFCC100M subset filtered for English natural-language titles or descriptions, not a random sample of all Flickr photos.",
+  "source_selection_reference": "https://github.com/openai/CLIP/blob/main/data/yfcc100m.md",
+  "requested_period": "2012-01-01 through 2014-07-31",
+  "coverage_limitation": "No eligible city photos in source were captured after 2014-04-30. The requested May\u2013July 2014 is missing.",
+  "distance_definition": "Total variation distance is half the sum of absolute differences between sample and eligible population proportions after coordinate exclusion.",
+  "excluded_nyc_coordinate": [
+    40.683166,
+    -73.97375
+  ],
+  "legacy_pulse_validation": {
+    "nyc": {
+      "python_features": 135,
+      "reference_features": 135,
+      "numeric_comparisons": 25917,
+      "max_absolute_error": 7.62939453125e-06,
+      "tolerance": 1e-05,
+      "errors": []
+    },
+    "sf": {
+      "python_features": 129,
+      "reference_features": 129,
+      "numeric_comparisons": 24793,
+      "max_absolute_error": 1.1970568847274876e-07,
+      "tolerance": 1e-05,
+      "errors": []
+    }
+  },
+  "maxima_selection": {
+    "local": "Simplified maxima plus positive local maxima at pulse vertices in the unsimplified density mesh.",
+    "significant": "Up to ten of those maxima per bin in the original ordering.",
+    "carry_over_caps": false,
+    "maxima_flag_counts": {
+      "nyc": {
+        "hour": {
+          "before": 300,
+          "after": 474
+        },
+        "dayOfWeek": {
+          "before": 95,
+          "after": 228
+        },
+        "month": {
+          "before": 158,
+          "after": 276
+        }
+      },
+      "sf": {
+        "hour": {
+          "before": 275,
+          "after": 461
+        },
+        "dayOfWeek": {
+          "before": 79,
+          "after": 208
+        },
+        "month": {
+          "before": 130,
+          "after": 246
+        }
+      }
+    },
+    "unsimplified_peak_flag_counts": {
+      "nyc": {
+        "hour": {
+          "before": 474,
+          "after": 629
+        },
+        "dayOfWeek": {
+          "before": 228,
+          "after": 269
+        },
+        "month": {
+          "before": 276,
+          "after": 340
+        }
+      },
+      "sf": {
+        "hour": {
+          "before": 461,
+          "after": 562
+        },
+        "dayOfWeek": {
+          "before": 208,
+          "after": 255
+        },
+        "month": {
+          "before": 246,
+          "after": 308
+        }
+      }
+    }
+  }
+}

@@ -118,6 +118,32 @@ describe('Urban Pulse single-reference similarity search', () => {
         expect(sources.every(feature => feature.properties?.distance === 0)).toBe(true);
     });
 
+    it('filters candidate matches by city scope (both, same, other) without inflating incomparableCount', () => {
+        const beats = (value: number) => ({ fn: new Array(7).fill(value), maxTime: new Array(7).fill(1), sigMaxTime: new Array(7).fill(0) });
+        const nycRef = makePulse('nyc:ref', beats(0));
+        const sfRef = makePulse('sf:ref', beats(1));
+        const nycCand = makePulse('nyc:c1', beats(0.9));
+        const sfCand = makePulse('sf:c1', beats(0.1));
+        const all = [nycRef, sfRef, nycCand, sfCand];
+
+        // Single reference (NYC)
+        expect(searchSimilarPulses(nycRef, all, 'both').matches.map(m => m.pulse.id)).toEqual(['sf:c1', 'nyc:c1', 'sf:ref']);
+        const singleSame = searchSimilarPulses(nycRef, all, 'same');
+        expect(singleSame.matches.map(m => m.pulse.id)).toEqual(['nyc:c1']);
+        expect(singleSame.incomparableCount).toBe(0);
+        const singleOther = searchSimilarPulses(nycRef, all, 'other');
+        expect(singleOther.matches.map(m => m.pulse.id)).toEqual(['sf:c1', 'sf:ref']);
+        expect(singleOther.incomparableCount).toBe(0);
+
+        // Multi-city references (NYC + SF)
+        const multiSame = searchSimilarPulses([nycRef, sfRef], all, 'same');
+        expect(multiSame.matches.find(m => m.pulse.id === nycCand.id)?.referenceId).toBe(nycRef.id);
+        expect(multiSame.matches.find(m => m.pulse.id === sfCand.id)?.referenceId).toBe(sfRef.id);
+        const multiOther = searchSimilarPulses([nycRef, sfRef], all, 'other');
+        expect(multiOther.matches.find(m => m.pulse.id === nycCand.id)?.referenceId).toBe(sfRef.id);
+        expect(multiOther.matches.find(m => m.pulse.id === sfCand.id)?.referenceId).toBe(nycRef.id);
+    });
+
     it('keeps reference selection out of Similarity Search and gives its plot an unsplit host', () => {
         const html = fs.readFileSync(path.resolve(__dirname, '../src/urban-pulse/main.html'), 'utf8');
         expect(html).not.toContain('referencePulseSelect');

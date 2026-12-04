@@ -25,7 +25,7 @@ import { UrbanPulseMap } from './map';
 import type { MapAdapter } from './map';
 import { IndexLookup, replaceDatasetSelection } from './selection';
 import { searchSimilarPulses } from './similarity';
-import type { SimilaritySearchResult } from './similarity';
+import type { SimilarityCityScope, SimilaritySearchResult } from './similarity';
 
 export interface ViewOverlaySnapshot {
     datasetId: string;
@@ -72,6 +72,7 @@ export interface UrbanPulseStateSnapshot {
     hoveredPulseId: string | undefined;
     searchReferenceIds: Set<string>;
     useRawBeatValues: boolean;
+    similarityCityScope?: SimilarityCityScope;
     similarityResult: SimilaritySearchResult | undefined;
     allPulses: PulseRecord[];
     datasetLabels: Map<string, string>;
@@ -109,6 +110,7 @@ export class UrbanPulseApp {
     private hoveredPulseId: string | undefined;
     private searchReferenceIds = new Set<string>();
     private useRawBeatValues = false;
+    private similarityCityScope: SimilarityCityScope = 'both';
     private readonly listeners = new Set<UrbanPulseListener>();
     private readonly hoverListeners = new Set<UrbanPulseHoverListener>();
     private disposed = false;
@@ -280,6 +282,7 @@ export class UrbanPulseApp {
             hoveredPulseId: this.hoveredPulseId,
             searchReferenceIds: new Set(this.searchReferenceIds),
             useRawBeatValues: this.useRawBeatValues,
+            similarityCityScope: this.similarityCityScope,
             similarityResult,
             allPulses,
             datasetLabels,
@@ -403,6 +406,18 @@ export class UrbanPulseApp {
         this.emit();
     }
 
+    public setSimilarityCityScope(scope: SimilarityCityScope): void {
+        if (this.similarityCityScope === scope) return;
+        this.similarityCityScope = scope;
+        if (this.similarityFilterActive) {
+            this.similarityFilterActive = false;
+            this.selectedPulseIds = this.overviewFilterActive ? new Set(this.overviewPulseIds) : new Set();
+            this.selectionSource = 'ui';
+            this.syncMapVisibility();
+        }
+        this.emit();
+    }
+
     public retryOverlay(datasetId: string): void {
         if (this.disposed) return;
         const view = this.views.find((v) => v.dataset.id === datasetId);
@@ -450,7 +465,7 @@ export class UrbanPulseApp {
         if (references.length === 0) return undefined;
         const candidates = this.views.flatMap(view => view.pulses)
             .filter(pulse => !this.overviewFilterActive || this.overviewPulseIds.has(pulse.id));
-        return searchSimilarPulses(references, candidates);
+        return searchSimilarPulses(references, candidates, this.similarityCityScope);
     }
 
     private getAvailableResolutions(): PulseResolution[] {

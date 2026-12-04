@@ -1,0 +1,137 @@
+{
+  "method": "Simple random sampling without replacement independently in each city; equal probability for every eligible photo in that city. Seeds 2006 for NYC and 2007 for SF. 95% target per city, rounded to nearest integer.",
+  "capture_timezone": "Local city time assumed; ambiguous times use fold=0, nonexistent local times omitted.",
+  "source": "https://huggingface.co/datasets/mehdidc/yfcc15m",
+  "source_revision": "7ef74d0624efc36c16fe3b82aa5438f7c7260706",
+  "year": 2006,
+  "fraction": 0.95,
+  "random_seeds": {
+    "nyc": 2006,
+    "sf": 2007
+  },
+  "python_version": "3.9.6",
+  "areas": {
+    "nyc": [
+      40.6746,
+      40.8941,
+      -74.0492,
+      -73.8769,
+      "America/New_York"
+    ],
+    "sf": [
+      37.6542,
+      37.8361,
+      -122.534,
+      -122.344,
+      "America/Los_Angeles"
+    ]
+  },
+  "records_read": 14829396,
+  "exclusions": {
+    "invalid": 370670,
+    "nyc_nonexistent": 2
+  },
+  "cities": {
+    "nyc": {
+      "population_events": 15959,
+      "sample_events": 15161,
+      "full_month_counts": [
+        793,
+        530,
+        646,
+        1114,
+        1341,
+        1312,
+        1775,
+        1516,
+        1736,
+        1579,
+        1686,
+        1931
+      ],
+      "sample_month_counts": [
+        754,
+        496,
+        598,
+        1061,
+        1288,
+        1236,
+        1696,
+        1445,
+        1643,
+        1508,
+        1614,
+        1822
+      ],
+      "total_variation_distance": {
+        "month": 0.0034450706556486375,
+        "hour": 0.0029070849833980586,
+        "weekday": 0.0009454467492446966,
+        "grid_8x8": 0.004124454873002749,
+        "month_grid": 0.01123781593241461
+      },
+      "grid_definition": "8 equal longitude bins by 8 equal latitude bins within the analysis bounds"
+    },
+    "sf": {
+      "population_events": 11666,
+      "sample_events": 11083,
+      "full_month_counts": [
+        460,
+        576,
+        563,
+        550,
+        902,
+        947,
+        1324,
+        1650,
+        1253,
+        1499,
+        1086,
+        856
+      ],
+      "sample_month_counts": [
+        444,
+        540,
+        526,
+        530,
+        855,
+        904,
+        1261,
+        1570,
+        1186,
+        1424,
+        1035,
+        808
+      ],
+      "total_variation_distance": {
+        "month": 0.0024988963548719482,
+        "hour": 0.004829069079143613,
+        "weekday": 0.0018581332733069514,
+        "grid_8x8": 0.004231316408294565,
+        "month_grid": 0.012061330355238147
+      },
+      "grid_definition": "8 equal longitude bins by 8 equal latitude bins within the analysis bounds"
+    }
+  },
+  "source_full_size_bytes": 9976506589,
+  "population_definition": "All eligible geotagged 2006 photographs within each bounding box in the complete YFCC15M source revision, excluding invalid or nonexistent inferred local times; not all Flickr photos.",
+  "distance_definition": "Total variation distance is half the sum of absolute differences between sample and population proportions; zero means equal distributions for the specified bins.",
+  "pulse_validation": {
+    "nyc": {
+      "python_features": 131,
+      "reference_features": 131,
+      "numeric_comparisons": 25151,
+      "max_absolute_error": 4.7660864233023403e-07,
+      "tolerance": 1e-05,
+      "errors": []
+    },
+    "sf": {
+      "python_features": 127,
+      "reference_features": 127,
+      "numeric_comparisons": 24369,
+      "max_absolute_error": 9.534160163582328e-07,
+      "tolerance": 1e-05,
+      "errors": []
+    }
+  }
+}

@@ -19,6 +19,7 @@
     <header class="masthead">
         <h1>Urban Pulse</h1>
         <span class="masthead-subtitle">Cross-city pulse monitor</span>
+        <span class="dataset-notice">Flickr sample: Jan 2012–Apr 2014. NYC excludes one repeated coordinate; May–Jul 2014 data are unavailable.</span>
     </header>
 
     <main id="app">
@@ -131,6 +132,11 @@
                 <div id="similarityPanel" role="tabpanel" class="card-body explorer-panel" hidden>
                     <div class="similarity-header">
                         <span id="similarityScope" class="chart-note"></span>
+                        <select id="similarityCityScope" aria-label="Similarity candidate cities">
+                            <option value="both">Both cities</option>
+                            <option value="same">Same city</option>
+                            <option value="other">Other city</option>
+                        </select>
                     </div>
                     <div id="similarityPlotHost" class="plot-host"></div>
                 </div>
@@ -153,6 +159,12 @@
                             <option value="maxima">Maxima beats</option>
                         </select>
                         <button id="clearBeatFilters" type="button" disabled>Reset filters</button>
+                        <select id="beatSort" aria-label="Sort beats">
+                            <option value="rank">Sort: Rank</option>
+                            <option value="similarity">Sort: Similarity</option>
+                            <option value="same-city">Sort: Same city → similarity</option>
+                            <option value="other-city">Sort: Other city → similarity</option>
+                        </select>
                         <label class="basemap-toggle" title="Show original activity values instead of normalized values. Applies to Function beats only."><input id="beatRawToggle" type="checkbox" /> Original values</label>
                     </div>
                     <span class="beat-legend" aria-label="Beat circle legend">

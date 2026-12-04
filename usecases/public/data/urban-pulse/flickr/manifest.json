@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "heatmap": {
+    "rows": 64,
+    "columns": 64,
+    "nearDistanceMeters": 650,
+    "smoothingSigma": 1.2,
+    "maxCountDomain": 30
+  },
+  "datasets": [
+    {
+      "id": "nyc",
+      "label": "New York City",
+      "shortLabel": "NYC",
+      "timeZone": "America/New_York",
+      "bounds": [
+        -74.0492,
+        40.6746,
+        -73.8769,
+        40.8941
+      ],
+      "coverage": {
+        "start": "2006-01-01",
+        "end": "2006-12-31",
+        "resolutions": [
+          "hour",
+          "dayOfWeek",
+          "month"
+        ]
+      },
+      "pulseFile": "flickr/nyc-features.json",
+      "eventsFile": "flickr/nyc-events.csv"
+    },
+    {
+      "id": "sf",
+      "label": "San Francisco",
+      "shortLabel": "SF",
+      "timeZone": "America/Los_Angeles",
+      "bounds": [
+        -122.534,
+        37.6542,
+        -122.344,
+        37.8361
+      ],
+      "coverage": {
+        "start": "2006-01-01",
+        "end": "2006-12-31",
+        "resolutions": [
+          "hour",
+          "dayOfWeek",
+          "month"
+        ]
+      },
+      "pulseFile": "flickr/sf-features.json",
+      "eventsFile": "flickr/sf-events.csv"
+    }
+  ]
+}

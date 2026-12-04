@@ -63,6 +63,8 @@ export class UrbanPulsePlots {
 
     private beatPlot?: AutkPlot;
     private beatRowsMeta: BeatRowMeta[] = [];
+    private beatHoverCleanup?: () => void;
+    private hoveredBeatPulseId?: string;
 
     private similarityPlot?: AutkPlot;
     private similarityLookup = new IndexLookup([]);
@@ -154,6 +156,9 @@ export class UrbanPulsePlots {
         },
     ): { hasRawValues: boolean } {
         const host = this.hosts.beatHost;
+        this.beatHoverCleanup?.();
+        this.beatHoverCleanup = undefined;
+        this.hoveredBeatPulseId = undefined;
         this.beatPlot?.destroy();
         this.beatPlot = undefined;
         host.replaceChildren();
@@ -183,7 +188,7 @@ export class UrbanPulsePlots {
             width,
             height,
             margins: { top: 8, right: 10, bottom: 8, left: 6 },
-            events: [PlotEvent.CLICK, PlotEvent.HOVER],
+            events: [PlotEvent.CLICK],
         });
 
         this.beatPlot.events.on(PlotEvent.CLICK, ({ selection }) => {
@@ -195,14 +200,56 @@ export class UrbanPulsePlots {
             }
         });
 
-        this.beatPlot.events.on(PlotEvent.HOVER, ({ selection }) => {
-            if (this.suppressingHover) return;
-            const firstIdx = selection[0];
-            const meta = firstIdx !== undefined ? this.beatRowsMeta[firstIdx] : undefined;
-            this.callbacks.onHover(meta?.pulseId, 'beat');
-        });
+        const updateBeatHover = (nextPulseId: string | undefined): void => {
+            if (nextPulseId === this.hoveredBeatPulseId) return;
+            this.hoveredBeatPulseId = nextPulseId;
+            this.setBeatRowHover(nextPulseId);
+            if (!this.suppressingHover) {
+                this.callbacks.onHover(nextPulseId, 'beat');
+            }
+        };
+
+        const onPointerMove = (event: PointerEvent): void => {
+            const rows = host.querySelectorAll<SVGElement>('.up-beat-row');
+            let hitPulseId: string | undefined;
+            for (const row of rows) {
+                const rect = row.getBoundingClientRect();
+                if (
+                    event.clientX >= rect.left
+                    && event.clientX <= rect.right
+                    && event.clientY >= rect.top
+                    && event.clientY <= rect.bottom
+                ) {
+                    hitPulseId = row.dataset.pulseId;
+                    break;
+                }
+            }
+            updateBeatHover(hitPulseId);
+        };
+
+        const onPointerLeave = (): void => {
+            updateBeatHover(undefined);
+        };
+
+        host.addEventListener('pointermove', onPointerMove);
+        host.addEventListener('pointerleave', onPointerLeave);
+        this.beatHoverCleanup = () => {
+            host.removeEventListener('pointermove', onPointerMove);
+            host.removeEventListener('pointerleave', onPointerLeave);
+        };
 
         return { hasRawValues };
+    }
+
+    private setBeatRowHover(pulseId: string | undefined): void {
+        const rows = this.hosts.beatHost.querySelectorAll<SVGElement>('.up-beat-row');
+        for (const row of rows) {
+            if (pulseId && row.dataset.pulseId === pulseId) {
+                row.dataset.hovered = 'true';
+            } else {
+                delete row.dataset.hovered;
+            }
+        }
     }
 
     public renderSimilarityPlot(
@@ -297,6 +344,10 @@ export class UrbanPulsePlots {
             if (source !== 'similarity') {
                 this.similarityPlot?.setHover(this.similarityLookup.idsToIndices(ids));
             }
+            if (source !== 'beat') {
+                this.hoveredBeatPulseId = pulseId;
+                this.setBeatRowHover(pulseId);
+            }
         } finally {
             this.suppressingHover = false;
         }
@@ -307,6 +358,8 @@ export class UrbanPulsePlots {
         this.rankPlots.clear();
         this.rankDataKeys.clear();
         this.rankLookups.clear();
+        this.beatHoverCleanup?.();
+        this.beatHoverCleanup = undefined;
         this.beatPlot?.destroy();
         this.similarityPlot?.destroy();
     }

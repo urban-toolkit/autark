@@ -40,9 +40,11 @@ describe('Urban Pulse beat controls', () => {
             datasetLabels: new Map([['nyc', 'NYC'], ['sf', 'SF']]), views: [],
         };
         let render!: (snapshot: UrbanPulseStateSnapshot) => void;
+        const hoveredCalls: Array<[string | undefined, InteractionSource | undefined]> = [];
         const app = {
             subscribe(callback: typeof render) { render = callback; callback(state); return () => {}; },
             subscribeHover() { return () => {}; },
+            setHoveredPulse(pulseId: string | undefined, source?: InteractionSource) { hoveredCalls.push([pulseId, source]); },
             setSelection(ids: string[], source: InteractionSource, brushActive?: boolean) {
                 if (source.startsWith('rank:')) {
                     state.overviewPulseIds = new Set(ids);
@@ -89,6 +91,18 @@ describe('Urban Pulse beat controls', () => {
         state.selectedPulseIds = new Set([pulses[0].id, pulses[4].id]);
         render(state);
         expect(count()).toBe(2);
+
+        // Hover triggers on the beat row container rather than individual circles.
+        const firstBeatRow = document.querySelector<SVGElement>('#beatPlotHost .up-beat-row')!;
+        const rowRect = firstBeatRow.getBoundingClientRect();
+        document.getElementById('beatPlotHost')!.dispatchEvent(new PointerEvent('pointermove', {
+            bubbles: true, clientX: rowRect.left + 10, clientY: rowRect.top + 10,
+        }));
+        expect(firstBeatRow.dataset.hovered).toBe('true');
+        expect(hoveredCalls.at(-1)).toEqual([firstBeatRow.dataset.pulseId, 'beat']);
+        document.getElementById('beatPlotHost')!.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }));
+        expect(firstBeatRow.dataset.hovered).toBeUndefined();
+        expect(hoveredCalls.at(-1)).toEqual([undefined, 'beat']);
         const type = document.querySelector<HTMLSelectElement>('#beatType')!;
         const controls = document.querySelector<HTMLElement>('.beats-controls')!;
         expect(controls.contains(type)).toBe(true);
@@ -117,6 +131,23 @@ describe('Urban Pulse beat controls', () => {
         expect(document.querySelector('#similarityPlotHost')?.textContent).toContain(pulses[1].id);
         expect(document.querySelector('#similarityPlotHost')?.textContent).toContain(pulses[5].id);
         expect(count()).toBe(2); // Similarity mode does not add unselected references or top matches.
+
+        // Sorting selected beats by similarity / city groups by reference first.
+        const beatSort = document.querySelector<HTMLSelectElement>('#beatSort')!;
+        expect(controls.contains(beatSort)).toBe(true);
+        state.selectedPulseIds = new Set(pulses.map(pulse => pulse.id));
+        render(state);
+        const rowIds = () => Array.from(document.querySelectorAll<SVGElement>('#beatPlotHost .up-beat-row'), el => el.dataset.pulseId);
+        beatSort.value = 'same-city';
+        beatSort.dispatchEvent(new Event('change'));
+        expect(rowIds()[0]).toBe(pulses[1].id);
+        beatSort.value = 'other-city';
+        beatSort.dispatchEvent(new Event('change'));
+        expect(rowIds()[0]).toBe(pulses[1].id);
+        beatSort.value = 'rank';
+        beatSort.dispatchEvent(new Event('change'));
+        state.selectedPulseIds = new Set([pulses[0].id, pulses[4].id]);
+        render(state);
         for (const [panelId, hostId] of [['similarityPanel', 'similarityPlotHost'], ['rankPanel', 'rankHostHour'], ['rankPanel', 'rankHostDay'], ['rankPanel', 'rankHostMonth']]) {
             document.querySelector<HTMLButtonElement>(`[data-panel="${panelId}"]`)!.click();
             const host = document.getElementById(hostId)!;
