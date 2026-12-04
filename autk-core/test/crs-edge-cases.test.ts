@@ -1,6 +1,6 @@
 import proj4 from 'proj4';
 import { describe, expect, it } from 'vitest';
-import { crsScaleAt, crsToLonLat, lonLatToCrs, registerCrs, WEB_MERCATOR_MAX_LAT } from '../src/crs';
+import { crsScaleAt, crsToLonLat, isSupportedCrs, lonLatToCrs, registerCrs, WEB_MERCATOR_MAX_LAT } from '../src/crs';
 
 describe('CRS edge cases (R15)', () => {
     it('treats re-registering EPSG:3395 with its built-in definition as idempotent', () => {
@@ -22,6 +22,30 @@ describe('CRS edge cases (R15)', () => {
         expect(() => registerCrs('AUTK:TEST_WKT_WGS84', wkt)).not.toThrow();
         expect(() => registerCrs('AUTK:TEST_WKT_WGS84', wkt)).not.toThrow();
         expect(() => registerCrs('AUTK:TEST_WKT_WGS84', '+proj=longlat')).toThrow(/Cannot redefine/);
+    });
+
+    it('defines a CRS in its own proj4 when another loaded copy of autk-core already recorded it', () => {
+        // A page can load autk-core twice, each copy bundled with its own proj4: two widget bundles, for example.
+        // The copies share the record of registered definitions, but not proj4's definitions.
+        const def = '+proj=utm +zone=23 +south +datum=WGS84 +units=m +no_defs';
+        const shared = (globalThis as unknown as Record<symbol, Map<string, string>>)[
+            Symbol.for('@urban-toolkit/autk-core/registered-crs-definitions')
+        ];
+        shared.set('AUTK:OTHER_COPY_UTM23S', def);
+        expect(isSupportedCrs('AUTK:OTHER_COPY_UTM23S')).toBe(false);
+        expect(() => registerCrs('AUTK:OTHER_COPY_UTM23S', def)).not.toThrow();
+        expect(isSupportedCrs('AUTK:OTHER_COPY_UTM23S')).toBe(true);
+        expect(() => registerCrs('AUTK:OTHER_COPY_UTM23S', def)).not.toThrow();
+        expect(() => registerCrs('AUTK:OTHER_COPY_UTM23S', '+proj=longlat')).toThrow(/Cannot redefine/);
+    });
+
+    it('rejects a definition that conflicts with the one another loaded copy of autk-core recorded', () => {
+        const shared = (globalThis as unknown as Record<symbol, Map<string, string>>)[
+            Symbol.for('@urban-toolkit/autk-core/registered-crs-definitions')
+        ];
+        shared.set('AUTK:OTHER_COPY_CONFLICT', '+proj=utm +zone=22 +south +datum=WGS84 +units=m +no_defs');
+        expect(() => registerCrs('AUTK:OTHER_COPY_CONFLICT', '+proj=longlat')).toThrow(/Cannot redefine/);
+        expect(isSupportedCrs('AUTK:OTHER_COPY_CONFLICT')).toBe(false);
     });
 
     it('rejects non-finite coordinates on fast-path CRS conversions', () => {
