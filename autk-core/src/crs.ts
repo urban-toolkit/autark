@@ -34,15 +34,18 @@ function getCachedGeographicTransform(key: string, create: () => (position: Posi
 /** Registers a named input CRS using a PROJ string or WKT definition. */
 export function registerCrs(name: string, definition: string): void {
     if (!name?.trim() || !definition?.trim()) throw new Error('CRS name and definition must be nonempty strings.');
-    if (registeredDefinitions.get(name) === definition) return;
+    // The record is shared by every copy of autk-core on the page, but each copy may bundle its own proj4, so a
+    // recorded name is only done once this copy's proj4 defines it too.
+    const recorded = registeredDefinitions.get(name);
     const existing = proj4.defs(name) as (ReturnType<typeof proj4.defs> & { projStr?: string }) | undefined;
     if (existing) {
-        if (existing.projStr === definition) {
+        if (recorded === definition || existing.projStr === definition) {
             registeredDefinitions.set(name, definition);
             return;
         }
         throw new Error(`Cannot redefine registered CRS ${name}.`);
     }
+    if (recorded !== undefined && recorded !== definition) throw new Error(`Cannot redefine registered CRS ${name}.`);
     try {
         // Validate the definition before publishing it to the shared registry.
         new proj4.Proj(definition);
