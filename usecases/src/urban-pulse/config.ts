@@ -52,11 +52,11 @@ export const DEFAULT_BIN = 14;
 
 /** Shared sequential palette for the Event Density overlay across both maps. */
 export const HEATMAP_PALETTE = [
-    '#fff7ec',
-    '#fee8c8',
-    '#fdbb84',
-    '#ef6548',
-    '#b30000',
+    '#fbf1da',
+    '#e8c98d',
+    '#cb9463',
+    '#a5614f',
+    '#6d3545',
 ] as const;
 
 /** Zero values stay transparent over imagery; higher counts become progressively opaque. */
@@ -64,8 +64,8 @@ export const HEATMAP_TRANSFER_FUNCTION: TransferFunction = {
     mode: 'far-zero',
     zeroCenter: 0,
     opacityMin: 0,
-    opacityMax: 0.78,
-    gamma: 0.65,
+    opacityMax: 0.68,
+    gamma: 0.85,
 };
 
 export const DATASET_ACCENT_HEX = {

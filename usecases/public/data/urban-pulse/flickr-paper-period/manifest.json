@@ -1,11 +1,11 @@
 {
   "version": 1,
   "heatmap": {
-    "rows": 64,
-    "columns": 64,
+    "rows": 128,
+    "columns": 128,
     "nearDistanceMeters": 650,
-    "smoothingSigma": 1.2,
-    "maxCountDomain": 30
+    "smoothingSigma": 2.4,
+    "maxCountDomain": 100
   },
   "datasets": [
     {

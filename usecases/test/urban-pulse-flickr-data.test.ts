@@ -1,13 +1,25 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { MANIFEST_RELATIVE_PATH } from '../src/urban-pulse/config';
+import { ColorMap, buildTransferContext, computeAlphaByte } from '@urban-toolkit/autk-core';
+import { HEATMAP_PALETTE, HEATMAP_TRANSFER_FUNCTION, MANIFEST_RELATIVE_PATH } from '../src/urban-pulse/config';
 import { parseEventsCsv, parseManifest, parsePulseDataset } from '../src/urban-pulse/data';
 
 const publicDir = path.resolve(__dirname, '../public');
 const assetDir = path.join(publicDir, 'data/urban-pulse');
 
 describe('Urban Pulse Flickr sample', () => {
+    it('distinguishes busy areas without obscuring the basemap', () => {
+        const { heatmap } = parseManifest(JSON.parse(fs.readFileSync(path.join(publicDir, MANIFEST_RELATIVE_PATH), 'utf8')));
+        const colorOf = ColorMap.getColorFunction({ type: 'sequential', colors: HEATMAP_PALETTE }, [0, heatmap.maxCountDomain]);
+        const transfer = buildTransferContext([0, heatmap.maxCountDomain], HEATMAP_TRANSFER_FUNCTION);
+
+        expect(colorOf(30)).not.toEqual(colorOf(60));
+        expect(computeAlphaByte(0, transfer)).toBe(0);
+        expect(computeAlphaByte(30, transfer)).toBeLessThan(computeAlphaByte(60, transfer));
+        expect(computeAlphaByte(heatmap.maxCountDomain, transfer) / 255).toBeLessThan(0.75);
+    });
+
     it('loads the active pulses and events within the declared coverage and bounds', () => {
         const manifest = parseManifest(JSON.parse(fs.readFileSync(path.join(publicDir, MANIFEST_RELATIVE_PATH), 'utf8')));
         expect(manifest.datasets.map(dataset => dataset.id)).toEqual(['nyc', 'sf']);
