@@ -1,6 +1,6 @@
 {
   "name": "@urban-toolkit/autk-db",
-  "version": "5.0.0-rc.3",
+  "version": "5.0.0",
   "license": "MIT",
   "keywords": [
     "urban",
@@ -78,7 +78,7 @@
     "@duckdb/duckdb-wasm": "1.33.1-dev57.0",
     "@osmix/pbf": "^0.0.10",
     "@turf/turf": "^7.4.0",
-    "@urban-toolkit/autk-core": "5.0.0-rc.3",
+    "@urban-toolkit/autk-core": "5.0.0",
     "apache-arrow": "^17.0.0",
     "geotiff": "^3.0.5"
   }
