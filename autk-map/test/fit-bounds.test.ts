@@ -59,6 +59,32 @@ describe('FlatMapRenderPath.fitBounds', () => {
         expect(camera.resize).toHaveBeenCalledWith(640, 480);
         expect(Number.isFinite(camera.resetCamera.mock.calls[0][2][2])).toBe(true);
     });
+
+    it('raises the eye by options.height while keeping lookAt on the ground', () => {
+        const { path, camera } = flatPath(800, 800);
+        path.fitBounds([0, 0, 1000, 1000], { height: 300 });
+        const [, lookAt, eye, far] = camera.resetCamera.mock.calls[0];
+        expect(lookAt).toEqual([500, 500, 0]);
+        expect(eye[0]).toBe(500);
+        expect(eye[1]).toBe(500);
+        expect(eye[2]).toBeCloseTo(300 + 500 * 1.08, 6);
+        expect(far).toBe(500_000);
+    });
+
+    it('expands the far plane to cover height + distance when needed', () => {
+        const { path, camera } = flatPath(800, 800);
+        path.fitBounds([0, 0, 1000, 1000], { height: 600_000 });
+        const [, , eye, far] = camera.resetCamera.mock.calls[0];
+        expect(far).toBeCloseTo(eye[2] * 1.1, 6);
+    });
+
+    it('treats negative or non-finite height as 0', () => {
+        for (const height of [-100, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+            const { path, camera } = flatPath(800, 800);
+            path.fitBounds([0, 0, 1000, 1000], { height });
+            expect(camera.resetCamera.mock.calls[0][2][2]).toBeCloseTo(500 * 1.08, 6);
+        }
+    });
 });
 
 describe('FlatMapRenderPath.resetCamera', () => {
@@ -88,6 +114,20 @@ describe('FlatMapRenderPath.resetCamera', () => {
         path.resetCamera();
         expect(camera.resetCamera.mock.calls[1][2][2]).toBeCloseTo(square / 2, 6);
     });
+
+    it('preserves the fitted height on resetCamera, including after a canvas resize', () => {
+        const camera = { getFovyRadians: () => Math.PI / 2, resetCamera: vi.fn(), resize: vi.fn() };
+        const renderer = { pixelWidth: 800, pixelHeight: 800 };
+        const path = new FlatMapRenderPath(renderer as never, camera as never, {} as never, {} as never);
+        path.fitBounds([0, 0, 6000, 1000], { height: 300 });
+        const fitted = camera.resetCamera.mock.calls[0];
+        path.resetCamera();
+        expect(camera.resetCamera.mock.calls[1]).toEqual(fitted);
+
+        renderer.pixelWidth = 1600;
+        path.resetCamera();
+        expect(camera.resetCamera.mock.calls[2][2][2]).toBeCloseTo(300 + (3000 * 1.08) / 2, 6);
+    });
 });
 
 describe('fitted ground clipping with the real map camera', () => {
@@ -98,10 +138,10 @@ describe('fitted ground clipping with the real map camera', () => {
         return { camera, renderer, path };
     }
 
-    function expectVisible(camera: MapCamera, bounds: [number, number, number, number]) {
+    function expectVisible(camera: MapCamera, bounds: [number, number, number, number], z = 0) {
         for (const x of [bounds[0], bounds[2]]) {
             for (const y of [bounds[1], bounds[3]]) {
-                const clip = vec4.transformMat4(vec4.create(), [x, y, 0, 1], camera.getViewProjectionMatrix());
+                const clip = vec4.transformMat4(vec4.create(), [x, y, z, 1], camera.getViewProjectionMatrix());
                 expect(clip[3]).toBeGreaterThan(0);
                 expect(Math.abs(clip[0] / clip[3])).toBeLessThanOrEqual(1);
                 expect(Math.abs(clip[1] / clip[3])).toBeLessThanOrEqual(1);
@@ -141,6 +181,14 @@ describe('fitted ground clipping with the real map camera', () => {
         expectVisible(camera, [-500, -500, 500, 500]);
         camera.resetCamera([0, 1, 0], [0, 0, 0], [0, 0, 10000]);
         expect(camera.getFar()).toBe(500_000);
+    });
+
+    it('keeps both roofs at z = height and ground at z = 0 visible when height is given', () => {
+        const { camera, path } = realPath(800, 800);
+        const bounds: [number, number, number, number] = [-500, -500, 500, 500];
+        path.fitBounds(bounds, { height: 300 });
+        expectVisible(camera, bounds, 300);
+        expectVisible(camera, bounds, 0);
     });
 });
 
@@ -200,6 +248,15 @@ describe('AutkMap.fitBounds', () => {
         const { instance, fit } = map({ origin: [100, 100], bounds: [0, 0, 1, 1] });
         instance.fitBounds([90, 95, 130, 105]);
         expect(fit).toHaveBeenCalledWith([-10, -5, 30, 5]);
+    });
+
+    it('forwards fit options such as height for explicit and default bounds', () => {
+        const { instance, fit } = map({ origin: [100, 100], bounds: [90, 95, 130, 105] });
+        instance.fitBounds([80, 90, 120, 110], { height: 300 });
+        expect(fit).toHaveBeenLastCalledWith([-20, -10, 20, 10], { height: 300 });
+
+        instance.fitBounds(undefined, { height: 150 });
+        expect(fit).toHaveBeenLastCalledWith([-10, -5, 30, 5], { height: 150 });
     });
 
     it('does nothing before a layer is loaded, without bounds, or in terrain mode', () => {

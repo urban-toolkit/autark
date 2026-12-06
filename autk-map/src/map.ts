@@ -68,6 +68,7 @@ import {
     LoadCollectionParams,
     SetViewParams,
     LoadMeshParams,
+    FitBoundsOptions,
     MapBounds,
     MapDrawOptions,
     UpdateColorMapParams,
@@ -1908,6 +1909,7 @@ export class AutkMap {
      *
      * @param bounds Optional rectangle `[minX, minY, maxX, maxY]` in the workspace CRS (not the `sourceCrs` of a
      * reprojected collection; convert longitude/latitude with `reprojectBounds()` from autk-core).
+     * @param options Optional framing options, such as `height` to fit the rectangle at roof elevation instead of ground level.
      * @returns Nothing. The camera is moved and a frame is requested.
      * @throws Never throws.
      * @example
@@ -1915,12 +1917,17 @@ export class AutkMap {
      * map.loadCollection('parks', { collection });
      * map.fitBounds();
      */
-    fitBounds(bounds?: MapBounds): void {
+    fitBounds(bounds?: MapBounds, options: FitBoundsOptions = {}): void {
         if (this._terrainRenderPath || !this._layerManager.hasOrigin) { return; }
         const world = bounds ?? this._layerManager.bounds;
         if (!world) { return; }
         const [originX, originY] = this._layerManager.origin;
-        this._flatRenderPath.fitBounds([world[0] - originX, world[1] - originY, world[2] - originX, world[3] - originY]);
+        const localBounds: MapBounds = [world[0] - originX, world[1] - originY, world[2] - originX, world[3] - originY];
+        if (options.height !== undefined) {
+            this._flatRenderPath.fitBounds(localBounds, options);
+        } else {
+            this._flatRenderPath.fitBounds(localBounds);
+        }
         this.requestRender();
     }
 

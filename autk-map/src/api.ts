@@ -84,6 +84,15 @@ export interface TerrainRasterSource {
  */
 export type MapBounds = [minX: number, minY: number, maxX: number, maxY: number];
 
+/** Options for {@link AutkMap.fitBounds}. */
+export interface FitBoundsOptions {
+    /**
+     * Height above the ground, in workspace units, at which the rectangle fits the view, such as the tallest roof of
+     * a buildings layer. Defaults to 0.
+     */
+    height?: number;
+}
+
 /**
  * Parameters for loading a feature collection as a map layer.
  *

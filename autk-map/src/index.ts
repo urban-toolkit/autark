@@ -30,6 +30,8 @@ export type { TerrainDebugOptions } from './renderer-terrain';
 export type {
     /** A rectangle `[minX, minY, maxX, maxY]` in the coordinates of the data given to the map. */
     MapBounds,
+    /** Options for `AutkMap.fitBounds`. */
+    FitBoundsOptions,
     MapOptions,
     MapUiConfig,
     SetViewParams,
