@@ -129,9 +129,10 @@ export async function runWebGpuCases() {
             const [r, g, b, a] = rgba(categorical, x, 94);
             assert(g === 0 && a === 255 && ((r === 255 && b === 0) || (r === 0 && b === 255)), 'Category boundary blended colors');
         }
-        const legendRows = [...legend.querySelectorAll<HTMLElement>('.autk-map-legend-categories > div')];
-        assert(legendRows.map(row => row.textContent).join(',') === '0,10,20,30', 'Short palette hid category labels');
-        assert(legendRows[3].firstElementChild?.getAttribute('style')?.includes('rgb(0, 0, 255)') === true, 'Last legend swatch must match the raster');
+        const legendLabels = [...legend.querySelectorAll<SVGTextElement>('svg text')];
+        const legendRects = [...legend.querySelectorAll<SVGRectElement>('svg rect')];
+        assert(legendLabels.map(node => node.textContent).join(',') === '0,10,20,30', 'Short palette hid category labels');
+        assert(legendRects[3]?.style.fill === 'rgb(0, 0, 255)', 'Last legend swatch must match the raster');
         map.updateColorMap('image', { colorMap: { type: 'categorical', colors: ['#00ff00'] } });
         near(rgba(await pixels(), 94, 94), [0, 255, 0, 255], 'Palette-only patch must repaint the raster');
         checks.push('categorical values, complete legend, nearest sampling, and palette-only updates');

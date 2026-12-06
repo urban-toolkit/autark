@@ -15,7 +15,7 @@ import type { MapUiConfig } from './api';
 import { AUTARK_CREDIT, createAttributionElement, mergeCredits } from './attribution';
 import type { TileCredit } from './attribution';
 import type { Layer } from './layer';
-import { legendLabelPlacements } from './legend-labels';
+import { fitsHorizontalCategoricalLegend, legendLabelPlacements } from './legend-labels';
 import type { AutkMap } from './map';
 import type { SelectionTool } from './selection-overlay';
 
@@ -98,6 +98,8 @@ export class AutkMapUi {
     protected _selectionPanel: HTMLDivElement | null = null;
     private _selectionDrawStack: HTMLDivElement | null = null;
     private _selectionEditStack: HTMLDivElement | null = null;
+    /** Cached 2D canvas context used to measure legend label widths accurately in browsers. */
+    private _measureCtx: CanvasRenderingContext2D | null | undefined = undefined;
     /** Per-element visibility configuration currently applied. */
     private _uiConfig: Required<MapUiConfig> = { menu: false, legend: false, selection: false };
     /** Performance overlay showing smoothed FPS and render time. */
@@ -159,8 +161,40 @@ export class AutkMapUi {
             this._subMenu.style.left = (this.map.canvas.offsetLeft + this._uiMargin) + 'px';
         }
         if (this._legend) {
-            this._legend.style.maxWidth = `${Math.max(0, this.map.canvas.clientWidth - 2 * this._uiMargin - 4)}px`;
-            this._legend.style.maxHeight = `${Math.max(0, this.map.canvas.clientHeight - 2 * this._uiMargin - 4)}px`;
+            const availableWidth = Math.max(0, this.map.canvas.clientWidth - 2 * this._uiMargin - 4);
+            const availableHeight = Math.max(0, this.map.canvas.clientHeight - 2 * this._uiMargin - 4);
+            const categoryList = this._legend.querySelector<HTMLElement>('.autk-map-legend-categories');
+            let maxHeight = categoryList
+                ? Math.min(availableHeight, Math.max(120, Math.min(170, Math.round(this.map.canvas.clientHeight * 0.35))))
+                : availableHeight;
+            this._legend.style.maxWidth = `${availableWidth}px`;
+            this._legend.style.maxHeight = `${maxHeight}px`;
+
+            // Snap overflowing vertical category lists to a whole-row boundary so no row is cut in half.
+            if (categoryList) {
+                categoryList.style.maxHeight = '';
+                const titleEl = this._legend.firstElementChild as HTMLElement | null;
+                const titleHeight = titleEl && titleEl !== categoryList ? titleEl.offsetHeight : 0;
+                const maxListHeight = Math.max(0, maxHeight - titleHeight);
+                if (categoryList.scrollHeight > maxListHeight) {
+                    const rows = Array.from(categoryList.children) as HTMLElement[];
+                    let lastCompleteIdx = -1;
+                    for (let i = 0; i < rows.length; i++) {
+                        if (rows[i].offsetTop + rows[i].offsetHeight <= maxListHeight) {
+                            lastCompleteIdx = i;
+                        } else {
+                            break;
+                        }
+                    }
+                    if (lastCompleteIdx >= 0 && lastCompleteIdx + 1 < rows.length) {
+                        const snappedListHeight = Math.min(maxListHeight, rows[lastCompleteIdx + 1].offsetTop);
+                        categoryList.style.maxHeight = `${snappedListHeight}px`;
+                        maxHeight = titleHeight + snappedListHeight;
+                        this._legend.style.maxHeight = `${maxHeight}px`;
+                    }
+                }
+            }
+
             const width  = this._legend.offsetWidth;
             const height = this._legend.offsetHeight;
             this._legend.style.left = (this.map.canvas.offsetLeft + this.map.canvas.clientWidth  - 2 - width  - this._uiMargin) + 'px';
@@ -778,11 +812,13 @@ export class AutkMapUi {
         this._legend = document.createElement('div');
         this._legend.id = this.scopedId('autkMapLegend');
         Object.assign(this._legend.style, {
-            position: 'absolute', display: 'block', zIndex: '11', visibility: 'hidden',
+            position: 'absolute', display: 'flex', flexDirection: 'column', zIndex: '11', visibility: 'hidden',
             backgroundColor: '#fff', border: 'none', borderRadius: '10px',
             boxShadow: '0 4px 16px rgba(0,0,0,0.15)',
             fontFamily: 'system-ui, sans-serif', fontSize: '14px',
-            width: width + 'px', height: height + 'px',
+            boxSizing: 'border-box',
+            width: width + 'px', height: 'auto',
+            overflow: 'hidden',
             left: (this.map.canvas.offsetLeft + this.map.canvas.clientWidth  - 2 - width  - this._uiMargin) + 'px',
             top:  (this.map.canvas.offsetTop  + this.map.canvas.clientHeight - 2 - height - this._uiMargin) + 'px',
         });
@@ -870,20 +906,21 @@ export class AutkMapUi {
         }
 
         this._legend.innerHTML = '';
-        Object.assign(this._legend.style, { height: height + 'px', overflow: 'auto' });
+        Object.assign(this._legend.style, { display: 'flex', flexDirection: 'column', height: 'auto', overflow: 'hidden' });
 
         const title = document.createElement('div');
         title.textContent = this._activeLayer.layerInfo.id;
+        title.title = this._activeLayer.layerInfo.id;
         Object.assign(title.style, {
-            padding: '10px 14px 6px', fontWeight: '600', fontSize: '14px',
+            flexShrink: '0', backgroundColor: '#fff',
+            padding: '8px 14px 6px', fontWeight: '600', fontSize: '13px', lineHeight: '1.25',
             color: '#222', borderBottom: '1px solid #e8e8e8', textAlign: 'center', overflowWrap: 'anywhere',
         });
         this._legend.appendChild(title);
 
         const padding     = this._uiMargin;
-        const titleHeight = 40;
         const innerWidth  = width - 4 * padding;
-        const innerHeight = height - titleHeight;
+        const svgHeight   = Math.max(40, height - 40);
 
         const { config, computedDomain, computedLabels } = this._activeLayer.layerRenderInfo.colormap;
         const scale = config.interpolator ?? config;
@@ -894,11 +931,20 @@ export class AutkMapUi {
             ? ColorMap.getColorArray(scale, labels.length, labels)
             : ColorMap.getColorArray(scale, 100, samplingDomain);
 
-        if (isCategorical) {
-            this._legend.style.height = 'auto';
+        const useCompactCategorical = isCategorical && fitsHorizontalCategoricalLegend(
+            labels,
+            innerWidth,
+            this.measureLegendLabelWidth,
+        );
+
+        if (isCategorical && !useCompactCategorical) {
             const list = document.createElement('div');
             list.className = 'autk-map-legend-categories';
-            Object.assign(list.style, { display: 'grid', gap: '6px', padding: '10px 14px' });
+            Object.assign(list.style, {
+                position: 'relative', flex: '1 1 auto', minHeight: '0',
+                overflowX: 'hidden', overflowY: 'auto',
+                display: 'grid', gap: '6px', padding: '10px 14px',
+            });
             colorMap.forEach((color, index) => {
                 const row = document.createElement('div');
                 Object.assign(row.style, {
@@ -921,29 +967,53 @@ export class AutkMapUi {
             return;
         }
 
-        this.handleResize();
-        const svg       = d3.select(this._legend).append('svg').attr('width', width).attr('height', innerHeight);
-        const rectWidth = innerWidth / colorMap.length;
-        const rectH     = innerHeight * 0.3;
+        const svg = d3.select(this._legend)
+            .append('svg')
+            .attr('viewBox', `0 0 ${width} ${svgHeight}`)
+            .style('display', 'block')
+            .style('width', '100%')
+            .style('height', 'auto');
+        const rectWidth = innerWidth / Math.max(colorMap.length, 1);
+        const rectY     = 8;
+        const rectH     = 12;
         const g         = svg.append('g').attr('transform', `translate(${2 * padding}, 0)`);
 
         g.selectAll<SVGRectElement, ColorRGB>('rect').data(colorMap).join('rect')
-            .attr('x', (_d, i) => i * rectWidth).attr('y', 0)
+            .attr('x', (_d, i) => i * rectWidth).attr('y', rectY)
             .attr('width', rectWidth).attr('height', rectH)
             .style('fill',   (d) => `rgb(${d.r},${d.g},${d.b})`)
             .style('stroke', (d) => `rgb(${d.r},${d.g},${d.b})`)
             .style('stroke-width', '1px');
 
         const textData = legendLabelPlacements(labels, innerWidth, rectWidth, isCategorical);
-        if (config.type === 'diverging' && samplingDomain?.length === 3 && textData.length === 3) {
+        if (!isCategorical && config.type === 'diverging' && samplingDomain?.length === 3 && textData.length === 3) {
             textData[1].pos = Number(samplingDomain[1]) * innerWidth;
         }
 
         g.selectAll('text').data(textData).join('text')
             .text((d) => d.label)
-            .attr('x', (d) => d.pos).attr('y', rectH + 12)
+            .attr('x', (d) => d.pos).attr('y', rectY + rectH + 13)
             .style('font-size', '12px').style('fill', '#333').style('text-anchor', (d) => d.anchor);
+
+        this.handleResize();
     }
+
+    /** Measures a 12px legend label in CSS pixels using a shared 2D canvas context when available. */
+    private readonly measureLegendLabelWidth = (label: string): number => {
+        if (this._measureCtx === undefined) {
+            try {
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                if (ctx) {
+                    ctx.font = '12px system-ui, sans-serif';
+                }
+                this._measureCtx = ctx;
+            } catch {
+                this._measureCtx = null;
+            }
+        }
+        return this._measureCtx ? this._measureCtx.measureText(label).width : label.length * 7.2;
+    };
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 

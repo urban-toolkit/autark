@@ -214,9 +214,7 @@ The new line path removes CPU polygon buffering/triangulation, but carries addit
 * `new RegionDrawer(map, host, options?)`: An overlay that draws polygons, rectangles, and arrows and emits them in longitude and latitude (`region`, `arrow` events). Vertices stay on the ground while the map zooms, and clicks above the horizon are ignored. `setTool('none')` gives the pointer back to the map; `destroy()` removes the overlay.
 * `destroy()`: Releases event handlers and GPU resources.
 
-Categorical legends display one color swatch and wrapping label per row. They stay
-within the canvas and scroll when the category list is tall. Continuous legends
-retain their horizontal color ramp. Layer-menu legend buttons select one thematic
+Categorical legends use a compact horizontal swatch bar when all labels fit their slots, and switch to a scrollable single-column list with wrapping labels when names are long or numerous. Continuous legends retain their horizontal color ramp and expand automatically for multi-line titles without scrollbars. Layer-menu legend buttons select one thematic
 layer at a time; clicking the selected button switches thematic coloring off. Only
 the selected layer uses its color map and displays a legend; other layers use their
 base colors. Explicit legend choices survive data refreshes and picking changes.

@@ -59,23 +59,39 @@ export async function runWebGpuCases() {
             assert(bounds.left >= map.left && bounds.right <= map.right && bounds.top >= map.top && bounds.bottom <= map.bottom, 'Legend must stay inside the canvas');
             assert(legend.scrollWidth <= legend.clientWidth, 'Long names must wrap instead of overflowing');
             if (height === 220) {
-                assert(legend.scrollHeight > legend.clientHeight, 'Tall categorical legends must scroll');
-                legend.scrollTop = legend.scrollHeight;
-                assert(legend.scrollTop > 0, 'Last category must remain reachable');
-                legend.scrollTop = 0;
+                assert(list!.scrollHeight > list!.clientHeight, 'Tall categorical legends must scroll');
+                list!.scrollTop = list!.scrollHeight;
+                assert(list!.scrollTop > 0, 'Last category must remain reachable');
+                list!.scrollTop = 0;
             }
             checks.push(`${width}x${height}: 11 readable names, matching swatches, bounded and scrollable`);
         }
+        layer.layerInfo.id = 'Cluster';
+        layer.layerRenderInfo.colormap.config = {
+            interpolator: ColorMapInterpolator.CAT_PAIRED,
+            domainSpec: { type: ColorMapDomainStrategy.USER, params: ['1', '2', '3', '4', '5', '6', '7', '8'] },
+        };
+        layer.layerRenderInfo.colormap.computedLabels = ['1', '2', '3', '4', '5', '6', '7', '8'];
+        canvas.style.width = '960px';
+        canvas.style.height = '400px';
+        ui.refreshLegend(layer);
+        await settle();
+        assert(!legend.querySelector('.autk-map-legend-categories') && !!legend.querySelector('svg'), 'Short categorical labels should use the compact horizontal bar');
+        assert(legend.scrollHeight <= legend.clientHeight && legend.scrollWidth <= legend.clientWidth, 'Compact categorical legend must not show scrollbars');
+        checks.push('short categorical labels render as a compact horizontal bar');
+
+        layer.layerInfo.id = 'Summer surface temperature, 2024 (°C)';
         layer.layerRenderInfo.colormap.config = {
             interpolator: ColorMapInterpolator.SEQ_VIRIDIS,
             domainSpec: { type: ColorMapDomainStrategy.MIN_MAX },
         };
-        layer.layerRenderInfo.colormap.computedLabels = ['0', '100'];
+        layer.layerRenderInfo.colormap.computedLabels = ['26.76', '34.58'];
         ui.refreshLegend(layer);
         await settle();
         assert(!legend.querySelector('.autk-map-legend-categories') && !!legend.querySelector('svg'), 'Continuous legends must keep their color ramp');
-        assert(legend.style.height === '80px', 'Continuous height must reset after a categorical legend');
-        checks.push('categorical-to-continuous transition retains the existing ramp');
+        assert(legend.scrollHeight <= legend.clientHeight && legend.scrollWidth <= legend.clientWidth, 'Multi-line continuous legend must grow cleanly without scrollbars');
+        assert(legend.getBoundingClientRect().height < 130, 'Continuous legend must remain compact after a categorical legend');
+        checks.push('multi-line continuous legend grows without scrollbars');
         return { status: 'passed', checks };
     } finally {
         ui.destroy();
