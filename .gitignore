@@ -19,6 +19,7 @@ node_modules/
 .cache
 .eslintcache
 .stylelintcache
+__pycache__/
 
 # Environment variables
 .env
