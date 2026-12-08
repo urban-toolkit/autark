@@ -2,6 +2,7 @@ import type { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadDb } from '../src/duckdb-node';
 import { SpatialJoinUseCase } from '../src/use-cases/spatial-join/use-case';
+import { SPATIAL_JOIN_QUERY } from '../src/use-cases/spatial-join/queries';
 import { GetLayerUseCase } from '../src/use-cases/get-layer/use-case';
 import { getColumnsFromDuckDbTableDescribe } from '../src/utils';
 import type { AggregateFunction } from '../src/use-cases/spatial-join/interfaces';
@@ -133,6 +134,17 @@ describe('spatial matches are pairs of whole features', () => {
       INSERT INTO autk.other VALUES ('{}',ST_Point(5,5)), ('{}',ST_Point(0,5));`);
     const output = await join([{ column: '*', aggregateFn: 'count' }]);
     expect(output.features[0].properties?.sjoin.count.other).toBe(1);
+  });
+
+  it('plans a spatial join for vector NEAR queries instead of comparing every pair', async () => {
+    await conn.query(`INSERT INTO autk.root VALUES ('{}', ST_Point(0, 0));
+      INSERT INTO autk.other VALUES ('{}', ST_Point(0, 0));`);
+    const query = SPATIAL_JOIN_QUERY({ workspace: 'autk', tableRoot: await table('root'), tableJoin: await table('other'),
+      geometricColumnRoot: 'geometry', geometricColumnJoin: 'geometry', spatialPredicate: 'NEAR', nearDistance: 1,
+      groupBy: [{ column: '*', aggregateFn: 'count' }] });
+    const plan = (await conn.query(`EXPLAIN ${query}`)).toArray()[0].explain_value;
+    expect(plan).toContain('SPATIAL_JOIN');
+    expect(plan).not.toContain('BLOCKWISE_NL_JOIN');
   });
 
   it('uses minimum component distance for NEAR without centroid', async () => {

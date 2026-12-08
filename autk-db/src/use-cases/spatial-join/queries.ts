@@ -537,7 +537,7 @@ function buildSimpleJoinSelect(tableRoot: Table, tableJoin: Table, geometricColu
 /**
  * Builds the JOIN clause for the spatial join.
  *
- * For `'NEAR'`, uses `ST_Distance` with the CTE alias. For `'INTERSECT'`, uses `ST_Intersects` with the fully-qualified table.
+ * Uses `ST_DWithin` for vector NEAR joins so DuckDB can use its spatial join operator.
  *
  * @param params - join configuration including predicate, tables, and geometry columns.
  * @returns SQL JOIN clause string.
@@ -572,7 +572,9 @@ function getJoinString({
     const joinExpr = nearUseCentroid
       ? `ST_Centroid(${tableJoin.name}.${quoteIdentifier(geometricColumnJoin)})`
       : `${tableJoin.name}.${quoteIdentifier(geometricColumnJoin)}`;
-    predicate = `NOT ST_IsEmpty(${rootExpr}) AND NOT ST_IsEmpty(${joinExpr}) AND ST_Distance(${rootExpr}, ${joinExpr}) <= ${nearDistance}`;
+    predicate = rasterCandidates
+      ? `NOT ST_IsEmpty(${rootExpr}) AND NOT ST_IsEmpty(${joinExpr}) AND ST_Distance(${rootExpr}, ${joinExpr}) <= ${nearDistance}`
+      : `ST_DWithin(${rootExpr}, ${joinExpr}, ${nearDistance})`;
   }
   if (rasterCandidates) {
     // DuckDB requires a comparison (or TRUE) for LEFT LATERAL joins; evaluate
