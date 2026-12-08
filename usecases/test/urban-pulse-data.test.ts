@@ -1,15 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
     extractLocalCalendarBins,
+    fetchEventsCsvText,
+    fetchManifest,
+    fetchPulseDataset,
     parseEventsCsv,
     parseManifest,
     parsePulseDataset,
     pulsesToFeatureCollection,
 } from '../src/urban-pulse/data';
 
-const FIXTURES_DIR = path.resolve(__dirname, '../public/data/urban-pulse');
+const FIXTURES_DIR = path.resolve(__dirname, 'fixtures/urban-pulse');
 
 function readJson(filename: string): unknown {
     return JSON.parse(fs.readFileSync(path.join(FIXTURES_DIR, filename), 'utf8'));
@@ -51,6 +54,26 @@ describe('Urban Pulse manifest and pulse fixtures', () => {
         expect(nycPulses[0].beats.hour?.fn).toHaveLength(24);
         expect(nycPulses[0].beats.dayOfWeek?.fn).toHaveLength(7);
         expect(nycPulses[0].beats.month?.fn).toHaveLength(12);
+    });
+
+    it('fetches dataset assets under the app base URL', async () => {
+        const dataUrl = '/demo/data/urban-pulse';
+        const responses = new Map([
+            [`${dataUrl}/manifest.json`, readText('manifest.json')],
+            [`${dataUrl}/nyc-features.json`, readText('nyc-features.json')],
+            [`${dataUrl}/nyc-events.csv`, readText('nyc-events.csv')],
+        ]);
+        const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
+            const data = responses.get(String(url));
+            return data === undefined ? new Response(null, { status: 404 }) : new Response(data);
+        });
+        try {
+            const { datasets: [nyc] } = await fetchManifest(dataUrl, 'manifest.json');
+            expect((await fetchPulseDataset(dataUrl, nyc))[0].datasetId).toBe('nyc');
+            expect(parseEventsCsv(await fetchEventsCsvText(dataUrl, nyc), nyc).eventCount).toBeGreaterThan(0);
+        } finally {
+            fetchMock.mockRestore();
+        }
     });
 
     it('parses raw event CSVs and preserves the documented empty hour bins', () => {

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { initUi } from '../../usecases/src/urban-pulse/ui';
 import type { InteractionSource, UrbanPulseApp, UrbanPulseStateSnapshot } from '../../usecases/src/urban-pulse/app';
+import { DEFAULT_BIN_BY_RESOLUTION } from '../../usecases/src/urban-pulse/config';
 import type { PulseRecord } from '../../usecases/src/urban-pulse/data';
 import { searchSimilarPulses } from '../../usecases/src/urban-pulse/similarity';
 
@@ -32,7 +33,7 @@ describe('Urban Pulse beat controls', () => {
             },
         }));
         const state: UrbanPulseStateSnapshot = {
-            resolution: 'hour', bin: 0, availableResolutions: ['hour'],
+            resolution: 'hour', bin: 0, availableResolutions: ['hour', 'dayOfWeek', 'month'],
             heatmapConfig: { rows: 4, columns: 4, nearDistanceMeters: 100, smoothingSigma: 0, maxCountDomain: 10 },
             selectedPulseIds: new Set(), overviewPulseIds: new Set(), overviewFilterActive: false, similarityFilterActive: false,
             selectionSource: undefined, hoveredPulseId: undefined, searchReferenceIds: new Set(),
@@ -44,6 +45,12 @@ describe('Urban Pulse beat controls', () => {
         const app = {
             subscribe(callback: typeof render) { render = callback; callback(state); return () => {}; },
             subscribeHover() { return () => {}; },
+            setResolution(resolution: UrbanPulseStateSnapshot['resolution']) {
+                state.resolution = resolution;
+                state.bin = DEFAULT_BIN_BY_RESOLUTION[resolution];
+                render(state);
+            },
+            setBin(bin: number) { state.bin = bin; render(state); },
             setHoveredPulse(pulseId: string | undefined, source?: InteractionSource) { hoveredCalls.push([pulseId, source]); },
             setSelection(ids: string[], source: InteractionSource, brushActive?: boolean) {
                 if (source.startsWith('rank:')) {
@@ -65,20 +72,59 @@ describe('Urban Pulse beat controls', () => {
             },
         } as unknown as UrbanPulseApp;
         dispose = initUi(app);
+        expect(document.querySelector('.beat-timeline')).toBeNull();
+        const periods = document.querySelector<HTMLElement>('.beats-card .beat-periods')!;
+        const periodButtons = () => periods.querySelectorAll<HTMLButtonElement>('.beat-bin');
+        const resolution = document.querySelector<HTMLElement>('.monitor-column > .resolution-toolbar')!;
+        const resolutionTabs = resolution.querySelector<HTMLElement>('#resolutionTabs')!;
+        expect(resolutionTabs.getAttribute('aria-label')).toBe('Time resolution');
+        expect(resolution.textContent?.trim()).toBe(resolutionTabs.textContent);
+        const resolutionBox = resolution.getBoundingClientRect();
+        const tabsBox = resolutionTabs.getBoundingClientRect();
+        expect(Math.abs((resolutionBox.left + resolutionBox.right - tabsBox.left - tabsBox.right) / 2)).toBeLessThan(1);
+        const legend = document.querySelector<HTMLElement>('.map-density-legend')!;
+        const stage = legend.closest('.map-stage')!;
+        expect(stage.querySelector('canvas')?.id).toBe('mapCanvas1');
+        const mapBox = stage.getBoundingClientRect();
+        const legendBox = legend.getBoundingClientRect();
+        expect(Math.abs((mapBox.right - legendBox.right) - (mapBox.bottom - legendBox.bottom))).toBeLessThan(1);
+        const hourPlot = document.querySelector('#rankHostHour svg');
+        resolution.querySelector<HTMLButtonElement>('[data-resolution="dayOfWeek"]')!.click();
+        expect(periodButtons()).toHaveLength(7);
+        expect(periods.querySelector('.beat-bin[aria-pressed="true"]')?.textContent).toBe('Thu');
+        const friday = periodButtons()[4];
+        friday.focus();
+        friday.click();
+        render(state);
+        expect(state.bin).toBe(4);
+        expect(friday.getAttribute('aria-pressed')).toBe('true');
+        expect(document.activeElement).toBe(friday);
+        expect(document.querySelector('#rankHostHour svg')).toBe(hourPlot);
+        resolution.querySelector<HTMLButtonElement>('[data-resolution="month"]')!.click();
+        expect(periods.querySelector('.beat-bin[aria-pressed="true"]')?.textContent).toBe('Jun');
+        resolution.querySelector<HTMLButtonElement>('[data-resolution="hour"]')!.click();
+        expect(periods.querySelector('.beat-bin[aria-pressed="true"]')?.textContent).toBe('12');
+        expect(periodButtons()[1].textContent).toBe('2');
+        expect(periodButtons()[1].getAttribute('aria-label')).toContain('01:00');
+        periodButtons()[1].click();
         const count = () => document.querySelectorAll('#beatPlotHost .up-beat-row').length;
         expect(count()).toBe(0);
         expect(document.querySelector('#beatPlotHost')?.textContent).toBe('');
         state.selectedPulseIds = new Set(pulses.map(pulse => pulse.id));
         render(state);
         expect(count()).toBe(8); // No cap when all eight are explicitly selected.
-        expect(document.querySelectorAll('#beatFilters button')).toHaveLength(24);
-        expect(document.querySelector('#beatFilters button > span')?.textContent).toBe('1');
+        expect(periodButtons()).toHaveLength(24);
+        expect(periods.querySelectorAll('.beat-filter')).toHaveLength(24);
         expect(document.querySelector('#beatPlotHost')?.textContent).not.toContain('12a');
         expect(document.querySelector('#beatPlotHost')?.textContent).not.toContain('2a');
-        const firstDot = () => document.querySelector<HTMLButtonElement>('#beatFilters button')!;
+        const firstDot = () => periods.querySelector<HTMLButtonElement>('.beat-filter')!;
+        const reset = document.querySelector<HTMLButtonElement>('#clearBeatFilters')!;
+        expect(reset.disabled).toBe(true);
         expect(firstDot().getAttribute('aria-pressed')).toBe('false');
         firstDot().click();
         expect(firstDot().dataset.state).toBe('sig');
+        expect(state.bin).toBe(1);
+        expect(periodButtons()[1].getAttribute('aria-pressed')).toBe('true');
         expect(count()).toBe(4);
         firstDot().click();
         expect(firstDot().dataset.state).toBe('max');
@@ -87,6 +133,12 @@ describe('Urban Pulse beat controls', () => {
         expect(count()).toBe(0);
         expect(document.querySelector('#beatPlotHost')?.textContent).toContain('No selected pulses match');
         firstDot().click();
+        expect(count()).toBe(8);
+        firstDot().click();
+        expect(reset.disabled).toBe(false);
+        reset.click();
+        expect(reset.disabled).toBe(true);
+        expect(firstDot().dataset.state).toBe('inactive');
         expect(count()).toBe(8);
         state.selectedPulseIds = new Set([pulses[0].id, pulses[4].id]);
         render(state);
@@ -106,13 +158,39 @@ describe('Urban Pulse beat controls', () => {
         const type = document.querySelector<HTMLSelectElement>('#beatType')!;
         const controls = document.querySelector<HTMLElement>('.beats-controls')!;
         expect(controls.contains(type)).toBe(true);
-        expect(controls.contains(document.querySelector('#clearBeatFilters'))).toBe(true);
+        expect(controls.contains(reset)).toBe(false);
         expect(controls.querySelector('label')?.textContent).toContain('Original values');
         expect(controls.contains(document.querySelector('#beatRawToggle'))).toBe(true);
-        const bar = document.querySelector<HTMLElement>('.beats-toolbar')!.getBoundingClientRect();
-        const group = controls.getBoundingClientRect();
-        expect(Math.abs((group.left + group.right - bar.left - bar.right) / 2)).toBeLessThan(2);
-        expect(type.nextElementSibling?.id).toBe('clearBeatFilters');
+        const card = document.querySelector<HTMLElement>('.beats-card')!;
+        const toolbar = card.querySelector<HTMLElement>('.beats-toolbar')!;
+        const filterToolbar = card.querySelector<HTMLElement>('.beat-filter-toolbar')!;
+        expect(filterToolbar.contains(reset)).toBe(true);
+        expect(reset.getAttribute('aria-label')).toBe('Reset time filters');
+        expect(reset.querySelector('svg')).not.toBeNull();
+        expect(filterToolbar.querySelector('.beat-legend')).not.toBeNull();
+        for (const width of [1100, 875, 425, 300]) {
+            card.style.width = `${width}px`;
+            const bar = toolbar.getBoundingClientRect();
+            const title = toolbar.querySelector('.beats-title-group')!.getBoundingClientRect();
+            const group = controls.getBoundingClientRect();
+            expect(toolbar.scrollWidth).toBe(toolbar.clientWidth);
+            expect(periods.scrollWidth).toBe(periods.clientWidth);
+            expect(filterToolbar.scrollWidth).toBe(filterToolbar.clientWidth);
+            if (width >= 875) {
+                expect(group.top).toBeLessThan(title.bottom);
+                expect(group.left).toBeGreaterThan(title.right);
+                expect(group.height).toBe(type.getBoundingClientRect().height);
+            } else {
+                expect(group.top).toBeGreaterThan(title.bottom);
+                expect(Math.abs(group.left - title.left)).toBeLessThan(1);
+            }
+            for (const control of controls.children) {
+                const rect = control.getBoundingClientRect();
+                expect(rect.left).toBeGreaterThanOrEqual(bar.left);
+                expect(rect.right).toBeLessThanOrEqual(bar.right);
+            }
+        }
+        card.style.width = '';
         expect(document.querySelectorAll('#clearBeatFilters')).toHaveLength(1);
         for (const beatType of ['significant', 'maxima', 'function']) {
             type.value = beatType;
@@ -123,25 +201,29 @@ describe('Urban Pulse beat controls', () => {
             expect(area.getAttribute('d')?.startsWith(linePath)).toBe(true);
             expect(linePath.includes('H')).toBe(beatType !== 'function');
         }
+        const beatSort = document.querySelector<HTMLSelectElement>('#beatSort')!;
+        const disabledSorts = () => Array.from(beatSort.querySelectorAll<HTMLOptionElement>('option:disabled'), option => option.value);
+        expect(controls.contains(beatSort)).toBe(true);
+        expect(Array.from(beatSort.options, option => option.value)).toEqual(['rank', 'similarity']);
+        const cityScope = document.querySelector<HTMLSelectElement>('#similarityCityScope')!;
+        expect(Array.from(cityScope.options, option => option.value)).toEqual(['both', 'same', 'other']);
+        expect(beatSort.value).toBe('rank');
+        expect(disabledSorts()).toEqual(['similarity']);
         state.searchReferenceIds = new Set([pulses[1].id, pulses[5].id]);
         state.similarityResult = searchSimilarPulses([pulses[1], pulses[5]], pulses);
         render(state);
+        expect(disabledSorts()).toEqual([]);
         expect(document.querySelector<HTMLButtonElement>('[data-panel="similarityPanel"]')?.getAttribute('aria-selected')).toBe('true');
         expect(document.querySelector('#beatPlotHost .up-beat-pin')).toBeNull();
         expect(document.querySelector('#similarityPlotHost')?.textContent).toContain(pulses[1].id);
         expect(document.querySelector('#similarityPlotHost')?.textContent).toContain(pulses[5].id);
         expect(count()).toBe(2); // Similarity mode does not add unselected references or top matches.
 
-        // Sorting selected beats by similarity / city groups by reference first.
-        const beatSort = document.querySelector<HTMLSelectElement>('#beatSort')!;
-        expect(controls.contains(beatSort)).toBe(true);
+        // Sorting selected beats by similarity groups by reference first.
         state.selectedPulseIds = new Set(pulses.map(pulse => pulse.id));
         render(state);
         const rowIds = () => Array.from(document.querySelectorAll<SVGElement>('#beatPlotHost .up-beat-row'), el => el.dataset.pulseId);
-        beatSort.value = 'same-city';
-        beatSort.dispatchEvent(new Event('change'));
-        expect(rowIds()[0]).toBe(pulses[1].id);
-        beatSort.value = 'other-city';
+        beatSort.value = 'similarity';
         beatSort.dispatchEvent(new Event('change'));
         expect(rowIds()[0]).toBe(pulses[1].id);
         beatSort.value = 'rank';
@@ -176,9 +258,13 @@ describe('Urban Pulse beat controls', () => {
         render(state);
         expect(count()).toBe(0); // Map query references do not repopulate a cleared result selection.
         expect(document.querySelector('#beatPlotHost')?.textContent).toBe('');
+        beatSort.value = 'similarity';
+        beatSort.dispatchEvent(new Event('change'));
         state.searchReferenceIds.clear();
         state.similarityResult = undefined;
         render(state);
+        expect(beatSort.value).toBe('rank');
+        expect(disabledSorts()).toEqual(['similarity']);
         expect(document.querySelectorAll('#similarityPlotHost .autkMark')).toHaveLength(0);
         expect(document.querySelector('#similarityPlotHost svg')).not.toBeNull();
         expect(count()).toBe(0);

@@ -9,7 +9,7 @@ import {
 } from '../src/urban-pulse/heatmap';
 import type { HeatmapBinKey, HeatmapDbAdapter } from '../src/urban-pulse/heatmap';
 
-const FIXTURES_DIR = path.resolve(__dirname, '../public/data/urban-pulse');
+const FIXTURES_DIR = path.resolve(__dirname, 'fixtures/urban-pulse');
 
 function createMockDbAdapter() {
     const ops: string[] = [];

@@ -29,15 +29,9 @@ function selectionSignature(ids: ReadonlySet<string>): string {
 
 export function initUi(app: UrbanPulseApp): () => void {
     const resolutionGroup = byId<HTMLElement>('resolutionTabs');
-    const playBinBtn = byId<HTMLButtonElement>('playBin');
-    const prevBinBtn = byId<HTMLButtonElement>('prevBin');
-    const nextBinBtn = byId<HTMLButtonElement>('nextBin');
-    const binRange = byId<HTMLInputElement>('binRange');
-    const binSelect = byId<HTMLSelectElement>('binSelect');
-    const binReadout = byId<HTMLElement>('binReadout');
     const legendBar = byId<HTMLElement>('densityLegendBar');
     const legendMax = byId<HTMLElement>('densityLegendMax');
-    const overlaySummary = byId<HTMLElement>('overlaySummary');
+    const datasetNotice = byId<HTMLElement>('datasetNotice');
 
     const monitorTabs = Array.from(document.querySelectorAll<HTMLButtonElement>('#monitorTabs [role="tab"]'));
     const tabPanels = new Map<string, HTMLElement>(
@@ -54,7 +48,8 @@ export function initUi(app: UrbanPulseApp): () => void {
     const beatSummary = byId<HTMLElement>('beatSummary');
     const beatTypeSelect = byId<HTMLSelectElement>('beatType');
     const beatSortSelect = byId<HTMLSelectElement>('beatSort');
-    const beatFilters = byId<HTMLElement>('beatFilters');
+    const beatSimilaritySort = byId<HTMLOptionElement>('beatSimilaritySort');
+    const beatPeriods = byId<HTMLElement>('beatPeriods');
     const clearBeatFilters = byId<HTMLButtonElement>('clearBeatFilters');
     const filtersByResolution = new Map<PulseResolution, Map<number, BeatState>>();
 
@@ -95,7 +90,7 @@ export function initUi(app: UrbanPulseApp): () => void {
         },
     );
 
-    let lastRenderedResolution: PulseResolution | undefined;
+    let beatHeaderResolution: PulseResolution | undefined;
     let lastRankKey = '';
     let lastBeatKey = '';
     let lastSimilarityKey = '';
@@ -104,30 +99,6 @@ export function initUi(app: UrbanPulseApp): () => void {
     let lastSearchReferenceSignature = '';
     let boundDatasetIds: string[] = [];
     let latestState: UrbanPulseStateSnapshot | undefined;
-    let playTimer: number | undefined;
-
-    const stopPlayback = (): void => {
-        if (playTimer !== undefined) {
-            window.clearInterval(playTimer);
-            playTimer = undefined;
-        }
-        playBinBtn.setAttribute('aria-pressed', 'false');
-        playBinBtn.innerHTML = '&#9654;';
-        playBinBtn.title = 'Animate across time bins';
-    };
-
-    const togglePlayback = (): void => {
-        if (playTimer !== undefined) {
-            stopPlayback();
-            return;
-        }
-        playBinBtn.setAttribute('aria-pressed', 'true');
-        playBinBtn.innerHTML = '&#9646;&#9646;';
-        playBinBtn.title = 'Pause animation';
-        playTimer = window.setInterval(() => {
-            app.stepBin(1);
-        }, 750);
-    };
 
     let activeTabPanel = 'rankPanel';
 
@@ -153,22 +124,6 @@ export function initUi(app: UrbanPulseApp): () => void {
         });
     }
 
-    const onPrev = (): void => {
-        stopPlayback();
-        app.stepBin(-1);
-    };
-    const onNext = (): void => {
-        stopPlayback();
-        app.stepBin(1);
-    };
-    const onRangeInput = (): void => {
-        stopPlayback();
-        app.setBin(Number(binRange.value));
-    };
-    const onSelectChange = (): void => {
-        stopPlayback();
-        app.setBin(Number(binSelect.value));
-    };
     const onClearSelection = (): void => app.clearSelection();
     const onBeatRawToggle = (): void => app.setUseRawBeatValues(beatScaleToggle.checked);
 
@@ -179,20 +134,13 @@ export function initUi(app: UrbanPulseApp): () => void {
         }
         if (event.key === 'ArrowLeft') {
             event.preventDefault();
-            stopPlayback();
             app.stepBin(-1);
         } else if (event.key === 'ArrowRight') {
             event.preventDefault();
-            stopPlayback();
             app.stepBin(1);
         }
     };
 
-    playBinBtn.addEventListener('click', togglePlayback);
-    prevBinBtn.addEventListener('click', onPrev);
-    nextBinBtn.addEventListener('click', onNext);
-    binRange.addEventListener('input', onRangeInput);
-    binSelect.addEventListener('change', onSelectChange);
     clearSelectionBtn.addEventListener('click', onClearSelection);
     beatScaleToggle.addEventListener('change', onBeatRawToggle);
     window.addEventListener('keydown', onKeyDown);
@@ -229,38 +177,63 @@ export function initUi(app: UrbanPulseApp): () => void {
 
         // 2. Full-width paper-faithful Pulse Beats for the active resolution.
         const filters = filtersByResolution.get(state.resolution) ?? new Map<number, BeatState>();
+        const hasSearchReference = Boolean(state.similarityResult?.references.length);
+        if (!hasSearchReference) beatSortSelect.value = 'rank';
+        beatSimilaritySort.disabled = !hasSearchReference;
+        beatSortSelect.title = hasSearchReference
+            ? 'Overall rank sorts by prominence. Similarity sorts by distance to map references.'
+            : 'Draw a map region containing a pulse to enable similarity sorting.';
         const beatSort = beatSortSelect.value as BeatSortOrder;
         const beatPulses = visibleBeatPulses(state.allPulses, state.selectedPulseIds, state.resolution, filters, beatSort, state.similarityResult);
         const beatType = beatTypeSelect.value as BeatType;
         const distanceByPulseId = new Map(state.similarityResult?.matches.map(match => [match.pulse.id, match.distance]));
-        beatFilters.replaceChildren();
-        const filterLabels = { sig: 'Significant maximum', max: 'Local maximum only', none: 'Not a maximum' };
-        getBinLabels(state.resolution).forEach((label, bin) => {
+        const resolution = state.resolution;
+        const labels = getBinLabels(resolution);
+        // Keep both controls in place across bin and heatmap updates so keyboard focus is retained.
+        if (beatHeaderResolution !== resolution) {
+            beatHeaderResolution = resolution;
+            beatPeriods.replaceChildren(...labels.map((label, bin) => {
+                const column = document.createElement('div');
+                column.className = 'beat-period';
+                const period = document.createElement('button');
+                period.type = 'button';
+                period.className = 'beat-bin';
+                period.textContent = resolution === 'hour' ? String(bin + 1) : label;
+                period.setAttribute('aria-label', `Select ${label} for both maps`);
+                period.title = `Show ${label} on both maps`;
+                period.addEventListener('click', () => app.setBin(bin));
+
+                const filter = document.createElement('button');
+                filter.type = 'button';
+                filter.className = 'beat-filter';
+                const dot = document.createElement('span');
+                dot.className = 'beat-filter-dot';
+                dot.setAttribute('aria-hidden', 'true');
+                filter.append(dot);
+                filter.addEventListener('click', () => {
+                    const currentFilters = filtersByResolution.get(resolution) ?? new Map<number, BeatState>();
+                    const cycle: (BeatState | undefined)[] = [undefined, 'sig', 'max', 'none'];
+                    const next = cycle[(cycle.indexOf(currentFilters.get(bin)) + 1) % cycle.length];
+                    if (next) currentFilters.set(bin, next);
+                    else currentFilters.delete(bin);
+                    filtersByResolution.set(resolution, currentFilters);
+                    if (latestState) renderPlots(latestState);
+                });
+                column.append(period, filter);
+                return column;
+            }));
+        }
+        const filterLabels = { sig: 'Significant maximum', max: 'Local maximum only', none: 'Not a maximum', missing: 'Missing' };
+        labels.forEach((label, bin) => {
+            const column = beatPeriods.children[bin];
             const active = filters.get(bin);
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'beat-filter';
-            button.dataset.state = active ?? 'inactive';
-            button.dataset.current = String(bin === state.bin);
-            button.setAttribute('aria-pressed', String(Boolean(active)));
-            button.setAttribute('aria-label', `${label}: ${active ? filterLabels[active as keyof typeof filterLabels] : 'No filter'}. Click to cycle.`);
-            button.title = button.getAttribute('aria-label')!;
-            const period = document.createElement('span');
-            period.textContent = state.resolution === 'hour' ? String(bin + 1) : label;
-            const dot = document.createElement('span');
-            dot.className = 'beat-filter-dot';
-            dot.setAttribute('aria-hidden', 'true');
-            button.append(period, dot);
-            button.addEventListener('click', () => {
-                const cycle: (BeatState | undefined)[] = [undefined, 'sig', 'max', 'none'];
-                const next = cycle[(cycle.indexOf(active) + 1) % cycle.length];
-                if (next) filters.set(bin, next);
-                else filters.delete(bin);
-                filtersByResolution.set(state.resolution, filters);
-                if (latestState) renderPlots(latestState);
-                (beatFilters.children[bin] as HTMLElement | undefined)?.focus();
-            });
-            beatFilters.append(button);
+            const description = `${label}: ${active ? filterLabels[active] : 'No filter'}. Click to cycle.`;
+            column.children[0].setAttribute('aria-pressed', String(bin === state.bin));
+            const filter = column.children[1];
+            filter.setAttribute('data-state', active ?? 'inactive');
+            filter.setAttribute('aria-pressed', String(Boolean(active)));
+            filter.setAttribute('aria-label', description);
+            filter.setAttribute('title', description);
         });
         clearBeatFilters.disabled = filters.size === 0;
         const beatKey = [
@@ -327,6 +300,8 @@ export function initUi(app: UrbanPulseApp): () => void {
             if (state.searchReferenceIds.size > 0) activateTab('similarityPanel');
         }
         legendMax.textContent = `${state.heatmapConfig.maxCountDomain}+`;
+        datasetNotice.textContent = state.datasetNotice ?? '';
+        datasetNotice.hidden = !state.datasetNotice;
 
         // Highlight active resolution column across both Rank and Beats trios.
         for (const col of resolutionCols) {
@@ -361,10 +336,7 @@ export function initUi(app: UrbanPulseApp): () => void {
                 btn.type = 'button';
                 btn.dataset.resolution = res;
                 btn.textContent = COMPACT_RESOLUTION_LABELS[res];
-                btn.addEventListener('click', () => {
-                    stopPlayback();
-                    app.setResolution(res);
-                });
+                btn.addEventListener('click', () => app.setResolution(res));
                 resolutionGroup.appendChild(btn);
             }
         }
@@ -373,26 +345,8 @@ export function initUi(app: UrbanPulseApp): () => void {
             btn.setAttribute('aria-pressed', String(active));
         });
 
-        const labels = getBinLabels(state.resolution);
-        if (lastRenderedResolution !== state.resolution) {
-            binRange.min = '0';
-            binRange.max = String(labels.length - 1);
-            binSelect.replaceChildren();
-            labels.forEach((label, idx) => {
-                const option = document.createElement('option');
-                option.value = String(idx);
-                option.textContent = label;
-                binSelect.appendChild(option);
-            });
-            lastRenderedResolution = state.resolution;
-        }
-
-        binRange.value = String(state.bin);
-        binSelect.value = String(state.bin);
         const currentBinLabel = formatBinLabel(state.resolution, state.bin);
-        binReadout.textContent = currentBinLabel;
 
-        const summaryParts: string[] = [];
         state.views.forEach((view, idx) => {
             const refs = mapCardRefs[idx];
             if (!refs) return;
@@ -403,6 +357,7 @@ export function initUi(app: UrbanPulseApp): () => void {
             refs.overlayToggle.disabled = !overlay.available;
             refs.overlayToggle.checked = overlay.available && overlay.visible;
             refs.busyBanner.hidden = !overlay.busy;
+            refs.badge.title = '';
 
             if (!overlay.available) {
                 refs.badge.textContent = 'Overlay disabled';
@@ -410,7 +365,6 @@ export function initUi(app: UrbanPulseApp): () => void {
                 refs.status.textContent = overlay.disabledReason ?? 'Raw event data unavailable.';
                 refs.status.hidden = false;
                 refs.retryBtn.hidden = true;
-                summaryParts.push(`${dataset.shortLabel}: off`);
             } else if (overlay.errorMessage) {
                 const shownText = overlay.displayedBin
                     ? `Showing ${formatBinLabel(overlay.displayedBin.resolution, overlay.displayedBin.bin)} (stale)`
@@ -420,18 +374,16 @@ export function initUi(app: UrbanPulseApp): () => void {
                 refs.status.textContent = `Update failed: ${overlay.errorMessage}`;
                 refs.status.hidden = false;
                 refs.retryBtn.hidden = false;
-                summaryParts.push(`${dataset.shortLabel}: error`);
             } else if (overlay.displayedBin) {
                 const shownLabel = formatBinLabel(overlay.displayedBin.resolution, overlay.displayedBin.bin);
                 const count = overlay.eventCount ?? 0;
-                const ms = overlay.durationMs !== undefined ? `${Math.round(overlay.durationMs)}ms` : '';
+                if (overlay.durationMs !== undefined) refs.badge.title = `Updated in ${Math.round(overlay.durationMs)} ms`;
                 refs.badge.textContent = count === 0
                     ? `${shownLabel} · 0 events`
                     : `${shownLabel} · ${count} events`;
                 refs.badge.dataset.state = count === 0 ? 'empty' : 'ok';
                 refs.status.hidden = true;
                 refs.retryBtn.hidden = true;
-                summaryParts.push(`${dataset.shortLabel}: ${count}${ms ? ` (${ms})` : ''}`);
             } else {
                 refs.badge.textContent = `Loading ${currentBinLabel}…`;
                 refs.badge.dataset.state = 'loading';
@@ -439,7 +391,6 @@ export function initUi(app: UrbanPulseApp): () => void {
                 refs.retryBtn.hidden = true;
             }
         });
-        overlaySummary.textContent = summaryParts.join(' · ');
 
         const sim = state.similarityResult;
         const cityScope = state.similarityCityScope ?? 'both';
@@ -532,16 +483,10 @@ export function initUi(app: UrbanPulseApp): () => void {
     });
 
     return () => {
-        stopPlayback();
         unsubscribe();
         unsubscribeHover();
         resizeObserver.disconnect();
         plots.destroy();
-        playBinBtn.removeEventListener('click', togglePlayback);
-        prevBinBtn.removeEventListener('click', onPrev);
-        nextBinBtn.removeEventListener('click', onNext);
-        binRange.removeEventListener('input', onRangeInput);
-        binSelect.removeEventListener('change', onSelectChange);
         clearSelectionBtn.removeEventListener('click', onClearSelection);
         beatScaleToggle.removeEventListener('change', onBeatRawToggle);
         beatTypeSelect.removeEventListener('change', onBeatTypeChange);

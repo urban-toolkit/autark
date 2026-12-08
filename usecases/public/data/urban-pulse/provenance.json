@@ -1,0 +1,27 @@
+{
+  "source": "Original Urban Pulse Flickr CSVs supplied locally",
+  "time_zone": "UTC",
+  "pulse_pipeline": "Python/TTK, per-bin maxima without legacy caps",
+  "cities": {
+    "nyc": {
+      "source_file": "flickr_nyc.csv",
+      "source_sha256": "1049b35b8587f203b590c4c4fdfaf437c87451c7a8cfe4a8194e28d91049ecdf",
+      "pulse_count": 95,
+      "source_rows": 617084,
+      "in_bounds_rows": 496675,
+      "outside_bounds_rows": 120409,
+      "first_timestamp": "2010-01-01T00:00:00Z",
+      "last_timestamp": "2014-12-31T16:46:24Z"
+    },
+    "sf": {
+      "source_file": "flickr_sf.csv",
+      "source_sha256": "1a21de30d91dfc83a06fef8edb1c05a944a260f63dae88c8d8da6cfe3c19d68e",
+      "pulse_count": 95,
+      "source_rows": 572338,
+      "in_bounds_rows": 406802,
+      "outside_bounds_rows": 165536,
+      "first_timestamp": "2010-01-01T00:00:00Z",
+      "last_timestamp": "2014-12-30T17:43:01Z"
+    }
+  }
+}

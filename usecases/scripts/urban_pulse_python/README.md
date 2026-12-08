@@ -17,13 +17,17 @@ The output directory contains `flickr-features.json`, four intermediate time-ser
 
 To compare scalar fields directly, add `--reference <original-scalar-directory>` to the `scalars.py` command. The reference directory must contain the 44 original unfiltered `flickr_*.scalars` files.
 
+## Original Flickr CSV import
+
+`import_original_flickr.py` converts the original headerless `latitude,longitude,epoch` files to the case study's event format, using UTC and the [published bounds](https://github.com/VIDA-NYU/urban-pulse#computing-the-pulses). It runs the unfiltered pipeline above and stages both cities' events, pulses, provenance, and a manifest. See the [case study setup](../../src/urban-pulse/README.md#original-urban-pulse-flickr-data).
+
 ## Validation and limitations
 
 On the local January–September 2006 Flickr sample, using identical original fields, the complete TTK topology and Python simplification reproduced 143 NYC and 111 SF pulses, including beats and rankings. Maximum absolute discrepancies across 27,433 and 21,309 numeric comparisons were 7.12e-10 and 7.27e-10, respectively. Using Python-generated fields, all results matched within 1e-5; maximum absolute differences were 1.91e-6 for NYC and 3.82e-6 for SF. This evidence covers the two sampled datasets, not every possible field, topology, equal-value tie, or platform.
 
-Python density fields matched all 6,261,156 NYC and 5,969,700 SF grid cells (absolute tolerance 1e-9 plus relative tolerance 1e-8). The sample is nonrandom, covers only nine months and has inferred capture time zones. Do not interpret missing October–December observations as zero activity. See the ignored local sample's `PULSES-README.md` for provenance.
+Python density fields matched all 6,261,156 NYC and 5,969,700 SF grid cells (absolute tolerance 1e-9 plus relative tolerance 1e-8). That sample was nonrandom, covered only nine months, and used inferred capture time zones. It is not the original Flickr dataset served by the case study.
 
-Each timestep rebuilds the VTK mesh because reusing it produced stale topology data with the tested TTK build. Some original implementation tie-breaking depends on input and internal ordering; additional datasets and synthetic cases are needed before claiming general equivalence. The sample output, inputs and logs under `usecases/public/data-ignore/` are local and ignored by Git.
+Each timestep rebuilds the VTK mesh because reusing it produced stale topology data with the tested TTK build. Some original implementation tie-breaking depends on input and internal ordering; additional datasets and synthetic cases are needed before claiming general equivalence. These earlier sample files are no longer shipped with the case study.
 
 ## TTK on macOS 26 ARM
 
@@ -41,4 +45,4 @@ curl -fLsS https://huggingface.co/datasets/mehdidc/yfcc15m/resolve/7ef74d0624efc
 
 The 2006 dataset uses a 95% simple random sample per city, with seeds 2006 and 2007. The full 14,829,396-row source was streamed. The generated 131 NYC and 127 SF pulses were compared to the original C++/Java implementation: 25,151 and 24,369 numeric values agreed within 1e-5, with maximum absolute errors of 4.77e-7 and 9.54e-7 respectively; vertex sets and maxima flags also matched. This validates these samples, not all possible inputs. The provenance file records population counts and total variation distances for temporal, spatial, and joint month-by-grid distributions.
 
-For a different interval, pass `--start` and `--end` as inclusive local capture dates. `--max-events` limits the sample per city while keeping equal selection probability within each city. For example, the exploratory paper-period sample was produced with `--start 2012-01-01 --end 2014-07-31 --max-events 20000 --exclude-nyc-coordinate 40.683166 -73.97375`. The source had no eligible photos after April 2014; see `usecases/public/data/urban-pulse/flickr-paper-period/README.md` for coverage and data-quality limitations.
+For a different interval, pass `--start` and `--end` as inclusive local capture dates. `--max-events` limits the sample per city while keeping equal selection probability within each city. For example, the exploratory paper-period sample was produced with `--start 2012-01-01 --end 2014-07-31 --max-events 20000 --exclude-nyc-coordinate 40.683166 -73.97375`. The source had no eligible photos after April 2014, so the exploratory sample did not cover the requested period.

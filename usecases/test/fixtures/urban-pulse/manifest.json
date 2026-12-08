@@ -1,11 +1,11 @@
 {
   "version": 1,
   "heatmap": {
-    "rows": 64,
-    "columns": 64,
+    "rows": 48,
+    "columns": 48,
     "nearDistanceMeters": 650,
     "smoothingSigma": 1.2,
-    "maxCountDomain": 30
+    "maxCountDomain": 6
   },
   "datasets": [
     {
@@ -14,22 +14,22 @@
       "shortLabel": "NYC",
       "timeZone": "America/New_York",
       "bounds": [
-        -74.0492,
-        40.6746,
-        -73.8769,
-        40.8941
+        -74.025,
+        40.695,
+        -73.945,
+        40.805
       ],
       "coverage": {
-        "start": "2006-01-01",
-        "end": "2006-12-31",
+        "start": "2025-01-01",
+        "end": "2025-12-31",
         "resolutions": [
           "hour",
           "dayOfWeek",
           "month"
         ]
       },
-      "pulseFile": "flickr/nyc-features.json",
-      "eventsFile": "flickr/nyc-events.csv"
+      "pulseFile": "nyc-features.json",
+      "eventsFile": "nyc-events.csv"
     },
     {
       "id": "sf",
@@ -37,22 +37,22 @@
       "shortLabel": "SF",
       "timeZone": "America/Los_Angeles",
       "bounds": [
-        -122.534,
-        37.6542,
-        -122.344,
-        37.8361
+        -122.465,
+        37.745,
+        -122.38,
+        37.812
       ],
       "coverage": {
-        "start": "2006-01-01",
-        "end": "2006-12-31",
+        "start": "2025-01-01",
+        "end": "2025-12-31",
         "resolutions": [
           "hour",
           "dayOfWeek",
           "month"
         ]
       },
-      "pulseFile": "flickr/sf-features.json",
-      "eventsFile": "flickr/sf-events.csv"
+      "pulseFile": "sf-features.json",
+      "eventsFile": "sf-events.csv"
     }
   ]
 }

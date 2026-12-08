@@ -19,7 +19,7 @@
     <header class="masthead">
         <h1>Urban Pulse</h1>
         <span class="masthead-subtitle">Cross-city pulse monitor</span>
-        <span class="dataset-notice">Flickr sample: Jan 2012–Apr 2014. NYC excludes one repeated coordinate; May–Jul 2014 data are unavailable.</span>
+        <span id="datasetNotice" class="dataset-notice" hidden></span>
     </header>
 
     <main id="app">
@@ -73,31 +73,20 @@
                         <p id="mapStatus1" class="map-error-text" role="status" hidden></p>
                         <button type="button" id="mapRetry1" class="primary" hidden>Retry</button>
                     </div>
+                    <div class="map-density-legend" role="group" aria-label="Shared event density scale for both maps">
+                        <span class="control-label">Event density</span>
+                        <span class="legend-num">0</span>
+                        <div id="densityLegendBar" class="legend-bar" aria-hidden="true"></div>
+                        <span id="densityLegendMax" class="legend-num">—</span>
+                    </div>
                 </div>
             </article>
         </section>
 
         <aside class="monitor-column" aria-label="Pulse Monitor">
-            <section class="monitor-card timeline-card" aria-label="Shared time bin and event density controls">
-                <div class="timeline-row">
-                    <div id="resolutionTabs" class="segmented compact-segmented" role="group" aria-label="Temporal resolution"></div>
-                    <div class="bin-scrubber">
-                        <button type="button" id="playBin" class="play-btn" aria-pressed="false" title="Animate across time bins">&#9654;</button>
-                        <button type="button" id="prevBin" aria-label="Previous time bin">&lsaquo;</button>
-                        <input id="binRange" type="range" min="0" max="23" step="1" value="14" aria-label="Time bin slider" />
-                        <select id="binSelect" aria-label="Select time bin"></select>
-                        <button type="button" id="nextBin" aria-label="Next time bin">&rsaquo;</button>
-                    </div>
-                    <span id="binReadout" class="bin-readout">14:00</span>
-                </div>
-                <div class="legend-row" aria-label="Event density legend">
-                    <span class="control-label">Event density</span>
-                    <span class="legend-num">0</span>
-                    <div id="densityLegendBar" class="legend-bar"></div>
-                    <span id="densityLegendMax" class="legend-num">—</span>
-                    <span id="overlaySummary" class="chart-note overlay-summary"></span>
-                </div>
-            </section>
+            <div class="resolution-toolbar">
+                <div id="resolutionTabs" class="segmented compact-segmented" role="group" aria-label="Time resolution"></div>
+            </div>
 
             <section class="monitor-card explorer-card" aria-label="Pulse Monitor rank and similarity">
                 <div class="toolbar monitor-toolbar">
@@ -147,7 +136,7 @@
             </section>
 
             <section class="monitor-card beats-card" aria-labelledby="beatsTitle">
-                <div class="toolbar monitor-toolbar beats-toolbar">
+                <div class="toolbar beats-toolbar">
                     <div class="beats-title-group">
                         <h2 id="beatsTitle">Pulse Beats</h2>
                         <span id="beatSummary" class="chart-note"></span>
@@ -158,26 +147,30 @@
                             <option value="significant">Significant beats</option>
                             <option value="maxima">Maxima beats</option>
                         </select>
-                        <button id="clearBeatFilters" type="button" disabled>Reset filters</button>
                         <select id="beatSort" aria-label="Sort beats">
-                            <option value="rank">Sort: Rank</option>
-                            <option value="similarity">Sort: Similarity</option>
-                            <option value="same-city">Sort: Same city → similarity</option>
-                            <option value="other-city">Sort: Other city → similarity</option>
+                            <option value="rank">Sort: Overall rank</option>
+                            <option id="beatSimilaritySort" value="similarity" disabled>Sort: Similarity</option>
                         </select>
                         <label class="basemap-toggle" title="Show original activity values instead of normalized values. Applies to Function beats only."><input id="beatRawToggle" type="checkbox" /> Original values</label>
                     </div>
-                    <span class="beat-legend" aria-label="Beat circle legend">
-                        <span class="b-circle sig">Significant</span>
-                        <span class="b-circle max">Maximum</span>
-                        <span class="b-circle none">None</span>
-                    </span>
                 </div>
                 <div class="card-body beats-body">
                     <div class="beat-filter-toolbar">
-                        <span class="chart-note" title="Click dots to cycle Significant → Local only → Not a maximum → Off. Active filters combine.">Time filters</span>
+                        <div class="beat-filter-heading">
+                            <span class="chart-note" title="Click dots to cycle Significant → Local only → Not a maximum → Off. Active filters combine.">Time filters</span>
+                            <button id="clearBeatFilters" type="button" aria-label="Reset time filters" title="Reset time filters" disabled>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M3 12a9 9 0 1 1 3 6.7M3 5v7h7" />
+                                </svg>
+                            </button>
+                        </div>
+                        <span class="beat-legend" role="group" aria-label="Beat circle legend">
+                            <span class="b-circle sig">Significant</span>
+                            <span class="b-circle max">Maximum</span>
+                            <span class="b-circle none">None</span>
+                        </span>
                     </div>
-                    <div id="beatFilters" class="beat-filters" role="group" aria-label="Filter pulses by beat state at each time period"></div>
+                    <div id="beatPeriods" class="beat-periods" role="group" aria-label="Select a time period or filter pulses by beat state"></div>
                     <div id="beatPlotHost" class="plot-host"></div>
                 </div>
             </section>

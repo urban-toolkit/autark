@@ -48,7 +48,11 @@ export function formatBinLabel(resolution: PulseResolution, bin: number): string
 }
 
 export const DEFAULT_RESOLUTION: PulseResolution = 'hour';
-export const DEFAULT_BIN = 14;
+export const DEFAULT_BIN_BY_RESOLUTION: Readonly<Record<PulseResolution, number>> = {
+    hour: 11, // The Beats header numbers the hours 1–24.
+    dayOfWeek: 3,
+    month: 5,
+};
 
 /** Shared sequential palette for the Event Density overlay across both maps. */
 export const HEATMAP_PALETTE = [
@@ -80,4 +84,5 @@ export const DATASET_ACCENT_RGB: Record<string, { r: number; g: number; b: numbe
 
 export const DEFAULT_ACCENT_RGB = { r: 201, g: 59, b: 43, alpha: 1 };
 
-export const MANIFEST_RELATIVE_PATH = 'data/urban-pulse/flickr-paper-period/manifest.json';
+export const DATASET_DIRECTORY = 'data/urban-pulse';
+export const MANIFEST_RELATIVE_PATH = `${DATASET_DIRECTORY}/manifest.json`;

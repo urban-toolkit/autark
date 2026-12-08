@@ -1,58 +1,59 @@
 {
   "version": 1,
+  "notice": "Original Urban Pulse Flickr data \u00b7 UTC bins \u00b7 Original study bounds",
   "heatmap": {
-    "rows": 48,
-    "columns": 48,
+    "rows": 128,
+    "columns": 128,
     "nearDistanceMeters": 650,
-    "smoothingSigma": 1.2,
-    "maxCountDomain": 6
+    "smoothingSigma": 2.4,
+    "maxCountDomain": 2500
   },
   "datasets": [
     {
       "id": "nyc",
       "label": "New York City",
       "shortLabel": "NYC",
-      "timeZone": "America/New_York",
+      "timeZone": "UTC",
       "bounds": [
-        -74.025,
-        40.695,
-        -73.945,
-        40.805
+        -74.0492,
+        40.6746,
+        -73.8769,
+        40.8941
       ],
+      "pulseFile": "nyc-features.json",
+      "eventsFile": "nyc-events.csv",
       "coverage": {
-        "start": "2025-01-01",
-        "end": "2025-12-31",
+        "start": "2010-01-01",
+        "end": "2014-12-31",
         "resolutions": [
           "hour",
           "dayOfWeek",
           "month"
         ]
-      },
-      "pulseFile": "nyc-features.json",
-      "eventsFile": "nyc-events.csv"
+      }
     },
     {
       "id": "sf",
       "label": "San Francisco",
       "shortLabel": "SF",
-      "timeZone": "America/Los_Angeles",
+      "timeZone": "UTC",
       "bounds": [
-        -122.465,
-        37.745,
-        -122.38,
-        37.812
+        -122.534,
+        37.6542,
+        -122.344,
+        37.8361
       ],
+      "pulseFile": "sf-features.json",
+      "eventsFile": "sf-events.csv",
       "coverage": {
-        "start": "2025-01-01",
-        "end": "2025-12-31",
+        "start": "2010-01-01",
+        "end": "2014-12-30",
         "resolutions": [
           "hour",
           "dayOfWeek",
           "month"
         ]
-      },
-      "pulseFile": "sf-features.json",
-      "eventsFile": "sf-events.csv"
+      }
     }
   ]
 }

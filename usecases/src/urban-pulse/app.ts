@@ -1,7 +1,8 @@
 import { pointInGeometry } from '@urban-toolkit/autk-core';
 import type { Ring } from '@urban-toolkit/autk-core';
 import {
-    DEFAULT_BIN,
+    DATASET_DIRECTORY,
+    DEFAULT_BIN_BY_RESOLUTION,
     DEFAULT_RESOLUTION,
     MANIFEST_RELATIVE_PATH,
     RESOLUTION_BIN_COUNT,
@@ -12,6 +13,7 @@ import {
     fetchManifest,
     fetchPulseDataset,
     pulsesToFeatureCollection,
+    resolveAssetUrl,
 } from './data';
 import type {
     DatasetManifest,
@@ -60,6 +62,7 @@ export type InteractionSource =
     | 'ui';
 
 export interface UrbanPulseStateSnapshot {
+    datasetNotice?: string;
     resolution: PulseResolution;
     bin: number;
     availableResolutions: PulseResolution[];
@@ -101,7 +104,7 @@ export class UrbanPulseApp {
     private views: UrbanPulseViewModel[] = [];
     private pulseById = new Map<string, PulseRecord>();
     private resolution: PulseResolution = DEFAULT_RESOLUTION;
-    private bin = DEFAULT_BIN;
+    private bin = DEFAULT_BIN_BY_RESOLUTION[DEFAULT_RESOLUTION];
     private selectedPulseIds = new Set<string>();
     private overviewPulseIds = new Set<string>();
     private overviewFilterActive = false;
@@ -123,6 +126,7 @@ export class UrbanPulseApp {
         heatmapEngine,
     }: UrbanPulseInitParams): Promise<void> {
         onProgress?.('Loading datasets…');
+        const dataUrl = resolveAssetUrl(baseUrl, DATASET_DIRECTORY);
         this.manifest = await fetchManifest(baseUrl, MANIFEST_RELATIVE_PATH);
         const primaryDatasets = this.manifest.datasets.slice(0, 2);
 
@@ -130,7 +134,7 @@ export class UrbanPulseApp {
 
         onProgress?.('Checking pulse data…');
         const pulseSets = await Promise.all(
-            primaryDatasets.map((dataset) => fetchPulseDataset(baseUrl, dataset)),
+            primaryDatasets.map((dataset) => fetchPulseDataset(dataUrl, dataset)),
         );
 
         const initialKey: HeatmapBinKey = { resolution: this.resolution, bin: this.bin };
@@ -213,7 +217,7 @@ export class UrbanPulseApp {
         onProgress?.('Loading events…');
         for (const view of this.views) {
             try {
-                const csvText = await fetchEventsCsvText(baseUrl, view.dataset);
+                const csvText = await fetchEventsCsvText(dataUrl, view.dataset);
                 const state = await this.heatmapEngine.loadDatasetEvents(view.dataset, csvText);
                 view.overlay.available = state.available;
                 view.overlay.disabledReason = state.disabledReason;
@@ -270,6 +274,7 @@ export class UrbanPulseApp {
         const similarityResult = this.computeCurrentSimilarity();
 
         return {
+            datasetNotice: this.manifest.notice,
             resolution: this.resolution,
             bin: this.bin,
             availableResolutions: this.getAvailableResolutions(),
@@ -297,9 +302,8 @@ export class UrbanPulseApp {
 
     public setResolution(resolution: PulseResolution): void {
         if (this.disposed || resolution === this.resolution) return;
-        const maxBins = RESOLUTION_BIN_COUNT[resolution];
         this.resolution = resolution;
-        this.bin = Math.min(this.bin, maxBins - 1);
+        this.bin = DEFAULT_BIN_BY_RESOLUTION[resolution];
         this.requestHeatmapsForCurrentBin();
         this.emit();
     }

@@ -31,11 +31,9 @@ describe('sortBeatPulses', () => {
         const pulses = [nycRef, nycNear, nycFar];
         expect(sortBeatPulses(pulses, 'rank').map(p => p.id)).toEqual(['nyc:far', 'nyc:near', 'nyc:ref']);
         expect(sortBeatPulses(pulses, 'similarity').map(p => p.id)).toEqual(['nyc:far', 'nyc:near', 'nyc:ref']);
-        expect(sortBeatPulses(pulses, 'same-city').map(p => p.id)).toEqual(['nyc:far', 'nyc:near', 'nyc:ref']);
-        expect(sortBeatPulses(pulses, 'other-city').map(p => p.id)).toEqual(['nyc:far', 'nyc:near', 'nyc:ref']);
     });
 
-    it('sorts single-reference results by similarity, same-city → similarity, and other-city → similarity', () => {
+    it('sorts single-reference results by distance across cities, with unmatched rows last', () => {
         const similarity: SimilaritySearchResult = {
             references: [nycRef],
             matches: [
@@ -53,15 +51,9 @@ describe('sortBeatPulses', () => {
         expect(sortBeatPulses(input, 'similarity', similarity).map(p => p.id)).toEqual([
             'nyc:ref', 'sf:close', 'nyc:near', 'sf:mid', 'nyc:far', 'nyc:unmatched',
         ]);
-        expect(sortBeatPulses(input, 'same-city', similarity).map(p => p.id)).toEqual([
-            'nyc:ref', 'nyc:near', 'nyc:far', 'sf:close', 'sf:mid', 'nyc:unmatched',
-        ]);
-        expect(sortBeatPulses(input, 'other-city', similarity).map(p => p.id)).toEqual([
-            'nyc:ref', 'sf:close', 'sf:mid', 'nyc:near', 'nyc:far', 'nyc:unmatched',
-        ]);
     });
 
-    it('groups multi-reference results by reference element first before city and distance', () => {
+    it('groups multi-reference results by reference element first before distance', () => {
         const similarity: SimilaritySearchResult = {
             references: [nycRef, sfRef],
             matches: [
@@ -79,16 +71,6 @@ describe('sortBeatPulses', () => {
         const input = [unmatched, sfMid, nycNear, nycFar, sfClose, sfRef, nycRef];
 
         expect(sortBeatPulses(input, 'similarity', similarity).map(p => p.id)).toEqual([
-            'nyc:ref', 'sf:close', 'nyc:far',
-            'sf:ref', 'nyc:near', 'sf:mid',
-            'nyc:unmatched',
-        ]);
-        expect(sortBeatPulses(input, 'same-city', similarity).map(p => p.id)).toEqual([
-            'nyc:ref', 'nyc:far', 'sf:close',
-            'sf:ref', 'sf:mid', 'nyc:near',
-            'nyc:unmatched',
-        ]);
-        expect(sortBeatPulses(input, 'other-city', similarity).map(p => p.id)).toEqual([
             'nyc:ref', 'sf:close', 'nyc:far',
             'sf:ref', 'nyc:near', 'sf:mid',
             'nyc:unmatched',

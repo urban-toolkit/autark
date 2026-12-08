@@ -12,7 +12,7 @@ import {
     searchSimilarPulses,
 } from '../src/urban-pulse/similarity';
 
-const FIXTURES_DIR = path.resolve(__dirname, '../public/data/urban-pulse');
+const FIXTURES_DIR = path.resolve(__dirname, 'fixtures/urban-pulse');
 
 function makePulse(
     id: string,

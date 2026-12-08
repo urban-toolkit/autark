@@ -15,7 +15,8 @@ function fixture() {
         pulses: pulses.filter(pulse => pulse.datasetId === id),
         lookup: new IndexLookup(pulses.filter(pulse => pulse.datasetId === id).map(pulse => pulse.id)),
         map: { setVisiblePulses: vi.fn(), setHover: vi.fn(), hasBasemap: () => false },
-        overlay: {},
+        requester: { request: vi.fn() },
+        overlay: { available: true },
     }));
     const app = new UrbanPulseApp();
     Object.assign(app, { views, manifest: { heatmap: {} }, pulseById: new Map(pulses.map(pulse => [pulse.id, pulse])) });
@@ -27,6 +28,31 @@ function fixture() {
 }
 
 const ring: Ring = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]];
+
+describe('Urban Pulse time resolution', () => {
+    it('selects each resolution’s default bin and requests it for both maps', () => {
+        const { app, views } = fixture();
+        const defaults = [
+            { resolution: 'dayOfWeek', bin: 3 },
+            { resolution: 'month', bin: 5 },
+            { resolution: 'hour', bin: 11 },
+        ] as const;
+        for (const expected of defaults) {
+            app.setBin(0);
+            app.setResolution(expected.resolution);
+            expect(app.getSnapshot()).toMatchObject(expected);
+            for (const view of views) expect(view.requester.request).toHaveBeenLastCalledWith(expected);
+        }
+    });
+
+    it('starts at hour label 12 without resetting manual bin changes in the same resolution', () => {
+        const { app } = fixture();
+        expect(app.getSnapshot()).toMatchObject({ resolution: 'hour', bin: 11 });
+        app.setBin(2);
+        app.setResolution('hour');
+        expect(app.getSnapshot()).toMatchObject({ resolution: 'hour', bin: 2 });
+    });
+});
 
 describe('Urban Pulse query sources versus result selection', () => {
     it('draws, edits and clears map queries, discarding stale similarity selections', () => {

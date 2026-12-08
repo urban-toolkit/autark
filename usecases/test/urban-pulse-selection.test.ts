@@ -18,7 +18,7 @@ import {
     URBAN_PULSE_BEAT_PLOT_TYPE,
 } from '../src/urban-pulse/beat-plot';
 
-const FIXTURES_DIR = path.resolve(__dirname, '../public/data/urban-pulse');
+const FIXTURES_DIR = path.resolve(__dirname, 'fixtures/urban-pulse');
 
 function loadFixtures() {
     const manifest = parseManifest(JSON.parse(fs.readFileSync(path.join(FIXTURES_DIR, 'manifest.json'), 'utf8')));

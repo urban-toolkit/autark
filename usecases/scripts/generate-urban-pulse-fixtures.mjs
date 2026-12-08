@@ -3,11 +3,11 @@
  * Deterministic generator for Urban Pulse V1 synthetic fixtures (NYC & San Francisco).
  *
  * Produces:
- *   - usecases/public/data/urban-pulse/manifest.json
- *   - usecases/public/data/urban-pulse/nyc-features.json
- *   - usecases/public/data/urban-pulse/sf-features.json
- *   - usecases/public/data/urban-pulse/nyc-events.csv
- *   - usecases/public/data/urban-pulse/sf-events.csv
+ *   - usecases/test/fixtures/urban-pulse/manifest.json
+ *   - usecases/test/fixtures/urban-pulse/nyc-features.json
+ *   - usecases/test/fixtures/urban-pulse/sf-features.json
+ *   - usecases/test/fixtures/urban-pulse/nyc-events.csv
+ *   - usecases/test/fixtures/urban-pulse/sf-events.csv
  *
  * All coordinates are WGS84. Legacy pulse exports store `latLng` as `[lat, lon]`;
  * the application adapter converts them to GeoJSON `[lon, lat]`.
@@ -17,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const OUT_DIR = path.resolve(__dirname, '../public/data/urban-pulse');
+const OUT_DIR = path.resolve(__dirname, '../test/fixtures/urban-pulse');
 
 function mulberry32(seed) {
     let t = seed >>> 0;

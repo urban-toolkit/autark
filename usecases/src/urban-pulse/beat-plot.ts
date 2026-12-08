@@ -13,7 +13,7 @@ export const URBAN_PULSE_BEAT_PLOT_TYPE = 'urban-pulse-beats';
 
 export type BeatState = 'sig' | 'max' | 'none' | 'missing';
 export type BeatType = 'function' | 'significant' | 'maxima';
-export type BeatSortOrder = 'rank' | 'similarity' | 'same-city' | 'other-city';
+export type BeatSortOrder = 'rank' | 'similarity';
 
 function compareByRank(a: PulseRecord, b: PulseRecord): number {
     return b.overallRank - a.overallRank || a.id.localeCompare(b.id);
@@ -24,8 +24,7 @@ function compareByRank(a: PulseRecord, b: PulseRecord): number {
  *
  * When a similarity search is active and a similarity-based mode is chosen:
  * - Multiple references group pulses by their assigned reference element first (in reference ID order).
- * - Within each reference group, the reference pulse itself appears first, followed by matches ordered by
- *   optional city preference (`same-city` or `other-city` relative to the assigned reference) and Euclidean distance.
+ * - Within each reference group, the reference pulse comes first, followed by matches in increasing distance order.
  * - Unmatched/incomparable pulses appear at the end in rank order.
  */
 export function sortBeatPulses(
@@ -37,12 +36,7 @@ export function sortBeatPulses(
         return [...pulses].sort(compareByRank);
     }
 
-    const referenceOrder = new Map<string, number>();
-    const referenceCity = new Map<string, string>();
-    similarityResult.references.forEach((ref, idx) => {
-        referenceOrder.set(ref.id, idx);
-        referenceCity.set(ref.id, ref.datasetId);
-    });
+    const referenceOrder = new Map(similarityResult.references.map((ref, idx) => [ref.id, idx]));
 
     const matchByPulseId = new Map(similarityResult.matches.map((match) => [match.pulse.id, match]));
 
@@ -50,31 +44,22 @@ export function sortBeatPulses(
         hasSimilarity: number;
         refRank: number;
         isReference: number;
-        cityBucket: number;
         distance: number;
     }
 
     const keyFor = (pulse: PulseRecord): SortKey => {
         const refIdx = referenceOrder.get(pulse.id);
         if (refIdx !== undefined) {
-            return { hasSimilarity: 0, refRank: refIdx, isReference: 0, cityBucket: 0, distance: 0 };
+            return { hasSimilarity: 0, refRank: refIdx, isReference: 0, distance: 0 };
         }
         const match = matchByPulseId.get(pulse.id);
         if (!match) {
-            return { hasSimilarity: 1, refRank: Number.MAX_SAFE_INTEGER, isReference: 1, cityBucket: 2, distance: Number.POSITIVE_INFINITY };
+            return { hasSimilarity: 1, refRank: Number.MAX_SAFE_INTEGER, isReference: 1, distance: Number.POSITIVE_INFINITY };
         }
-        const assignedRefRank = referenceOrder.get(match.referenceId) ?? Number.MAX_SAFE_INTEGER;
-        const sameCity = pulse.datasetId === referenceCity.get(match.referenceId);
-        const cityBucket = sortOrder === 'same-city'
-            ? (sameCity ? 0 : 1)
-            : sortOrder === 'other-city'
-                ? (sameCity ? 1 : 0)
-                : 0;
         return {
             hasSimilarity: 0,
-            refRank: assignedRefRank,
+            refRank: referenceOrder.get(match.referenceId) ?? Number.MAX_SAFE_INTEGER,
             isReference: 1,
-            cityBucket,
             distance: match.distance,
         };
     };
@@ -87,7 +72,6 @@ export function sortBeatPulses(
         return (ka.hasSimilarity - kb.hasSimilarity)
             || (ka.refRank - kb.refRank)
             || (ka.isReference - kb.isReference)
-            || (ka.cityBucket - kb.cityBucket)
             || (ka.distance - kb.distance)
             || compareByRank(a, b);
     });

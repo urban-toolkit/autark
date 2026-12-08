@@ -31,6 +31,7 @@ export interface DatasetManifest {
 
 export interface UrbanPulseManifest {
     version: number;
+    notice?: string;
     heatmap: HeatmapManifestConfig;
     datasets: DatasetManifest[];
 }
@@ -219,6 +220,7 @@ export function parseManifest(raw: unknown): UrbanPulseManifest {
 
     return {
         version,
+        notice: raw.notice === undefined ? undefined : assertNonEmptyString(raw.notice, 'Manifest notice'),
         heatmap: { rows, columns, nearDistanceMeters, smoothingSigma, maxCountDomain },
         datasets,
     };
@@ -522,25 +524,25 @@ export function resolveAssetUrl(baseUrl: string, relativePath: string): string {
 
 export async function fetchManifest(baseUrl: string, manifestRelativePath: string): Promise<UrbanPulseManifest> {
     const url = resolveAssetUrl(baseUrl, manifestRelativePath);
-    const response = await fetch(url);
+    const response = await fetch(url, { headers: { Accept: 'application/json' } });
     if (!response.ok) {
-        throw new Error(`Failed to load Urban Pulse manifest (${response.status} ${response.statusText}).`);
+        throw new Error(`Failed to load Urban Pulse manifest "${manifestRelativePath}" (${response.status}).`);
     }
     return parseManifest(await response.json());
 }
 
-export async function fetchPulseDataset(baseUrl: string, dataset: DatasetManifest): Promise<PulseRecord[]> {
-    const url = resolveAssetUrl(baseUrl, `data/urban-pulse/${dataset.pulseFile}`);
-    const response = await fetch(url);
+export async function fetchPulseDataset(dataUrl: string, dataset: DatasetManifest): Promise<PulseRecord[]> {
+    const url = resolveAssetUrl(dataUrl, dataset.pulseFile);
+    const response = await fetch(url, { headers: { Accept: 'application/json' } });
     if (!response.ok) {
         throw new Error(`${dataset.label}: failed to load pulse export "${dataset.pulseFile}" (${response.status}).`);
     }
     return parsePulseDataset(dataset, await response.json());
 }
 
-export async function fetchEventsCsvText(baseUrl: string, dataset: DatasetManifest): Promise<string> {
-    const url = resolveAssetUrl(baseUrl, `data/urban-pulse/${dataset.eventsFile}`);
-    const response = await fetch(url);
+export async function fetchEventsCsvText(dataUrl: string, dataset: DatasetManifest): Promise<string> {
+    const url = resolveAssetUrl(dataUrl, dataset.eventsFile);
+    const response = await fetch(url, { headers: { Accept: 'text/csv' } });
     if (!response.ok) {
         throw new Error(`${dataset.label}: failed to load raw events "${dataset.eventsFile}" (${response.status}).`);
     }

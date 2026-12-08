@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FeatureCollection, Point } from 'geojson';
 import type { UrbanPulseManifest } from '../src/urban-pulse/data';
-import manifestJson from '../public/data/urban-pulse/manifest.json';
+import manifestJson from './fixtures/urban-pulse/manifest.json';
 
 const fake = vi.hoisted(() => ({
     init: vi.fn(), loadCollection: vi.fn(), loadTiles: vi.fn(), getTileStats: vi.fn(),
