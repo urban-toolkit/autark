@@ -1,11 +1,13 @@
 import type { Feature, FeatureCollection } from 'geojson';
+import { createCoordinateTransform } from '@urban-toolkit/autk-core';
 import { computeRoadSkyView, computeScore, DEFAULT_INVERTED_FIELDS, SCORE_FIELD, SKY_EXPOSURE_FIELD } from './compute';
 import { UrbaneData } from './data';
 import { applyCsvIndicators, prepareCsvPoints } from './csv-indicators';
 import type { CsvAggregation, CsvIndicator, CsvTable } from './csv-indicators';
 import { IMPACT_CONTEXT, UrbaneMap } from './map';
-import { buildingId, buildProposal, computeImpact, defaultBlocks, IMPACT_RANGE, nearbyBuildings } from './impact';
-import type { ImpactView, ProposalBlock, ProposalUse, VisibilityChange } from './impact';
+import { buildingId, buildProposal, computeImpact, defaultBlocks } from './impact';
+import type { ImpactView, ProposalBlock, VisibilityChange } from './impact';
+import { ringToFootprintFeature } from '../shared/building-massing';
 import { computeSkyImpact, nearbyRoads, ROAD_IMPACT_ID } from './sky-impact';
 import { segmentRoadNetwork } from './roads';
 import { UrbanePlots } from './plot';
@@ -14,9 +16,10 @@ import { DATASETS, DEFAULT_DISTANCE, DEFAULT_SKY_WEIGHT, DEFAULT_WEIGHTS, type U
 type Scenario = {
     site: Feature;
     siteId: string;
-    use: ProposalUse;
+    customFootprint?: Feature;
+    demolished: boolean;
     blocks: ProposalBlock[];
-    proposal: Feature;
+    proposal: Feature | null;
     context: FeatureCollection;
     targetId?: string;
     view: ImpactView;
@@ -88,6 +91,7 @@ export class UrbaneApp {
 
     public thematicColumn = SCORE_FIELD;
     public scenario?: Scenario;
+    public drawingFootprint = false;
     public selectedBuildingIds: number[] = [];
     public dimensions = ['sjoin.count.subway', 'sjoin.count.noise', 'sjoin.avg.skyExposure', 'compute.score'];
     public onChange = () => {};
@@ -106,23 +110,32 @@ export class UrbaneApp {
         plotDivTable: HTMLElement;
         onProgress: (message: string, note?: string) => void;
     }): Promise<void> {
-        args.onProgress('Initializing spatial database...');
+        args.onProgress('Initializing spatial database…');
         await this.data.init();
-        args.onProgress('Loading Manhattan datasets...', 'Importing local OSM, neighborhoods and point datasets.');
+        args.onProgress('Loading Manhattan data…', 'Buildings, neighborhoods, and urban indicators.');
         await this.data.loadBaseData(this.datasets);
-        args.onProgress('Computing road sky view...', 'Segmenting roads to approximately 125 m and sampling the sky straight upward.');
+        args.onProgress('Computing road sky exposure…', 'Sampling sky visibility along 125 m road segments.');
         this.allBuildings = await this.data.getVectorLayer('table_osm_buildings');
         const roadNetwork = segmentRoadNetwork(await this.data.getVectorLayer('table_osm_roads'));
         const roadsWithSky = await computeRoadSkyView(this.allBuildings, roadNetwork);
         this.baselineRoads = roadsWithSky;
         await this.data.updateLayer('table_osm_roads', roadsWithSky);
-        args.onProgress('Joining sky exposure to neighborhoods...');
+        args.onProgress('Joining sky exposure to neighborhoods…');
         await this.data.joinNeighborhoodSkyExposure();
-        args.onProgress('Computing neighborhood scores...');
+        args.onProgress('Computing neighborhood scores…');
         this.neighborhoods = await computeScore(await this.data.getVectorLayer('neighborhoods'), this.datasets, this.weights, this.skyExposureWeight, [], this.activeDimensions, this.invertedFields);
-        args.onProgress('Initializing map and plots...');
+        args.onProgress('Initializing map and charts…');
         this.map = new UrbaneMap(args.canvas);
         await this.map.init(this.data.getLayersMetadata(), (name) => this.data.getLayer(name), this.neighborhoods, roadsWithSky);
+        this.map.enableFootprintDrawing((ring) => {
+            if (!this.scenario) return;
+            const workspaceCrs = this.data.db?.getWorkspaceConfiguration?.().crs ?? 'EPSG:3857';
+            const toWorkspace = createCoordinateTransform('EPSG:4326', workspaceCrs);
+            const projected = ring.map((pt) => toWorkspace(pt) as [number, number]);
+            const footprint = ringToFootprintFeature(projected, this.scenario.siteId);
+            this.drawingFootprint = false;
+            this.updateProposal(this.scenario.blocks, footprint);
+        });
         this.plots = new UrbanePlots(args.plotDivParallel, args.plotDivTable);
         this.reloadPlots();
         this.updateThematic(this.thematicColumn);
@@ -242,27 +255,48 @@ export class UrbaneApp {
         } finally { this.busy = false; }
     }
 
-    public openProposal(use: ProposalUse): void {
+    public openProposal(): void {
         if (this.busy || this.currentLevel !== 'active_buildings' || this.selectedBuildingIds.length !== 1) {
             throw new Error('Select a single building to use as the development site.');
         }
         const siteId = buildingId(this.activeBuildings.features[this.selectedBuildingIds[0]]);
         const site = siteId && this.allBuildings.features.find(feature => buildingId(feature) === siteId);
         if (!site || !siteId) throw new Error('The selected building is missing a stable site ID.');
-        const blocks = defaultBlocks(use);
-        const proposal = buildProposal(site, use, blocks);
-        const context = nearbyBuildings(this.allBuildings, site, 2 * IMPACT_RANGE);
-        context.features = context.features.filter(feature => buildingId(feature) !== siteId);
+        const blocks = defaultBlocks();
+        const proposal = buildProposal(site, blocks);
+        const context: FeatureCollection = {
+            ...this.allBuildings,
+            features: this.allBuildings.features.filter(feature => buildingId(feature) !== siteId),
+        };
         this.map.beginImpact(context);
-        this.scenario = { site, siteId, use, blocks, proposal, context, changes: [], view: 'proposed', running: false, computed: false,
+        this.drawingFootprint = false;
+        this.scenario = { site, siteId, demolished: false, blocks, proposal, context, changes: [], view: 'proposed', running: false, computed: false,
             analysis: 'view', roads: nearbyRoads(this.baselineRoads, site), skyChanges: [], skyComputed: false };
         this.renderImpact();
     }
 
-    public updateProposal(use: ProposalUse, blocks: ProposalBlock[]): void {
+    public demolishSite(): void {
         if (!this.scenario) return;
-        const proposal = buildProposal(this.scenario.site, use, blocks);
-        this.scenario = { ...this.scenario, use, blocks, proposal, changes: [], skyChanges: [], skyComputed: false,
+        this.drawingFootprint = false;
+        this.map.setFootprintTool?.('none');
+        this.scenario = { ...this.scenario, demolished: true, proposal: null, changes: [], skyChanges: [], skyComputed: false,
+            view: 'proposed', running: false, computed: false };
+        this.impactRevision++;
+        this.renderImpact();
+    }
+
+    public setFootprintDrawing(active: boolean): void {
+        if (!this.scenario) return;
+        this.drawingFootprint = active;
+        this.map.setFootprintTool(active ? 'polygon' : 'none');
+        this.onChange();
+    }
+
+    public updateProposal(blocks: ProposalBlock[], customFootprint?: Feature | null): void {
+        if (!this.scenario) return;
+        const nextFootprint = customFootprint === null ? undefined : (customFootprint ?? this.scenario.customFootprint);
+        const proposal = buildProposal(this.scenario.site, blocks, nextFootprint);
+        this.scenario = { ...this.scenario, demolished: false, blocks, customFootprint: nextFootprint, proposal, changes: [], skyChanges: [], skyComputed: false,
             view: 'proposed', running: false, computed: false };
         this.impactRevision++;
         this.renderImpact();
@@ -336,6 +370,8 @@ export class UrbaneApp {
     public closeProposal(): void {
         if (!this.scenario) return;
         this.impactRevision++;
+        this.drawingFootprint = false;
+        this.map.setFootprintTool?.('none');
         this.scenario = undefined;
         this.map.endImpact();
         this.plots.setSelection(this.selectedBuildingIds);

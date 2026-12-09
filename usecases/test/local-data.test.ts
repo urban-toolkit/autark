@@ -35,28 +35,15 @@ it('loads the local Niterói PBF before the unchanged raster/24-band join', asyn
     expect(calls.spatialQuery.mock.calls[0][0].groupBy).toHaveLength(24);
 });
 
-it('loads the local Chicago PBF before measurements and road segmentation', async () => {
+it('loads the local Manhattan PBF directly for Shadow Profiler', async () => {
     await new ShadowsData().load(vi.fn());
     expect(calls.loadOsm).toHaveBeenCalledWith({
-        pbfFileUrl: expect.stringMatching(/data\/shadows-chicago\.osm\.pbf$/),
-        queryArea: { geocodeArea: 'Chicago', areas: ['Loop', 'Near South Side'] },
+        pbfFileUrl: expect.stringMatching(/data\/mnt-administrative-geocode-coastlines\.osm\.pbf$/),
+        queryArea: { geocodeArea: 'New York', areas: ['Manhattan'] },
         outputTableName: 'table_osm', autoLoadLayers: { layers: ['surface', 'parks', 'water', 'roads', 'buildings'] },
     });
-    expect(calls.loadOsm.mock.invocationCallOrder[0]).toBeLessThan(calls.loadCsv.mock.invocationCallOrder[0]);
-    expect(calls.rawQuery.mock.calls[0][0].output.tableName).toBe('table_roads_20m');
-    expect(calls.spatialQuery.mock.calls.map(([params]) => [params.near.distance, params.groupBy[0].column]))
-        .toEqual([[200, 'jun'], [200, 'sep'], [200, 'dez']]);
-    expect(calls.removeLayer).toHaveBeenCalledExactlyOnceWith('shadows');
-    expect(calls.spatialQuery.mock.invocationCallOrder.at(-1)).toBeLessThan(calls.removeLayer.mock.invocationCallOrder[0]);
-    expect(calls.removeLayer.mock.invocationCallOrder[0]).toBeLessThan(calls.getLayer.mock.invocationCallOrder[0]);
-});
-
-it('does not remove shadow measurements when a monthly join fails', async () => {
-    calls.spatialQuery.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Join failed'));
-    await expect(new ShadowsData().load(vi.fn())).rejects.toThrow('Join failed');
-    expect(calls.spatialQuery).toHaveBeenCalledTimes(2);
-    expect(calls.removeLayer).not.toHaveBeenCalled();
-    expect(calls.getLayer).not.toHaveBeenCalled();
+    expect(calls.loadCsv).not.toHaveBeenCalled();
+    expect(calls.getLayer).toHaveBeenCalledWith('table_osm_buildings');
 });
 
 it.each([NiteroiData, ShadowsData])('does not fall back to Overpass when a local PBF load fails', async Data => {

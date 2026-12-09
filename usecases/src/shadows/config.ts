@@ -1,2 +1,9 @@
 export const CHICAGO_AREA = { geocodeArea: 'Chicago', areas: ['Loop', 'Near South Side'] };
 export const CHICAGO_PBF = 'shadows-chicago.osm.pbf';
+export const CHICAGO_TIME_ZONE = 'America/Chicago';
+/** Exact boundary=administrative Manhattan in the local PBF. */
+export const MANHATTAN_AREA = { geocodeArea: 'New York', areas: ['Manhattan'] };
+export const MANHATTAN_PBF = 'mnt-administrative-geocode-coastlines.osm.pbf';
+export const MANHATTAN_CENTER: [number, number] = [-73.9712, 40.7831];
+export const MANHATTAN_SHADOW_CRS = 'EPSG:32618';
+export const MANHATTAN_TIME_ZONE = 'America/New_York';

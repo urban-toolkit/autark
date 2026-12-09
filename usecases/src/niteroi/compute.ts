@@ -1,6 +1,6 @@
 import type { FeatureCollection } from 'geojson';
 import { ComputeGpgpu } from '@urban-toolkit/autk-compute';
-import regressionShader from './regression.wgsl?raw';
+import regressionShader from './shaders/regression.wgsl?raw';
 import { BAND_COUNT, START_YEAR } from './config';
 
 /** Convert the numeric GPU inputs to the timestamp/value format used by AutkPlot. */

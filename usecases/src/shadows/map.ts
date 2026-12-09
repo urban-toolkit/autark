@@ -1,15 +1,24 @@
 import type { FeatureCollection, Geometry } from 'geojson';
 import type { AutkDb } from '@urban-toolkit/autk-db';
-import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
+import { AutkMap, MapEvent, RegionDrawer, RegionDrawerEvent, TILE_SOURCES, type DrawTool } from '@urban-toolkit/autk-map';
+import { ColorMapDomainStrategy } from '@urban-toolkit/autk-core';
 import { BUILDINGS_LAYER, ROADS_LAYER } from './data';
-import type { MonthCode } from './utils';
+import type { RoiPolygon } from './engine/metrics';
 
-export type DisplayMode = 'heatmap' | 'compute' | 'contribution';
+const ROI_LAYER = 'shadow-roi-outline';
 
 export class ShadowsMap {
     private readonly map: AutkMap;
+    private readonly canvas: HTMLCanvasElement;
+    private drawer?: RegionDrawer;
+    private activeRasterLayerId: string | null = null;
+    private hasFitPreviewBounds = false;
+    private roiLoaded = false;
 
-    public constructor(canvas: HTMLCanvasElement) { this.map = new AutkMap(canvas); }
+    public constructor(canvas: HTMLCanvasElement) {
+        this.canvas = canvas;
+        this.map = new AutkMap(canvas);
+    }
 
     public async init(
         layers: ReturnType<AutkDb['getLayersMetadata']>,
@@ -18,7 +27,6 @@ export class ShadowsMap {
     ): Promise<void> {
         await this.map.init();
         for (const layer of layers) {
-            if (layer.name === 'table_osm_roads') continue;
             const collection = layer.name === ROADS_LAYER ? roads
                 : layer.name === BUILDINGS_LAYER ? buildings : await getLayer(layer.name);
             this.map.loadCollection(layer.name, {
@@ -26,8 +34,18 @@ export class ShadowsMap {
                 loadConfig: layer.type === 'buildings' ? { buildingsZeroHeight: true } : undefined,
             });
         }
-        this.map.updateRenderInfo(BUILDINGS_LAYER, { isClick: true });
-        this.map.updateRenderInfo(ROADS_LAYER, { isClick: true, isColorMap: true });
+        this.map.updateRenderInfo(BUILDINGS_LAYER, { isClick: false });
+        this.map.updateRenderInfo(ROADS_LAYER, { isClick: false, isColorMap: false });
+        if (typeof this.map.loadTiles === 'function') {
+            this.map.loadTiles('imagery', { source: TILE_SOURCES.osmLight });
+            if (this.map.getTileStats?.('imagery') !== null) {
+                this.map.updateRenderInfo('table_osm_surface', { isSkip: true });
+                this.map.updateRenderInfo('table_osm_water', { opacity: 0.45 });
+                this.map.updateRenderInfo('table_osm_parks', { opacity: 0.45 });
+            }
+        }
+        this.map.fitBounds();
+        this.map.draw();
     }
 
     public onBuildingSelection(onSelection: (id: number | null) => void): void {
@@ -36,10 +54,159 @@ export class ShadowsMap {
         });
     }
 
-    public updateThematic(roads: FeatureCollection, month: MonthCode, mode: DisplayMode): void {
-        const property = mode === 'heatmap' ? `properties.sjoin.avg.shadows.${month}`
-            : `properties.compute.${mode === 'compute' ? 'shadow' : 'contribution'}`;
-        this.map.updateThematic(ROADS_LAYER, { collection: roads, property });
+    public enableRoiDrawing(onRoi: (ring: RoiPolygon) => void): void {
+        if (this.drawer || !this.canvas.parentElement) return;
+        this.drawer = new RegionDrawer(this.map, this.canvas.parentElement, { color: () => '#d95f02' });
+        this.drawer.events.on(RegionDrawerEvent.REGION, ({ ring }) => {
+            this.drawer?.setTool('none');
+            onRoi(ring);
+        });
+    }
+
+    public setRoiTool(tool: DrawTool): void {
+        this.drawer?.setTool(tool);
+    }
+
+    public showRoiPolygon(ring: RoiPolygon | null): void {
+        if (this.roiLoaded) {
+            this.map.removeLayer(ROI_LAYER);
+            this.roiLoaded = false;
+        }
+        if (ring && ring.length >= 3) {
+            const closed = ring.map(([lon, lat]) => [lon, lat]);
+            const first = closed[0];
+            const last = closed[closed.length - 1];
+            if (first[0] !== last[0] || first[1] !== last[1]) closed.push([first[0], first[1]]);
+            const collection: FeatureCollection = {
+                type: 'FeatureCollection',
+                features: [{
+                    type: 'Feature',
+                    properties: { kind: 'roi' },
+                    geometry: { type: 'LineString', coordinates: closed },
+                }],
+            };
+            this.map.loadCollection(ROI_LAYER, { collection, type: 'roads', sourceCrs: 'EPSG:4326' });
+            this.map.updateRenderInfo(ROI_LAYER, { isColorMap: false, isClick: false, opacity: 0.95 });
+            this.roiLoaded = true;
+        }
+        this.map.draw();
+    }
+
+    private ensureRasterLayer(layerId: string, raster: FeatureCollection<null>, property: string, opacity: number): void {
+        if (this.activeRasterLayerId && this.activeRasterLayerId !== layerId) {
+            this.map.removeLayer(this.activeRasterLayerId);
+            this.activeRasterLayerId = null;
+        }
+        if (!this.activeRasterLayerId) {
+            this.map.loadCollection(layerId, { collection: raster, type: 'raster', property });
+            this.map.updateRenderInfo(layerId, { isColorMap: true, opacity });
+            if (!this.hasFitPreviewBounds && raster.bbox?.length === 4) {
+                this.map.fitBounds(raster.bbox as [number, number, number, number]);
+                this.hasFitPreviewBounds = true;
+            }
+            this.activeRasterLayerId = layerId;
+        }
+    }
+
+    public showAccrualPreview(raster: FeatureCollection<null>, buildings: FeatureCollection,
+        values: ReadonlyMap<string, number>, mode: 'gross' | 'continuous', minValue = 0, maxValue = 60): void {
+        this.map.updateRenderInfo(ROADS_LAYER, { isColorMap: false });
+        const layerId = mode === 'continuous' ? 'Continuous shadow (min)' : 'Gross shadow (min)';
+        this.ensureRasterLayer(layerId, raster, mode, 0.7);
+        const lo = Number.isFinite(minValue) ? Math.max(0, minValue) : 0;
+        const hi = Math.max(lo + 1e-3, Number.isFinite(maxValue) ? maxValue : lo + 1);
+        const colorMap = { type: 'sequential' as const, colors: ['#f5f2e8', '#283c70'] as const,
+            domainSpec: { type: ColorMapDomainStrategy.USER as const, params: [lo, hi] } };
+        this.map.updateColorMap(layerId, { colorMap });
+        this.map.updateRaster(layerId, { collection: raster, property: mode,
+            transferFunction: { mode: 'far-zero', zeroCenter: 0, opacityMin: 0, opacityMax: 1, gamma: 1 } });
+        if (values.size) {
+            const features = buildings.features.map(feature => ({ ...feature, properties: { ...feature.properties,
+                shadowPreview: values.get(String(feature.properties?.building_id ?? feature.id)) } }));
+            this.map.updateColorMap(BUILDINGS_LAYER, { colorMap });
+            this.map.updateThematic(BUILDINGS_LAYER, { collection: { ...buildings, features }, property: 'properties.shadowPreview' });
+            this.map.updateRenderInfo(BUILDINGS_LAYER, { isColorMap: true });
+        } else this.map.updateRenderInfo(BUILDINGS_LAYER, { isColorMap: false });
+        this.map.draw();
+    }
+
+    public showBuildingAttribution(
+        buildings: FeatureCollection,
+        values: ReadonlyMap<string, number>,
+        maxAreaM2: number,
+    ): void {
+        const hi = Math.max(1, Number.isFinite(maxAreaM2) ? maxAreaM2 : 1);
+        const features = buildings.features.map((feature) => {
+            const id = String(feature.properties?.building_id ?? feature.id);
+            return {
+                ...feature,
+                properties: {
+                    ...feature.properties,
+                    shadowAttribution: values.get(id) ?? 0,
+                },
+            };
+        });
+        this.map.updateColorMap(BUILDINGS_LAYER, {
+            colorMap: {
+                type: 'sequential',
+                colors: ['#f5f2e8', '#f4a261', '#c0392b'],
+                domainSpec: { type: ColorMapDomainStrategy.USER, params: [0, hi] },
+            },
+        });
+        this.map.updateThematic(BUILDINGS_LAYER, {
+            collection: { ...buildings, features },
+            property: 'properties.shadowAttribution',
+        });
+        this.map.updateRenderInfo(BUILDINGS_LAYER, { isColorMap: true });
+        this.map.draw();
+    }
+
+    public highlightBuildingBySourceId(buildings: FeatureCollection, sourceId: string | null): void {
+        if (sourceId === null) {
+            this.map.setSelection(BUILDINGS_LAYER, []);
+            this.map.draw();
+            return;
+        }
+        const index = buildings.features.findIndex((f) => String(f.properties?.building_id ?? f.id) === sourceId);
+        this.map.setSelection(BUILDINGS_LAYER, index >= 0 ? [index] : []);
+        this.map.draw();
+    }
+
+    public setBuildingPicking(enabled: boolean): void {
+        this.map.updateRenderInfo(BUILDINGS_LAYER, { isClick: enabled });
+        this.map.draw();
+    }
+
+    public updateBuildingsGeometry(buildings: FeatureCollection): void {
+        this.map.removeLayer(BUILDINGS_LAYER);
+        this.map.loadCollection(BUILDINGS_LAYER, {
+            collection: buildings,
+            type: 'buildings',
+            loadConfig: { buildingsZeroHeight: true },
+        });
+        this.map.updateRenderInfo(BUILDINGS_LAYER, { isColorMap: false, isClick: false });
+        this.map.draw();
+    }
+
+    public showScenarioDiff(diffRaster: FeatureCollection<null>, maxAbsValue: number, mode: 'gross' | 'continuous' = 'gross'): void {
+        this.map.updateRenderInfo(ROADS_LAYER, { isColorMap: false });
+        this.map.updateRenderInfo(BUILDINGS_LAYER, { isColorMap: false });
+        const layerId = mode === 'continuous' ? 'Continuous shadow impact (min)' : 'Gross shadow impact (min)';
+        this.ensureRasterLayer(layerId, diffRaster, 'delta', 0.78);
+        const bound = Math.max(1e-3, Number.isFinite(maxAbsValue) ? maxAbsValue : 1);
+        // Blue = removed shadow (more sun, delta < 0); Red = added shadow (less sun, delta > 0).
+        this.map.updateColorMap(layerId, {
+            colorMap: {
+                type: 'diverging',
+                colors: ['#2166ac', '#f7f7f7', '#b2182b'],
+                domainSpec: { type: ColorMapDomainStrategy.USER, params: [-bound, 0, bound] },
+            },
+        });
+        this.map.updateRaster(layerId, {
+            collection: diffRaster,
+            property: 'delta',
+            transferFunction: { mode: 'far-zero', zeroCenter: 0, opacityMin: 0, opacityMax: 0.9, gamma: 0.8 },
+        });
         this.map.draw();
     }
 

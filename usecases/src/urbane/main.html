@@ -15,110 +15,193 @@
             <p id="loading-note"></p>
         </div>
     </div>
-    <header class="masthead">
-        <h1>Urbane</h1>
-        <span id="scope" title="Analysis area">Manhattan</span>
-    </header>
+
     <main id="app">
-        <section class="map-panel" aria-label="Manhattan map">
-            <div class="toolbar map-toolbar">
-                <div class="map-tools" id="exploreTools">
-                    <label for="thematicSelect">Color by</label><select id="thematicSelect"></select>
-                </div>
-                <div class="segmented" id="impactViews" aria-label="Scenario view" hidden>
-                    <button data-view="existing">Existing</button><button data-view="proposed">Proposed</button><button data-view="difference">Difference</button>
-                </div>
-                <div class="map-layer-toggles">
-                    <label class="basemap-toggle"><input id="showBasemap" type="checkbox" checked /> Imagery</label>
-                    <label class="basemap-toggle"><input id="showRoads" type="checkbox" /> Roads</label>
-                </div>
+        <!-- Full-bleed 3D WebGPU Canvas -->
+        <canvas aria-label="Interactive map of Manhattan"></canvas>
+
+        <!-- Top-left Brand Header (aligned with AutkMap hamburger & Layers submenu) -->
+        <header class="brand-pill glass-pill">
+            <span class="brand-logo-badge"><img class="brand-logo" src="../shared/autark-logo.svg" alt="Autark" /></span>
+            <h1 class="brand-title">Urbane</h1>
+        </header>
+
+        <!-- Top-center Mode Switcher & Auxiliary Panel Toggles -->
+        <nav class="mode-bar glass-pill" aria-label="Analysis modes and panels">
+            <div class="mode-group workflow-steps">
+                <button type="button" id="backBtn" class="mode-btn" aria-label="Step 1: City" aria-current="step">
+                    <span class="step-number" aria-hidden="true">1</span>City
+                </button>
+                <button type="button" id="levelBtn" class="mode-btn" aria-label="Step 2: Local" title="Select one or more neighborhoods first" disabled>
+                    <span class="step-number" aria-hidden="true">2</span>Local
+                </button>
+                <button type="button" id="proposalBtn" class="mode-btn" aria-label="Step 3: Impact" title="Select one building first" disabled>
+                    <span class="step-number" aria-hidden="true">3</span>Impact
+                </button>
             </div>
-            <div class="map-stage">
-                <canvas aria-label="Interactive map of Manhattan"></canvas>
-                <div id="mapGuide" class="map-guide">
-                    <nav class="tabs workflow-steps" aria-label="Analysis steps">
-                        <button id="backBtn" aria-label="Step 1: Neighborhoods" aria-current="step"><span class="step-number" aria-hidden="true">1</span>Neighborhoods</button>
-                        <svg class="step-arrow" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 10h12m-5-5 5 5-5 5" /></svg>
-                        <button id="levelBtn" aria-label="Step 2: Buildings" title="Select one or more neighborhoods first" disabled><span class="step-number" aria-hidden="true">2</span>Buildings</button>
-                        <svg class="step-arrow" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 10h12m-5-5 5 5-5 5" /></svg>
-                        <button id="proposalBtn" aria-label="Step 3: Impact analysis" title="Select one building first" disabled><span class="step-number" aria-hidden="true">3</span>Impact analysis</button>
-                    </nav>
-                    <p id="mapGuideText" role="status" aria-live="polite">Explore the map and charts to select a neighborhood that fits your goals.</p>
+            <span class="mode-divider" aria-hidden="true"></span>
+            <button type="button" id="toggleInspectorBtn" class="mode-btn panel-toggle-btn" aria-pressed="true" title="Toggle Inspector panel">Inspector</button>
+        </nav>
+
+        <!-- Contextual Map Guide Hint -->
+        <div id="mapGuide" class="map-hint" role="status" aria-live="polite">
+            <span id="mapGuideText">Explore the map and charts to select a neighborhood that fits your goals.</span>
+        </div>
+
+        <!-- Centered Floating Progress Banner -->
+        <div id="buildingsLoading" class="progress-banner glass-pill" hidden>
+            <span class="spinner" aria-hidden="true"></span>
+            <span>Preparing buildings…</span>
+        </div>
+        <span id="buildingsLoadingStatus" class="visually-hidden" role="status"></span>
+
+        <!-- Right Contextual Inspector Drawer -->
+        <aside id="inspectorDrawer" class="inspector-drawer glass-card" data-open="true" aria-label="Analysis inspector">
+            <header class="drawer-header">
+                <div class="drawer-title-group">
+                    <h2 id="scope" class="drawer-title" title="Analysis area">Manhattan</h2>
                 </div>
-                <div id="buildingsLoading" class="map-loading" hidden><span class="spinner" aria-hidden="true"></span><span>Preparing buildings…</span></div>
-                <span id="buildingsLoadingStatus" class="visually-hidden" role="status"></span>
-            </div>
-        </section>
-        <aside class="inspector" aria-label="Analysis dock">
+                <button type="button" id="closeInspectorBtn" class="icon-btn" aria-label="Close inspector">×</button>
+            </header>
+
             <p id="operationStatus" role="status" hidden></p>
-            <section id="tablePanel" class="dock-table" aria-label="Data table">
-                <p id="tableHint" class="chart-note"></p>
-                <div id="plotBodyTable"></div>
-            </section>
-            <div id="impactContent" hidden>
-                <section id="designPanel" class="scenario-card" aria-labelledby="designTitle" hidden>
-                    <h2 id="designTitle">Building parameters</h2>
-                    <div class="control-row"><p id="siteStatus" class="panel-title"></p><select id="proposalUse" aria-label="Starting design" title="Starting design"></select></div>
-                    <p id="modelDetails" class="chart-note" title="Illustrative design, not a zoning limit"></p>
-                    <form id="proposalForm">
-                        <div id="proposalBlocks"></div>
-                        <div class="actions"><button type="button" id="addBlock">Add block</button><button class="primary">Apply design</button></div>
-                    </form>
+
+            <!-- Steps 1 & 2: Parallel Coordinates + Tabbed Table / Indicators / Import CSV -->
+            <div id="exploreInspector" class="drawer-body">
+                <section id="comparePanel" class="drawer-parallel" aria-labelledby="compare-title">
+                    <div class="parallel-bar">
+                        <h3 id="compare-title" class="section-heading">Parallel coordinates</h3>
+                        <button type="button" id="expandCompare" class="compact-btn" aria-pressed="false">Expand</button>
+                    </div>
+                    <div id="plotBodyParallel"></div>
                 </section>
-                <section id="impactPanel" class="scenario-card" aria-labelledby="impactTitle" hidden>
-                    <h2 id="impactTitle">Impact analysis</h2>
-                    <div class="control-row"><label for="impactAnalysis">Analysis</label><select id="impactAnalysis"><option value="view">View impact</option><option value="sky">Sky exposure</option></select></div>
+
+                <div id="dataPanel" class="drawer-tabs-shell">
+                    <div class="drawer-tabs" role="tablist" aria-label="Inspector views">
+                        <button type="button" id="tableTab" role="tab" aria-selected="true" aria-controls="tablePanel" data-panel="tablePanel">Table</button>
+                        <button type="button" id="activeTab" role="tab" aria-selected="false" aria-controls="axisMenu" data-panel="axisMenu" tabindex="-1">Indicators</button>
+                        <button type="button" id="csvTab" role="tab" aria-selected="false" aria-controls="csvMenu" data-panel="csvMenu" tabindex="-1">Import CSV</button>
+                    </div>
+
+                    <div class="drawer-tab-panels">
+                        <section id="tablePanel" class="dock-table" role="tabpanel" aria-labelledby="tableTab">
+                            <p id="tableHint" class="chart-note"></p>
+                            <div id="plotBodyTable"></div>
+                        </section>
+
+                        <div id="axisMenu" role="tabpanel" aria-labelledby="activeTab" hidden>
+                            <section id="weightsPanel" aria-label="Active indicators and score weights">
+                                <div id="axisChoices"><div id="weightsSliders"></div></div>
+                                <p id="scoreStatus" class="chart-note" role="status"></p>
+                            </section>
+                        </div>
+
+                        <div id="csvMenu" role="tabpanel" aria-labelledby="csvTab" hidden>
+                            <section id="csvPanel" aria-label="Import numeric indicators">
+                                <label>
+                                    <span class="csv-file-caption">CSV file <span id="csvFileHint" class="chart-note">Requires latitude and longitude in WGS84.</span></span>
+                                    <input id="csvFile" type="file" accept=".csv,text/csv" aria-describedby="csvFileHint" />
+                                </label>
+                                <label>Aggregate
+                                    <select id="csvAggregation">
+                                        <option value="count">Count observations</option>
+                                        <option value="avg">Average numeric values</option>
+                                        <option value="sum">Sum numeric values</option>
+                                    </select>
+                                </label>
+                                <label>Numeric column <select id="csvValue"></select></label>
+                                <label>Indicator label <input id="csvLabel" type="text" maxlength="80" /></label>
+                                <div class="actions">
+                                    <button type="button" id="csvPreview" disabled>Check data</button>
+                                    <button type="button" id="csvApply" class="primary" disabled>Add indicator</button>
+                                </div>
+                                <p id="csvReport" class="chart-note" role="status"></p>
+                            </section>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Step 3: Impact Analysis Inspector -->
+            <div id="impactContent" class="drawer-body impact-body" hidden>
+                <section id="designPanel" class="drawer-section" aria-labelledby="designTitle" hidden>
+                    <div class="section-head">
+                        <h3 id="designTitle" class="section-heading">1. Edit Site</h3>
+                        <button type="button" id="resetFootprint" class="compact-btn" hidden>Reset</button>
+                    </div>
+                    <div class="action-card">
+                        <div class="section-head">
+                            <div class="action-card-title">Building blocks</div>
+                            <button type="button" id="addBlock" class="compact-btn">Add block</button>
+                        </div>
+                        <form id="proposalForm">
+                            <div id="proposalBlocks" class="massing-blocks"></div>
+                            <div class="selected-bldg-box">
+                                <div class="selected-bldg-head">
+                                    <span>Selected <strong id="siteStatus">—</strong></span>
+                                    <span id="modelDetails" class="chart-note" title="Illustrative design, not a zoning limit"></span>
+                                </div>
+                                <div class="btn-row-3">
+                                    <button type="button" id="drawFootprint" aria-pressed="false">Draw footprint</button>
+                                    <button type="button" id="demolishSite" class="danger-outline">Demolish</button>
+                                    <button type="submit" class="primary">Replace (<span id="proposalHeightLabel">40</span>m)</button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </section>
+
+                <section id="impactPanel" class="drawer-section" aria-labelledby="impactTitle" hidden>
+                    <h3 id="impactTitle" class="section-heading">2. Impact analysis</h3>
+                    <div class="control-row">
+                        <label for="impactAnalysis">Analysis</label>
+                        <select id="impactAnalysis">
+                            <option value="view">View impact</option>
+                            <option value="sky">Sky exposure</option>
+                        </select>
+                    </div>
                     <p id="targetStatus" class="chart-note"></p>
-                    <button id="computeImpact" class="primary">Compute impact</button>
+                    <button type="button" id="computeImpact" class="primary full-width">Compute impact</button>
                     <p id="impactStatus" role="status"></p>
                 </section>
-                <section id="resultPanel" class="scenario-card" aria-labelledby="resultsTitle">
-                    <h2 id="resultsTitle">Results</h2>
+
+                <section id="resultPanel" class="drawer-section" aria-labelledby="resultsTitle">
+                    <h3 id="resultsTitle" class="section-heading">3. Results</h3>
                     <div id="impactContext" hidden>
                         <div class="impact-metrics" id="impactMetrics"></div>
-                        <p id="impactLegend" class="legend" aria-label="Map legend"><span class="site">Site</span><span class="target">Target</span><span class="loss">Loss</span><span class="gain">Gain</span><span class="neutral">No change</span><span class="unmeasured">Not analyzed</span></p>
+                        <p id="impactLegend" class="legend" aria-label="Map legend">
+                            <span class="site">Site</span>
+                            <span class="target">Target</span>
+                            <span class="loss">Loss</span>
+                            <span class="gain">Gain</span>
+                            <span class="neutral">No change</span>
+                            <span class="unmeasured">Not analyzed</span>
+                        </p>
                         <p id="impactMeasure" class="chart-note">Sampled visibility change, in percentage points.</p>
                     </div>
                     <div id="impactResults" aria-live="polite"></div>
                 </section>
             </div>
         </aside>
-        <div class="analysis-column">
-            <section id="dataPanel" aria-labelledby="data-title">
-                <div class="toolbar data-toolbar"><h2 id="data-title">Data</h2>
-                    <div class="tabs" role="tablist" aria-label="Data controls">
-                        <button id="activeTab" role="tab" aria-selected="true" aria-controls="axisMenu" data-panel="axisMenu">Indicators</button>
-                        <button id="csvTab" role="tab" aria-selected="false" aria-controls="csvMenu" data-panel="csvMenu" tabindex="-1">Import CSV</button>
-                    </div>
-                </div>
-                <div class="data-controls">
-                    <div id="axisMenu" role="tabpanel" aria-labelledby="activeTab">
-                        <section id="weightsPanel" aria-label="Active indicators and score weights">
-                            <div id="axisChoices"><div id="weightsSliders"></div></div>
-                            <p id="scoreStatus" class="chart-note" role="status"></p>
-                        </section>
-                    </div>
-                    <div id="csvMenu" role="tabpanel" aria-labelledby="csvTab" hidden>
-                        <section id="csvPanel" aria-label="Import numeric indicators">
-                            <label><span class="csv-file-caption">CSV file <span id="csvFileHint" class="chart-note">Requires latitude and longitude in WGS84.</span></span><input id="csvFile" type="file" accept=".csv,text/csv" aria-describedby="csvFileHint" /></label>
-                            <label>Aggregate <select id="csvAggregation"><option value="count">Count observations</option><option value="avg">Average numeric values</option><option value="sum">Sum numeric values</option></select></label>
-                            <label>Numeric column <select id="csvValue"></select></label>
-                            <label>Indicator label <input id="csvLabel" type="text" maxlength="80" /></label>
-                            <div class="actions"><button id="csvPreview" disabled>Check data</button><button id="csvApply" class="primary" disabled>Add indicator</button></div>
-                            <p id="csvReport" class="chart-note" role="status"></p>
-                        </section>
-                    </div>
-                </div>
-            </section>
-            <section class="compare-panel" aria-labelledby="compare-title">
-                <div class="toolbar compare-toolbar">
-                    <h2 id="compare-title">Parallel coordinates</h2>
-                    <button id="expandCompare" aria-pressed="false">Expand</button>
-                </div>
-                <div id="plotBodyParallel"></div>
-            </section>
-        </div>
+
+        <!-- Bottom-right Map Display Card (docked directly above AutkMap legend) -->
+        <aside class="display-card glass-card" aria-label="Map display">
+            <div class="display-row" id="exploreTools">
+                <label for="thematicSelect">Color by</label>
+                <select id="thematicSelect"></select>
+            </div>
+            <div class="segmented" id="impactViews" aria-label="Scenario view" hidden>
+                <button type="button" data-view="existing">Existing</button>
+                <button type="button" data-view="proposed">Proposed</button>
+                <button type="button" data-view="difference">Difference</button>
+            </div>
+            <div class="map-layer-toggles">
+                <label class="basemap-toggle"><input id="showBasemap" type="checkbox" checked /> Imagery</label>
+                <label class="basemap-toggle"><input id="showRoads" type="checkbox" /> Roads</label>
+            </div>
+        </aside>
     </main>
+
     <script type="module" src="./main.ts"></script>
 </body>
 </html>

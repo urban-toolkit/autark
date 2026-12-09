@@ -22,6 +22,6 @@
     "@urban-toolkit/autk-map": "5.0.0",
     "@urban-toolkit/autk-plot": "5.0.0",
     "d3": "^7.9.0",
-    "polyclip-ts": "0.16.8"
+    "suncalc": "^2.1.4"
   }
 }

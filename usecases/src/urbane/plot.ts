@@ -55,8 +55,8 @@ export class UrbanePlots {
             this.parallel?.destroy();
             this.parallel = new AutkPlot(this.parallelHost, {
                 type: 'parallel-coordinates', collection: rows,
-                attributes: { axis: dimensions, color: this.color === 'none' ? undefined : this.color }, labels: { axis: dimensions.map(field => names.get(field) ?? field), title: '' },
-                width: 'auto', height, margins: { top: 42, right: 38, bottom: 34, left: 38 }, events: [PlotEvent.BRUSH_Y],
+                attributes: { axis: dimensions, color: this.color === 'none' ? undefined : this.color }, labels: { axis: dimensions.map(field => names.get(field) ?? field), title: ' ' },
+                width: 'auto', height, margins: { top: 32, right: 32, bottom: 26, left: 32 }, events: [PlotEvent.BRUSH_Y],
             });
             this.parallel.setSelection(selection);
             this.parallelHost.querySelectorAll<SVGTextElement>('.autkAxisLabels text.axis-label').forEach(label => {

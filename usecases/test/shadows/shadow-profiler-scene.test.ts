@@ -1,0 +1,53 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Feature, FeatureCollection, Polygon } from 'geojson';
+import { prepareShadowScene, sampleBuildingSurfaces } from '../../src/shadows/engine/scene';
+import { traceInstantShadow } from '../../src/shadows/engine/reference';
+
+function building(id: string, height?: number): Feature<Polygon> {
+    return { type: 'Feature', id, properties: height === undefined ? {} : { height }, geometry: {
+        type: 'Polygon', coordinates: [[[-87.63, 41.88], [-87.6299, 41.88], [-87.6299, 41.8801], [-87.63, 41.8801], [-87.63, 41.88]]],
+    } };
+}
+
+describe('Chicago shadow scene', () => {
+    it('projects buildings to a local metric mesh with stable IDs and does not mutate its input', () => {
+        const collection: FeatureCollection = { type: 'FeatureCollection', features: [building('building-a', 20)] };
+        const before = JSON.stringify(collection);
+        const scene = prepareShadowScene(collection, 'EPSG:4326');
+        expect(JSON.stringify(collection)).toBe(before);
+        expect(scene.crs).toBe('EPSG:32616');
+        expect(scene.triangles.length).toBeGreaterThan(0);
+        expect(new Set(scene.triangles.map(triangle => triangle.sourceId))).toEqual(new Set(['building-a']));
+        expect(scene.skippedBuildings).toBe(0);
+        // A point at the footprint center lies under the 20 m roof.
+        expect(traceInstantShadow([0, 0, 0], [0, 0, 1], scene.triangles)).toEqual({ status: 'shadow', sourceId: 'building-a' });
+        expect(scene.triangles.every(triangle => triangle.vertices.every(vertex => Math.abs(vertex[0]) < 1000 && Math.abs(vertex[1]) < 1000))).toBe(true);
+    });
+
+    it('creates source-qualified receiver points and outward normals for visible building surfaces', () => {
+        const scene = prepareShadowScene({ type: 'FeatureCollection', features: [building('a', 20), building('b', 30)] }, 'EPSG:4326');
+        const samples = sampleBuildingSurfaces(scene.triangles);
+        expect(new Set(samples.map(sample => sample.sourceId))).toEqual(new Set(['a', 'b']));
+        expect(samples.some(sample => sample.normal[2] > 0.9)).toBe(true);
+        expect(samples.some(sample => Math.abs(sample.normal[2]) < 0.1)).toBe(true);
+        expect(samples.filter(sample => Math.abs(sample.normal[2]) < 0.1)
+            .every(sample => sample.point[0] * sample.normal[0] + sample.point[1] * sample.normal[1] > 0)).toBe(true);
+        expect(samples.every(sample => Math.abs(Math.hypot(...sample.normal) - 1) < 1e-9)).toBe(true);
+        expect(samples.every(sample => sample.area > 0)).toBe(true);
+    });
+
+    it('reports missing heights rather than inventing geometry', () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            const scene = prepareShadowScene({ type: 'FeatureCollection', features: [building('a', 20), building('b')] }, 'EPSG:4326');
+            expect(scene.skippedBuildings).toBe(1);
+            expect(scene.triangles.every(triangle => triangle.sourceId === 'a')).toBe(true);
+        } finally { warn.mockRestore(); }
+    });
+
+    it('rejects missing or duplicate source IDs', () => {
+        const a = building('a', 20);
+        expect(() => prepareShadowScene({ type: 'FeatureCollection', features: [a, a] }, 'EPSG:4326')).toThrow(/duplicate/i);
+        expect(() => prepareShadowScene({ type: 'FeatureCollection', features: [{ ...a, id: undefined }] }, 'EPSG:4326')).toThrow(/id/i);
+    });
+});

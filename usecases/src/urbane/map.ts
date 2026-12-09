@@ -1,6 +1,6 @@
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
 import type { AutkDb } from '@urban-toolkit/autk-db';
-import { AutkMap, MapEvent, TILE_SOURCES } from '@urban-toolkit/autk-map';
+import { AutkMap, MapEvent, RegionDrawer, RegionDrawerEvent, TILE_SOURCES, type DrawTool } from '@urban-toolkit/autk-map';
 import { ColorMapDomainStrategy, computeBoundingBox, valueAtPath } from '@urban-toolkit/autk-core';
 import { ROAD_SKY_VIEW_FIELD, SKY_EXPOSURE_FIELD } from './compute';
 import type { UrbaneLevel } from './config';
@@ -16,13 +16,31 @@ const IMPACT_CLASSES = ['Loss', 'Gain', 'No measured change', 'Not analyzed', 'V
 
 export class UrbaneMap {
     private readonly map: AutkMap;
+    private readonly canvas: HTMLCanvasElement;
+    private drawer?: RegionDrawer;
     private impactContext?: FeatureCollection;
     private renderedSite?: Feature;
     private basemapLoaded = false;
     private roadsVisible = false;
     private impactRoads?: FeatureCollection;
 
-    public constructor(canvas: HTMLCanvasElement) { this.map = new AutkMap(canvas, { showUi: false }); }
+    public constructor(canvas: HTMLCanvasElement) {
+        this.canvas = canvas;
+        this.map = new AutkMap(canvas);
+    }
+
+    public enableFootprintDrawing(onRing: (ring: [number, number][]) => void): void {
+        if (this.drawer || !this.canvas.parentElement) return;
+        this.drawer = new RegionDrawer(this.map, this.canvas.parentElement, { color: () => '#1d4ed8' });
+        this.drawer.events.on(RegionDrawerEvent.REGION, ({ ring }) => {
+            this.drawer?.setTool('none');
+            onRing(ring as [number, number][]);
+        });
+    }
+
+    public setFootprintTool(tool: DrawTool): void {
+        this.drawer?.setTool(tool);
+    }
 
     public async init(
         layers: ReturnType<AutkDb['getLayersMetadata']>,
@@ -123,14 +141,16 @@ export class UrbaneMap {
         } });
     }
 
-    public showImpact(site: Feature, proposal: Feature, targetId: string | undefined, view: ImpactView, changes: VisibilityChange[]): void {
+    public showImpact(site: Feature, proposal: Feature | null, targetId: string | undefined, view: ImpactView, changes: VisibilityChange[]): void {
         if (!this.impactContext) return;
         const geometry = view === 'existing' ? site : proposal;
         if (this.renderedSite !== geometry) {
             if (this.renderedSite) this.map.removeLayer(IMPACT_SITE);
-            this.map.loadCollection(IMPACT_SITE, { collection: { type: 'FeatureCollection', features: [geometry] }, type: 'buildings' });
-            this.map.updateRenderInfo(IMPACT_SITE, { color: { r: 218, g: 153, b: 33, alpha: 1 } });
-            this.renderedSite = geometry;
+            if (geometry) {
+                this.map.loadCollection(IMPACT_SITE, { collection: { type: 'FeatureCollection', features: [geometry] }, type: 'buildings' });
+                this.map.updateRenderInfo(IMPACT_SITE, { color: { r: 218, g: 153, b: 33, alpha: 1 } });
+            }
+            this.renderedSite = geometry ?? undefined;
         }
         const byId = new Map(changes.map(change => [change.id, change.delta]));
         const features = this.impactContext.features.map(feature => {

@@ -2,9 +2,10 @@ import type { UrbaneApp } from './app';
 import { parseIndicatorCsv, prepareCsvPoints } from './csv-indicators';
 import type { CsvAggregation, CsvTable } from './csv-indicators';
 import { SCORE_FIELD, SKY_EXPOSURE_FIELD } from './compute';
-import { buildingId, defaultBlocks, IMPACT_CHANGE_THRESHOLD, PROPOSAL_USES } from './impact';
-import type { ImpactView, ProposalBlock, ProposalUse } from './impact';
+import { buildingId, defaultBlocks, IMPACT_CHANGE_THRESHOLD } from './impact';
+import type { ImpactView } from './impact';
 import { ROAD_IMPACT_ID } from './sky-impact';
+import { createMassingEditor, totalMassingHeight, type MassingBlock } from '../shared/building-massing';
 
 export function initUi(app: UrbaneApp): void {
     const query = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -13,9 +14,23 @@ export function initUi(app: UrbaneApp): void {
     const proposalButton = query<HTMLButtonElement>('proposalBtn');
     const steps = [backButton, levelButton, proposalButton];
     const panels = { table: query('tablePanel'), design: query('designPanel'), impact: query('impactPanel') };
+    const exploreInspector = query('exploreInspector');
+    const inspectorDrawer = query('inspectorDrawer');
+    const toggleInspectorBtn = query<HTMLButtonElement>('toggleInspectorBtn');
+    const closeInspectorBtn = query<HTMLButtonElement>('closeInspectorBtn');
+    let inspectorOpen = true;
+    const syncFloatingPanels = () => {
+        inspectorDrawer.dataset.open = String(inspectorOpen);
+        inspectorDrawer.setAttribute('aria-hidden', String(!inspectorOpen));
+        toggleInspectorBtn.setAttribute('aria-pressed', String(inspectorOpen));
+    };
+    toggleInspectorBtn.addEventListener('click', () => { inspectorOpen = !inspectorOpen; syncFloatingPanels(); });
+    closeInspectorBtn.addEventListener('click', () => { inspectorOpen = false; syncFloatingPanels(); });
     const dataPanel = query('dataPanel');
     const dataTabs = [...dataPanel.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    let activeExploreTab = dataTabs[0];
     const selectDataTab = (tab: HTMLButtonElement) => {
+        activeExploreTab = tab;
         for (const button of dataTabs) {
             const selected = button === tab;
             button.setAttribute('aria-selected', String(selected));
@@ -39,14 +54,16 @@ export function initUi(app: UrbaneApp): void {
     const impactMetrics = query('impactMetrics');
     const buildingLoader = query('buildingsLoading');
     const buildingLoaderStatus = query('buildingsLoadingStatus');
-    const dock: keyof typeof panels = 'table';
     const expandChart = query<HTMLButtonElement>('expandCompare');
     const thematic = query<HTMLSelectElement>('thematicSelect');
     const basemap = query<HTMLInputElement>('showBasemap');
     const roads = query<HTMLInputElement>('showRoads');
     roads.addEventListener('change', () => void act(() => app.setRoads(roads.checked)));
     const scoreStatus = query('scoreStatus');
-    const proposalUse = query<HTMLSelectElement>('proposalUse');
+    const drawFootprint = query<HTMLButtonElement>('drawFootprint');
+    const demolishSite = query<HTMLButtonElement>('demolishSite');
+    const resetFootprint = query<HTMLButtonElement>('resetFootprint');
+    const proposalHeightLabel = query('proposalHeightLabel');
     const computeImpact = query<HTMLButtonElement>('computeImpact');
     const impactAnalysis = query<HTMLSelectElement>('impactAnalysis');
     impactAnalysis.addEventListener('change', () => app.setImpactAnalysis(impactAnalysis.value as 'view' | 'sky'));
@@ -233,67 +250,29 @@ export function initUi(app: UrbaneApp): void {
         csvChecked = false;
     }, true));
 
-    for (const [id, rule] of Object.entries(PROPOSAL_USES)) proposalUse.add(new Option(rule.label, id));
-    proposalUse.value = 'mixedUse';
     const blockHost = query('proposalBlocks');
     const addBlock = query<HTMLButtonElement>('addBlock');
-    const readBlocks = (): ProposalBlock[] => [...blockHost.querySelectorAll('fieldset')].map(row => ({
-        use: row.querySelector('select')!.value as ProposalBlock['use'],
-        stories: row.querySelector<HTMLInputElement>('[name="stories"]')!.valueAsNumber,
-        floorHeight: row.querySelector<HTMLInputElement>('[name="floorHeight"]')!.valueAsNumber,
-        width: row.querySelector<HTMLInputElement>('[name="width"]')?.valueAsNumber ?? 100,
-        depth: row.querySelector<HTMLInputElement>('[name="depth"]')?.valueAsNumber ?? 100,
-    }));
-    function showBlocks(blocks: ProposalBlock[]): void {
-        blockHost.replaceChildren();
-        addBlock.disabled = blocks.length >= 6;
-        blocks.forEach((block, i) => {
-            const row = document.createElement('fieldset');
-            const caption = document.createElement('legend');
-            caption.textContent = i === 0 ? 'Base · original footprint' : `Block ${i + 1}`;
-            const useLabel = document.createElement('label');
-            useLabel.textContent = 'Use';
-            const useMenu = document.createElement('select');
-            const useHeights = { retail: 4.5, residential: 3.2, office: 4 };
-            for (const use of Object.keys(useHeights)) useMenu.add(new Option(use[0].toUpperCase() + use.slice(1), use));
-            useMenu.value = block.use;
-            useLabel.append(useMenu);
-            row.append(caption, useLabel);
-            const inputs = [
-                ['stories', 'Stories', 1, 100, 1], ['floorHeight', 'Floor height (m)', 2.5, 8, 0.1],
-                ['width', 'Width (%)', 10, 100, 1], ['depth', 'Depth (%)', 10, 100, 1],
-            ] as const;
-            for (const [field, label, min, max, step] of inputs) {
-                const plateDimension = field === 'width' || field === 'depth';
-                if (i === 0 && plateDimension) continue;
-                const container = document.createElement('label');
-                container.textContent = label;
-                const input = document.createElement('input');
-                Object.assign(input, { type: 'number', name: field, min: String(min), max: String(max), step: String(step), value: String(block[field]), required: true });
-                if (plateDimension) input.title = 'Percentage of the original footprint bounds, clipped to the block below';
-                container.append(input);
-                row.append(container);
-                if (field === 'floorHeight') useMenu.addEventListener('change', () => { input.value = String(useHeights[useMenu.value as ProposalBlock['use']]); });
-            }
-            if (i > 0) {
-                const remove = document.createElement('button');
-                remove.type = 'button';
-                remove.textContent = 'Remove';
-                remove.setAttribute('aria-label', `Remove block ${i + 1}`);
-                remove.addEventListener('click', () => showBlocks(readBlocks().filter((_, index) => index !== i)));
-                row.append(remove);
-            }
-            blockHost.append(row);
-        });
-    }
-    addBlock.addEventListener('click', () => {
-        const blocks = readBlocks();
-        const last = blocks[blocks.length - 1];
-        if (last && blocks.length < 6) showBlocks([...blocks, { ...last, stories: 4, width: Math.max(10, last.width - 10), depth: Math.max(10, last.depth - 10) }]);
+    const syncProposalHeight = (blocks: readonly MassingBlock[]) => {
+        proposalHeightLabel.textContent = String(Math.max(1, Math.round(totalMassingHeight(blocks))));
+    };
+    const massingEditor = createMassingEditor(blockHost, addBlock, defaultBlocks(), syncProposalHeight);
+    syncProposalHeight(massingEditor.readBlocks());
+    drawFootprint.addEventListener('click', () => {
+        app.setFootprintDrawing(!app.drawingFootprint);
     });
+    demolishSite.addEventListener('click', () => void act(() => {
+        app.demolishSite();
+    }));
+    resetFootprint.addEventListener('click', () => void act(() => {
+        const blocks = defaultBlocks();
+        massingEditor.setBlocks(blocks);
+        syncProposalHeight(blocks);
+        app.setFootprintDrawing(false);
+        app.updateProposal(blocks, null);
+    }));
     query<HTMLFormElement>('proposalForm').addEventListener('submit', event => {
         event.preventDefault();
-        void act(() => app.updateProposal(proposalUse.value as ProposalUse, readBlocks()));
+        void act(() => app.updateProposal(massingEditor.readBlocks()));
     });
     let busy = false;
     async function act(action: () => void | Promise<void>, lock = false): Promise<void> {
@@ -338,9 +317,10 @@ export function initUi(app: UrbaneApp): void {
     }, true));
     proposalButton.addEventListener('click', () => void act(() => {
         if (!app.scenario) {
-            const use = proposalUse.value as ProposalUse;
-            app.openProposal(use);
-            showBlocks(defaultBlocks(use));
+            app.openProposal();
+            massingEditor.setBlocks(defaultBlocks());
+            inspectorOpen = true;
+            syncFloatingPanels();
         }
     }, true));
     expandChart.addEventListener('click', () => {
@@ -348,12 +328,6 @@ export function initUi(app: UrbaneApp): void {
         expandChart.textContent = expanded ? 'Compact' : 'Expand';
         expandChart.setAttribute('aria-pressed', String(expanded));
     });
-    proposalUse.addEventListener('change', () => void act(() => {
-        const use = proposalUse.value as ProposalUse;
-        const blocks = defaultBlocks(use);
-        app.updateProposal(use, blocks);
-        showBlocks(blocks);
-    }));
     computeImpact.addEventListener('click', () => void act(() => app.runImpact()));
     for (const button of viewButtons) button.addEventListener('click', () => app.setImpactView(button.dataset.view as ImpactView));
 
@@ -378,7 +352,9 @@ export function initUi(app: UrbaneApp): void {
             'Compare buildings across the views to select a development site.',
             'Define the building design and compute its impact.',
         ];
-        query('mapGuideText').textContent = instructions[stepIndex];
+        query('mapGuideText').textContent = app.drawingFootprint
+            ? 'Click footprint vertices on the map · double-click or Enter to finish (Esc cancels).'
+            : instructions[stepIndex];
         backButton.disabled = busy;
         levelButton.disabled = busy || (neighborhoods && !ids.length);
         proposalButton.disabled = busy || (!scenario && (neighborhoods || ids.length !== 1));
@@ -401,10 +377,17 @@ export function initUi(app: UrbaneApp): void {
         csvPreview.disabled = busy || !!scenario || !csvTable;
         csvApply.disabled = busy || !!scenario || !csvChecked;
         for (const axis of axes) axis.checked = app.activeDimensions.includes(axis.value);
+        exploreInspector.hidden = !!scenario;
         dataPanel.hidden = !!scenario;
-        for (const [id, panel] of Object.entries(panels)) panel.hidden = scenario ? id === 'table' : id !== dock;
+        if (!scenario) selectDataTab(activeExploreTab);
+        else {
+            panels.table.hidden = true;
+            panels.design.hidden = false;
+            panels.impact.hidden = false;
+        }
         query('app').classList.toggle('impact-mode', !!scenario);
         query('impactContent').hidden = !scenario;
+        syncFloatingPanels();
         impactContext.hidden = !scenario;
         impactMetrics.replaceChildren();
         const sky = scenario?.analysis === 'sky';
@@ -421,8 +404,9 @@ export function initUi(app: UrbaneApp): void {
             impactMetrics.append(metric);
         }
         if (!scenario) return;
-        proposalUse.value = scenario.use;
         impactAnalysis.value = scenario.analysis;
+        drawFootprint.setAttribute('aria-pressed', String(app.drawingFootprint));
+        resetFootprint.hidden = !scenario.customFootprint && !scenario.demolished;
 
         const title = (id: string) => {
             const feature = scenario.context.features.find(row => buildingId(row) === id);
@@ -430,9 +414,13 @@ export function initUi(app: UrbaneApp): void {
             return properties?.name || [properties?.['addr:housenumber'], properties?.['addr:street']].filter(Boolean).join(' ') || `Building ${id}`;
         };
         query('siteStatus').textContent = title(scenario.siteId);
-        const stories = scenario.blocks.reduce((sum, block) => sum + block.stories, 0);
-        const height = scenario.blocks.reduce((sum, block) => sum + block.stories * block.floorHeight, 0);
-        query('modelDetails').textContent = `${scenario.blocks.length} ${scenario.blocks.length === 1 ? 'block' : 'blocks'} · ${stories} stories · ${height.toFixed(1)} m tall`;
+        if (scenario.demolished) {
+            query('modelDetails').textContent = 'Demolished (vacant lot)';
+        } else {
+            const height = totalMassingHeight(scenario.blocks);
+            const footprintLabel = scenario.customFootprint ? 'Drawn footprint' : 'Original footprint';
+            query('modelDetails').textContent = `${footprintLabel} · ${scenario.blocks.length} ${scenario.blocks.length === 1 ? 'block' : 'blocks'} · ${height.toFixed(1)} m`;
+        }
         query('targetStatus').textContent = sky ? `${scenario.roads.features.length} road segments within 300 m · no target needed`
             : scenario.targetId ? `Target: ${title(scenario.targetId)}` : 'Double-click a target building';
         computeImpact.disabled = scenario.running || (sky ? !scenario.roads.features.length : !scenario.targetId);

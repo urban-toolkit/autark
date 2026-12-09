@@ -1,87 +1,562 @@
 import type { FeatureCollection } from 'geojson';
+import { computeBoundingBox } from '@urban-toolkit/autk-core';
+import type { DrawTool } from '@urban-toolkit/autk-map';
 import { ShadowsData } from './data';
-import { computeShadows } from './compute';
-import { ShadowsMap, type DisplayMode } from './map';
-import { ShadowsPlot } from './plot';
-import { DEFAULT_MONTH, isMonthCode, resolveBuildingFootprint, resolveBuildingHeight,
-    clearRoadsCompute, mergeComputedRoads, type MonthCode } from './utils';
+import { ShadowsMap } from './map';
+import { MANHATTAN_CENTER, MANHATTAN_SHADOW_CRS, MANHATTAN_TIME_ZONE } from './config';
+import { prepareShadowScene } from './engine/scene';
+import { fillMissingBuildingHeights } from './engine/heights';
+import { filterPillars } from './engine/footprint';
+import { AREA_GRID_SIZE, computeAreaShadows } from './engine/area';
+import { DirectionShadowCache } from './engine/direction-graph';
+import {
+    accumulateSourceAttributionAsync,
+    type AttributionRule,
+    type SourceAttributionResult,
+} from './engine/attribution';
+import { buildPreviewGrid, gridSunDirection } from './engine/preview';
+import { buildDailySampleInstants } from './engine/time';
+import {
+    defaultMassingBlocks,
+    totalMassingHeight,
+    type MassingBlock,
+} from '../shared/building-massing';
+import {
+    applyScenarioEdits,
+    buildDiffDisplayBand,
+    computeScenarioDiffMetrics,
+    type BuildingEdit,
+    type ScenarioDiffMetrics,
+} from './engine/scenarios';
+import {
+    buildDisplayBand,
+    buildRoiMask,
+    computeMonthlyScores,
+    computeRoiMetrics,
+    DEFAULT_MONTHLY_WEIGHTS,
+    type MonthlyShadowSample,
+    type RoiMask,
+    type RoiMetrics,
+    type RoiPolygon,
+    type ShadowMetricMode,
+} from './engine/metrics';
+
+interface CachedPreview {
+    mode: ShadowMetricMode;
+    bandKey: 'gross' | 'continuous';
+    rawValues: Float32Array;
+    bbox: [number, number, number, number];
+    gridSize: number;
+    buildingValues: ReadonlyMap<string, number>;
+    windowMinutes: number;
+}
 
 export class ShadowsApp {
     private readonly data = new ShadowsData();
     private map!: ShadowsMap;
-    private plot!: ShadowsPlot;
     private roads!: FeatureCollection;
+    private baselineBuildings!: FeatureCollection;
     private buildings!: FeatureCollection;
-    private building: { ring: number[][]; height: number } | null = null;
-    private revision = 0;
-    private month: MonthCode = DEFAULT_MONTH;
-    private mode: DisplayMode = 'heatmap';
+    private heightEstimate!: ReturnType<typeof fillMissingBuildingHeights>;
+    private footprintFilter!: ReturnType<typeof filterPillars>;
+    private areaBounds!: [number, number, number, number];
+    private previewRevision = 0;
+    private scenarioRevision = 0;
+    private readonly directionCache = new DirectionShadowCache(512);
+    private baselineQueryCache = new Map<string, Awaited<ReturnType<typeof computeAreaShadows>>>();
+    private previewScene?: ReturnType<typeof prepareShadowScene>;
+    private baselineScene?: ReturnType<typeof prepareShadowScene>;
+    private scenarioEdits: BuildingEdit[] = [];
+    private nextAddedTowerId = 1;
+    private drawMode: 'roi' | 'lot' = 'roi';
+    private pendingLotBlocks: MassingBlock[] = defaultMassingBlocks(80);
+    private roiPolygon: RoiPolygon | null = null;
+    private maskDisplayToRoi = true;
+    private roiMaskCache?: { gridSize: number; mask: RoiMask };
+    private lastPreview?: CachedPreview;
+    private displayRange: [number, number] = [0, 60];
+    private monthlyRawGrids?: { gridSize: number; windowMinutes: number; bands: (Float32Array | null)[] };
+    private monthlyAreasM2?: number[];
+    private monthlyWeights: number[] = [...DEFAULT_MONTHLY_WEIGHTS];
+    private onMetricsChange?: (metrics: RoiMetrics | null, hasRoi: boolean) => void;
+    private onMonthlyChange?: (samples: MonthlyShadowSample[], totalScore: number) => void;
+    private onScenarioChange?: (edits: readonly BuildingEdit[], selectedSourceId: string | null) => void;
+    private selectedBuildingSourceId: string | null = null;
 
     public async init(args: {
         canvas: HTMLCanvasElement;
-        histogramHost: HTMLElement;
         onProgress: (message: string, note?: string) => void;
-        onError: (error: unknown) => void;
     }): Promise<void> {
         const collections = await this.data.load(args.onProgress);
-        this.roads = collections.roads;
-        this.buildings = collections.buildings;
-        args.onProgress('Initializing map...');
+        this.roads = await this.data.db.getLayer('table_osm_roads') as FeatureCollection;
+        this.footprintFilter = filterPillars(collections.buildings);
+        this.heightEstimate = fillMissingBuildingHeights(this.footprintFilter.collection);
+        this.baselineBuildings = this.heightEstimate.collection;
+        this.buildings = this.baselineBuildings;
+        const areaLayers = this.data.db.getLayersMetadata().filter(layer =>
+            ['table_osm_surface', 'table_osm_water', 'table_osm_parks', 'table_osm_roads', 'table_osm_buildings'].includes(layer.name));
+        const bounds = (await Promise.all(areaLayers.map(async layer => computeBoundingBox(
+            await this.data.db.getLayer(layer.name) as FeatureCollection)))).filter(bound => bound !== null);
+        if (!bounds.length) throw new Error('The loaded area has no spatial bounds.');
+        this.areaBounds = [Math.min(...bounds.map(bound => bound.minLon)), Math.min(...bounds.map(bound => bound.minLat)),
+            Math.max(...bounds.map(bound => bound.maxLon)), Math.max(...bounds.map(bound => bound.maxLat))];
+        args.onProgress('Initializing map…');
         this.map = new ShadowsMap(args.canvas);
         await this.map.init(this.data.db.getLayersMetadata(), (name) => this.data.db.getLayer(name), this.roads, this.buildings);
-        this.plot = new ShadowsPlot(args.histogramHost);
-        this.reloadHistogram();
-        this.updateThematic();
-        this.map.onBuildingSelection((id) => {
-            void this.selectBuilding(id).catch(args.onError);
+        this.map.enableRoiDrawing((ring) => {
+            if (this.drawMode === 'lot') {
+                this.drawMode = 'roi';
+                this.addScenarioEdit({
+                    kind: 'add',
+                    sourceId: `proposed-tower-${this.nextAddedTowerId++}`,
+                    footprint: ring,
+                    heightMeters: totalMassingHeight(this.pendingLotBlocks),
+                    blocks: this.pendingLotBlocks,
+                });
+            } else {
+                this.setRoiPolygon(ring);
+            }
+        });
+        this.map.onBuildingSelection((index) => {
+            if (index === null) {
+                this.selectedBuildingSourceId = null;
+            } else {
+                const feature = this.buildings.features[index];
+                this.selectedBuildingSourceId = feature ? String(feature.properties?.building_id ?? feature.id ?? '') : null;
+            }
+            this.map.highlightBuilding(index);
+            this.onScenarioChange?.(this.scenarioEdits, this.selectedBuildingSourceId);
         });
     }
 
-    public async selectBuilding(id: number | null): Promise<void> {
-        // Invalidate pending calculations, even on deselection or invalid geometry.
-        const revision = ++this.revision;
-        this.building = null;
-        clearRoadsCompute(this.roads);
-        this.map.highlightBuilding(null);
-        this.updateThematic();
-        if (id === null) return;
-        const feature = this.buildings.features[id];
-        const ring = feature && resolveBuildingFootprint(feature);
-        if (!ring) throw new Error('The selected building has no valid polygon footprint.');
-        this.building = { ring, height: resolveBuildingHeight(feature) };
-        this.map.highlightBuilding(id);
-        await this.recompute(revision);
+    public setCallbacks(callbacks: {
+        onMetricsChange?: (metrics: RoiMetrics | null, hasRoi: boolean) => void;
+        onMonthlyChange?: (samples: MonthlyShadowSample[], totalScore: number) => void;
+        onScenarioChange?: (edits: readonly BuildingEdit[], selectedSourceId: string | null) => void;
+    }): void {
+        this.onMetricsChange = callbacks.onMetricsChange;
+        this.onMonthlyChange = callbacks.onMonthlyChange;
+        this.onScenarioChange = callbacks.onScenarioChange;
     }
 
-    public async changeMonth(month: string): Promise<void> {
-        if (!isMonthCode(month)) throw new Error('Unsupported month.');
-        this.month = month;
-        const revision = ++this.revision;
-        clearRoadsCompute(this.roads);
-        this.map.highlightRoads([]);
-        this.reloadHistogram();
-        this.updateThematic();
-        await this.recompute(revision);
+    public setRoiTool(tool: DrawTool): void {
+        this.drawMode = 'roi';
+        this.map.setBuildingPicking(false);
+        this.map.setRoiTool(tool);
     }
 
-    public changeDisplayMode(mode: DisplayMode): void {
-        this.mode = mode;
-        this.map.highlightRoads([]);
-        this.updateThematic();
+    public startVacantLotDraw(blocks: readonly MassingBlock[]): void {
+        this.drawMode = 'lot';
+        this.pendingLotBlocks = blocks.map((b) => ({ ...b }));
+        this.map.setBuildingPicking(false);
+        this.map.setRoiTool('polygon');
     }
 
-    private async recompute(revision: number): Promise<void> {
-        if (!this.building) return;
-        const { ring, height } = this.building;
-        const result = await computeShadows(this.roads, ring, height, this.month);
-        if (revision !== this.revision) return;
-        mergeComputedRoads(this.roads, result);
-        this.updateThematic();
+    public setBuildingEditPickMode(enabled: boolean): void {
+        this.drawMode = 'roi';
+        this.map.setRoiTool('none');
+        this.map.setBuildingPicking(enabled);
     }
 
-    private updateThematic(): void { this.map.updateThematic(this.roads, this.month, this.mode); }
+    public getSelectedBuildingSourceId(): string | null {
+        return this.selectedBuildingSourceId;
+    }
 
-    private reloadHistogram(): void {
-        this.plot.show(this.roads, this.month, (ids) => this.map.highlightRoads(ids));
+    public addScenarioEdit(edit: BuildingEdit): void {
+        const workspaceCrs = this.data.db.getWorkspaceConfiguration().crs;
+        const nextEdits = [...this.scenarioEdits, edit];
+        const proposed = applyScenarioEdits(this.baselineBuildings, nextEdits, workspaceCrs);
+        this.scenarioEdits = nextEdits;
+        this.scenarioRevision++;
+        this.buildings = proposed;
+        this.previewScene = undefined;
+        this.selectedBuildingSourceId = null;
+        this.map.updateBuildingsGeometry(this.buildings);
+        this.onScenarioChange?.(this.scenarioEdits, null);
+    }
+
+    public resetScenarioEdits(): void {
+        this.scenarioEdits = [];
+        this.scenarioRevision++;
+        this.buildings = this.baselineBuildings;
+        this.previewScene = undefined;
+        this.selectedBuildingSourceId = null;
+        this.map.updateBuildingsGeometry(this.buildings);
+        this.onScenarioChange?.(this.scenarioEdits, null);
+    }
+
+    /**
+     * Compares the edited proposed scene against the immutable baseline on the exact
+     * same grid and sun samples. Rejects stale results if scenario edits change mid-run.
+     */
+    public async compareScenario(
+        localDateTime: string,
+        hours: number,
+        days: number,
+        mode: ShadowMetricMode,
+        options?: {
+            signal?: AbortSignal;
+            onProgress?: (stage: string, completed: number, total: number) => void;
+            onPhase?: (message: string) => void;
+        },
+    ): Promise<ScenarioDiffMetrics | undefined> {
+        const revision = ++this.previewRevision;
+        const capturedScenarioRev = this.scenarioRevision;
+        const workspaceCrs = this.data.db.getWorkspaceConfiguration().crs;
+        this.baselineScene ??= prepareShadowScene(this.baselineBuildings, workspaceCrs, MANHATTAN_SHADOW_CRS);
+        this.previewScene ??= this.scenarioEdits.length
+            ? prepareShadowScene(this.buildings, workspaceCrs, MANHATTAN_SHADOW_CRS)
+            : this.baselineScene;
+
+        const isInstant = mode === 'instant';
+        const effectiveHours = isInstant ? 0 : hours;
+        const effectiveDays = isInstant ? 1 : days;
+        const bandKey: 'gross' | 'continuous' = mode === 'continuous' ? 'continuous' : 'gross';
+        const windowMinutes = isInstant ? 1 : effectiveHours * 60;
+        const clusterToleranceDegrees = effectiveDays > 31 ? 5 : effectiveDays >= 2 ? 2 : 0;
+        const baselineKey = `${localDateTime}|${effectiveHours}|${effectiveDays}|${clusterToleranceDegrees}`;
+
+        let baselineRes = this.baselineQueryCache.get(baselineKey);
+        if (!baselineRes) {
+            baselineRes = await computeAreaShadows(
+                this.baselineScene.origin,
+                this.baselineScene.triangles,
+                this.areaBounds,
+                localDateTime,
+                effectiveHours,
+                effectiveDays,
+                {
+                    signal: options?.signal,
+                    onProgress: (c, t) => options?.onProgress?.('baseline', c, t),
+                    onPhase: options?.onPhase,
+                    center: MANHATTAN_CENTER,
+                    metricCrs: MANHATTAN_SHADOW_CRS,
+                    timeZone: MANHATTAN_TIME_ZONE,
+                    clusterToleranceDegrees,
+                    cache: this.directionCache,
+                    sceneKey: `rev0:g${AREA_GRID_SIZE}`,
+                },
+            );
+            if (revision !== this.previewRevision || capturedScenarioRev !== this.scenarioRevision) return undefined;
+            if (this.baselineQueryCache.size >= 8) {
+                const oldest = this.baselineQueryCache.keys().next().value;
+                if (oldest !== undefined) this.baselineQueryCache.delete(oldest);
+            }
+            this.baselineQueryCache.set(baselineKey, baselineRes);
+        }
+
+        const proposedRes = this.scenarioEdits.length
+            ? await computeAreaShadows(
+                this.previewScene.origin,
+                this.previewScene.triangles,
+                this.areaBounds,
+                localDateTime,
+                effectiveHours,
+                effectiveDays,
+                {
+                    signal: options?.signal,
+                    onProgress: (c, t) => options?.onProgress?.('proposed', c, t),
+                    onPhase: options?.onPhase,
+                    center: MANHATTAN_CENTER,
+                    metricCrs: MANHATTAN_SHADOW_CRS,
+                    timeZone: MANHATTAN_TIME_ZONE,
+                    clusterToleranceDegrees,
+                    cache: this.directionCache,
+                    sceneKey: `rev${this.scenarioRevision}:g${AREA_GRID_SIZE}`,
+                },
+            )
+            : baselineRes;
+        if (revision !== this.previewRevision || capturedScenarioRev !== this.scenarioRevision) return undefined;
+
+        const baseBand = baselineRes.raster.features[0].properties?.[bandKey] as Float32Array;
+        const propBand = proposedRes.raster.features[0].properties?.[bandKey] as Float32Array;
+        if (options?.onPhase) {
+            options.onPhase('Updating scenario difference overlay & metrics…');
+            await new Promise<void>(resolve => setTimeout(resolve, 0));
+        }
+        const mask = this.getRoiMask(AREA_GRID_SIZE);
+        const { delta, metrics } = computeScenarioDiffMetrics(baseBand, propBand, mask, mode, windowMinutes);
+        const displayDelta = buildDiffDisplayBand(delta, this.roiPolygon ? mask : null);
+        const maxAbs = Math.max(metrics.maxAdded, metrics.maxRemoved, isInstant ? 1 : 15);
+        const diffRaster: FeatureCollection<null> = {
+            type: 'FeatureCollection',
+            bbox: baselineRes.raster.bbox,
+            features: [{
+                type: 'Feature',
+                geometry: null,
+                properties: {
+                    rasterResX: AREA_GRID_SIZE,
+                    rasterResY: AREA_GRID_SIZE,
+                    delta: displayDelta,
+                },
+            }],
+        };
+        this.map.showScenarioDiff(diffRaster, maxAbs, bandKey);
+        return metrics;
+    }
+
+    public setRoiPolygon(ring: RoiPolygon | null): void {
+        this.roiPolygon = ring;
+        this.roiMaskCache = undefined;
+        this.map.showRoiPolygon(ring);
+        this.refreshDisplayAndMetrics();
+        this.recomputeMonthlyFromRawGrids();
+    }
+
+    /** Updates the visual display range `[min, max]` without re-running GPU or altering ROI statistics. */
+    public setDisplayRange(minValue: number, maxValue: number): void {
+        this.displayRange = [Math.max(0, minValue), Math.max(minValue, maxValue)];
+        this.renderDisplayOnly();
+    }
+
+    /** Controls whether the map overlay is masked to the selected polygon (Local) or shown citywide (City). */
+    public setAreaMaskActive(active: boolean): boolean {
+        this.maskDisplayToRoi = active;
+        this.map.showRoiPolygon(active ? this.roiPolygon : null);
+        if (!this.lastPreview) return false;
+        this.renderDisplayOnly();
+        return true;
+    }
+
+    public setMonthlyWeights(weights: readonly number[]): void {
+        this.monthlyWeights = weights.slice(0, 12).map((w) => Number.isFinite(w) ? Math.max(-1, Math.min(1, w)) : 0);
+        if (this.monthlyAreasM2) {
+            const { samples, totalScore } = computeMonthlyScores(this.monthlyAreasM2, this.monthlyWeights);
+            this.onMonthlyChange?.(samples, totalScore);
+        }
+    }
+
+    public getMonthlyWeights(): readonly number[] {
+        return this.monthlyWeights;
+    }
+
+    public async showAccrualPreview(localDateTime: string, hours: number, days: number, mode: 'gross' | 'continuous',
+        options?: Parameters<typeof computeAreaShadows>[6]): Promise<string | undefined> {
+        const revision = ++this.previewRevision;
+        this.previewScene ??= prepareShadowScene(this.buildings, this.data.db.getWorkspaceConfiguration().crs, MANHATTAN_SHADOW_CRS);
+        const clusterToleranceDegrees = days > 31 ? 5 : days >= 2 ? 2 : 0;
+        const result = await computeAreaShadows(this.previewScene.origin, this.previewScene.triangles, this.areaBounds, localDateTime, hours, days,
+            {
+                ...options,
+                center: MANHATTAN_CENTER,
+                metricCrs: MANHATTAN_SHADOW_CRS,
+                timeZone: MANHATTAN_TIME_ZONE,
+                clusterToleranceDegrees,
+                cache: this.directionCache,
+                sceneKey: `rev${this.scenarioRevision}:g${AREA_GRID_SIZE}`,
+            });
+        if (revision !== this.previewRevision) return undefined;
+        if (this.scenarioEdits.length === 0) {
+            const baselineKey = `${localDateTime}|${hours}|${days}|${clusterToleranceDegrees}`;
+            this.baselineQueryCache.set(baselineKey, result);
+        }
+        const raw = result.raster.features[0].properties?.[mode] as Float32Array;
+        const maxMinutes = hours * 60;
+        this.displayRange = [0, maxMinutes];
+        this.lastPreview = {
+            mode,
+            bandKey: mode,
+            rawValues: raw,
+            bbox: result.raster.bbox as [number, number, number, number],
+            gridSize: AREA_GRID_SIZE,
+            buildingValues: new Map(result.buildings.map(b => [b.sourceId, mode === 'gross' ? b.grossMinutes : b.continuousMinutes])),
+            windowMinutes: maxMinutes,
+        };
+        if (options?.onPhase) {
+            options.onPhase('Updating map raster & building layers…');
+            await new Promise<void>(resolve => setTimeout(resolve, 0));
+        }
+        const metrics = this.refreshDisplayAndMetrics();
+        const meanMin = metrics ? metrics.meanValue.toFixed(1) : '0.0';
+        const graphNote = result.evaluatedSamples !== undefined && result.totalSamples !== undefined
+            ? ` Direction graph: ${result.evaluatedSamples} GPU + ${result.cacheHits ?? 0} cached / ${result.totalSamples} samples.`
+            : '';
+        return `${mode === 'gross' ? 'Mean daily total' : 'Max daily continuous'} from ${localDateTime} (${MANHATTAN_TIME_ZONE}): `
+            + `${days} d × ${hours} h/d (15-min steps), ROI mean ${meanMin} min, ${result.validMinutes} daylight min.${graphNote}`;
+    }
+
+    /**
+     * Computes a 12-month representative profile (21st of each month, 30-min steps on a 128² grid)
+     * for the active ROI and updates the linked monthly area & score charts.
+     */
+    public async computeMonthlyProfile(
+        year: number,
+        startClock: string,
+        hours: number,
+        options?: { signal?: AbortSignal; onProgress?: (month: number, total: number) => void },
+    ): Promise<{ samples: MonthlyShadowSample[]; totalScore: number }> {
+        this.previewScene ??= prepareShadowScene(this.buildings, this.data.db.getWorkspaceConfiguration().crs, MANHATTAN_SHADOW_CRS);
+        const profileGridSize = 128;
+        const windowMinutes = hours * 60;
+        const bands: (Float32Array | null)[] = [];
+        for (let m = 1; m <= 12; m++) {
+            options?.signal?.throwIfAborted();
+            options?.onProgress?.(m, 12);
+            const monthStr = String(m).padStart(2, '0');
+            const localStart = `${year}-${monthStr}-21T${startClock}`;
+            try {
+                const res = await computeAreaShadows(
+                    this.previewScene.origin,
+                    this.previewScene.triangles,
+                    this.areaBounds,
+                    localStart,
+                    hours,
+                    1,
+                    {
+                        signal: options?.signal,
+                        center: MANHATTAN_CENTER,
+                        metricCrs: MANHATTAN_SHADOW_CRS,
+                        timeZone: MANHATTAN_TIME_ZONE,
+                        gridSize: profileGridSize,
+                        stepMinutes: 30,
+                        clusterToleranceDegrees: 2,
+                        cache: this.directionCache,
+                        sceneKey: `rev${this.scenarioRevision}:g${profileGridSize}`,
+                    },
+                );
+                bands.push(res.raster.features[0].properties?.gross as Float32Array);
+            } catch (error) {
+                if (options?.signal?.aborted) throw error;
+                bands.push(null);
+            }
+        }
+        this.monthlyRawGrids = { gridSize: profileGridSize, windowMinutes, bands };
+        return this.recomputeMonthlyFromRawGrids()!;
+    }
+
+    private recomputeMonthlyFromRawGrids(): { samples: MonthlyShadowSample[]; totalScore: number } | undefined {
+        if (!this.monthlyRawGrids) return undefined;
+        const { gridSize, windowMinutes, bands } = this.monthlyRawGrids;
+        const mask = this.getRoiMask(gridSize);
+        const areasM2 = bands.map((band) => (band ? computeRoiMetrics(band, mask, 'gross', windowMinutes).shadowedAreaM2 : 0));
+        this.monthlyAreasM2 = areasM2;
+        const scored = computeMonthlyScores(areasM2, this.monthlyWeights);
+        this.onMonthlyChange?.(scored.samples, scored.totalScore);
+        return scored;
+    }
+
+    public highlightBuildingSource(sourceId: string | null): void {
+        this.map.highlightBuildingBySourceId(this.buildings, sourceId);
+    }
+
+    /**
+     * Attributes ROI ground shadow to individual buildings using the exact ray-triangle
+     * reference engine, colors buildings by attributed m², and returns ranked contributions.
+     */
+    public async computeRoiAttribution(
+        localDateTime: string,
+        hours: number,
+        days: number,
+        rule: AttributionRule = 'overlap',
+        options?: {
+            signal?: AbortSignal;
+            onProgress?: (completed: number, total: number) => void;
+            onPhase?: (message: string) => void;
+        },
+    ): Promise<SourceAttributionResult> {
+        if (!this.roiPolygon) {
+            throw new Error('Draw a Polygon or Rectangle ROI first to attribute shadows to buildings.');
+        }
+        this.previewScene ??= prepareShadowScene(this.buildings, this.data.db.getWorkspaceConfiguration().crs, MANHATTAN_SHADOW_CRS);
+        const gridSize = 128;
+        const step = hours === 0 ? 1 : 30;
+        const dailyInstants = buildDailySampleInstants(localDateTime, hours, days, step, MANHATTAN_TIME_ZONE);
+        const dailyDirections = dailyInstants.map(day =>
+            day.map(iso => gridSunDirection(iso, MANHATTAN_CENTER, MANHATTAN_SHADOW_CRS)));
+        const grid = buildPreviewGrid(this.previewScene.origin, this.areaBounds, gridSize, MANHATTAN_SHADOW_CRS);
+        const mask = this.getRoiMask(gridSize);
+        const roiReceivers = grid.receivers.filter((_, idx) => mask.mask[idx] === 1);
+        if (!roiReceivers.length) {
+            throw new Error('The drawn ROI polygon contains no grid sample points. Draw a slightly larger region.');
+        }
+        // Subsample deterministically so interactive ROI ray tracing stays fast and non-blocking.
+        const maxReceivers = 140;
+        const stride = Math.max(1, Math.ceil(roiReceivers.length / maxReceivers));
+        const sampledReceivers = stride === 1 ? roiReceivers : roiReceivers.filter((_, idx) => idx % stride === 0);
+        const effectiveCellAreaM2 = mask.cellAreaM2 * (roiReceivers.length / sampledReceivers.length);
+        const clusterToleranceDegrees = days > 31 ? 5 : days >= 2 ? 2 : 0;
+
+        const result = await accumulateSourceAttributionAsync(
+            sampledReceivers,
+            this.previewScene.triangles,
+            dailyDirections,
+            step,
+            effectiveCellAreaM2,
+            {
+                rule,
+                clusterToleranceDegrees,
+                signal: options?.signal,
+                onProgress: options?.onProgress,
+            },
+        );
+        if (options?.onPhase) {
+            options.onPhase('Updating 3D building attribution colors…');
+            await new Promise<void>(resolve => setTimeout(resolve, 0));
+        }
+        const maxArea = result.contributions[0]?.weightedAreaM2 ?? 1;
+        const valueMap = new Map(result.contributions.map((c) => [c.sourceId, c.weightedAreaM2]));
+        this.map.showBuildingAttribution(this.buildings, valueMap, maxArea);
+        return result;
+    }
+
+    private getRoiMask(gridSize: number): RoiMask {
+        if (!this.roiMaskCache || this.roiMaskCache.gridSize !== gridSize) {
+            this.roiMaskCache = {
+                gridSize,
+                mask: buildRoiMask(
+                    this.areaBounds,
+                    gridSize,
+                    this.roiPolygon,
+                    this.data.db.getWorkspaceConfiguration().crs,
+                    MANHATTAN_SHADOW_CRS,
+                ),
+            };
+        }
+        return this.roiMaskCache.mask;
+    }
+
+    private refreshDisplayAndMetrics(): RoiMetrics | null {
+        if (!this.lastPreview) {
+            this.onMetricsChange?.(null, this.roiPolygon !== null);
+            return null;
+        }
+        const mask = this.getRoiMask(this.lastPreview.gridSize);
+        const metrics = computeRoiMetrics(
+            this.lastPreview.rawValues,
+            mask,
+            this.lastPreview.mode,
+            this.lastPreview.windowMinutes,
+        );
+        this.renderDisplayOnly();
+        this.onMetricsChange?.(metrics, this.roiPolygon !== null);
+        return metrics;
+    }
+
+    private renderDisplayOnly(): void {
+        if (!this.lastPreview) return;
+        const mask = this.maskDisplayToRoi && this.roiPolygon ? this.getRoiMask(this.lastPreview.gridSize) : null;
+        const [minVal, maxVal] = this.displayRange;
+        const displayBand = buildDisplayBand(this.lastPreview.rawValues, mask, minVal, maxVal);
+        const raster: FeatureCollection<null> = {
+            type: 'FeatureCollection',
+            bbox: this.lastPreview.bbox,
+            features: [{
+                type: 'Feature',
+                geometry: null,
+                properties: {
+                    rasterResX: this.lastPreview.gridSize,
+                    rasterResY: this.lastPreview.gridSize,
+                    [this.lastPreview.bandKey]: displayBand,
+                },
+            }],
+        };
+        this.map.showAccrualPreview(
+            raster,
+            this.buildings,
+            this.lastPreview.buildingValues,
+            this.lastPreview.bandKey,
+            minVal,
+            maxVal,
+        );
     }
 }

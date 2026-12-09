@@ -3,33 +3,231 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Autark (Shadows)</title>
-    <link rel="stylesheet" href="./main.css">
+    <title>Shadow Profiler — Autark</title>
+    <link rel="icon" type="image/svg+xml" href="../provenance/img/favicon.svg" />
+    <link rel="stylesheet" href="./main.css" />
 </head>
 <body>
-    <div id="app">
-        <div id="loading-overlay" role="status" aria-live="polite">
-            <div id="loading-box">
-                <div id="loading-spinner"></div>
-                <h2 id="loading-title">Loading</h2>
-                <p id="loading-text"></p>
-                <p id="loading-note"></p>
-            </div>
-        </div>
-        <canvas aria-label="Chicago shadow map"></canvas>
-        <div id="controls">
-            <div id="displayMode">
-                <label><input type="radio" name="mode" value="heatmap" checked> Shadow heatmap</label>
-                <label><input type="radio" name="mode" value="compute"> Building shadow (min)</label>
-                <label><input type="radio" name="mode" value="contribution"> Building shadow (%)</label>
-            </div>
-            <select id="monthSelect" aria-label="Month"></select>
-        </div>
-        <div id="histogramPanel">
-            <div id="histogramBar"></div>
-            <div id="histogramBody"></div>
+    <div id="loading-overlay" role="status" aria-live="polite">
+        <div id="loading-box">
+            <div id="loading-spinner"></div>
+            <h2 id="loading-title">Preparing Manhattan</h2>
+            <p id="loading-text"></p>
+            <p id="loading-note"></p>
         </div>
     </div>
+
+    <main id="app">
+        <canvas aria-label="Lower Manhattan 3D shadow map"></canvas>
+
+        <!-- Top-left Brand Header (aligned to right edge of AutkMap Layers menu: 10 + 260 = 270px) -->
+        <header class="glass-pill brand-pill">
+            <span class="brand-logo-badge" aria-hidden="true">
+                <img class="brand-logo" src="../shared/autark-logo.svg" alt="" width="24" height="24" />
+            </span>
+            <h1 class="brand-title">Shadow Profiler</h1>
+        </header>
+
+        <!-- Top-center Mode Switcher & Monthly Profile Toggle -->
+        <nav class="glass-pill mode-toolbar" aria-label="Workspace mode">
+            <button id="modeExplore" class="mode-btn" type="button" aria-pressed="true"><span class="step-number" aria-hidden="true">1</span>City</button>
+            <button id="modeArea" class="mode-btn" type="button" aria-pressed="false"><span class="step-number" aria-hidden="true">2</span>Local</button>
+            <button id="modeScenario" class="mode-btn" type="button" aria-pressed="false"><span class="step-number" aria-hidden="true">3</span>Impact</button>
+            <span class="mode-divider" aria-hidden="true"></span>
+            <button id="toggleMonthly" class="mode-btn panel-toggle-btn" type="button" aria-pressed="false">Monthly</button>
+        </nav>
+
+        <!-- Contextual Mode Guide & Draw Hint -->
+        <div id="drawHint" class="draw-hint" role="status" aria-live="polite">Select dates and hours below, then click Run to explore citywide shadows.</div>
+        <div id="computeBanner" class="glass-pill compute-banner" hidden>
+            <span class="spinner" aria-hidden="true"></span>
+            <span id="computeBannerText">Computing GPU shadows…</span>
+            <button id="cancelShadow" class="mode-btn subtle-danger" type="button">Cancel</button>
+        </div>
+
+        <!-- Compact Color Range Card docked directly above the map legend when visible -->
+        <div id="displayPopover" class="glass-card legend-range-card" hidden>
+            <div class="popover-head">
+                <span>Color range</span>
+                <span>Visual only</span>
+            </div>
+            <label class="range-row" for="displayMin">
+                <span>Min <strong id="displayMinLabel">0m</strong></span>
+                <input id="displayMin" type="range" min="0" max="240" step="5" value="0" />
+            </label>
+            <label class="range-row" for="displayMax">
+                <span>Max <strong id="displayMaxLabel">240m</strong></span>
+                <input id="displayMax" type="range" min="5" max="240" step="5" value="240" />
+            </label>
+        </div>
+
+        <!-- Bottom-center Solar Time Dock: 3 separate floating pills (Dates · Hours · Metric + Run) -->
+        <section class="solar-dock" aria-label="Solar time controls">
+            <!-- Part 1: Start date + number of days + period presets -->
+            <div class="glass-pill dock-part" aria-label="Date range">
+                <select id="periodPreset" class="dock-select" aria-label="Period preset">
+                    <option value="custom">Custom dates</option>
+                    <optgroup label="Single day">
+                        <option value="solstice-summer" selected>Summer solstice (1 day)</option>
+                        <option value="equinox-autumn">Autumn equinox (1 day)</option>
+                        <option value="solstice-winter">Winter solstice (1 day)</option>
+                        <option value="equinox-spring">Spring equinox (1 day)</option>
+                    </optgroup>
+                    <optgroup label="Seasons &amp; year">
+                        <option value="season-spring">Spring (90 days)</option>
+                        <option value="season-summer">Summer (90 days)</option>
+                        <option value="season-autumn">Autumn (90 days)</option>
+                        <option value="season-winter">Winter (90 days)</option>
+                        <option value="full-year">Full year (365 days)</option>
+                    </optgroup>
+                </select>
+                <span class="dock-sep" aria-hidden="true"></span>
+                <input id="startDate" class="dock-input" type="date" value="2024-06-21" aria-label="Start date" />
+                <span class="dock-sep" aria-hidden="true"></span>
+                <label class="compact-num" for="shadowDays">
+                    <input id="shadowDays" class="dock-input" type="number" min="1" max="366" step="1" value="1" />days
+                </label>
+            </div>
+
+            <!-- Part 2: Start hour + number of hours + time-of-day presets -->
+            <div class="glass-pill dock-part" aria-label="Daily time window">
+                <select id="windowPreset" class="dock-select" aria-label="Time of day preset">
+                    <option value="custom">Custom hours</option>
+                    <option value="morning">Morning (4 hours)</option>
+                    <option value="midday">Midday (3 hours)</option>
+                    <option value="afternoon" selected>Afternoon (4 hours)</option>
+                    <option value="daylight-8h">Daylight (8 hours)</option>
+                    <option value="full-day">Full day (14 hours)</option>
+                </select>
+                <span class="dock-sep" aria-hidden="true"></span>
+                <input id="startTime" class="dock-input" type="time" value="13:00" aria-label="Start time (America/New_York)" />
+                <span class="dock-sep" aria-hidden="true"></span>
+                <label class="compact-num" for="shadowHours">
+                    <input id="shadowHours" class="dock-input" type="number" min="1" max="24" step="1" value="4" />hours
+                </label>
+            </div>
+
+            <!-- Part 3: Shadow type (Gross | Continuous) + Run -->
+            <div class="glass-pill dock-part dock-part-run" aria-label="Shadow type and run">
+                <div class="metric-segmented" id="metricSegmented" role="group" aria-label="Shadow type">
+                    <button type="button" data-metric="gross" aria-pressed="true">Gross</button>
+                    <button type="button" data-metric="continuous" aria-pressed="false">Continuous</button>
+                </div>
+                <select id="shadowMetric" class="visually-hidden" aria-hidden="true" tabindex="-1">
+                    <option value="gross" selected>Gross shadow</option>
+                    <option value="continuous">Continuous shadow</option>
+                </select>
+                <button id="computeInstant" class="primary-pill" type="button">Run</button>
+            </div>
+        </section>
+
+        <!-- Right Contextual Inspector (shows ONLY the active mode: Area OR Scenario) -->
+        <aside id="inspectorDrawer" class="glass-card inspector-drawer" data-open="false" aria-label="Inspector">
+            <div class="drawer-header">
+                <h2 id="drawerTitle">Area Analysis</h2>
+                <button id="closeInspector" class="icon-close" type="button" aria-label="Close inspector">×</button>
+            </div>
+
+            <div class="drawer-body">
+                <!-- MODE: AREA -->
+                <div id="areaView" class="mode-view" hidden>
+                    <section class="drawer-section">
+                        <div class="btn-row-2">
+                            <button id="drawRoiPoly" class="soft-btn" type="button" aria-pressed="false">Draw polygon</button>
+                            <button id="clearRoi" class="soft-btn" type="button" disabled>Clear area</button>
+                        </div>
+                        <div id="roiMetrics" class="kpi-grid" hidden></div>
+                        <p id="instantStatus" class="muted-note" role="status">Run a shadow query or draw a polygon to inspect an area.</p>
+                    </section>
+
+                    <section id="attributionSection" class="drawer-section" hidden>
+                        <div class="divider"></div>
+                        <div class="section-head">
+                            <h3>Shadow Contributors</h3>
+                        </div>
+                        <div class="btn-row-2">
+                            <select id="attributionRule" class="drawer-select" aria-label="Attribution rule">
+                                <option value="overlap">Overlap</option>
+                                <option value="nearest">Nearest caster</option>
+                            </select>
+                            <button id="runAttribution" class="primary-pill" type="button">Analyze</button>
+                        </div>
+                        <div id="attributionList" class="attribution-list" hidden></div>
+                    </section>
+                </div>
+
+                <!-- MODE: SCENARIO -->
+                <div id="scenarioView" class="mode-view" hidden>
+                    <section class="drawer-section">
+                        <div class="section-head">
+                            <h3>1. Edit Scene</h3>
+                            <button id="resetScenario" class="chip-btn" type="button" disabled>Reset</button>
+                        </div>
+
+                        <div class="action-card">
+                            <div class="section-head">
+                                <div class="action-card-title">Building blocks</div>
+                                <button id="addScenarioBlock" class="chip-btn" type="button">Add block</button>
+                            </div>
+                            <div id="scenarioBlocks" class="massing-blocks"></div>
+                            <div class="btn-row-2">
+                                <button id="addVacantLot" class="soft-btn" type="button" aria-pressed="false">Draw footprint</button>
+                                <button id="pickBuilding" class="soft-btn" type="button" aria-pressed="false">Pick building</button>
+                            </div>
+                            <div id="selectedBuildingActions" class="selected-bldg-box" hidden>
+                                <div class="selected-bldg-head">Selected <strong id="selectedBuildingId">#—</strong></div>
+                                <div class="btn-row-2">
+                                    <button id="demolishSelected" class="soft-btn danger-outline" type="button">Demolish</button>
+                                    <button id="replaceSelected" class="soft-btn" type="button">Replace (<span id="resizeHeightLabel">80</span>m)</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="scenarioEditsList" class="edits-list" hidden></div>
+                    </section>
+
+                    <section class="drawer-section">
+                        <div class="divider"></div>
+                        <div class="section-head">
+                            <h3>2. Compare Impact</h3>
+                        </div>
+                        <button id="compareScenario" class="primary-pill full-width" type="button">Compare proposed − baseline</button>
+                        <p id="scenarioStatus" class="muted-note">0 edits on baseline.</p>
+                        <div id="scenarioMetrics" class="kpi-grid" hidden></div>
+                    </section>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Separate Floating Monthly Profile Panel -->
+        <aside id="monthlyPanel" class="glass-card monthly-panel" data-open="false" aria-label="Monthly shadow profile">
+            <div class="drawer-header">
+                <h2>Monthly Profile</h2>
+                <div class="dock-group">
+                    <button id="toggleWeights" class="chip-btn" type="button" aria-pressed="false">Weights</button>
+                    <button id="runMonthly" class="primary-pill compact-pill" type="button">Compute</button>
+                    <button id="closeMonthly" class="icon-close" type="button" aria-label="Close monthly panel">×</button>
+                </div>
+            </div>
+            <div class="monthly-body">
+                <p id="monthlyStatus" class="muted-note">21st of each month using current scope and time window.</p>
+                <div id="weightsDrawer" class="weights-drawer" hidden>
+                    <div id="monthlyWeightsGrid" class="weights-grid"></div>
+                </div>
+                <div class="monthly-charts-grid">
+                    <div class="chart-block">
+                        <div class="chart-heading">Weighted shadow area (ha)</div>
+                        <div id="areaChartHost" class="chart-host"><span class="chart-placeholder">Click Compute</span></div>
+                    </div>
+                    <div class="chart-block">
+                        <div class="chart-heading">Weighted shadow score (signed ha)</div>
+                        <div id="scoreChartHost" class="chart-host"><span class="chart-placeholder">Blue = shade desired · Red = undesired</span></div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+    </main>
+
     <script type="module" src="./main.ts"></script>
 </body>
 </html>

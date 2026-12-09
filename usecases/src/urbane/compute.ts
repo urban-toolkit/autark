@@ -2,7 +2,7 @@ import type { Feature, FeatureCollection, GeoJsonProperties, Geometry } from 'ge
 
 import { ComputeGpgpu, ComputeRender } from '@urban-toolkit/autk-compute';
 import { computeOrigin } from '@urban-toolkit/autk-core';
-import scoreShader from './score.wgsl?raw';
+import scoreShader from './shaders/score.wgsl?raw';
 import { roadViewpoints } from './roads';
 
 export const ROAD_SKY_SAMPLING = { directions: 1, pitchDeg: 90 } as const;

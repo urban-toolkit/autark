@@ -46,10 +46,15 @@ export function nearbyRoads(baseline: FeatureCollection, site: Feature): Feature
 }
 
 /** Reuses the startup baseline and changes only the development site in the full occluder scene. */
-export async function computeSkyImpact(buildings: FeatureCollection, siteId: string, proposal: Feature, roads: FeatureCollection): Promise<VisibilityChange[]> {
+export async function computeSkyImpact(buildings: FeatureCollection, siteId: string, proposal: Feature | null, roads: FeatureCollection): Promise<VisibilityChange[]> {
     if (!roads.features.length) throw new Error('No road segments are available around this site.');
     if (!buildings.features.some(feature => buildingId(feature) === siteId)) throw new Error('The development site is missing from the building scene.');
-    const proposed = { ...buildings, features: buildings.features.map(feature => buildingId(feature) === siteId ? proposal : feature) };
+    const proposed = {
+        ...buildings,
+        features: proposal === null
+            ? buildings.features.filter(feature => buildingId(feature) !== siteId)
+            : buildings.features.map(feature => buildingId(feature) === siteId ? proposal : feature),
+    };
     const result = await computeRoadSkyView(proposed, roads, computeOrigin(buildings));
     const after = new Map<string, number>();
     for (const feature of result.features) {

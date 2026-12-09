@@ -69,11 +69,5 @@ it.each([
         // Lake Michigan is explicit natural=water, not a marine natural=coastline network.
         expect(water.features.every(feature => feature.properties?.generated !== 'coastline')).toBe(true);
         expect(warn.mock.calls.some(([message]) => /No coastline available/.test(String(message)))).toBe(true);
-        const query = await readFile(new URL('../src/shadows/split-roads.sql', import.meta.url), 'utf8');
-        await db.rawQuery({ query, output: { type: 'CREATE_TABLE', tableName: 'table_roads_20m', source: 'user', tableType: 'roads' } });
-        const rows = await db.rawQuery({ query: `SELECT COUNT(*) n, COUNT(DISTINCT geojson_id) unique_ids FROM table_roads_20m`,
-            output: { type: 'RETURN_OBJECT' } });
-        expect(Number(rows[0].n)).toBeGreaterThan(0);
-        expect(Number(rows[0].unique_ids)).toBe(Number(rows[0].n));
     }
 }, 600_000);

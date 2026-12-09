@@ -1,28 +1,15 @@
-import type { Feature, FeatureCollection, GeometryCollection, Point, Position } from 'geojson';
-import { intersection, union } from 'polyclip-ts';
+import type { Feature, FeatureCollection, GeometryCollection, Point } from 'geojson';
 import { computeBoundingBox, computeGeometryCentroid, normalizeBuildingFeature } from '@urban-toolkit/autk-core';
 import { ComputeRender } from '@urban-toolkit/autk-compute';
+import {
+    buildMassingFeature,
+    defaultMassingBlocks,
+    type MassingBlock,
+} from '../shared/building-massing';
 
 export const IMPACT_RANGE = 1500;
-// Illustrative floor-to-floor heights (meters) and story counts, not zoning defaults.
-export const PROPOSAL_USES = {
-    residential: { label: 'Residential', floors: [{ use: 'residential', stories: 12, floorHeight: 3.2 }] },
-    office: { label: 'Office', floors: [{ use: 'office', stories: 18, floorHeight: 4 }] },
-    mixedUse: { label: 'Mixed-use', floors: [{ use: 'retail', stories: 2, floorHeight: 4.5 }, { use: 'residential', stories: 12, floorHeight: 3.2 }] },
-} as const;
-export type ProposalUse = keyof typeof PROPOSAL_USES;
-export type ProposalBlock = {
-    use: 'retail' | 'residential' | 'office';
-    stories: number;
-    floorHeight: number;
-    /** Width and depth as percentages of the original footprint bounds. */
-    width: number;
-    depth: number;
-};
-
-export function defaultBlocks(use: ProposalUse): ProposalBlock[] {
-    return PROPOSAL_USES[use].floors.map((floor, index) => ({ ...floor, width: index ? 75 : 100, depth: index ? 75 : 100 }));
-}
+export type ProposalBlock = MassingBlock;
+export const defaultBlocks = defaultMassingBlocks;
 export type ImpactView = 'existing' | 'proposed' | 'difference';
 export type VisibilityChange = { id: string; existing: number; proposed: number; delta: number };
 /** Only absolute changes strictly greater than this many percentage points count as impacts. */
@@ -33,62 +20,17 @@ export function buildingId(feature: Feature | undefined): string | undefined {
     return typeof id === 'number' || (typeof id === 'string' && id !== '') ? String(id) : undefined;
 }
 
-/** Builds a vertical stack; each upper plate is clipped to the supporting plate. */
-export function buildProposal(site: Feature, use: ProposalUse, blocks = defaultBlocks(use)): Feature<GeometryCollection> {
+/** Builds a vertical stack of blocks from the original site footprint or a newly drawn footprint. */
+export function buildProposal(
+    site: Feature,
+    blocks: readonly ProposalBlock[] = defaultBlocks(),
+    customFootprint?: Feature,
+): Feature<GeometryCollection> {
     const parts = buildingParts(site);
-    const ground = parts.filter(part => part.base === 0 && part.area > 0).map(part => part.geometry);
-    if (!ground.length) throw new Error('This site does not have a usable ground footprint.');
     if (!parts.some(part => part.area > 0 && Number.isFinite(part.height) && part.height > part.base)) {
         throw new Error('This site needs a building height for the baseline.');
     }
-    if (!blocks.length || blocks.length > 6) throw new Error('A proposal needs one to six blocks.');
-    const geometries: GeometryCollection['geometries'] = [];
-    const heights: { geometryIndex: number; min_height: number; height: number }[] = [];
-    const bounds = computeBoundingBox({ type: 'GeometryCollection', geometries: ground })!;
-    const cx = (bounds.minLon + bounds.maxLon) / 2, cy = (bounds.minLat + bounds.maxLat) / 2;
-    const xy = (ring: Position[]) => ring.map(([x, y]): [number, number] => [x, y]);
-    // Use the original ground components for the base. Union their polygons only when clipping upper blocks.
-    const polygons = ground.flatMap(geom => {
-        if (geom.type === 'Polygon') return [geom.coordinates.map(xy)];
-        if (geom.type === 'MultiPolygon') return geom.coordinates.map(poly => poly.map(xy));
-        const rings = geom.type === 'LineString' ? [geom.coordinates] : geom.type === 'MultiLineString' ? geom.coordinates : [];
-        return rings.filter(ring => ring.length >= 3).map(ring => [xy(ring)]);
-    });
-    let plate: ReturnType<typeof union> | undefined;
-    let top = 0;
-    for (const [i, block] of blocks.entries()) {
-        const { stories, floorHeight, width, depth } = block;
-        if (!Number.isInteger(stories) || stories < 1 || stories > 100 || !Number.isFinite(floorHeight) || floorHeight < 2.5 || floorHeight > 8) {
-            throw new Error(`Block ${i + 1}: enter 1–100 whole stories and a floor height of 2.5–8 m.`);
-        }
-        if (![width, depth].every(value => Number.isFinite(value) && value >= 10 && value <= 100) || (!i && (width !== 100 || depth !== 100))) {
-            throw new Error(`Block ${i + 1}: width and depth must be 10–100%; the base must use the full footprint.`);
-        }
-        const previous = blocks[i - 1];
-        if (previous && (width > previous.width || depth > previous.depth)) {
-            throw new Error(`Block ${i + 1} cannot be wider or deeper than the block below it.`);
-        }
-        const base = top;
-        top += stories * floorHeight;
-        if (!i) {
-            for (const geometry of ground) {
-                heights.push({ geometryIndex: geometries.length, min_height: base, height: top });
-                geometries.push(geometry);
-            }
-            continue;
-        }
-        plate ??= polygons.length ? union(polygons) : [];
-        const dx = (bounds.maxLon - bounds.minLon) * width / 200;
-        const dy = (bounds.maxLat - bounds.minLat) * depth / 200;
-        plate = intersection(plate, [[[cx - dx, cy - dy], [cx + dx, cy - dy], [cx + dx, cy + dy], [cx - dx, cy + dy], [cx - dx, cy - dy]]]);
-        if (!plate.length) throw new Error(`Block ${i + 1} has no supported footprint. Increase its plate width or depth.`);
-        heights.push({ geometryIndex: geometries.length, min_height: base, height: top });
-        geometries.push({ type: 'MultiPolygon', coordinates: plate });
-    }
-    return { type: 'Feature', id: site.id, geometry: { type: 'GeometryCollection', geometries }, properties: {
-        building_id: site.properties?.building_id ?? site.id,
-        parts: heights,
-    } };
+    return buildMassingFeature(customFootprint ?? site, blocks, { id: buildingId(site) ?? site.id });
 }
 
 function buildingParts(building: Feature) {
@@ -124,7 +66,7 @@ export function nearbyBuildings(buildings: FeatureCollection, center: Feature, r
     }) };
 }
 
-export function impactScene(buildings: FeatureCollection, siteId: string, targetId: string, proposal: Feature) {
+export function impactScene(buildings: FeatureCollection, siteId: string, targetId: string, proposal: Feature | null) {
     if (siteId === targetId) throw new Error('Choose a different building as the view target.');
     const site = buildings.features.find(feature => buildingId(feature) === siteId);
     const target = buildings.features.find(feature => buildingId(feature) === targetId);
@@ -140,7 +82,12 @@ export function impactScene(buildings: FeatureCollection, siteId: string, target
     }
     const existing = nearbyBuildings(buildings, target, IMPACT_RANGE);
     existing.features = existing.features.filter(feature => buildingId(feature) !== targetId);
-    const proposed = { ...existing, features: existing.features.map(feature => buildingId(feature) === siteId ? proposal : feature) };
+    const proposed = {
+        ...existing,
+        features: proposal === null
+            ? existing.features.filter(feature => buildingId(feature) !== siteId)
+            : existing.features.map(feature => buildingId(feature) === siteId ? proposal : feature),
+    };
     const viewpoints: FeatureCollection<Point> = { type: 'FeatureCollection', features: Array.from({ length: VIEW_HEIGHTS }, (_, index) => 0.1 + 0.85 * index / (VIEW_HEIGHTS - 1)).map(fraction => ({
         type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [origin[0], origin[1], footprint.base + fraction * (footprint.height - footprint.base)] },
     })) };
@@ -158,7 +105,7 @@ export function compareVisibility(ids: string[], existing: ReadonlyMap<string, n
 export const VIEW_HEIGHTS = 8;
 export const VIEW_DIRECTIONS = 36;
 
-export async function computeImpact(buildings: FeatureCollection, siteId: string, targetId: string, proposal: Feature): Promise<VisibilityChange[]> {
+export async function computeImpact(buildings: FeatureCollection, siteId: string, targetId: string, proposal: Feature | null): Promise<VisibilityChange[]> {
     const scene = impactScene(buildings, siteId, targetId, proposal);
     // Report every building present in either scene, including the site, so a change is never
     // dropped for lacking a footprint or for being the development itself.

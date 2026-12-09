@@ -2,25 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FeatureCollection } from 'geojson';
 
 const mocks = vi.hoisted(() => ({
-    shadowLoad: vi.fn(), shadowCompute: vi.fn(),
-    shadowMap: { init: vi.fn(), onBuildingSelection: vi.fn(), highlightBuilding: vi.fn(), highlightRoads: vi.fn(), updateThematic: vi.fn() },
     niteroiMap: { init: vi.fn(), onSelection: vi.fn(), highlight: vi.fn(), updateThematic: vi.fn() },
     niteroiPlot: { onSelection: vi.fn(), setSelection: vi.fn(), updateTimeseries: vi.fn() },
     urbaneData: { init: vi.fn(), loadBaseData: vi.fn(), getLayer: vi.fn(), getVectorLayer: vi.fn(), updateLayer: vi.fn(),
         joinNeighborhoodSkyExposure: vi.fn(), joinCsvIndicator: vi.fn(), getLayersMetadata: vi.fn(() => []), loadActiveBuildings: vi.fn(), removeLayer: vi.fn() },
     score: vi.fn(), impact: vi.fn(), skyImpact: vi.fn(),
     urbaneMap: { init: vi.fn(), onSelection: vi.fn(), highlight: vi.fn(), updateThematic: vi.fn(), showBuildings: vi.fn(), showNeighborhoods: vi.fn(),
+        enableFootprintDrawing: vi.fn(), setFootprintTool: vi.fn(),
         beginImpact: vi.fn(), showImpact: vi.fn(), showSkyImpact: vi.fn(), highlightSkyImpact: vi.fn(), endImpact: vi.fn(), highlightImpact: vi.fn(), highlightImpactSite: vi.fn() },
     urbanePlots: { show: vi.fn(), setSelection: vi.fn(), setColor: vi.fn() },
 }));
 
-vi.mock('../src/shadows/data', () => ({ ShadowsData: class {
-    db = { getLayersMetadata: () => [], getLayer: vi.fn() };
-    load = mocks.shadowLoad;
-} }));
-vi.mock('../src/shadows/compute', () => ({ computeShadows: mocks.shadowCompute }));
-vi.mock('../src/shadows/map', () => ({ ShadowsMap: class { constructor() { return mocks.shadowMap; } } }));
-vi.mock('../src/shadows/plot', () => ({ ShadowsPlot: class { show = vi.fn(); } }));
 vi.mock('../src/niteroi/data', () => ({ NiteroiData: class {
     load = vi.fn();
     db = { getLayer: async () => ({ type: 'FeatureCollection', features: [] }),
@@ -37,7 +29,6 @@ vi.mock('../src/urbane/impact', async importOriginal => ({ ...await importOrigin
 vi.mock('../src/urbane/sky-impact', async importOriginal => ({ ...await importOriginal<typeof import('../src/urbane/sky-impact')>(), computeSkyImpact: mocks.skyImpact }));
 vi.mock('../src/urbane/plot', () => ({ UrbanePlots: class { constructor() { return mocks.urbanePlots; } } }));
 
-import { ShadowsApp } from '../src/shadows/app';
 import { NiteroiApp } from '../src/niteroi/app';
 import { UrbaneApp } from '../src/urbane/app';
 import { parseIndicatorCsv } from '../src/urbane/csv-indicators';
@@ -51,72 +42,9 @@ const roads = (): FeatureCollection => ({ type: 'FeatureCollection', features: [
 const buildings = (): FeatureCollection => ({ type: 'FeatureCollection', features: [10, 20].map((height) => ({
     type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[0, 0], [10, 0], [10, 10], [0, 0]]] }, properties: { height },
 })) });
-const result = (shadow: number): FeatureCollection => {
-    const data = roads();
-    data.features[0].properties = { compute: { shadow, contribution: 10 } };
-    return data;
-};
 
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.useRealTimers());
-
-describe('Shadows asynchronous selection', () => {
-    async function init() {
-        const source = roads();
-        const buildingData = buildings();
-        mocks.shadowLoad.mockResolvedValue({ roads: source, buildings: buildingData });
-        const app = new ShadowsApp();
-        await app.init({ canvas, histogramHost: host, onProgress, onError: vi.fn() });
-        return { app, source, buildingData };
-    }
-
-    it('does not apply a calculation from an older building selection', async () => {
-        const { app, source } = await init();
-        let resolveFirst!: (data: FeatureCollection) => void;
-        mocks.shadowCompute.mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }));
-        mocks.shadowCompute.mockResolvedValueOnce(result(120));
-        const first = app.selectBuilding(0);
-        await app.selectBuilding(1);
-        resolveFirst(result(60));
-        await first;
-        expect(source.features[0].properties?.compute.shadow).toBe(120);
-    });
-
-    it('deselection invalidates pending compute results', async () => {
-        const { app, source } = await init();
-        let resolve!: (data: FeatureCollection) => void;
-        mocks.shadowCompute.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
-        const pending = app.selectBuilding(0);
-        await app.selectBuilding(null);
-        resolve(result(60));
-        await pending;
-        expect(source.features[0].properties?.compute.shadow).toBe(0);
-    });
-
-    it('invalid geometry clears previous selection and compute state', async () => {
-        const { app, source, buildingData } = await init();
-        mocks.shadowCompute.mockResolvedValueOnce(result(60));
-        await app.selectBuilding(0);
-        buildingData.features[1].geometry = { type: 'Point', coordinates: [0, 0] };
-        await expect(app.selectBuilding(1)).rejects.toThrow('footprint');
-        expect(source.features[0].properties?.compute.shadow).toBe(0);
-        const calls = mocks.shadowCompute.mock.calls.length;
-        await app.changeMonth('sep');
-        expect(mocks.shadowCompute.mock.calls.length).toBe(calls);
-    });
-
-    it('month changes discard results for the previous month', async () => {
-        const { app, source } = await init();
-        let resolve!: (data: FeatureCollection) => void;
-        mocks.shadowCompute.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
-        const pending = app.selectBuilding(0);
-        mocks.shadowCompute.mockResolvedValueOnce(result(180));
-        await app.changeMonth('sep');
-        resolve(result(60));
-        await pending;
-        expect(source.features[0].properties?.compute.shadow).toBe(180);
-    });
-});
 
 describe('Niterói linked selection', () => {
     it('picking cancels an older pending brush update', async () => {
@@ -155,7 +83,7 @@ describe('Urbane operation state', () => {
         mocks.urbaneData.loadActiveBuildings.mockResolvedValueOnce(city);
         await app.drillDown('none');
         app.selectedBuildingIds = [0];
-        app.openProposal('office');
+        app.openProposal();
         app.setImpactAnalysis('sky');
         const changes = [{ id: '0', existing: 50, proposed: 25, delta: -25 }];
         mocks.skyImpact.mockResolvedValueOnce(changes);
@@ -174,7 +102,7 @@ describe('Urbane operation state', () => {
         expect(mocks.urbaneMap.showSkyImpact).toHaveBeenLastCalledWith(undefined, changes, 'proposed', true);
         app.setImpactAnalysis('sky');
         expect(app.scenario?.view).toBe('difference');
-        app.updateProposal('residential', [{ use: 'residential', stories: 3, floorHeight: 3, width: 100, depth: 100 }]);
+        app.updateProposal([{ height: 9, width: 100, depth: 100 }]);
         expect(app.scenario).toMatchObject({ skyComputed: false, skyChanges: [], view: 'proposed' });
         app.setImpactView('difference');
         expect(app.scenario?.view).toBe('proposed');
@@ -188,12 +116,12 @@ describe('Urbane operation state', () => {
         await app.drillDown('none');
         app.selectedBuildingIds = [0];
         for (const change of ['edit', 'switch', 'close']) {
-            if (!app.scenario) app.openProposal('office');
+            if (!app.scenario) app.openProposal();
             app.setImpactAnalysis('sky');
             let finish!: (rows: []) => void;
             mocks.skyImpact.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
             const pending = app.runImpact();
-            if (change === 'edit') app.updateProposal('office', [{ use: 'office', stories: 3, floorHeight: 3, width: 100, depth: 100 }]);
+            if (change === 'edit') app.updateProposal([{ height: 9, width: 100, depth: 100 }]);
             if (change === 'switch') app.setImpactAnalysis('view');
             if (change === 'close') app.closeProposal();
             finish([]);
@@ -201,7 +129,7 @@ describe('Urbane operation state', () => {
             expect(app.scenario?.skyComputed ?? false).toBe(false);
             expect(app.scenario?.running ?? false).toBe(false);
         }
-        app.openProposal('office');
+        app.openProposal();
         app.setImpactAnalysis('sky');
         mocks.skyImpact.mockRejectedValueOnce(new Error('GPU failed'));
         await expect(app.runImpact()).rejects.toThrow('GPU failed');
@@ -345,7 +273,7 @@ describe('Urbane operation state', () => {
         mocks.urbaneData.loadActiveBuildings.mockResolvedValueOnce({ ...city, features: [city.features[0]] });
         await app.drillDown('none');
         app.selectedBuildingIds = [0];
-        app.openProposal('office');
+        app.openProposal();
         expect(mocks.urbaneMap.beginImpact).toHaveBeenCalledWith({ ...city, features: city.features.slice(1) });
         app.setImpactTarget('1');
         let finish!: (rows: []) => void;
@@ -358,9 +286,9 @@ describe('Urbane operation state', () => {
         expect(app.scenario?.targetId).toBe('2');
         expect(app.scenario?.computed).toBe(false);
         const before = app.scenario?.proposal;
-        expect(() => app.updateProposal('office', [])).toThrow(/one to six blocks/);
+        expect(() => app.updateProposal([])).toThrow(/one to six blocks/);
         expect(app.scenario?.proposal).toBe(before);
-        app.updateProposal('office', [{ use: 'office', stories: 3, floorHeight: 4, width: 100, depth: 100 }]);
+        app.updateProposal([{ height: 12, width: 100, depth: 100 }]);
         expect(app.scenario?.targetId).toBe('2');
         expect(app.scenario?.proposal.properties?.parts[0].height).toBe(12);
         app.closeProposal();
