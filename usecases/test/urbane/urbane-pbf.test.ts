@@ -10,11 +10,11 @@ import { AutkDb } from '../../../autk-db/src/db';
 
 // Full-borough PBF processing shares CI resources with the other real-city imports.
 it('loads administrative Manhattan without region fallback or layers from neighboring boroughs', async () => {
-    native.db = await loadDb();
-    const db = new AutkDb();
-    const bytes = await readFile(new URL(`../public/data/${MANHATTAN_PBF}`, import.meta.url));
+    const bytes = await readFile(new URL(`../../public/data/${MANHATTAN_PBF}`, import.meta.url));
     // Canonical borough geometry exported from OSM relation 8398124 during PBF generation.
     const boundary = JSON.parse(await readFile(new URL('../fixtures/manhattan-administrative.geojson', import.meta.url), 'utf8'));
+    native.db = await loadDb();
+    const db = new AutkDb();
     vi.stubGlobal('self', globalThis);
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(new Uint8Array(bytes)));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

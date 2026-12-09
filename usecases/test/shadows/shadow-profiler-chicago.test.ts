@@ -11,9 +11,9 @@ import { AutkDb } from '../../../autk-db/src/db';
 import { isVectorFeatureCollection } from '@urban-toolkit/autk-db';
 
 it('prepares actual Chicago PBF buildings as a local metric shadow scene', async () => {
+    const bytes = await readFile(new URL(`../../public/data/${CHICAGO_PBF}`, import.meta.url));
     native.db = await loadDb();
     const db = new AutkDb();
-    const bytes = await readFile(new URL(`../public/data/${CHICAGO_PBF}`, import.meta.url));
     vi.stubGlobal('self', globalThis);
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(new Uint8Array(bytes)));
     vi.spyOn(console, 'warn').mockImplementation(() => {});
