@@ -8,15 +8,18 @@ import { createServer } from 'vite';
 // Tests that draw plots need SVG layout; they run in Chrome, as autk-compute/test/run-webgpu.mjs does.
 // All test code is in the repository. Browser state uses an ignored, disposable cache directory.
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const testDir = resolve(root, 'autk-plot/test');
-const harness = resolve(testDir, 'harness.ts');
+const args = process.argv.slice(2);
+const suite = args[0] === '--directory' ? args.splice(0, 2)[1] : 'autk-plot/test';
+if (!suite || !/^[\w-]+(?:\/[\w-]+)*$/.test(suite)) throw new Error('Expected a repository-relative test directory.');
+const testDir = resolve(root, suite);
+const harness = resolve(root, 'autk-plot/test/harness.ts');
 const chrome = process.env.CHROME_BIN ?? {
     darwin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     win32: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
 }[process.platform] ?? '/usr/bin/google-chrome';
 if (!existsSync(chrome)) throw new Error('Chrome not found; set CHROME_BIN to a Chrome executable.');
 // Optional file filter: node autk-plot/test/run-browser.mjs provenance
-const filter = process.argv[2] ?? '';
+const filter = args[0] ?? '';
 // AUTK_RECORD=1 lets a test record a baseline (see native-snapshot.browser.ts); record only on purpose.
 const record = process.env.AUTK_RECORD === '1';
 const files = readdirSync(testDir).filter(name => name.endsWith('.browser.ts') && name.includes(filter)).sort();
@@ -40,7 +43,7 @@ const server = await createServer({ root, cacheDir: resolve(profile, 'vite'), co
         '@urban-toolkit/autk-core': resolve(root, 'autk-core/src/index.ts'),
         '@urban-toolkit/autk-plot': resolve(root, 'autk-plot/src/index.ts'),
     } },
-    optimizeDeps: { entries: ['autk-plot/test/harness.ts', ...files.map(file => `autk-plot/test/${file}`)] },
+    optimizeDeps: { entries: ['autk-plot/test/harness.ts', ...files.map(file => `${suite}/${file}`)] },
     server: { host: '127.0.0.1', port: 0, hmr: false, watch: { ignored: ['**/.cache/**'] } } });
 let browser;
 let socket;
@@ -105,7 +108,7 @@ try {
         await send('Page.navigate', { url: `http://127.0.0.1:${address.port}/autk-plot/test/browser.html` }, sessionId);
         await loaded;
         const result = await send('Runtime.evaluate', {
-            expression: `window.__AUTK_RECORD = ${record}; import('/autk-plot/test/harness.ts').then(module => module.runFile('/autk-plot/test/${file}'))`,
+            expression: `window.__AUTK_RECORD = ${record}; import('/autk-plot/test/harness.ts').then(module => module.runFile(${JSON.stringify(`/${suite}/${file}`)}))`,
             awaitPromise: true, returnByValue: true,
         }, sessionId);
         // Record mode: a test leaves what it recorded in window.__autkRecordings ({ path: text }),

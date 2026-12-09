@@ -18,7 +18,8 @@ it('anchors the loading spinner and keeps its animation when progress messages w
     const spinner = doc.querySelector<HTMLElement>('#loading-spinner')!;
     for (const width of [1200, 400]) {
         frame.style.width = `${width}px`;
-        const before = spinner.getBoundingClientRect();
+        // The shared spinner rotates on the element itself, so measure its layout box.
+        const before = { left: spinner.offsetParent!.getBoundingClientRect().left + spinner.offsetLeft, top: spinner.offsetTop };
         const animation = spinner.getAnimations({ subtree: true })[0];
         expect(animation).toBeDefined();
         for (const [message, note] of [
@@ -29,12 +30,12 @@ it('anchors the loading spinner and keeps its animation when progress messages w
             doc.querySelector('#loading-text')!.textContent = message;
             doc.querySelector('#loading-note')!.textContent = note;
             await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-            const after = spinner.getBoundingClientRect();
-            expect(after.left).toBeCloseTo(before.left);
-            expect(after.top).toBeCloseTo(before.top);
-            expect(after.width).toBe(36);
-            expect(after.height).toBe(36);
-            expect(after.left + after.width / 2).toBeCloseTo(width / 2);
+            const left = spinner.offsetParent!.getBoundingClientRect().left + spinner.offsetLeft;
+            expect(left).toBeCloseTo(before.left);
+            expect(spinner.offsetTop).toBe(before.top);
+            expect(spinner.offsetWidth).toBe(34);
+            expect(spinner.offsetHeight).toBe(34);
+            expect(Math.abs(left + spinner.offsetWidth / 2 - width / 2)).toBeLessThanOrEqual(1);
             expect(spinner.getAnimations({ subtree: true })[0]).toBe(animation);
         }
     }

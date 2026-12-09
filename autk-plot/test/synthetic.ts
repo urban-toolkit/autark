@@ -8,7 +8,7 @@
 
 import type { FeatureCollection, GeoJsonProperties, Geometry } from 'geojson';
 
-import { withNtaTypeNames } from '../../usecases/src/provenance/data';
+const NTA_TYPE_NAMES: Record<string, string> = { 0: 'Residential', 6: 'Special area', 9: 'Park' };
 
 export type Collection = FeatureCollection<Geometry, GeoJsonProperties>;
 
@@ -49,12 +49,13 @@ export function withSyntheticEvents(collection: Collection): Collection {
             };
         });
 
+        const ntaType = String(feature.properties?.ntatype ?? '');
         feature.properties = {
             ...(feature.properties ?? {}),
             sjoin: { collect: { noise } },
+            ntatype_name: NTA_TYPE_NAMES[ntaType] ?? `Type ${ntaType}`,
         };
     });
 
-    // The page also names the NTA types (`ntatype_name`), which its Sankey reads.
-    return withNtaTypeNames(collection);
+    return collection;
 }

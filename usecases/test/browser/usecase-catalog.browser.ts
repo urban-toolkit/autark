@@ -7,14 +7,14 @@
 
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
-import * as autkPlot from '../src';
+import * as autkPlot from '../../../autk-plot/src';
 
-import { TRANSFORMS, chartsByTransform } from '../../usecases/src/provenance/catalog';
-import { BUILT_IN_TRANSFORM_TEMPLATES } from '../../usecases/src/provenance/lab-builtin-templates';
-import { evaluateChart } from '../../usecases/src/provenance/lab-scope';
-import { LAB_TEMPLATES } from '../../usecases/src/provenance/lab-transform-templates';
-import { movingAverage } from '../../usecases/src/provenance/moving-average';
-import { PLOTS, transformOfChart } from '../../usecases/src/provenance/plot';
+import { TRANSFORMS, chartsByTransform } from '../../src/provenance/catalog';
+import { BUILT_IN_TRANSFORM_TEMPLATES } from '../../src/provenance/lab-builtin-templates';
+import { evaluateChart } from '../../src/provenance/lab-scope';
+import { LAB_TEMPLATES } from '../../src/provenance/lab-transform-templates';
+import { movingAverage } from '../../src/provenance/moving-average';
+import { PLOTS, transformOfChart } from '../../src/provenance/plot';
 
 describe('transforms drawer of the use case', () => {
     beforeAll(() => autkPlot.registerTransform(movingAverage));

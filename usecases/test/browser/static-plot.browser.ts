@@ -7,12 +7,12 @@
 
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
 
-import * as autkPlot from '../src';
-import type { PlotDefinition, UnifiedPlotConfig } from '../src';
+import * as autkPlot from '../../../autk-plot/src';
+import type { PlotDefinition, UnifiedPlotConfig } from '../../../autk-plot/src';
 
-import { movingAverage } from '../../usecases/src/provenance/moving-average';
-import { PLOTS, withReducer } from '../../usecases/src/provenance/plot';
-import { loadGalleryCollection, withSyntheticEvents } from './fixtures';
+import { movingAverage } from '../../src/provenance/moving-average';
+import { PLOTS, withReducer } from '../../src/provenance/plot';
+import { loadGalleryCollection, withSyntheticEvents } from '../../../autk-plot/test/fixtures';
 
 const regions = () => loadGalleryCollection('mnt_neighs_proj_landuse.geojson');
 

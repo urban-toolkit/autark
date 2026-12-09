@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
-import { initUi } from '../../usecases/src/urbane/ui';
-import type { UrbaneApp } from '../../usecases/src/urbane/app';
+import { initUi } from '../../src/urbane/ui';
+import type { UrbaneApp } from '../../src/urbane/app';
 
 afterEach(() => document.body.replaceChildren());
 

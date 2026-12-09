@@ -53,5 +53,5 @@ npm test -- usecases/test
 npm run build --workspace=usecases
 npm run preview --workspace=usecases
 # Native SVG interactions and time filters in Chrome:
-node autk-plot/test/run-browser.mjs urban-pulse
+npm run test:browser --workspace=usecases -- urban-pulse
 ```

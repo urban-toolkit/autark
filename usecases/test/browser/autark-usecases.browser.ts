@@ -7,8 +7,8 @@
 import type { FeatureCollection, GeoJsonProperties, Geometry } from 'geojson';
 import { afterEach, describe, expect, test } from 'vitest';
 
-import * as autkPlot from '../src';
-import type { UnifiedPlotConfig } from '../src';
+import * as autkPlot from '../../../autk-plot/src';
+import type { UnifiedPlotConfig } from '../../../autk-plot/src';
 
 /** Colors as the package starts, restored after each test (they are process-wide). */
 const DEFAULTS = { _highlight: '#5dade2', _provenance: '#5dade2', _provenanceStroke: '#4887b0', _provenanceText: '#203b4e' };

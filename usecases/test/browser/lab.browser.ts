@@ -9,14 +9,14 @@
 
 import { afterEach, describe, expect, test } from 'vitest';
 
-import * as autkPlot from '../src';
-import type { AutkDatum, TransformDefinition, UnifiedPlotConfig } from '../src';
+import * as autkPlot from '../../../autk-plot/src';
+import type { AutkDatum, TransformDefinition, UnifiedPlotConfig } from '../../../autk-plot/src';
 
-import { LAB_TRANSFORM, setupLab, transformDefinitionOf } from '../../usecases/src/provenance/lab-transform';
-import type { LabPlotConfig } from '../../usecases/src/provenance/lab-transform';
-import { withDailyComplaints } from '../../usecases/src/provenance/data';
-import { LAB_TEMPLATES } from '../../usecases/src/provenance/lab-transform-templates';
-import { loadGalleryCollection, withSyntheticEvents } from './fixtures';
+import { LAB_TRANSFORM, setupLab, transformDefinitionOf } from '../../src/provenance/lab-transform';
+import type { LabPlotConfig } from '../../src/provenance/lab-transform';
+import { withDailyComplaints } from '../../src/provenance/data';
+import { LAB_TEMPLATES } from '../../src/provenance/lab-transform-templates';
+import { loadGalleryCollection, withSyntheticEvents } from '../../../autk-plot/test/fixtures';
 
 const regions = () => loadGalleryCollection('mnt_neighs_proj_landuse.geojson');
 const withEvents = () => withSyntheticEvents(regions());

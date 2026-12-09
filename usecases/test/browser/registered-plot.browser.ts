@@ -10,14 +10,14 @@
 import * as d3 from 'd3';
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
-import * as autkPlot from '../src';
-import * as geometry from '../src/plots/partial-design';
-import type { AutkDatum, PlotDefinition, PlotEventData, UnifiedPlotConfig } from '../src';
+import * as autkPlot from '../../../autk-plot/src';
+import * as geometry from '../../../autk-plot/src/plots/partial-design';
+import type { AutkDatum, PlotDefinition, PlotEventData, UnifiedPlotConfig } from '../../../autk-plot/src';
 
-import { LAB_PLOT, plotDefinitionOf, plotLabConfig, transformConfigOf, transformFields } from '../../usecases/src/provenance/lab-plot';
-import { PLOT_LAB_TEMPLATES } from '../../usecases/src/provenance/lab-plot-templates';
-import { loadGalleryCollection, withSyntheticEvents } from './fixtures';
-import { effectiveBox, installSvgBBox } from './svg-geometry';
+import { LAB_PLOT, plotDefinitionOf, plotLabConfig, transformConfigOf, transformFields } from '../../src/provenance/lab-plot';
+import { PLOT_LAB_TEMPLATES } from '../../src/provenance/lab-plot-templates';
+import { loadGalleryCollection, withSyntheticEvents } from '../../../autk-plot/test/fixtures';
+import { effectiveBox, installSvgBBox } from '../../../autk-plot/test/svg-geometry';
 
 const regions = () => loadGalleryCollection('mnt_neighs_proj_landuse.geojson');
 

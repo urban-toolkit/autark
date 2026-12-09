@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { UrbanPulsePlots } from '../../usecases/src/urban-pulse/plot';
-import type { PulseRecord } from '../../usecases/src/urban-pulse/data';
-import type { PulseResolution } from '../../usecases/src/urban-pulse/config';
+import { UrbanPulsePlots } from '../../src/urban-pulse/plot';
+import type { PulseRecord } from '../../src/urban-pulse/data';
+import type { PulseResolution } from '../../src/urban-pulse/config';
 
 let plots: UrbanPulsePlots | undefined;
 afterEach(() => { plots?.destroy(); document.body.replaceChildren(); });

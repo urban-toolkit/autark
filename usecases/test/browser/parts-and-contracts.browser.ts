@@ -11,12 +11,12 @@ import * as d3 from 'd3';
 import type { FeatureCollection, GeoJsonProperties, Geometry } from 'geojson';
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
-import * as autkPlot from '../src';
-import * as geometry from '../src/plots/partial-design';
-import type { AutkDatum, HighlightDesign, PlotDefinition, TransformDefinition, UnifiedPlotConfig } from '../src';
+import * as autkPlot from '../../../autk-plot/src';
+import * as geometry from '../../../autk-plot/src/plots/partial-design';
+import type { AutkDatum, HighlightDesign, PlotDefinition, TransformDefinition, UnifiedPlotConfig } from '../../../autk-plot/src';
 
-import { movingAverage } from '../../usecases/src/provenance/moving-average';
-import { installSvgBBox } from './svg-geometry';
+import { movingAverage } from '../../src/provenance/moving-average';
+import { installSvgBBox } from '../../../autk-plot/test/svg-geometry';
 
 const WIDTH = 400;
 const HEIGHT = 200;

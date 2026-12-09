@@ -83,7 +83,7 @@ Road-impact verification:
 
 ```sh
 npm test -- usecases/test/urbane-roads.test.ts usecases/test/urbane-sky-impact.test.ts usecases/test/interactions.test.ts usecases/test/urbane-map.test.ts
-node autk-plot/test/run-browser.mjs urbane-
+npm run test:browser --workspace=usecases -- urbane-
 node autk-compute/test/run-webgpu.mjs /usecases/test/urbane-sky-impact.webgpu.ts
 node autk-compute/test/run-webgpu.mjs /usecases/test/urbane-road-highlight.webgpu.ts
 ```

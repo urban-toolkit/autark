@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
 import type { FeatureCollection } from 'geojson';
-import { AutkPlot, PlotEvent } from '../src';
+import { AutkPlot, PlotEvent } from '../../../autk-plot/src';
 
 let stylesheet: HTMLLinkElement;
 afterEach(() => { stylesheet?.remove(); document.body.replaceChildren(); });

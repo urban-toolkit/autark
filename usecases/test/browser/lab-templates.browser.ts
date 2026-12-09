@@ -3,7 +3,7 @@
  *
  * `usecases/src/provenance/lab-builtin-templates.ts` is generated from
  * `src/plots` and `src/transforms/presets` by `scripts/lab-templates.mjs`.
- * `usecases/test/lab-templates.test.ts` fails when it is out of date; these tests check that each chart
+ * `usecases/test/provenance/lab-templates.test.ts` fails when it is out of date; these tests check that each chart
  * template, run as a user plot in the page's scope, draws exactly what the
  * built-in chart draws (the same marks, and the same parts after a
  * selection), and that each transform template, run as a user transform,
@@ -12,19 +12,19 @@
 
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
-import * as autkPlot from '../src';
-import type { AutkDatum, PlotDefinition, TransformDefinition, UnifiedPlotConfig } from '../src';
+import * as autkPlot from '../../../autk-plot/src';
+import type { AutkDatum, PlotDefinition, TransformDefinition, UnifiedPlotConfig } from '../../../autk-plot/src';
 
-import { LAB_PLOT, plotDefinitionOf, plotLabConfig, transformConfigOf, transformFields } from '../../usecases/src/provenance/lab-plot';
-import { PLOT_LAB_TEMPLATES } from '../../usecases/src/provenance/lab-plot-templates';
-import { evaluateChart } from '../../usecases/src/provenance/lab-scope';
-import { LAB_TRANSFORM, chartsFor, transformDefinitionOf, transformLabConfig } from '../../usecases/src/provenance/lab-transform';
-import { LAB_TEMPLATES } from '../../usecases/src/provenance/lab-transform-templates';
-import { PLOTS } from '../../usecases/src/provenance/plot';
-import { withDailyComplaints } from '../../usecases/src/provenance/data';
-import { movingAverage } from '../../usecases/src/provenance/moving-average';
-import { loadGalleryCollection, withSyntheticEvents } from './fixtures';
-import { installSvgBBox } from './svg-geometry';
+import { LAB_PLOT, plotDefinitionOf, plotLabConfig, transformConfigOf, transformFields } from '../../src/provenance/lab-plot';
+import { PLOT_LAB_TEMPLATES } from '../../src/provenance/lab-plot-templates';
+import { evaluateChart } from '../../src/provenance/lab-scope';
+import { LAB_TRANSFORM, chartsFor, transformDefinitionOf, transformLabConfig } from '../../src/provenance/lab-transform';
+import { LAB_TEMPLATES } from '../../src/provenance/lab-transform-templates';
+import { PLOTS } from '../../src/provenance/plot';
+import { withDailyComplaints } from '../../src/provenance/data';
+import { movingAverage } from '../../src/provenance/moving-average';
+import { loadGalleryCollection, withSyntheticEvents } from '../../../autk-plot/test/fixtures';
+import { installSvgBBox } from '../../../autk-plot/test/svg-geometry';
 
 /** Regions with complaints, their number as the page counts them (`sjoin.count.noise`), and their daily series (`noise_daily`). */
 function regions() {

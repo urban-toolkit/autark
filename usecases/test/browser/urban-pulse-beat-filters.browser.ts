@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { initUi } from '../../usecases/src/urban-pulse/ui';
-import type { InteractionSource, UrbanPulseApp, UrbanPulseStateSnapshot } from '../../usecases/src/urban-pulse/app';
-import { DEFAULT_BIN_BY_RESOLUTION } from '../../usecases/src/urban-pulse/config';
-import type { PulseRecord } from '../../usecases/src/urban-pulse/data';
-import { searchSimilarPulses } from '../../usecases/src/urban-pulse/similarity';
+import { initUi } from '../../src/urban-pulse/ui';
+import type { InteractionSource, UrbanPulseApp, UrbanPulseStateSnapshot } from '../../src/urban-pulse/app';
+import { DEFAULT_BIN_BY_RESOLUTION } from '../../src/urban-pulse/config';
+import type { PulseRecord } from '../../src/urban-pulse/data';
+import { searchSimilarPulses } from '../../src/urban-pulse/similarity';
 
 let dispose: (() => void) | undefined;
 let stylesheet: HTMLStyleElement | undefined;

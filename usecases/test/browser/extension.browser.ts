@@ -9,11 +9,11 @@
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
-import * as autkPlot from '../src';
-import type { AutkDatum, PlotEventData, PlotTransformConfig, TransformDefinition, UnifiedPlotConfig } from '../src';
+import * as autkPlot from '../../../autk-plot/src';
+import type { AutkDatum, PlotEventData, PlotTransformConfig, TransformDefinition, UnifiedPlotConfig } from '../../../autk-plot/src';
 
-import { movingAverage } from '../../usecases/src/provenance/moving-average';
-import { loadGalleryCollection, withSyntheticEvents, withSyntheticSeries } from './fixtures';
+import { movingAverage } from '../../src/provenance/moving-average';
+import { loadGalleryCollection, withSyntheticEvents, withSyntheticSeries } from '../../../autk-plot/test/fixtures';
 
 const regions = () => loadGalleryCollection('mnt_neighs_proj_landuse.geojson');
 const withEvents = () => withSyntheticEvents(regions());

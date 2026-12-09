@@ -7,12 +7,12 @@
 
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
-import * as autkPlot from '../src';
+import * as autkPlot from '../../../autk-plot/src';
 
-import { movingAverage } from '../../usecases/src/provenance/moving-average';
-import { PLOTS, withReducer } from '../../usecases/src/provenance/plot';
-import type { LinkedPlot } from '../../usecases/src/provenance/plot';
-import { loadGalleryCollection, withSyntheticEvents } from './fixtures';
+import { movingAverage } from '../../src/provenance/moving-average';
+import { PLOTS, withReducer } from '../../src/provenance/plot';
+import type { LinkedPlot } from '../../src/provenance/plot';
+import { loadGalleryCollection, withSyntheticEvents } from '../../../autk-plot/test/fixtures';
 
 const SLOT = '@transform';
 

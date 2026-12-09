@@ -5,7 +5,7 @@
  * `autk-plot/src/transforms/presets` by `scripts/lab-templates.mjs`. This test fails when it is out
  * of date. That each template draws what its built-in chart draws, and that each transform
  * template gives the built-in output, is checked in Chrome
- * (`autk-plot/test/lab-templates.browser.ts`).
+ * (`usecases/test/browser/lab-templates.browser.ts`).
  */
 
 import { readFileSync } from 'node:fs';

@@ -6,9 +6,9 @@
 
 import { describe, expect, test } from 'vitest';
 
-import { attachHighlighter, highlightCode } from '../../usecases/src/provenance/code-editor';
-import { PLOT_LAB_TEMPLATES } from '../../usecases/src/provenance/lab-plot-templates';
-import { LAB_TEMPLATES } from '../../usecases/src/provenance/lab-transform-templates';
+import { attachHighlighter, highlightCode } from '../../src/provenance/code-editor';
+import { PLOT_LAB_TEMPLATES } from '../../src/provenance/lab-plot-templates';
+import { LAB_TEMPLATES } from '../../src/provenance/lab-transform-templates';
 
 /** Text of highlighted HTML, as the browser shows it. */
 function textOf(html: string): string[] {

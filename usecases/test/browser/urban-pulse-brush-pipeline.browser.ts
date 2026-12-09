@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { UrbanPulseApp } from '../../usecases/src/urban-pulse/app';
-import { initUi } from '../../usecases/src/urban-pulse/ui';
-import { IndexLookup } from '../../usecases/src/urban-pulse/selection';
-import type { PulseRecord } from '../../usecases/src/urban-pulse/data';
+import { UrbanPulseApp } from '../../src/urban-pulse/app';
+import { initUi } from '../../src/urban-pulse/ui';
+import { IndexLookup } from '../../src/urban-pulse/selection';
+import type { PulseRecord } from '../../src/urban-pulse/data';
 
 let dispose: (() => void) | undefined;
 let stylesheet: HTMLStyleElement | undefined;

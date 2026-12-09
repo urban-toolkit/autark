@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FeatureCollection } from 'geojson';
-import { initUi } from '../../usecases/src/urbane/ui';
-import type { UrbaneApp } from '../../usecases/src/urbane/app';
-import { applyCsvIndicators, prepareCsvPoints } from '../../usecases/src/urbane/csv-indicators';
-import type { CsvAggregation, CsvIndicator, CsvTable } from '../../usecases/src/urbane/csv-indicators';
+import { initUi } from '../../src/urbane/ui';
+import type { UrbaneApp } from '../../src/urbane/app';
+import { applyCsvIndicators, prepareCsvPoints } from '../../src/urbane/csv-indicators';
+import type { CsvAggregation, CsvIndicator, CsvTable } from '../../src/urbane/csv-indicators';
 
 const source: FeatureCollection = { type: 'FeatureCollection', features: [{
     type: 'Feature', geometry: { type: 'Point', coordinates: [0, 0] }, properties: { nta2020: 'MN01' },
