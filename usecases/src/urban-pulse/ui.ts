@@ -1,7 +1,6 @@
 import {
     formatBinLabel,
     getBinLabels,
-    HEATMAP_PALETTE,
 } from './config';
 import type { PulseResolution } from './config';
 import type { UrbanPulseApp, UrbanPulseStateSnapshot } from './app';
@@ -29,9 +28,6 @@ function selectionSignature(ids: ReadonlySet<string>): string {
 
 export function initUi(app: UrbanPulseApp): () => void {
     const resolutionGroup = byId<HTMLElement>('resolutionTabs');
-    const legendBar = byId<HTMLElement>('densityLegendBar');
-    const legendMax = byId<HTMLElement>('densityLegendMax');
-    const datasetNotice = byId<HTMLElement>('datasetNotice');
 
     const monitorTabs = Array.from(document.querySelectorAll<HTMLButtonElement>('#monitorTabs [role="tab"]'));
     const tabPanels = new Map<string, HTMLElement>(
@@ -64,17 +60,12 @@ export function initUi(app: UrbanPulseApp): () => void {
     const resolutionCols = Array.from(document.querySelectorAll<HTMLElement>('[data-res-col]'));
 
     const mapCardRefs = [0, 1].map((idx) => ({
-        title: byId<HTMLElement>(`mapTitle${idx}`),
-        meta: byId<HTMLElement>(`mapMeta${idx}`),
+        title: byId<HTMLElement>(`mapName${idx}`),
         badge: byId<HTMLElement>(`mapBadge${idx}`),
         status: byId<HTMLElement>(`mapStatus${idx}`),
         retryBtn: byId<HTMLButtonElement>(`mapRetry${idx}`),
-        basemapToggle: byId<HTMLInputElement>(`mapBasemap${idx}`),
-        overlayToggle: byId<HTMLInputElement>(`mapOverlay${idx}`),
         busyBanner: byId<HTMLElement>(`mapBusy${idx}`),
     }));
-
-    legendBar.style.background = `linear-gradient(to right, ${HEATMAP_PALETTE.join(', ')})`;
 
     const plots = new UrbanPulsePlots(
         {
@@ -101,9 +92,16 @@ export function initUi(app: UrbanPulseApp): () => void {
     let latestState: UrbanPulseStateSnapshot | undefined;
 
     let activeTabPanel = 'rankPanel';
+    const guide = document.getElementById('monitorGuide');
+    const guides: Record<string, string> = {
+        rankPanel: 'Brush a rank plot to filter results, or draw a map region to find similar pulses.',
+        similarityPanel: 'Draw a region on either map to set references. Select matches to inspect their beats.',
+        pulsesPanel: 'Select pulses from either city to inspect their beats below.',
+    };
 
     const activateTab = (panelId: string): void => {
         activeTabPanel = panelId;
+        if (guide) guide.textContent = guides[panelId] ?? guides.rankPanel;
         for (const tab of monitorTabs) {
             const active = tab.dataset.panel === panelId;
             tab.setAttribute('aria-selected', String(active));
@@ -122,12 +120,24 @@ export function initUi(app: UrbanPulseApp): () => void {
         tab.addEventListener('click', () => {
             if (tab.dataset.panel) activateTab(tab.dataset.panel);
         });
+        tab.addEventListener('keydown', (event) => {
+            const index = monitorTabs.indexOf(tab);
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? monitorTabs.length - 1
+                : event.key === 'ArrowLeft' ? (index + monitorTabs.length - 1) % monitorTabs.length
+                    : event.key === 'ArrowRight' ? (index + 1) % monitorTabs.length : -1;
+            if (next < 0) return;
+            event.preventDefault();
+            const target = monitorTabs[next];
+            if (target.dataset.panel) activateTab(target.dataset.panel);
+            target.focus();
+        });
     }
 
     const onClearSelection = (): void => app.clearSelection();
     const onBeatRawToggle = (): void => app.setUseRawBeatValues(beatScaleToggle.checked);
 
     const onKeyDown = (event: KeyboardEvent): void => {
+        if (event.defaultPrevented) return;
         const target = event.target as HTMLElement | null;
         if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) {
             return;
@@ -299,9 +309,6 @@ export function initUi(app: UrbanPulseApp): () => void {
             lastSearchReferenceSignature = referenceSignature;
             if (state.searchReferenceIds.size > 0) activateTab('similarityPanel');
         }
-        legendMax.textContent = `${state.heatmapConfig.maxCountDomain}+`;
-        datasetNotice.textContent = state.datasetNotice ?? '';
-        datasetNotice.hidden = !state.datasetNotice;
 
         // Highlight active resolution column across both Rank and Beats trios.
         for (const col of resolutionCols) {
@@ -313,16 +320,6 @@ export function initUi(app: UrbanPulseApp): () => void {
             state.views.forEach((view, idx) => {
                 const refs = mapCardRefs[idx];
                 if (!refs) return;
-                refs.basemapToggle.checked = view.basemapAvailable;
-                refs.basemapToggle.addEventListener('change', () => {
-                    const ok = app.setBasemapVisible(view.dataset.id, refs.basemapToggle.checked);
-                    if (refs.basemapToggle.checked && !ok) {
-                        refs.basemapToggle.checked = false;
-                    }
-                });
-                refs.overlayToggle.addEventListener('change', () => {
-                    app.setOverlayVisible(view.dataset.id, refs.overlayToggle.checked);
-                });
                 refs.retryBtn.addEventListener('click', () => {
                     app.retryOverlay(view.dataset.id);
                 });
@@ -353,9 +350,6 @@ export function initUi(app: UrbanPulseApp): () => void {
             const { dataset, overlay } = view;
 
             refs.title.textContent = dataset.label;
-            refs.meta.textContent = `${dataset.timeZone}`;
-            refs.overlayToggle.disabled = !overlay.available;
-            refs.overlayToggle.checked = overlay.available && overlay.visible;
             refs.busyBanner.hidden = !overlay.busy;
             refs.badge.title = '';
 

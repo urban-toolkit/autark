@@ -1,3 +1,5 @@
+@import '../shared/loading.css';
+
 /* ==========================================================================
    Autark Architectural Light — Design Tokens (candidate for Visual Identity Manual)
    ========================================================================== */
@@ -815,44 +817,4 @@ canvas {
 .weights-grid label { display: grid; gap: 2px; font-size: 0.68rem; color: var(--autk-ink-muted); font-weight: 600; }
 .weights-grid input { height: 26px; padding: 0 0.3rem; border: 1px solid var(--autk-border); border-radius: 6px; font-size: 0.72rem; background: var(--autk-surface); }
 
-/* ── Loading Overlay ───────────────────────────────────────────────────────── */
-
-#loading-overlay {
-    position: fixed;
-    inset: 0;
-    background: var(--autk-canvas-bg);
-    z-index: 9999;
-    font-family: var(--autk-font-sans);
-}
-#loading-overlay.hidden { display: none; }
-/* Anchor the spinner from its top edge so changing message heights never shift it. */
-#loading-box {
-    position: absolute;
-    top: calc(50% - 6rem);
-    left: 50%;
-    transform: translateX(-50%);
-    width: min(26rem, calc(100% - 2rem));
-    padding: 1.75rem 1.5rem;
-    border: 1px solid var(--autk-border);
-    border-radius: var(--autk-radius-card);
-    background: var(--autk-glass-strong);
-    box-shadow: var(--autk-shadow-float);
-    backdrop-filter: var(--autk-blur);
-    -webkit-backdrop-filter: var(--autk-blur);
-    text-align: center;
-}
-#loading-spinner {
-    width: 34px;
-    height: 34px;
-    border: 3px solid var(--autk-border-strong);
-    border-top-color: var(--autk-accent);
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
-    margin: 0 auto 14px;
-}
-#loading-overlay.error #loading-spinner { visibility: hidden; animation-play-state: paused; }
 @keyframes spin { to { transform: rotate(360deg); } }
-#loading-title { font-size: var(--autk-text-lg); font-weight: 600; letter-spacing: -0.015em; color: var(--autk-ink); margin-bottom: 6px; }
-#loading-overlay.error #loading-title { color: var(--autk-loss); }
-#loading-text { font-size: var(--autk-text-sm); color: var(--autk-ink-secondary); margin-bottom: 4px; }
-#loading-note { font-size: var(--autk-text-xs); color: var(--autk-ink-muted); }

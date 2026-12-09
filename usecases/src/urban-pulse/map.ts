@@ -16,7 +16,7 @@ import { boundsToExtentFeatureCollection } from './data';
 import type { DatasetManifest, HeatmapManifestConfig } from './data';
 
 export const PULSE_LAYER_ID = 'pulses';
-export const HEATMAP_LAYER_ID = 'heatmap';
+export const HEATMAP_LAYER_ID = 'Event density (both maps)';
 export const EXTENT_LAYER_ID = 'extent';
 export const IMAGERY_LAYER_ID = 'imagery';
 
@@ -44,8 +44,8 @@ export class UrbanPulseMap implements MapAdapter {
     private destroyed = false;
     private regionsHandler?: (rings: Ring[]) => void;
 
-    public constructor(canvas: HTMLCanvasElement) {
-        this.map = new AutkMap(canvas, { showUi: { selection: true }, selectionColor: '#126a82' });
+    public constructor(canvas: HTMLCanvasElement, showDensityLegend = false) {
+        this.map = new AutkMap(canvas, { showUi: { selection: true, legend: showDensityLegend }, selectionColor: '#126a82' });
     }
 
     public async init(

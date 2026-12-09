@@ -10,32 +10,22 @@
     <div id="loading-overlay" role="status" aria-live="polite">
         <div id="loading-box">
             <div id="loading-spinner"></div>
-            <h2 id="loading-title">Loading Urban Pulse</h2>
+            <h2 id="loading-title">Preparing Urban Pulse</h2>
             <p id="loading-text"></p>
             <p id="loading-note"></p>
         </div>
     </div>
 
-    <header class="masthead">
-        <h1>Urban Pulse</h1>
-        <span class="masthead-subtitle">Cross-city pulse monitor</span>
-        <span id="datasetNotice" class="dataset-notice" hidden></span>
-    </header>
-
     <main id="app">
         <section class="maps-column" aria-label="City pulse maps">
             <article class="map-card" aria-labelledby="mapTitle0">
-                <div class="toolbar map-toolbar">
-                    <div class="map-heading">
-                        <span class="city-swatch nyc" aria-hidden="true"></span>
-                        <h2 id="mapTitle0">New York City</h2>
-                        <span id="mapMeta0" class="chart-note"></span>
-                    </div>
+                <header class="brand-pill">
+                    <span class="brand-badge" aria-hidden="true"><img src="../shared/autark-logo.svg" alt="" width="24" height="24" /></span>
+                    <h1>Urban Pulse</h1>
+                </header>
+                <div class="map-caption">
+                    <h2 id="mapTitle0"><span class="city-swatch nyc" aria-hidden="true"></span><span id="mapName0">New York City</span></h2>
                     <span id="mapBadge0" class="bin-badge" data-state="loading">Loading…</span>
-                    <div class="map-layer-toggles">
-                        <label class="basemap-toggle"><input id="mapBasemap0" type="checkbox" checked /> Imagery</label>
-                        <label class="basemap-toggle"><input id="mapOverlay0" type="checkbox" checked /> Density</label>
-                    </div>
                 </div>
                 <div class="map-stage">
                     <canvas id="mapCanvas0" aria-label="Interactive pulse map for New York City"></canvas>
@@ -51,17 +41,9 @@
             </article>
 
             <article class="map-card" aria-labelledby="mapTitle1">
-                <div class="toolbar map-toolbar">
-                    <div class="map-heading">
-                        <span class="city-swatch sf" aria-hidden="true"></span>
-                        <h2 id="mapTitle1">San Francisco</h2>
-                        <span id="mapMeta1" class="chart-note"></span>
-                    </div>
+                <div class="map-caption">
+                    <h2 id="mapTitle1"><span class="city-swatch sf" aria-hidden="true"></span><span id="mapName1">San Francisco</span></h2>
                     <span id="mapBadge1" class="bin-badge" data-state="loading">Loading…</span>
-                    <div class="map-layer-toggles">
-                        <label class="basemap-toggle"><input id="mapBasemap1" type="checkbox" checked /> Imagery</label>
-                        <label class="basemap-toggle"><input id="mapOverlay1" type="checkbox" checked /> Density</label>
-                    </div>
                 </div>
                 <div class="map-stage">
                     <canvas id="mapCanvas1" aria-label="Interactive pulse map for San Francisco"></canvas>
@@ -73,27 +55,22 @@
                         <p id="mapStatus1" class="map-error-text" role="status" hidden></p>
                         <button type="button" id="mapRetry1" class="primary" hidden>Retry</button>
                     </div>
-                    <div class="map-density-legend" role="group" aria-label="Shared event density scale for both maps">
-                        <span class="control-label">Event density</span>
-                        <span class="legend-num">0</span>
-                        <div id="densityLegendBar" class="legend-bar" aria-hidden="true"></div>
-                        <span id="densityLegendMax" class="legend-num">—</span>
-                    </div>
                 </div>
             </article>
         </section>
 
         <aside class="monitor-column" aria-label="Pulse Monitor">
             <div class="resolution-toolbar">
+                <h2>Pulse Monitor</h2>
                 <div id="resolutionTabs" class="segmented compact-segmented" role="group" aria-label="Time resolution"></div>
             </div>
 
             <section class="monitor-card explorer-card" aria-label="Pulse Monitor rank and similarity">
                 <div class="toolbar monitor-toolbar">
                     <div id="monitorTabs" class="tabs" role="tablist" aria-label="Pulse Monitor views">
-                        <button type="button" role="tab" aria-selected="true" data-panel="rankPanel">Rank Overview</button>
-                        <button type="button" role="tab" aria-selected="false" data-panel="similarityPanel" tabindex="-1">Similarity Search</button>
-                        <button type="button" role="tab" aria-selected="false" data-panel="pulsesPanel" tabindex="-1">Pulses</button>
+                        <button type="button" role="tab" aria-selected="true" id="rankTab" aria-controls="rankPanel" data-panel="rankPanel">Rank Overview</button>
+                        <button type="button" role="tab" aria-selected="false" id="similarityTab" aria-controls="similarityPanel" data-panel="similarityPanel" tabindex="-1">Similarity Search</button>
+                        <button type="button" role="tab" aria-selected="false" id="pulsesTab" aria-controls="pulsesPanel" data-panel="pulsesPanel" tabindex="-1">Pulses</button>
                     </div>
                     <div class="selection-actions">
                         <span id="selectionCount" class="chart-note"></span>
@@ -101,7 +78,9 @@
                     </div>
                 </div>
 
-                <div id="rankPanel" role="tabpanel" class="card-body explorer-panel">
+                <p id="monitorGuide" class="monitor-guide">Brush a rank plot to filter results, or draw a map region to find similar pulses.</p>
+
+                <div id="rankPanel" role="tabpanel" aria-labelledby="rankTab" class="card-body explorer-panel">
                     <div class="trio-grid" aria-label="Rank scatterplots by temporal resolution">
                         <div class="trio-col" data-res-col="hour">
                             <div class="trio-col-head"><span>Hour of day</span><span class="chart-note">24 bins</span></div>
@@ -118,7 +97,7 @@
                     </div>
                 </div>
 
-                <div id="similarityPanel" role="tabpanel" class="card-body explorer-panel" hidden>
+                <div id="similarityPanel" role="tabpanel" aria-labelledby="similarityTab" class="card-body explorer-panel" hidden>
                     <div class="similarity-header">
                         <span id="similarityScope" class="chart-note"></span>
                         <select id="similarityCityScope" aria-label="Similarity candidate cities">
@@ -130,7 +109,7 @@
                     <div id="similarityPlotHost" class="plot-host"></div>
                 </div>
 
-                <div id="pulsesPanel" role="tabpanel" class="card-body explorer-panel" hidden>
+                <div id="pulsesPanel" role="tabpanel" aria-labelledby="pulsesTab" class="card-body explorer-panel" hidden>
                     <div id="pulseList" class="pulses-grid"></div>
                 </div>
             </section>

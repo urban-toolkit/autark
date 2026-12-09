@@ -15,7 +15,7 @@ vi.mock('@urban-toolkit/autk-map', () => ({
     MapEvent: { NAMED_SELECTION: 'namedSelection', CLICK: 'click', HOVER: 'hover' },
     TILE_SOURCES: { osmLight: {} },
 }));
-import { UrbanPulseMap } from '../../src/urban-pulse/map';
+import { HEATMAP_LAYER_ID, UrbanPulseMap } from '../../src/urban-pulse/map';
 
 const manifest = manifestJson as UrbanPulseManifest;
 const points: FeatureCollection<Point> = { type: 'FeatureCollection', features: [] };
@@ -29,15 +29,19 @@ beforeEach(() => {
 
 describe('Urban Pulse map styling and layer order', () => {
     it.each(manifest.datasets)('uses the same selection blue on $id and keeps heatmaps below points', async dataset => {
-        const view = new UrbanPulseMap({} as HTMLCanvasElement);
+        const legend = dataset.id === 'sf';
+        const view = new UrbanPulseMap({} as HTMLCanvasElement, legend);
         await view.init(dataset, points, manifest.heatmap);
-        expect(constructor).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ selectionColor: '#126a82' }));
+        expect(constructor).toHaveBeenCalledWith(expect.anything(), { selectionColor: '#126a82', showUi: { selection: true, legend } });
         expect(fake.createNamedSelection).toHaveBeenCalledWith(dataset.shortLabel);
         expect(fake.updateRenderInfo).toHaveBeenCalledWith('pulses', expect.objectContaining({ isClick: false, isHover: true }));
         view.applyHeatmap(raster);
-        expect(fake.setLayerOrder).toHaveBeenLastCalledWith(['extent', 'imagery', 'heatmap', 'pulses']);
+        expect(fake.updateColorMap).toHaveBeenCalledWith(HEATMAP_LAYER_ID, { colorMap: expect.objectContaining({
+            domainSpec: expect.objectContaining({ params: [0, manifest.heatmap.maxCountDomain] }),
+        }) });
+        expect(fake.setLayerOrder).toHaveBeenLastCalledWith(['extent', 'imagery', HEATMAP_LAYER_ID, 'pulses']);
         view.applyHeatmap(raster);
-        expect(fake.loadCollection.mock.calls.filter(([id]) => id === 'heatmap')).toHaveLength(1);
+        expect(fake.loadCollection.mock.calls.filter(([id]) => id === HEATMAP_LAYER_ID)).toHaveLength(1);
     });
 
     it('hides unselected pulse indices without highlighting and restores all on clear', async () => {
@@ -60,8 +64,8 @@ describe('Urban Pulse map styling and layer order', () => {
         const view = new UrbanPulseMap({} as HTMLCanvasElement);
         await view.init(manifest.datasets[0], points, manifest.heatmap);
         view.applyHeatmap(raster);
-        expect(fake.setLayerOrder).toHaveBeenLastCalledWith(['extent', 'heatmap', 'pulses']);
+        expect(fake.setLayerOrder).toHaveBeenLastCalledWith(['extent', HEATMAP_LAYER_ID, 'pulses']);
         view.setBasemapVisible(true);
-        expect(fake.setLayerOrder).toHaveBeenLastCalledWith(['extent', 'imagery', 'heatmap', 'pulses']);
+        expect(fake.setLayerOrder).toHaveBeenLastCalledWith(['extent', 'imagery', HEATMAP_LAYER_ID, 'pulses']);
     });
 });

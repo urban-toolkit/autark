@@ -62,7 +62,6 @@ export type InteractionSource =
     | 'ui';
 
 export interface UrbanPulseStateSnapshot {
-    datasetNotice?: string;
     resolution: PulseResolution;
     bin: number;
     availableResolutions: PulseResolution[];
@@ -94,7 +93,7 @@ export interface UrbanPulseInitParams {
     canvases: [HTMLCanvasElement, HTMLCanvasElement];
     baseUrl?: string;
     onProgress?: (message: string, note?: string) => void;
-    createMap?: (canvas: HTMLCanvasElement) => MapAdapter;
+    createMap?: (canvas: HTMLCanvasElement, index: number) => MapAdapter;
     heatmapEngine?: UrbanPulseHeatmapEngine;
 }
 
@@ -122,7 +121,7 @@ export class UrbanPulseApp {
         canvases,
         baseUrl = import.meta.env.BASE_URL,
         onProgress,
-        createMap = (canvas) => new UrbanPulseMap(canvas),
+        createMap = (canvas, index) => new UrbanPulseMap(canvas, index === 1),
         heatmapEngine,
     }: UrbanPulseInitParams): Promise<void> {
         onProgress?.('Loading datasets…');
@@ -146,7 +145,7 @@ export class UrbanPulseApp {
         for (let i = 0; i < primaryDatasets.length; i++) {
             const dataset = primaryDatasets[i];
             const pulses = pulseSets[i];
-            const map = createMap(canvases[i]);
+            const map = createMap(canvases[i], i);
             await map.init(dataset, pulsesToFeatureCollection(pulses), this.manifest.heatmap);
 
             const lookup = new IndexLookup(pulses.map((p) => p.id));
@@ -274,7 +273,6 @@ export class UrbanPulseApp {
         const similarityResult = this.computeCurrentSimilarity();
 
         return {
-            datasetNotice: this.manifest.notice,
             resolution: this.resolution,
             bin: this.bin,
             availableResolutions: this.getAvailableResolutions(),

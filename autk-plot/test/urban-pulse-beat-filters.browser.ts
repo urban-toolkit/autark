@@ -78,17 +78,17 @@ describe('Urban Pulse beat controls', () => {
         const resolution = document.querySelector<HTMLElement>('.monitor-column > .resolution-toolbar')!;
         const resolutionTabs = resolution.querySelector<HTMLElement>('#resolutionTabs')!;
         expect(resolutionTabs.getAttribute('aria-label')).toBe('Time resolution');
-        expect(resolution.textContent?.trim()).toBe(resolutionTabs.textContent);
-        const resolutionBox = resolution.getBoundingClientRect();
-        const tabsBox = resolutionTabs.getBoundingClientRect();
-        expect(Math.abs((resolutionBox.left + resolutionBox.right - tabsBox.left - tabsBox.right) / 2)).toBeLessThan(1);
-        const legend = document.querySelector<HTMLElement>('.map-density-legend')!;
-        const stage = legend.closest('.map-stage')!;
-        expect(stage.querySelector('canvas')?.id).toBe('mapCanvas1');
-        const mapBox = stage.getBoundingClientRect();
-        const legendBox = legend.getBoundingClientRect();
-        expect(Math.abs((mapBox.right - legendBox.right) - (mapBox.bottom - legendBox.bottom))).toBeLessThan(1);
+        expect(resolution.querySelector('h2')?.textContent).toBe('Pulse Monitor');
+        expect(resolutionTabs.textContent).toBe('HourDayMonth');
+        expect(document.querySelector('.map-density-legend')).toBeNull();
         const hourPlot = document.querySelector('#rankHostHour svg');
+        const rankTab = document.querySelector<HTMLButtonElement>('#rankTab')!;
+        rankTab.focus();
+        rankTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+        expect(document.activeElement?.id).toBe('similarityTab');
+        expect(document.querySelector('#monitorGuide')?.textContent).toContain('set references');
+        document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
+        expect(document.activeElement?.id).toBe('rankTab');
         resolution.querySelector<HTMLButtonElement>('[data-resolution="dayOfWeek"]')!.click();
         expect(periodButtons()).toHaveLength(7);
         expect(periods.querySelector('.beat-bin[aria-pressed="true"]')?.textContent).toBe('Thu');
@@ -146,11 +146,13 @@ describe('Urban Pulse beat controls', () => {
 
         // Hover triggers on the beat row container rather than individual circles.
         const firstBeatRow = document.querySelector<SVGElement>('#beatPlotHost .up-beat-row')!;
+        firstBeatRow.style.transition = 'none';
         const rowRect = firstBeatRow.getBoundingClientRect();
         document.getElementById('beatPlotHost')!.dispatchEvent(new PointerEvent('pointermove', {
             bubbles: true, clientX: rowRect.left + 10, clientY: rowRect.top + 10,
         }));
         expect(firstBeatRow.dataset.hovered).toBe('true');
+        expect(getComputedStyle(firstBeatRow).stroke).toBe('rgb(244, 162, 97)');
         expect(hoveredCalls.at(-1)).toEqual([firstBeatRow.dataset.pulseId, 'beat']);
         document.getElementById('beatPlotHost')!.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }));
         expect(firstBeatRow.dataset.hovered).toBeUndefined();
