@@ -10,7 +10,7 @@ The map and calculation use the same building collection. OSM building features 
 
 ## Shadow preview
 
-The preview uses a 256 × 256 ground grid over the bounding rectangle of the loaded data, including water and land across the rivers. Every retained building triangle is a caster; roof and facade triangle centroids are receivers. Building colors represent area-weighted averages across those samples, not per-face values. Back-facing surfaces count as shaded.
+The preview uses a 512 × 512 ground grid over the bounding rectangle of the loaded data, including water and land across the rivers. Every retained building triangle is a caster; roof and facade triangle centroids are receivers. Building colors represent area-weighted averages across those samples, not per-face values. Back-facing surfaces count as shaded.
 
 The GPU uses a conventional 4096 × 4096 directional depth map with a 1 m bias. Raster resolution, bias, and one sample per surface triangle can produce false or missed shadows. This is **not** the paper's optimized forward or inverse accrual algorithm, nor the contribution of a particular building to a ground ROI.
 

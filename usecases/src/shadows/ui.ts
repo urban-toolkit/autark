@@ -86,7 +86,9 @@ export function initUi(app: ShadowsApp): void {
     // Display range sliders (in top-right Display popover)
     const displayMin = document.querySelector<HTMLInputElement>('#displayMin')!;
     const displayMax = document.querySelector<HTMLInputElement>('#displayMax')!;
+    const displayMinCaption = document.querySelector<HTMLElement>('#displayMinCaption')!;
     const displayMinLabel = document.querySelector<HTMLElement>('#displayMinLabel')!;
+    const displayMaxCaption = document.querySelector<HTMLElement>('#displayMaxCaption')!;
     const displayMaxLabel = document.querySelector<HTMLElement>('#displayMaxLabel')!;
 
     // Area view controls (inside Inspector)
@@ -166,6 +168,7 @@ export function initUi(app: ShadowsApp): void {
 
         areaView.hidden = mode !== 'area';
         scenarioView.hidden = mode !== 'scenario';
+        if (mode !== 'scenario') syncRangeBounds();
 
         if (mode === 'explore') {
             const hasOverlay = app.setAreaMaskActive(false);
@@ -240,8 +243,27 @@ export function initUi(app: ShadowsApp): void {
         displayMax.step = '5';
         displayMin.value = '0';
         displayMax.value = String(upper);
+        displayMinCaption.textContent = 'Min';
         displayMinLabel.textContent = '0m';
+        displayMaxCaption.textContent = 'Max';
         displayMaxLabel.textContent = `${upper}m`;
+    };
+
+    const syncImpactRangeBounds = (diff: ScenarioDiffMetrics) => {
+        const removedMax = Math.max(1, Math.ceil(Math.max(diff.maxRemoved, 15)));
+        const addedMax = Math.max(1, Math.ceil(Math.max(diff.maxAdded, 15)));
+        displayMin.min = '1';
+        displayMin.max = String(Math.max(60, removedMax * 2));
+        displayMin.step = '1';
+        displayMin.value = String(removedMax);
+        displayMax.min = '1';
+        displayMax.max = String(Math.max(60, addedMax * 2));
+        displayMax.step = '1';
+        displayMax.value = String(addedMax);
+        displayMinCaption.textContent = 'Blue max';
+        displayMinLabel.textContent = `${removedMax}m`;
+        displayMaxCaption.textContent = 'Red max';
+        displayMaxLabel.textContent = `${addedMax}m`;
     };
     syncRangeBounds();
 
@@ -277,6 +299,14 @@ export function initUi(app: ShadowsApp): void {
     });
 
     const onRangeInput = () => {
+        if (currentMode === 'scenario') {
+            const removedMax = Math.max(1, Number(displayMin.value));
+            const addedMax = Math.max(1, Number(displayMax.value));
+            displayMinLabel.textContent = `${removedMax}m`;
+            displayMaxLabel.textContent = `${addedMax}m`;
+            app.setScenarioDisplayRange(removedMax, addedMax);
+            return;
+        }
         const lo = Number(displayMin.value);
         const hi = Math.max(lo, Number(displayMax.value));
         if (hi !== Number(displayMax.value)) displayMax.value = String(hi);
@@ -415,6 +445,7 @@ export function initUi(app: ShadowsApp): void {
                 onPhase: (msg) => { computeBannerText.textContent = msg; },
             });
             renderAttribution(res);
+            displayPopover.hidden = true;
             status.textContent = `${res.contributions.length} buildings contribute to ${formatArea(res.unionShadowedAreaM2)} union shadow.`;
         } catch (error) {
             if (controller.signal.aborted) status.textContent = 'Analysis canceled.';
@@ -552,8 +583,9 @@ export function initUi(app: ShadowsApp): void {
             });
             if (diff) {
                 renderScenarioDiff(diff);
-                displayPopover.hidden = true;
-                scenarioStatus.textContent = 'Red = added shadow · Blue = removed shadow.';
+                syncImpactRangeBounds(diff);
+                displayPopover.hidden = false;
+                scenarioStatus.textContent = 'Red = added shadow · Blue = removed shadow. Use the color range sliders to scale each independently.';
             }
         } catch (error) {
             if (controller.signal.aborted) scenarioStatus.textContent = 'Comparison canceled.';

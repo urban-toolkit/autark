@@ -12,7 +12,6 @@ export class ShadowsMap {
     private readonly canvas: HTMLCanvasElement;
     private drawer?: RegionDrawer;
     private activeRasterLayerId: string | null = null;
-    private hasFitPreviewBounds = false;
     private roiLoaded = false;
 
     public constructor(canvas: HTMLCanvasElement) {
@@ -100,10 +99,6 @@ export class ShadowsMap {
         if (!this.activeRasterLayerId) {
             this.map.loadCollection(layerId, { collection: raster, type: 'raster', property });
             this.map.updateRenderInfo(layerId, { isColorMap: true, opacity });
-            if (!this.hasFitPreviewBounds && raster.bbox?.length === 4) {
-                this.map.fitBounds(raster.bbox as [number, number, number, number]);
-                this.hasFitPreviewBounds = true;
-            }
             this.activeRasterLayerId = layerId;
         }
     }
@@ -188,18 +183,32 @@ export class ShadowsMap {
         this.map.draw();
     }
 
-    public showScenarioDiff(diffRaster: FeatureCollection<null>, maxAbsValue: number, mode: 'gross' | 'continuous' = 'gross'): void {
+    /** Removes the active Impact raster without affecting a standard shadow preview. */
+    public clearScenarioDiff(): void {
+        if (this.activeRasterLayerId === 'Gross shadow impact (min)' || this.activeRasterLayerId === 'Continuous shadow impact (min)') {
+            this.map.removeLayer(this.activeRasterLayerId);
+            this.activeRasterLayerId = null;
+            this.map.draw();
+        }
+    }
+
+    public showScenarioDiff(
+        diffRaster: FeatureCollection<null>, removedMaxValue: number, addedMaxValue: number,
+        mode: 'gross' | 'continuous' = 'gross',
+    ): void {
         this.map.updateRenderInfo(ROADS_LAYER, { isColorMap: false });
         this.map.updateRenderInfo(BUILDINGS_LAYER, { isColorMap: false });
         const layerId = mode === 'continuous' ? 'Continuous shadow impact (min)' : 'Gross shadow impact (min)';
         this.ensureRasterLayer(layerId, diffRaster, 'delta', 0.78);
-        const bound = Math.max(1e-3, Number.isFinite(maxAbsValue) ? maxAbsValue : 1);
+        const removedBound = Math.max(1e-3, Number.isFinite(removedMaxValue) ? removedMaxValue : 1);
+        const addedBound = Math.max(1e-3, Number.isFinite(addedMaxValue) ? addedMaxValue : 1);
         // Blue = removed shadow (more sun, delta < 0); Red = added shadow (less sun, delta > 0).
+        // Independent bounds keep smaller blue changes visible beside larger red ones.
         this.map.updateColorMap(layerId, {
             colorMap: {
                 type: 'diverging',
                 colors: ['#2166ac', '#f7f7f7', '#b2182b'],
-                domainSpec: { type: ColorMapDomainStrategy.USER, params: [-bound, 0, bound] },
+                domainSpec: { type: ColorMapDomainStrategy.USER, params: [-removedBound, 0, addedBound] },
             },
         });
         this.map.updateRaster(layerId, {

@@ -74,6 +74,7 @@ export class ShadowsApp {
     private maskDisplayToRoi = true;
     private roiMaskCache?: { gridSize: number; mask: RoiMask };
     private lastPreview?: CachedPreview;
+    private lastScenarioDiff?: { raster: FeatureCollection<null>; mode: 'gross' | 'continuous'; removedMax: number; addedMax: number };
     private displayRange: [number, number] = [0, 60];
     private monthlyRawGrids?: { gridSize: number; windowMinutes: number; bands: (Float32Array | null)[] };
     private monthlyAreasM2?: number[];
@@ -178,6 +179,8 @@ export class ShadowsApp {
     public resetScenarioEdits(): void {
         this.scenarioEdits = [];
         this.scenarioRevision++;
+        this.lastScenarioDiff = undefined;
+        this.map.clearScenarioDiff();
         this.buildings = this.baselineBuildings;
         this.previewScene = undefined;
         this.selectedBuildingSourceId = null;
@@ -277,7 +280,9 @@ export class ShadowsApp {
         const mask = this.getRoiMask(AREA_GRID_SIZE);
         const { delta, metrics } = computeScenarioDiffMetrics(baseBand, propBand, mask, mode, windowMinutes);
         const displayDelta = buildDiffDisplayBand(delta, this.roiPolygon ? mask : null);
-        const maxAbs = Math.max(metrics.maxAdded, metrics.maxRemoved, isInstant ? 1 : 15);
+        const minimumImpactScale = isInstant ? 1 : 15;
+        const removedMax = Math.max(metrics.maxRemoved, minimumImpactScale);
+        const addedMax = Math.max(metrics.maxAdded, minimumImpactScale);
         const diffRaster: FeatureCollection<null> = {
             type: 'FeatureCollection',
             bbox: baselineRes.raster.bbox,
@@ -291,8 +296,22 @@ export class ShadowsApp {
                 },
             }],
         };
-        this.map.showScenarioDiff(diffRaster, maxAbs, bandKey);
+        this.lastScenarioDiff = { raster: diffRaster, mode: bandKey, removedMax, addedMax };
+        this.map.showScenarioDiff(diffRaster, removedMax, addedMax, bandKey);
         return metrics;
+    }
+
+    /** Updates the independent blue (removed) and red (added) impact color scales. */
+    public setScenarioDisplayRange(removedMax: number, addedMax: number): void {
+        if (!this.lastScenarioDiff) return;
+        this.lastScenarioDiff.removedMax = Math.max(1e-3, removedMax);
+        this.lastScenarioDiff.addedMax = Math.max(1e-3, addedMax);
+        this.map.showScenarioDiff(
+            this.lastScenarioDiff.raster,
+            this.lastScenarioDiff.removedMax,
+            this.lastScenarioDiff.addedMax,
+            this.lastScenarioDiff.mode,
+        );
     }
 
     public setRoiPolygon(ring: RoiPolygon | null): void {
@@ -458,7 +477,9 @@ export class ShadowsApp {
             throw new Error('Draw a Polygon or Rectangle ROI first to attribute shadows to buildings.');
         }
         this.previewScene ??= prepareShadowScene(this.buildings, this.data.db.getWorkspaceConfiguration().crs, MANHATTAN_SHADOW_CRS);
-        const gridSize = 128;
+        // Match the citywide shadow grid so small ROIs retain enough receiver samples
+        // to identify the buildings responsible for their visible shadow.
+        const gridSize = AREA_GRID_SIZE;
         const step = hours === 0 ? 1 : 30;
         const dailyInstants = buildDailySampleInstants(localDateTime, hours, days, step, MANHATTAN_TIME_ZONE);
         const dailyDirections = dailyInstants.map(day =>

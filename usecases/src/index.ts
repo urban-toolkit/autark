@@ -21,7 +21,7 @@ const useCases: UseCaseEntry[] = [
         title: 'Urbane — Urban Development Explorer',
         description: 'Compare proposed building developments in Manhattan using 3D massing, scenario indicators, and linked parallel coordinates.',
         path: './src/urbane/main.html',
-        modules: ['autk-map', 'autk-db', 'autk-plot'],
+        modules: ['autk-map', 'autk-db', 'autk-compute', 'autk-plot'],
     },
     {
         id: 'shadows',
@@ -35,7 +35,7 @@ const useCases: UseCaseEntry[] = [
         title: 'Land surface temperature exploration',
         description: 'Combine GeoTIFF heat rasters, 3D terrain rendering, and spatial joins to explore urban heat islands in Niterói.',
         path: './src/niteroi/main.html',
-        modules: ['autk-map', 'autk-db', 'autk-plot'],
+        modules: ['autk-map', 'autk-db', 'autk-compute', 'autk-plot'],
     },
     {
         id: 'provenance',

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     accumulateSourceAttribution,
+    accumulateSourceAttributionAsync,
     computeMarginalRemovalImpact,
     traceRaySources,
 } from '../../src/shadows/engine/attribution';
@@ -31,6 +32,19 @@ describe('Shadow Profiler reference source attribution (Task 5)', () => {
         expect(result.contributions[0].sourceId).toBe('tower-A');
         expect(result.contributions[0].weightedAreaM2).toBeCloseTo(200, 6);
         expect(result.contributions[0].shareOfUnion).toBeCloseTo(1, 6);
+    });
+
+    it('matches exact attribution with the accelerated interactive path', async () => {
+        const triangles = verticalWall('tower-A', 20, -10, 10, 20);
+        const receivers: ShadowVector[] = [[5, 0, 0], [15, 0, 0], [-5, 0, 0]];
+        const directions = [[eastSun45, eastSun45]];
+        const exact = accumulateSourceAttribution(receivers, triangles, directions, 30, 100, { rule: 'overlap' });
+        const accelerated = await accumulateSourceAttributionAsync(receivers, triangles, directions, 30, 100, {
+            rule: 'overlap', clusterToleranceDegrees: 0,
+        });
+
+        expect(accelerated.unionShadowedAreaM2).toBeCloseTo(exact.unionShadowedAreaM2, 6);
+        expect(accelerated.contributions).toEqual(exact.contributions);
     });
 
     it('confirms non-additive overlap attribution and keeps it distinct from marginal removal impact', () => {

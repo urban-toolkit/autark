@@ -12,7 +12,7 @@ import { buildDailySampleInstants } from './time';
 import type { ShadowTriangle, ShadowVector } from './reference';
 
 /** The ground grid covers the loaded area's bounding rectangle, including outside its polygon. */
-export const AREA_GRID_SIZE = 256;
+export const AREA_GRID_SIZE = 512;
 export const AREA_DEPTH_RESOLUTION = 4096;
 // Suppresses much of the facade self-shadowing at city-wide depth-map resolution;
 // like all depth bias, this can hide real occluders close to the receiver.
