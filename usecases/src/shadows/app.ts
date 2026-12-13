@@ -7,7 +7,7 @@ import { MANHATTAN_CENTER, MANHATTAN_SHADOW_CRS, MANHATTAN_TIME_ZONE } from './c
 import { prepareShadowScene } from './engine/scene';
 import { fillMissingBuildingHeights } from './engine/heights';
 import { filterPillars } from './engine/footprint';
-import { AREA_GRID_SIZE, computeAreaShadows } from './engine/area';
+import { AREA_GRID_SIZE, NO_DAYLIGHT, computeAreaShadows } from './engine/area';
 import { DirectionShadowCache } from './engine/direction-graph';
 import {
     accumulateSourceAttributionAsync,
@@ -177,6 +177,7 @@ export class ShadowsApp {
     }
 
     public resetScenarioEdits(): void {
+        if (!this.scenarioEdits.length) return; // nothing to undo, and a run in progress stays valid
         this.scenarioEdits = [];
         this.scenarioRevision++;
         this.lastScenarioDiff = undefined;
@@ -352,9 +353,12 @@ export class ShadowsApp {
     public async showAccrualPreview(localDateTime: string, hours: number, days: number, mode: 'gross' | 'continuous',
         options?: Parameters<typeof computeAreaShadows>[6]): Promise<string | undefined> {
         const revision = ++this.previewRevision;
-        this.previewScene ??= prepareShadowScene(this.buildings, this.data.db.getWorkspaceConfiguration().crs, MANHATTAN_SHADOW_CRS);
+        // The scene this run computes; an edit during the run makes its result stale.
+        const scenarioRev = this.scenarioRevision;
+        const onBaseline = this.scenarioEdits.length === 0;
+        const scene = this.previewScene ??= prepareShadowScene(this.buildings, this.data.db.getWorkspaceConfiguration().crs, MANHATTAN_SHADOW_CRS);
         const clusterToleranceDegrees = days > 31 ? 5 : days >= 2 ? 2 : 0;
-        const result = await computeAreaShadows(this.previewScene.origin, this.previewScene.triangles, this.areaBounds, localDateTime, hours, days,
+        const result = await computeAreaShadows(scene.origin, scene.triangles, this.areaBounds, localDateTime, hours, days,
             {
                 ...options,
                 center: MANHATTAN_CENTER,
@@ -362,10 +366,10 @@ export class ShadowsApp {
                 timeZone: MANHATTAN_TIME_ZONE,
                 clusterToleranceDegrees,
                 cache: this.directionCache,
-                sceneKey: `rev${this.scenarioRevision}:g${AREA_GRID_SIZE}`,
+                sceneKey: `rev${scenarioRev}:g${AREA_GRID_SIZE}`,
             });
-        if (revision !== this.previewRevision) return undefined;
-        if (this.scenarioEdits.length === 0) {
+        if (revision !== this.previewRevision || scenarioRev !== this.scenarioRevision) return undefined;
+        if (onBaseline) {
             const baselineKey = `${localDateTime}|${hours}|${days}|${clusterToleranceDegrees}`;
             this.baselineQueryCache.set(baselineKey, result);
         }
@@ -403,8 +407,10 @@ export class ShadowsApp {
         startClock: string,
         hours: number,
         options?: { signal?: AbortSignal; onProgress?: (month: number, total: number) => void },
-    ): Promise<{ samples: MonthlyShadowSample[]; totalScore: number }> {
-        this.previewScene ??= prepareShadowScene(this.buildings, this.data.db.getWorkspaceConfiguration().crs, MANHATTAN_SHADOW_CRS);
+    ): Promise<{ samples: MonthlyShadowSample[]; totalScore: number } | undefined> {
+        // Every month uses the scene the profile started on; an edit during the run makes the profile stale.
+        const scenarioRev = this.scenarioRevision;
+        const scene = this.previewScene ??= prepareShadowScene(this.buildings, this.data.db.getWorkspaceConfiguration().crs, MANHATTAN_SHADOW_CRS);
         const profileGridSize = 128;
         const windowMinutes = hours * 60;
         const bands: (Float32Array | null)[] = [];
@@ -415,8 +421,8 @@ export class ShadowsApp {
             const localStart = `${year}-${monthStr}-21T${startClock}`;
             try {
                 const res = await computeAreaShadows(
-                    this.previewScene.origin,
-                    this.previewScene.triangles,
+                    scene.origin,
+                    scene.triangles,
                     this.areaBounds,
                     localStart,
                     hours,
@@ -430,15 +436,17 @@ export class ShadowsApp {
                         stepMinutes: 30,
                         clusterToleranceDegrees: 2,
                         cache: this.directionCache,
-                        sceneKey: `rev${this.scenarioRevision}:g${profileGridSize}`,
+                        sceneKey: `rev${scenarioRev}:g${profileGridSize}`,
                     },
                 );
                 bands.push(res.raster.features[0].properties?.gross as Float32Array);
             } catch (error) {
-                if (options?.signal?.aborted) throw error;
+                // A window with no daylight that month counts as no shadow; any other failure is reported.
+                if (!(error instanceof Error && error.message === NO_DAYLIGHT)) throw error;
                 bands.push(null);
             }
         }
+        if (scenarioRev !== this.scenarioRevision) return undefined;
         this.monthlyRawGrids = { gridSize: profileGridSize, windowMinutes, bands };
         return this.recomputeMonthlyFromRawGrids()!;
     }
@@ -472,11 +480,12 @@ export class ShadowsApp {
             onProgress?: (completed: number, total: number) => void;
             onPhase?: (message: string) => void;
         },
-    ): Promise<SourceAttributionResult> {
+    ): Promise<SourceAttributionResult | undefined> {
         if (!this.roiPolygon) {
             throw new Error('Draw a Polygon or Rectangle ROI first to attribute shadows to buildings.');
         }
-        this.previewScene ??= prepareShadowScene(this.buildings, this.data.db.getWorkspaceConfiguration().crs, MANHATTAN_SHADOW_CRS);
+        const scenarioRev = this.scenarioRevision;
+        const scene = this.previewScene ??= prepareShadowScene(this.buildings, this.data.db.getWorkspaceConfiguration().crs, MANHATTAN_SHADOW_CRS);
         // Match the citywide shadow grid so small ROIs retain enough receiver samples
         // to identify the buildings responsible for their visible shadow.
         const gridSize = AREA_GRID_SIZE;
@@ -484,7 +493,7 @@ export class ShadowsApp {
         const dailyInstants = buildDailySampleInstants(localDateTime, hours, days, step, MANHATTAN_TIME_ZONE);
         const dailyDirections = dailyInstants.map(day =>
             day.map(iso => gridSunDirection(iso, MANHATTAN_CENTER, MANHATTAN_SHADOW_CRS)));
-        const grid = buildPreviewGrid(this.previewScene.origin, this.areaBounds, gridSize, MANHATTAN_SHADOW_CRS);
+        const grid = buildPreviewGrid(scene.origin, this.areaBounds, gridSize, MANHATTAN_SHADOW_CRS);
         const mask = this.getRoiMask(gridSize);
         const roiReceivers = grid.receivers.filter((_, idx) => mask.mask[idx] === 1);
         if (!roiReceivers.length) {
@@ -499,7 +508,7 @@ export class ShadowsApp {
 
         const result = await accumulateSourceAttributionAsync(
             sampledReceivers,
-            this.previewScene.triangles,
+            scene.triangles,
             dailyDirections,
             step,
             effectiveCellAreaM2,
@@ -514,6 +523,7 @@ export class ShadowsApp {
             options.onPhase('Updating 3D building attribution colors…');
             await new Promise<void>(resolve => setTimeout(resolve, 0));
         }
+        if (scenarioRev !== this.scenarioRevision) return undefined;
         const maxArea = result.contributions[0]?.weightedAreaM2 ?? 1;
         const valueMap = new Map(result.contributions.map((c) => [c.sourceId, c.weightedAreaM2]));
         this.map.showBuildingAttribution(this.buildings, valueMap, maxArea);
