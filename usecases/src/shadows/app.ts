@@ -303,6 +303,11 @@ export class ShadowsApp {
     }
 
     /** Updates the independent blue (removed) and red (added) impact color scales. */
+    /** The color scale of the comparison on the map, or undefined when none is shown. */
+    public getScenarioDisplayRange(): { removedMax: number; addedMax: number } | undefined {
+        return this.lastScenarioDiff && { removedMax: this.lastScenarioDiff.removedMax, addedMax: this.lastScenarioDiff.addedMax };
+    }
+
     public setScenarioDisplayRange(removedMax: number, addedMax: number): void {
         if (!this.lastScenarioDiff) return;
         this.lastScenarioDiff.removedMax = Math.max(1e-3, removedMax);
