@@ -17,6 +17,8 @@ export const AREA_DEPTH_RESOLUTION = 4096;
 // Suppresses much of the facade self-shadowing at city-wide depth-map resolution;
 // like all depth bias, this can hide real occluders close to the receiver.
 export const AREA_DEPTH_BIAS_METERS = 1;
+/** The error a query with no daytime sample throws. */
+export const NO_DAYLIGHT = 'There is no daylight during this interval.';
 
 /** Approximate ground and area-weighted building-surface shadows across the loaded scene. */
 export async function computeAreaShadows(
@@ -53,7 +55,7 @@ export async function computeAreaShadows(
     const dailyInstants = buildDailySampleInstants(timestamp, hours, days, step, options.timeZone);
     const dailyDirections = dailyInstants.map(day =>
         day.map(iso => gridSunDirection(iso, options.center, options.metricCrs)));
-    if (!dailyDirections.some(day => day.some(direction => direction[2] > 0))) throw new Error('There is no daylight during this interval.');
+    if (!dailyDirections.some(day => day.some(direction => direction[2] > 0))) throw new Error(NO_DAYLIGHT);
     const grid = buildPreviewGrid(origin, bounds, gridSize, options.metricCrs);
     const surfaces = sampleBuildingSurfaces(triangles);
     const receivers = [...grid.receivers, ...surfaces.map(surface => surface.point)];
