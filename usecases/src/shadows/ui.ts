@@ -297,7 +297,7 @@ export function initUi(app: ShadowsApp): void {
         if (!spec) return;
         startTime.value = spec.clock;
         hours.value = String(spec.hours);
-        syncRangeBounds();
+        if (currentMode !== 'scenario') syncRangeBounds();
     });
 
     startDate.addEventListener('change', () => { periodPreset.value = 'custom'; });
@@ -305,7 +305,7 @@ export function initUi(app: ShadowsApp): void {
     startTime.addEventListener('change', () => { windowPreset.value = 'custom'; });
     hours.addEventListener('change', () => {
         windowPreset.value = 'custom';
-        syncRangeBounds();
+        if (currentMode !== 'scenario') syncRangeBounds();
     });
 
     metricButtons.forEach((btn) => {

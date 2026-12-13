@@ -67,7 +67,7 @@ describe('runs started before a scene edit', () => {
         expect(app.lastPreview).toBeUndefined();
     });
 
-    it('a monthly profile computes every month on the scene it started on, and is dropped after an edit', async () => {
+    it('a monthly profile stops and is dropped after an edit', async () => {
         const { app } = editedApp();
         const months: unknown[] = [];
         vi.mocked(computeAreaShadows).mockImplementation(async (_origin, triangles) => {
@@ -76,7 +76,7 @@ describe('runs started before a scene edit', () => {
             return areaResult() as any;
         });
         expect(await app.computeMonthlyProfile(2024, '08:00', 4)).toBeUndefined();
-        expect(months).toEqual(Array(12).fill('edited'));
+        expect(months).toEqual(['edited']);
         expect(app.monthlyRawGrids).toBeUndefined();
     });
 

@@ -302,12 +302,12 @@ export class ShadowsApp {
         return metrics;
     }
 
-    /** Updates the independent blue (removed) and red (added) impact color scales. */
     /** The color scale of the comparison on the map, or undefined when none is shown. */
     public getScenarioDisplayRange(): { removedMax: number; addedMax: number } | undefined {
         return this.lastScenarioDiff && { removedMax: this.lastScenarioDiff.removedMax, addedMax: this.lastScenarioDiff.addedMax };
     }
 
+    /** Updates the independent blue (removed) and red (added) impact color scales. */
     public setScenarioDisplayRange(removedMax: number, addedMax: number): void {
         if (!this.lastScenarioDiff) return;
         this.lastScenarioDiff.removedMax = Math.max(1e-3, removedMax);
@@ -421,6 +421,7 @@ export class ShadowsApp {
         const bands: (Float32Array | null)[] = [];
         for (let m = 1; m <= 12; m++) {
             options?.signal?.throwIfAborted();
+            if (scenarioRev !== this.scenarioRevision) return undefined;
             options?.onProgress?.(m, 12);
             const monthStr = String(m).padStart(2, '0');
             const localStart = `${year}-${monthStr}-21T${startClock}`;
