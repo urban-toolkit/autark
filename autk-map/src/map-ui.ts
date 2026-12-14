@@ -24,15 +24,18 @@ import * as d3 from 'd3';
 /** Resolves a boolean or partial `MapUiConfig` into explicit per-element flags. */
 export function resolveMapUiConfig(input: boolean | MapUiConfig | undefined): Required<MapUiConfig> {
     if (input === undefined || input === true) {
-        return { menu: true, legend: true, selection: false };
+        return { menu: true, legend: true, selection: false, selectionFlow: false };
     }
     if (input === false) {
-        return { menu: false, legend: false, selection: false };
+        return { menu: false, legend: false, selection: false, selectionFlow: false };
     }
+    const selection = Boolean(input.selection);
+    const selectionFlow = input.selectionFlow === undefined ? selection : Boolean(input.selectionFlow);
     return {
         menu: Boolean(input.menu),
         legend: Boolean(input.legend),
-        selection: Boolean(input.selection),
+        selection,
+        selectionFlow,
     };
 }
 
@@ -101,7 +104,7 @@ export class AutkMapUi {
     /** Cached 2D canvas context used to measure legend label widths accurately in browsers. */
     private _measureCtx: CanvasRenderingContext2D | null | undefined = undefined;
     /** Per-element visibility configuration currently applied. */
-    private _uiConfig: Required<MapUiConfig> = { menu: false, legend: false, selection: false };
+    private _uiConfig: Required<MapUiConfig> = { menu: false, legend: false, selection: false, selectionFlow: false };
     /** Performance overlay showing smoothed FPS and render time. */
     protected _performanceOverlay: HTMLDivElement | null = null;
     /** Persistent menu toggle handler removed during teardown. */
@@ -307,7 +310,7 @@ export class AutkMapUi {
      * @returns Ensures the enabled UI DOM structure exists for the current map.
      */
     buildUi(config?: Required<MapUiConfig>): void {
-        this.applyConfig(config ?? { menu: true, legend: true, selection: false });
+        this.applyConfig(config ?? { menu: true, legend: true, selection: false, selectionFlow: false });
     }
 
     /**
@@ -334,7 +337,7 @@ export class AutkMapUi {
             this._legend.style.visibility = 'hidden';
         }
 
-        if (config.selection) {
+        if (config.selection || config.selectionFlow) {
             this.buildSelectionPanel();
             if (this._selectionPanel) this._selectionPanel.style.display = 'flex';
             this.refreshSelectionUi();
@@ -435,16 +438,19 @@ export class AutkMapUi {
             return btn;
         };
 
-        // ── Stack 1: Draw tools (Arrow, Polygon, Rectangle) ──
+        // ── Stack 1: Draw tools (filtered by selection & selectionFlow flags) ──
         this._selectionDrawStack.replaceChildren();
-        DRAW_RAIL_TOOLS.forEach((tool, idx) => {
+        const visibleDrawTools = DRAW_RAIL_TOOLS.filter((tool) =>
+            tool.id === 'arrow' ? this._uiConfig.selectionFlow : this._uiConfig.selection,
+        );
+        visibleDrawTools.forEach((tool, idx) => {
             const isActive = currentTool === tool.id;
             this._selectionDrawStack!.appendChild(makeRailButton({
                 title: tool.title,
                 icon: tool.icon,
                 active: isActive,
                 activeBg: accentColor,
-                hasBottomBorder: idx < DRAW_RAIL_TOOLS.length - 1,
+                hasBottomBorder: idx < visibleDrawTools.length - 1,
                 dataAttr: ['data-selection-tool', tool.id],
                 onClick: () => {
                     this.map.setSelectionTool(isActive ? 'none' : tool.id);

@@ -31,6 +31,9 @@ export interface MapAdapter {
     onSelection(handler: (indices: number[]) => void): void;
     onHover(handler: (indices: number[]) => void): void;
     onRegionsChanged(handler: (rings: Ring[]) => void): void;
+    setRegions?(rings: readonly Ring[]): void;
+    onCameraEnd?(handler: (cam: [number, number, number, number, number, number]) => void): void;
+    setCamera?(cam: readonly number[] | null): void;
     destroy(): void;
 }
 
@@ -43,9 +46,13 @@ export class UrbanPulseMap implements MapAdapter {
     private pulseCount = 0;
     private destroyed = false;
     private regionsHandler?: (rings: Ring[]) => void;
+    private suppressingRegions = false;
 
     public constructor(canvas: HTMLCanvasElement, showDensityLegend = false) {
-        this.map = new AutkMap(canvas, { showUi: { selection: true, legend: showDensityLegend }, selectionColor: '#126a82' });
+        this.map = new AutkMap(canvas, {
+            showUi: { selection: true, selectionFlow: false, legend: showDensityLegend },
+            selectionColor: '#126a82',
+        });
     }
 
     public async init(
@@ -93,6 +100,7 @@ export class UrbanPulseMap implements MapAdapter {
 
         this.map.createNamedSelection(dataset.shortLabel);
         this.map.events.on(MapEvent.NAMED_SELECTION, ({ selections }) => {
+            if (this.suppressingRegions) return;
             const rings: Ring[] = [];
             for (const sel of selections) {
                 for (const place of sel.places) {
@@ -225,6 +233,41 @@ export class UrbanPulseMap implements MapAdapter {
 
     public onRegionsChanged(handler: (rings: Ring[]) => void): void {
         this.regionsHandler = handler;
+    }
+
+    public setRegions(rings: readonly Ring[]): void {
+        if (this.destroyed) return;
+        const active = this.map.activeNamedSelection ?? this.map.namedSelections[0] ?? this.map.createNamedSelection();
+        this.suppressingRegions = true;
+        try {
+            for (const place of [...active.places]) {
+                if (place.kind === 'region') active.removePlace(place);
+            }
+            for (const ring of rings) {
+                active.addPlace({ kind: 'region', ring });
+            }
+        } finally {
+            this.suppressingRegions = false;
+        }
+        this.map.draw();
+    }
+
+    public onCameraEnd(handler: (cam: [number, number, number, number, number, number]) => void): void {
+        this.map.events.on(MapEvent.CAMERA, (e) => {
+            if (e.phase === 'end' && e.source === 'pointer') {
+                handler([e.lookAt[0], e.lookAt[1], e.lookAt[2], e.eye[0], e.eye[1], e.eye[2]]);
+            }
+        });
+    }
+
+    public setCamera(cam: readonly number[] | null): void {
+        if (this.destroyed) return;
+        if (cam && cam.length >= 6) {
+            this.map.camera.resetCamera([0, 1, 0], [cam[0], cam[1], cam[2]], [cam[3], cam[4], cam[5]]);
+        } else {
+            this.map.fitBounds();
+        }
+        this.map.draw();
     }
 
     public destroy(): void {

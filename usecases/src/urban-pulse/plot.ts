@@ -1,4 +1,4 @@
-import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
+import { AutkPlot, PlotEvent, type BrushExtent } from '@urban-toolkit/autk-plot';
 import { ColorMapDomainStrategy } from '@urban-toolkit/autk-core';
 import { DATASET_ACCENT_HEX, RESOLUTION_ORDER } from './config';
 import type { PulseResolution } from './config';
@@ -16,10 +16,15 @@ import { buildSimilarityCollection } from './similarity';
 import type { SimilaritySearchResult } from './similarity';
 
 export interface UrbanPulsePlotCallbacks {
-    onRankSelection: (pulseIds: string[], resolution: PulseResolution, brushActive: boolean) => void;
+    onRankSelection: (
+        pulseIds: string[],
+        resolution: PulseResolution,
+        brushActive: boolean,
+        committedExtent?: BrushExtent | null,
+    ) => void;
     onHover: (pulseId: string | undefined, source: InteractionSource) => void;
     onBeatClick: (pulseId: string, resolution: PulseResolution, bin: number) => void;
-    onSimilaritySelection: (pulseIds: string[], brushActive: boolean) => void;
+    onSimilaritySelection: (pulseIds: string[], brushActive: boolean, committedExtent?: BrushExtent | null) => void;
 }
 
 export interface UrbanPulsePlotHosts {
@@ -127,10 +132,15 @@ export class UrbanPulsePlots {
 
             plot.setSelection(lookup.idsToIndices(selectedIds));
 
-            plot.events.on(PlotEvent.BRUSH, ({ selection, extent }) => {
+            plot.events.on(PlotEvent.BRUSH, ({ selection, extent, phase }) => {
                 const currentLookup = this.rankLookups.get(resolution);
                 if (!currentLookup) return;
-                this.callbacks.onRankSelection(currentLookup.indicesToIds(selection), resolution, extent !== null);
+                this.callbacks.onRankSelection(
+                    currentLookup.indicesToIds(selection),
+                    resolution,
+                    extent !== null,
+                    phase === 'end' ? extent : undefined,
+                );
             });
             plot.events.on(PlotEvent.HOVER, ({ selection }) => {
                 if (this.suppressingHover) return;
@@ -142,6 +152,17 @@ export class UrbanPulsePlots {
 
             this.rankPlots.set(resolution, plot);
         }
+    }
+
+    public setRankBrushExtent(
+        resolution: PulseResolution,
+        extent: { x: [number, number]; y: [number, number] } | null,
+    ): string[] {
+        const plot = this.rankPlots.get(resolution);
+        const lookup = this.rankLookups.get(resolution);
+        if (!plot || !lookup) return [];
+        plot.setBrushExtent(extent ? { pixels: extent } : null);
+        return lookup.indicesToIds(plot.selection);
     }
 
     public renderBeatPlot(
@@ -298,14 +319,26 @@ export class UrbanPulsePlots {
         this.similarityPlot.events.on(PlotEvent.CLICK, ({ selection }) => {
             this.callbacks.onSimilaritySelection(this.similarityLookup.indicesToIds(selection), selection.length > 0);
         });
-        this.similarityPlot.events.on(PlotEvent.BRUSH, ({ selection, extent }) => {
-            this.callbacks.onSimilaritySelection(this.similarityLookup.indicesToIds(selection), extent !== null);
+        this.similarityPlot.events.on(PlotEvent.BRUSH, ({ selection, extent, phase }) => {
+            this.callbacks.onSimilaritySelection(
+                this.similarityLookup.indicesToIds(selection),
+                extent !== null,
+                phase === 'end' ? extent : undefined,
+            );
         });
         this.similarityPlot.events.on(PlotEvent.HOVER, ({ selection }) => {
             if (this.suppressingHover) return;
             const ids = this.similarityLookup.indicesToIds(selection);
             this.callbacks.onHover(ids[0], 'similarity');
         });
+    }
+
+    public setSimilarityBrushExtent(
+        extent: { x: [number, number]; y: [number, number] } | null,
+    ): string[] {
+        if (!this.similarityPlot) return [];
+        this.similarityPlot.setBrushExtent(extent ? { pixels: extent } : null);
+        return this.similarityLookup.indicesToIds(this.similarityPlot.selection);
     }
 
     public setOverviewSelection(selectedIds: ReadonlySet<string>, source?: InteractionSource, clearBrushes = false): void {

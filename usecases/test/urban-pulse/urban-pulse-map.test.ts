@@ -32,7 +32,7 @@ describe('Urban Pulse map styling and layer order', () => {
         const legend = dataset.id === 'sf';
         const view = new UrbanPulseMap({} as HTMLCanvasElement, legend);
         await view.init(dataset, points, manifest.heatmap);
-        expect(constructor).toHaveBeenCalledWith(expect.anything(), { selectionColor: '#126a82', showUi: { selection: true, legend } });
+        expect(constructor).toHaveBeenCalledWith(expect.anything(), { selectionColor: '#126a82', showUi: { selection: true, selectionFlow: false, legend } });
         expect(fake.createNamedSelection).toHaveBeenCalledWith(dataset.shortLabel);
         expect(fake.updateRenderInfo).toHaveBeenCalledWith('pulses', expect.objectContaining({ isClick: false, isHover: true }));
         view.applyHeatmap(raster);

@@ -111,6 +111,8 @@ export class UrbanPulseApp {
     private similarityFilterActive = false;
     private selectionSource: InteractionSource | undefined;
     private readonly hoverLink = linked<string | undefined>({ initial: undefined, equals: Object.is });
+    private cameraEndHandler?: (datasetIndex: number, cam: [number, number, number, number, number, number]) => void;
+    private regionsChangeHandler?: (datasetIndex: number, rings: readonly Ring[]) => void;
     private lastHoverSource: InteractionSource | undefined;
     private searchReferenceIds = new Set<string>();
     private useRawBeatValues = false;
@@ -203,8 +205,13 @@ export class UrbanPulseApp {
                 const ids = lookup.indicesToIds(indices);
                 this.setHoveredPulse(ids[0], 'map');
             });
+            const datasetIndex = this.views.length;
             map.onRegionsChanged((rings) => {
                 this.handleRegionsChanged(dataset.id, rings);
+                this.regionsChangeHandler?.(datasetIndex, rings);
+            });
+            map.onCameraEnd?.((cam) => {
+                this.cameraEndHandler?.(datasetIndex, cam);
             });
 
             this.views.push({
@@ -450,6 +457,25 @@ export class UrbanPulseApp {
         const ok = view.map.setBasemapVisible(visible);
         this.emit();
         return ok;
+    }
+
+    public onMapCameraEnd(handler: (datasetIndex: number, cam: [number, number, number, number, number, number]) => void): void {
+        this.cameraEndHandler = handler;
+    }
+
+    public setMapCamera(datasetIndex: number, cam: readonly number[] | null): void {
+        this.views[datasetIndex]?.map.setCamera?.(cam);
+    }
+
+    public onMapRegionsChange(handler: (datasetIndex: number, rings: readonly Ring[]) => void): void {
+        this.regionsChangeHandler = handler;
+    }
+
+    public setMapRegions(datasetIndex: number, rings: readonly Ring[]): void {
+        const view = this.views[datasetIndex];
+        if (!view) return;
+        view.map.setRegions?.(rings);
+        this.handleRegionsChanged(view.dataset.id, [...rings]);
     }
 
     public async destroy(): Promise<void> {

@@ -39,8 +39,10 @@ export interface MapUiConfig {
     menu?: boolean;
     /** Thematic colormap legend panel. */
     legend?: boolean;
-    /** Native region & flow-arrow selection editor toolbar (hidden by default). */
+    /** Native region (polygon/rectangle) selection editor toolbar (hidden by default). */
     selection?: boolean;
+    /** Flow-arrow relation tool inside the selection toolbar (defaults to `selection` when omitted). */
+    selectionFlow?: boolean;
 }
 
 /** Construction options for a map instance. */

@@ -1,4 +1,5 @@
-import { bindUrl, choice, choices, flag, omitDefault } from '@urban-toolkit/autk-ui';
+import { bindUrl, choice, choices, custom, flag, numbers, omitDefault } from '@urban-toolkit/autk-ui';
+import type { Ring } from '@urban-toolkit/autk-core';
 import {
     formatBinLabel,
     getBinLabels,
@@ -20,6 +21,29 @@ function byId<T extends HTMLElement>(id: string): T {
 function selectionSignature(ids: ReadonlySet<string>): string {
     return Array.from(ids).sort().join(',');
 }
+
+const ringsCodec = custom<readonly Ring[]>(
+    (raw) => {
+        if (!raw) return [];
+        const rings: Ring[] = [];
+        for (const chunk of raw.split(';')) {
+            const nums = chunk.split(',').map(Number);
+            if (nums.length < 6 || nums.length % 2 !== 0 || nums.some((n) => !Number.isFinite(n))) continue;
+            const ring: [number, number][] = [];
+            for (let i = 0; i < nums.length; i += 2) {
+                ring.push([nums[i], nums[i + 1]]);
+            }
+            rings.push(ring);
+        }
+        return Object.freeze(rings);
+    },
+    (rings) => {
+        if (!rings.length) return null;
+        return rings
+            .map((ring) => ring.map(([lon, lat]) => `${lon.toFixed(4)},${lat.toFixed(4)}`).join(','))
+            .join(';');
+    },
+);
 
 export function initUi(app: UrbanPulseApp): () => void {
     const monitorTabs = Array.from(document.querySelectorAll<HTMLButtonElement>('#monitorTabs [role="tab"]'));
@@ -67,13 +91,26 @@ export function initUi(app: UrbanPulseApp): () => void {
             similarityHost: similarityPlotHost,
         },
         {
-            onRankSelection: (pulseIds, resolution, brushActive) => {
-                if (view.value.res !== resolution) view.set('res', resolution, { history: 'push' });
+            onRankSelection: (pulseIds, resolution, brushActive, committedExtent) => {
+                if (committedExtent !== undefined) {
+                    const p = committedExtent?.pixels;
+                    const nextBrush = p?.x && p?.y ? [p.x[0], p.y[0], p.x[1], p.y[1]] : null;
+                    view.update({ res: resolution, brush: nextBrush }, { history: 'push', source: 'plot' });
+                } else if (view.value.res !== resolution) {
+                    view.set('res', resolution, { history: 'push' });
+                }
                 app.setSelection(pulseIds, `rank:${resolution}`, brushActive);
             },
             onHover: (pulseId, source) => app.setHoveredPulse(pulseId, source),
             onBeatClick: (pulseId, resolution, bin) => app.selectBeat(pulseId, resolution, bin),
-            onSimilaritySelection: (pulseIds, brushActive) => app.setSelection(pulseIds, 'similarity', brushActive),
+            onSimilaritySelection: (pulseIds, brushActive, committedExtent) => {
+                if (committedExtent !== undefined) {
+                    const p = committedExtent?.pixels;
+                    const nextSimBrush = p?.x && p?.y ? [p.x[0], p.y[0], p.x[1], p.y[1]] : null;
+                    view.set('simBrush', nextSimBrush, { history: 'push', source: 'plot' });
+                }
+                app.setSelection(pulseIds, 'similarity', brushActive);
+            },
         },
     );
 
@@ -99,7 +136,7 @@ export function initUi(app: UrbanPulseApp): () => void {
         pulsesPanel: 'pulses',
     };
 
-    // Shareable URL-backed view state (syncs resolution, monitor tab, beat options, and city scope).
+    // Shareable URL-backed view state (resolution, tab, beat options, rank brush, map cameras & regions).
     const view = choices({
         res: omitDefault(choice(['hour', 'dayOfWeek', 'month'], 'hour')),
         tab: omitDefault(choice(['rank', 'similarity', 'pulses'], 'rank')),
@@ -107,8 +144,24 @@ export function initUi(app: UrbanPulseApp): () => void {
         sort: omitDefault(choice(['rank', 'similarity'], 'rank')),
         raw: flag(),
         scope: omitDefault(choice(['both', 'same', 'other'], 'both')),
+        brush: numbers(4, { digits: 0 }),
+        simBrush: numbers(4, { digits: 0 }),
+        cam0: numbers(6, { digits: 1 }),
+        cam1: numbers(6, { digits: 1 }),
+        r0: ringsCodec,
+        r1: ringsCodec,
     });
     const unbindUrl = bindUrl(view, { part: 'hash' });
+    const restoredMapViews = new Set<number>();
+
+    app.onMapCameraEnd?.((index, cam) => {
+        if (index === 0) view.set('cam0', cam, { history: 'replace', source: 'map' });
+        else if (index === 1) view.set('cam1', cam, { history: 'replace', source: 'map' });
+    });
+    app.onMapRegionsChange?.((index, rings) => {
+        if (index === 0) view.set('r0', rings, { history: 'push', source: 'map' });
+        else if (index === 1) view.set('r1', rings, { history: 'push', source: 'map' });
+    });
 
     const resolutionEvents = new AbortController();
     for (const col of resolutionCols) {
@@ -232,7 +285,7 @@ export function initUi(app: UrbanPulseApp): () => void {
         app.setSimilarityCityScope?.(nextScope);
     };
 
-    const unsubscribeView = view.onChange((next, prev) => {
+    const unsubscribeView = view.onChange((next, prev, opts) => {
         if (next.res !== prev.res) app.setResolution(next.res);
         if (next.tab !== prev.tab) syncTabDom(TAB_TO_PANEL[next.tab]);
         if (next.beat !== prev.beat) {
@@ -251,6 +304,36 @@ export function initUi(app: UrbanPulseApp): () => void {
             similarityCityScopeSelect.value = next.scope;
             app.setSimilarityCityScope?.(next.scope);
         }
+        if (opts.source !== 'plot' && (next.brush !== prev.brush || (next.brush && next.res !== prev.res))) {
+            if (next.brush) {
+                const ids = plots.setRankBrushExtent(next.res, {
+                    x: [next.brush[0], next.brush[2]],
+                    y: [next.brush[1], next.brush[3]],
+                });
+                app.setSelection(ids, `rank:${next.res}`, true);
+            } else {
+                plots.setRankBrushExtent(prev.res, null);
+                app.setSelection([], `rank:${prev.res}`, false);
+            }
+        }
+        if (opts.source !== 'plot' && next.simBrush !== prev.simBrush) {
+            if (next.simBrush) {
+                const ids = plots.setSimilarityBrushExtent({
+                    x: [next.simBrush[0], next.simBrush[2]],
+                    y: [next.simBrush[1], next.simBrush[3]],
+                });
+                app.setSelection(ids, 'similarity', true);
+            } else {
+                plots.setSimilarityBrushExtent(null);
+                app.setSelection([], 'similarity', false);
+            }
+        }
+        if (opts.source !== 'map') {
+            if (next.cam0 !== prev.cam0) app.setMapCamera?.(0, next.cam0);
+            if (next.cam1 !== prev.cam1) app.setMapCamera?.(1, next.cam1);
+            if (next.r0 !== prev.r0) app.setMapRegions?.(0, next.r0);
+            if (next.r1 !== prev.r1) app.setMapRegions?.(1, next.r1);
+        }
     });
     const onClearBeatFilters = (): void => {
         if (!latestState) return;
@@ -266,6 +349,21 @@ export function initUi(app: UrbanPulseApp): () => void {
         const rankPanel = tabPanels.get('rankPanel');
         const simPanel = tabPanels.get('similarityPanel');
 
+        // Restore per-map camera & drawn regions as soon as each map dataset finishes loading.
+        let restoredRegionsTriggeredRender = false;
+        state.views.forEach((v, idx) => {
+            if (restoredMapViews.has(idx) || v.pulses.length === 0) return;
+            restoredMapViews.add(idx);
+            const cam = idx === 0 ? view.value.cam0 : view.value.cam1;
+            const rings = idx === 0 ? view.value.r0 : view.value.r1;
+            if (cam) app.setMapCamera?.(idx, cam);
+            if (rings.length) {
+                app.setMapRegions?.(idx, rings);
+                restoredRegionsTriggeredRender = true;
+            }
+        });
+        if (restoredRegionsTriggeredRender) return;
+
         // 1. Three simultaneous Rank scatterplots (rebuild only on data/resize/tab reveal).
         const rankKey = String(state.allPulses.length);
         if (rankPanel && !rankPanel.hidden && rankKey !== lastRankKey) {
@@ -275,6 +373,15 @@ export function initUi(app: UrbanPulseApp): () => void {
                 state.overviewPulseIds,
             );
             lastRankKey = rankKey;
+            if (view.value.brush && state.allPulses.length > 0) {
+                const b = view.value.brush;
+                const ids = plots.setRankBrushExtent(view.value.res, {
+                    x: [b[0], b[2]],
+                    y: [b[1], b[3]],
+                });
+                app.setSelection(ids, `rank:${view.value.res}`, true);
+                return;
+            }
         }
 
         // 2. Full-width paper-faithful Pulse Beats for the active resolution.
@@ -379,6 +486,15 @@ export function initUi(app: UrbanPulseApp): () => void {
         if (simPanel && !simPanel.hidden && simKey !== lastSimilarityKey) {
             plots.renderSimilarityPlot(sim, state.selectedPulseIds);
             lastSimilarityKey = simKey;
+            if (view.value.simBrush && sim && sim.matches.length > 0) {
+                const sb = view.value.simBrush;
+                const ids = plots.setSimilarityBrushExtent({
+                    x: [sb[0], sb[2]],
+                    y: [sb[1], sb[3]],
+                });
+                app.setSelection(ids, 'similarity', true);
+                return;
+            }
         }
 
         // Rank Overview drives the search but must never receive selection from its results.
@@ -400,6 +516,7 @@ export function initUi(app: UrbanPulseApp): () => void {
         if (referenceSignature !== lastSearchReferenceSignature) {
             lastSearchReferenceSignature = referenceSignature;
             if (state.searchReferenceIds.size > 0) activateTab('similarityPanel');
+            if (latestState !== state) return;
         }
 
         // Highlight active resolution column across both Rank and Beats trios.
@@ -539,6 +656,7 @@ export function initUi(app: UrbanPulseApp): () => void {
             pulseList.appendChild(group);
         }
 
+        if (latestState !== state) return;
         renderPlots(state);
     };
 

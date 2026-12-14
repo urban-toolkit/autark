@@ -167,7 +167,7 @@ export class AutkMap {
     /** Whether floating UI elements should be built during initialization. */
     protected _showUi: boolean = true;
     /** Resolved per-element UI visibility configuration. */
-    protected _uiConfig: Required<MapUiConfig> = { menu: true, legend: true, selection: false };
+    protected _uiConfig: Required<MapUiConfig> = { menu: true, legend: true, selection: false, selectionFlow: false };
     /** Backing WebGPU canvas. */
     protected _canvas!: HTMLCanvasElement;
     /** Active requestAnimationFrame id: the continuous loop's next frame, or the frame requested in on-demand mode. */
@@ -224,7 +224,7 @@ export class AutkMap {
         this._workspaceCrs = options.crs ?? DEFAULT_WORKSPACE_CRS;
         this._canvas = canvas;
         this._uiConfig = resolveMapUiConfig(options.showUi);
-        this._showUi = this._uiConfig.menu || this._uiConfig.legend || this._uiConfig.selection;
+        this._showUi = this._uiConfig.menu || this._uiConfig.legend || this._uiConfig.selection || this._uiConfig.selectionFlow;
         this._style = new MapStyle();
         this._style.setChangeListener(() => {
             for (const layer of this._layerManager.layers) {
@@ -439,11 +439,12 @@ export class AutkMap {
                 menu: config.menu ?? this._uiConfig.menu,
                 legend: config.legend ?? this._uiConfig.legend,
                 selection: config.selection ?? this._uiConfig.selection,
+                selectionFlow: config.selectionFlow ?? (config.selection !== undefined ? config.selection : this._uiConfig.selectionFlow),
             };
         }
-        this._showUi = this._uiConfig.menu || this._uiConfig.legend || this._uiConfig.selection;
+        this._showUi = this._uiConfig.menu || this._uiConfig.legend || this._uiConfig.selection || this._uiConfig.selectionFlow;
         if (this._isInitialized) {
-            if (this._uiConfig.selection) {
+            if (this._uiConfig.selection || this._uiConfig.selectionFlow) {
                 this.ensureSelectionOverlay();
             }
             this._ui.applyConfig(this._uiConfig);
@@ -795,7 +796,7 @@ export class AutkMap {
         this.render();
 
         this._isInitialized = true;
-        if (this._uiConfig.selection || this._namedSelections.length > 0 || this._selectionTool !== 'none') {
+        if (this._uiConfig.selection || this._uiConfig.selectionFlow || this._namedSelections.length > 0 || this._selectionTool !== 'none') {
             this.ensureSelectionOverlay();
         }
         if (this._namedSelections.length > 0) {
