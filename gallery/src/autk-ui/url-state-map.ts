@@ -1,8 +1,8 @@
 import '@urban-toolkit/autk-ui/styles.css';
 import type { FeatureCollection } from 'geojson';
 import { ColorMapInterpolator } from '@urban-toolkit/autk-core';
-import { AutkMap } from '@urban-toolkit/autk-map';
-import { bindUrl, choice, choices, omitDefault } from '@urban-toolkit/autk-ui';
+import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
+import { bindUrl, choice, choices, numbers, omitDefault } from '@urban-toolkit/autk-ui';
 import { segmented } from '@urban-toolkit/autk-ui/dom';
 import { onExampleDispose, runExample } from '../example';
 
@@ -11,10 +11,11 @@ const BASE_URL = (import.meta as unknown as { env: { BASE_URL: string } }).env.B
 async function main(): Promise<void> {
     const collection = (await fetch(`${BASE_URL}data/mnt_neighs_proj.geojson`).then((r) => r.json())) as FeatureCollection;
 
-    // 1. Declare map settings once and bind them to the URL hash
+    // 1. Declare map settings and camera once and bind them to the URL hash
     const view = choices({
         style: omitDefault(choice(['light', 'dark', 'osm'], 'light')),
         palette: omitDefault(choice(['blues', 'reds'], 'blues')),
+        cam: numbers(6, { digits: 1 }),
     });
     const unbindUrl = bindUrl(view, { part: 'hash' });
 
@@ -26,7 +27,12 @@ async function main(): Promise<void> {
         colorMap: { interpolator: view.value.palette === 'reds' ? ColorMapInterpolator.SEQ_REDS : ColorMapInterpolator.SEQ_BLUES },
     });
     map.updateRenderInfo('neighborhoods', { isColorMap: true });
-    map.fitBounds();
+    if (view.value.cam) {
+        const c = view.value.cam;
+        map.camera.resetCamera([0, 1, 0], [c[0], c[1], c[2]], [c[3], c[4], c[5]]);
+    } else {
+        map.fitBounds();
+    }
     map.draw();
 
     // 2. Drive the map from one state listener (including Back/Forward restores)
@@ -65,12 +71,25 @@ async function main(): Promise<void> {
     };
     syncUrlPreview();
 
-    const offView = view.onChange((next, prev) => {
+    map.events.on(MapEvent.CAMERA, (e) => {
+        if (e.phase !== 'end' || e.source !== 'pointer') return;
+        view.set('cam', [...e.lookAt, ...e.eye], { history: 'replace', source: 'map' });
+    });
+
+    const offView = view.onChange((next, prev, opts) => {
         if (next.style !== prev.style) map.style.setPredefinedStyle(next.style);
         if (next.palette !== prev.palette) {
             map.updateColorMap('neighborhoods', {
                 colorMap: { interpolator: next.palette === 'reds' ? ColorMapInterpolator.SEQ_REDS : ColorMapInterpolator.SEQ_BLUES },
             });
+        }
+        if (opts.source !== 'map' && next.cam !== prev.cam) {
+            if (next.cam) {
+                const c = next.cam;
+                map.camera.resetCamera([0, 1, 0], [c[0], c[1], c[2]], [c[3], c[4], c[5]]);
+            } else {
+                map.fitBounds();
+            }
         }
         map.draw();
         syncUrlPreview();

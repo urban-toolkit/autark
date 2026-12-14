@@ -30,6 +30,8 @@
   --autk-accent: #1d4ed8;
   --autk-accent-hover: #1e40af;
   --autk-accent-soft: rgba(29, 78, 216, 0.10);
+  --autk-warning: #d97706;
+  --autk-warning-soft: rgba(217, 119, 6, 0.12);
   --autk-loss: #dc2626;
   --autk-loss-soft: rgba(220, 38, 38, 0.10);
   --autk-gain: #0284c7;

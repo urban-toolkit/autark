@@ -1,3 +1,14 @@
+import {
+    bindUrl,
+    choice,
+    choices,
+    custom,
+    flag,
+    integer,
+    Latest,
+    omitDefault,
+    type Current,
+} from '@urban-toolkit/autk-ui';
 import type { ShadowsApp } from './app';
 import type { AttributionRule, SourceAttributionResult } from './engine/attribution';
 import { ShadowAnalysisCharts } from './charts';
@@ -5,7 +16,6 @@ import {
     createMassingEditor,
     defaultMassingBlocks,
     totalMassingHeight,
-    type MassingBlock,
 } from '../shared/building-massing';
 import { MONTH_LABELS, type RoiMetrics } from './engine/metrics';
 import type { ScenarioDiffMetrics } from './engine/scenarios';
@@ -47,7 +57,11 @@ function renderMetricsBox(box: HTMLElement, metrics: RoiMetrics | null): void {
     ]);
 }
 
-export function initUi(app: ShadowsApp): void {
+export interface ShadowsUiHandle {
+    runInitialShadow: (onProgress?: (text: string) => void) => Promise<void>;
+}
+
+export function initUi(app: ShadowsApp): ShadowsUiHandle {
     // Top bar: pure mode switcher (Explore · Area · Scenario) & utility pills
     const modeExplore = document.querySelector<HTMLButtonElement>('#modeExplore')!;
     const modeArea = document.querySelector<HTMLButtonElement>('#modeArea')!;
@@ -102,13 +116,14 @@ export function initUi(app: ShadowsApp): void {
     const attributionList = document.querySelector<HTMLElement>('#attributionList')!;
 
     // Scenario view controls (inside Inspector)
+    const newBuildingCard = document.querySelector<HTMLElement>('#newBuildingCard')!;
     const scenarioBlocksHost = document.querySelector<HTMLElement>('#scenarioBlocks')!;
     const addScenarioBlock = document.querySelector<HTMLButtonElement>('#addScenarioBlock')!;
     const addVacantLot = document.querySelector<HTMLButtonElement>('#addVacantLot')!;
     const pickBuilding = document.querySelector<HTMLButtonElement>('#pickBuilding')!;
     const selectedBuildingActions = document.querySelector<HTMLElement>('#selectedBuildingActions')!;
     const selectedBuildingId = document.querySelector<HTMLElement>('#selectedBuildingId')!;
-    const resizeHeightLabel = document.querySelector<HTMLElement>('#resizeHeightLabel')!;
+    const selectedBuildingHeight = document.querySelector<HTMLInputElement>('#selectedBuildingHeight')!;
     const demolishSelected = document.querySelector<HTMLButtonElement>('#demolishSelected')!;
     const replaceSelected = document.querySelector<HTMLButtonElement>('#replaceSelected')!;
     const scenarioEditsList = document.querySelector<HTMLElement>('#scenarioEditsList')!;
@@ -128,25 +143,45 @@ export function initUi(app: ShadowsApp): void {
 
     const charts = new ShadowAnalysisCharts(areaHost, scoreHost);
     /** The running computation, which Cancel aborts. Only one runs at a time: setBusy disables every run button. */
-    let controller: AbortController | undefined;
+    const activeRun = new Latest();
+    let activeCurrent: Current | undefined;
     /** Ends a run, unless another has taken over meanwhile. */
-    const finish = (run: AbortController) => {
-        if (controller !== run) return;
+    const finish = (current: Current) => {
+        if (activeCurrent !== current) return;
         setBusy(false);
-        controller = undefined;
+        activeCurrent = undefined;
     };
     const STALE = 'The buildings changed during the run; run it again.';
-    let currentMode: WorkspaceMode = 'explore';
+
+    const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+    const TIME_RE = /^\d{2}:\d{2}$/;
+    const view = choices({
+        mode: omitDefault(choice<WorkspaceMode>(['explore', 'area', 'scenario'], 'explore')),
+        monthly: flag(),
+        date: omitDefault(custom<string>(
+            (raw) => (raw && DATE_RE.test(raw) ? raw : '2024-06-21'),
+            (val) => val,
+        )),
+        days: omitDefault(integer({ min: 1, max: 366, fallback: 1 })),
+        time: omitDefault(custom<string>(
+            (raw) => (raw && TIME_RE.test(raw) ? raw : '13:00'),
+            (val) => val,
+        )),
+        hours: omitDefault(integer({ min: 1, max: 24, fallback: 4 })),
+        metric: omitDefault(choice<'gross' | 'continuous'>(['gross', 'continuous'], 'gross')),
+        rule: omitDefault(choice<AttributionRule>(['overlap', 'nearest'], 'overlap')),
+    });
+    bindUrl(view, { part: 'hash' });
 
     const MODE_HINTS: Record<WorkspaceMode, string> = {
         explore: 'Select dates and hours below, then click Run to explore citywide shadows.',
         area: 'Draw a polygon to inspect area shadow statistics and contributing buildings.',
-        scenario: 'Add, demolish, or resize buildings to compare proposed shadow impact.',
+        scenario: 'Pick a building to change its height or demolish it and build on the cleared lot.',
     };
 
     const showHint = (message: string | null) => {
         drawHint.hidden = false;
-        drawHint.textContent = message ?? MODE_HINTS[currentMode];
+        drawHint.textContent = message ?? MODE_HINTS[view.value.mode];
     };
 
     const setBusy = (busy: boolean, text = 'Computing GPU shadows…') => {
@@ -168,8 +203,7 @@ export function initUi(app: ShadowsApp): void {
         showHint(null);
     };
 
-    const setMode = (mode: WorkspaceMode) => {
-        currentMode = mode;
+    const applyMode = (mode: WorkspaceMode) => {
         clearMapTools();
         modeExplore.setAttribute('aria-pressed', String(mode === 'explore'));
         modeArea.setAttribute('aria-pressed', String(mode === 'area'));
@@ -199,17 +233,25 @@ export function initUi(app: ShadowsApp): void {
         }
     };
 
+    const setMode = (mode: WorkspaceMode) => {
+        if (view.value.mode === mode) {
+            applyMode(mode);
+            return;
+        }
+        view.set('mode', mode);
+    };
+
     modeExplore.addEventListener('click', () => setMode('explore'));
     modeArea.addEventListener('click', () => setMode('area'));
     modeScenario.addEventListener('click', () => setMode('scenario'));
     closeInspector.addEventListener('click', () => setMode('explore'));
 
-    const setMonthlyOpen = (open: boolean) => {
+    const applyMonthlyOpen = (open: boolean) => {
         monthlyPanel.dataset.open = String(open);
         toggleMonthly.setAttribute('aria-pressed', String(open));
     };
-    toggleMonthly.addEventListener('click', () => setMonthlyOpen(monthlyPanel.dataset.open !== 'true'));
-    closeMonthly.addEventListener('click', () => setMonthlyOpen(false));
+    toggleMonthly.addEventListener('click', () => view.set('monthly', !view.value.monthly));
+    closeMonthly.addEventListener('click', () => view.set('monthly', false));
 
     // Area polygon drawing (lives inside Area inspector)
     drawPoly.addEventListener('click', () => {
@@ -285,39 +327,92 @@ export function initUi(app: ShadowsApp): void {
     };
     syncRangeBounds();
 
+    const syncInputsFromView = () => {
+        const s = view.value;
+        startDate.value = s.date;
+        days.value = String(s.days);
+        const periodMatch = Object.entries(PERIOD_PRESETS).find(
+            ([, spec]) => spec.date === s.date && spec.days === s.days,
+        );
+        periodPreset.value = periodMatch ? periodMatch[0] : 'custom';
+
+        startTime.value = s.time;
+        hours.value = String(s.hours);
+        const windowMatch = Object.entries(WINDOW_PRESETS).find(
+            ([, spec]) => spec.clock === s.time && spec.hours === s.hours,
+        );
+        windowPreset.value = windowMatch ? windowMatch[0] : 'custom';
+
+        metric.value = s.metric;
+        metricButtons.forEach((b) => {
+            const val = b.dataset.metric === 'continuous' ? 'continuous' : 'gross';
+            b.setAttribute('aria-pressed', String(val === s.metric));
+        });
+        attributionRule.value = s.rule;
+    };
+
     periodPreset.addEventListener('change', () => {
         const spec = PERIOD_PRESETS[periodPreset.value];
         if (!spec) return;
-        startDate.value = spec.date;
-        days.value = String(spec.days);
+        view.update({ date: spec.date, days: spec.days });
     });
 
     windowPreset.addEventListener('change', () => {
         const spec = WINDOW_PRESETS[windowPreset.value];
         if (!spec) return;
-        startTime.value = spec.clock;
-        hours.value = String(spec.hours);
-        if (currentMode !== 'scenario') syncRangeBounds();
+        view.update({ time: spec.clock, hours: spec.hours });
     });
 
-    startDate.addEventListener('change', () => { periodPreset.value = 'custom'; });
-    days.addEventListener('change', () => { periodPreset.value = 'custom'; });
-    startTime.addEventListener('change', () => { windowPreset.value = 'custom'; });
+    startDate.addEventListener('change', () => {
+        if (DATE_RE.test(startDate.value)) view.set('date', startDate.value);
+    });
+    days.addEventListener('change', () => {
+        const clamped = Math.max(1, Math.min(366, Math.round(Number(days.value) || 1)));
+        days.value = String(clamped);
+        view.set('days', clamped);
+    });
+    startTime.addEventListener('change', () => {
+        if (TIME_RE.test(startTime.value)) view.set('time', startTime.value);
+    });
     hours.addEventListener('change', () => {
-        windowPreset.value = 'custom';
-        if (currentMode !== 'scenario') syncRangeBounds();
+        const clamped = Math.max(1, Math.min(24, Math.round(Number(hours.value) || 1)));
+        hours.value = String(clamped);
+        view.set('hours', clamped);
     });
 
     metricButtons.forEach((btn) => {
         btn.addEventListener('click', () => {
             const val = btn.dataset.metric === 'continuous' ? 'continuous' : 'gross';
-            metric.value = val;
-            metricButtons.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+            view.set('metric', val);
         });
     });
 
+    attributionRule.addEventListener('change', () => {
+        const rule: AttributionRule = attributionRule.value === 'nearest' ? 'nearest' : 'overlap';
+        view.set('rule', rule);
+    });
+
+    view.onChange((next, prev) => {
+        syncInputsFromView();
+        if (next.hours !== prev.hours && next.mode !== 'scenario') {
+            syncRangeBounds();
+        }
+        if (next.mode !== prev.mode) {
+            applyMode(next.mode);
+        }
+        if (next.monthly !== prev.monthly) {
+            applyMonthlyOpen(next.monthly);
+        }
+    });
+
+    // Apply initial URL-restored state
+    syncInputsFromView();
+    if (view.value.mode !== 'explore') applyMode(view.value.mode);
+    else syncRangeBounds();
+    if (view.value.monthly) applyMonthlyOpen(true);
+
     const onRangeInput = () => {
-        if (currentMode === 'scenario') {
+        if (view.value.mode === 'scenario') {
             const removedMax = Math.max(1, Number(displayMin.value));
             const addedMax = Math.max(1, Number(displayMax.value));
             displayMinLabel.textContent = `${removedMax} min`;
@@ -375,7 +470,7 @@ export function initUi(app: ShadowsApp): void {
             }
             renderMetricsBox(metricsBox, metrics);
             displayPopover.hidden = metrics === null;
-            if (hasRoi && currentMode === 'explore') {
+            if (hasRoi && view.value.mode === 'explore') {
                 setMode('area');
             }
         },
@@ -388,7 +483,13 @@ export function initUi(app: ShadowsApp): void {
             addVacantLot.setAttribute('aria-pressed', 'false');
             if (!selectedSourceId) showHint(null);
             selectedBuildingActions.hidden = !selectedSourceId;
-            if (selectedSourceId) selectedBuildingId.textContent = `#${selectedSourceId}`;
+            if (selectedSourceId) {
+                selectedBuildingId.textContent = `#${selectedSourceId}`;
+                const currentHeight = app.getSelectedBuildingHeight();
+                if (currentHeight !== null) selectedBuildingHeight.value = String(currentHeight);
+            }
+            const hasDemolished = edits.some((edit) => edit.kind === 'demolish');
+            newBuildingCard.hidden = !hasDemolished;
             resetScenario.disabled = edits.length === 0;
             scenarioEditsList.hidden = edits.length === 0;
             scenarioEditsList.innerHTML = edits.map((edit) => {
@@ -402,17 +503,12 @@ export function initUi(app: ShadowsApp): void {
         },
     });
 
-    const syncHeightLabel = (blocks: readonly MassingBlock[]) => {
-        const total = Math.max(1, Math.round(totalMassingHeight(blocks)));
-        resizeHeightLabel.textContent = String(total);
-    };
     const scenarioMassing = createMassingEditor(
         scenarioBlocksHost,
         addScenarioBlock,
         defaultMassingBlocks(80),
-        syncHeightLabel,
+        () => {},
     );
-    syncHeightLabel(scenarioMassing.readBlocks());
 
     // Attribution rendering
     const renderAttribution = (res: SourceAttributionResult) => {
@@ -447,7 +543,7 @@ export function initUi(app: ShadowsApp): void {
     };
 
     runAttribution.addEventListener('click', async () => {
-        const run = controller = new AbortController();
+        const current = activeCurrent = activeRun.start();
         setBusy(true, 'Analyzing shadow contributors…');
         clearError();
         try {
@@ -455,12 +551,17 @@ export function initUi(app: ShadowsApp): void {
             const numDays = Number(days.value);
             const rule = attributionRule.value === 'nearest' ? 'nearest' : 'overlap' as AttributionRule;
             const res = await app.computeRoiAttribution(getLocalDateTime(), hrs, numDays, rule, {
-                signal: run.signal,
+                signal: current.signal,
                 onProgress: (c, t) => {
+                    if (!current()) return;
                     computeBannerText.textContent = `Contributors: ${c}/${t} sun directions…`;
                 },
-                onPhase: (msg) => { computeBannerText.textContent = msg; },
+                onPhase: (msg) => {
+                    if (!current()) return;
+                    computeBannerText.textContent = msg;
+                },
             });
+            if (!current()) return;
             if (!res) {
                 status.textContent = STALE;
                 return;
@@ -469,13 +570,13 @@ export function initUi(app: ShadowsApp): void {
             displayPopover.hidden = true;
             status.textContent = `${res.contributions.length} buildings contribute to ${formatArea(res.unionShadowedAreaM2)} union shadow.`;
         } catch (error) {
-            if (run.signal.aborted) status.textContent = 'Analysis canceled.';
+            if (current.signal.aborted) status.textContent = 'Analysis canceled.';
             else {
                 status.textContent = error instanceof Error ? error.message : String(error);
                 reportError(error);
             }
         } finally {
-            finish(run);
+            finish(current);
         }
     });
 
@@ -512,7 +613,7 @@ export function initUi(app: ShadowsApp): void {
         if (!togglingOff) {
             pickBuilding.setAttribute('aria-pressed', 'true');
             app.setBuildingEditPickMode(true);
-            showHint('Click any 3D building on the map to demolish or replace with your blocks');
+            showHint('Click any 3D building on the map to change its height or demolish it');
         }
     });
 
@@ -521,18 +622,19 @@ export function initUi(app: ShadowsApp): void {
         if (!id) return;
         clearMapTools();
         app.addScenarioEdit({ kind: 'demolish', sourceId: id });
+        showHint('Building demolished. Define blocks and click Draw footprint to place a new building, or compare impact.');
     });
 
     replaceSelected.addEventListener('click', () => {
         const id = app.getSelectedBuildingSourceId();
         if (!id) return;
-        const blocks = scenarioMassing.readBlocks();
+        const heightMeters = Math.max(1, Math.min(1000, Math.round(Number(selectedBuildingHeight.value) || 80)));
+        selectedBuildingHeight.value = String(heightMeters);
         clearMapTools();
         app.addScenarioEdit({
             kind: 'replace',
             sourceId: id,
-            heightMeters: totalMassingHeight(blocks),
-            blocks,
+            heightMeters,
         });
     });
 
@@ -544,25 +646,29 @@ export function initUi(app: ShadowsApp): void {
     });
 
     cancel.addEventListener('click', () => {
-        controller?.abort();
+        activeRun.cancel();
         cancel.disabled = true;
         computeBannerText.textContent = 'Canceling after current step…';
     });
 
     // Primary shadow run
     compute.addEventListener('click', async () => {
-        const run = controller = new AbortController();
+        const current = activeCurrent = activeRun.start();
         setBusy(true, 'Computing citywide GPU shadows…');
         clearError();
         try {
             if (!startDate.value || !startTime.value) throw new Error('Choose a local start date and time.');
             syncRangeBounds();
             const options = {
-                signal: run.signal,
+                signal: current.signal,
                 onProgress: (completed: number, total: number) => {
+                    if (!current()) return;
                     computeBannerText.textContent = `GPU shadow: ${completed}/${total} samples…`;
                 },
-                onPhase: (msg: string) => { computeBannerText.textContent = msg; },
+                onPhase: (msg: string) => {
+                    if (!current()) return;
+                    computeBannerText.textContent = msg;
+                },
             };
             const result = await app.showAccrualPreview(
                 getLocalDateTime(),
@@ -571,21 +677,22 @@ export function initUi(app: ShadowsApp): void {
                 metric.value === 'continuous' ? 'continuous' : 'gross',
                 options,
             );
+            if (!current()) return;
             status.textContent = result ?? STALE;
         } catch (error) {
-            if (run.signal.aborted) status.textContent = 'Calculation canceled.';
+            if (current.signal.aborted) status.textContent = 'Calculation canceled.';
             else {
                 status.textContent = error instanceof Error ? error.message : String(error);
                 reportError(error);
             }
         } finally {
-            finish(run);
+            finish(current);
         }
     });
 
     // Scenario comparison
     compareScenario.addEventListener('click', async () => {
-        const run = controller = new AbortController();
+        const current = activeCurrent = activeRun.start();
         setBusy(true, 'Comparing proposed vs baseline…');
         clearError();
         try {
@@ -593,12 +700,17 @@ export function initUi(app: ShadowsApp): void {
             const hrs = Number(hours.value);
             const numDays = Number(days.value);
             const diff = await app.compareScenario(getLocalDateTime(), hrs, numDays, mode, {
-                signal: run.signal,
+                signal: current.signal,
                 onProgress: (stage, c, t) => {
+                    if (!current()) return;
                     computeBannerText.textContent = `Scenario (${stage}): ${c}/${t} samples…`;
                 },
-                onPhase: (msg) => { computeBannerText.textContent = msg; },
+                onPhase: (msg) => {
+                    if (!current()) return;
+                    computeBannerText.textContent = msg;
+                },
             });
+            if (!current()) return;
             if (diff) {
                 renderScenarioDiff(diff);
                 syncImpactRangeBounds(diff);
@@ -606,19 +718,19 @@ export function initUi(app: ShadowsApp): void {
                 scenarioStatus.textContent = 'Red = added shadow · Blue = removed shadow. Use the color range sliders to scale each independently.';
             } else scenarioStatus.textContent = STALE;
         } catch (error) {
-            if (run.signal.aborted) scenarioStatus.textContent = 'Comparison canceled.';
+            if (current.signal.aborted) scenarioStatus.textContent = 'Comparison canceled.';
             else {
                 scenarioStatus.textContent = error instanceof Error ? error.message : String(error);
                 reportError(error);
             }
         } finally {
-            finish(run);
+            finish(current);
         }
     });
 
     // 12-month profile
     runMonthly.addEventListener('click', async () => {
-        const run = controller = new AbortController();
+        const current = activeCurrent = activeRun.start();
         setBusy(true, 'Computing 12-month profile…');
         clearError();
         try {
@@ -626,20 +738,40 @@ export function initUi(app: ShadowsApp): void {
             const clock = startTime.value || '08:00';
             const hrs = Math.max(1, Math.min(24, Number(hours.value) || 8));
             const profile = await app.computeMonthlyProfile(year, clock, hrs, {
-                signal: run.signal,
+                signal: current.signal,
                 onProgress: (m, total) => {
+                    if (!current()) return;
                     computeBannerText.textContent = `Monthly profile: month ${m}/${total}…`;
                 },
             });
+            if (!current()) return;
             if (!profile) monthlyStatus.textContent = STALE;
         } catch (error) {
-            if (run.signal.aborted) monthlyStatus.textContent = 'Monthly profile canceled.';
+            if (current.signal.aborted) monthlyStatus.textContent = 'Monthly profile canceled.';
             else {
                 monthlyStatus.textContent = error instanceof Error ? error.message : String(error);
                 reportError(error);
             }
         } finally {
-            finish(run);
+            finish(current);
         }
     });
+
+    return {
+        runInitialShadow: async (onProgress) => {
+            if (!startDate.value || !startTime.value) return;
+            syncRangeBounds();
+            const result = await app.showAccrualPreview(
+                getLocalDateTime(),
+                Number(hours.value),
+                Number(days.value),
+                metric.value === 'continuous' ? 'continuous' : 'gross',
+                {
+                    onProgress: (completed, total) => onProgress?.(`GPU shadow: ${completed}/${total} samples…`),
+                    onPhase: (msg) => onProgress?.(msg),
+                },
+            );
+            status.textContent = result ?? STALE;
+        },
+    };
 }

@@ -18,7 +18,14 @@ export enum MapEvent {
   HOVER = 'hover',
   /** Named selection group added, switched, removed, or edited (places/flows/name/color). */
   NAMED_SELECTION = 'namedSelection',
+  /** Camera navigation lifecycle (`start`, `move`, `end`). */
+  CAMERA = 'camera',
+  /** Layer visibility changed via `updateRenderInfo(..., { isSkip })`. */
+  LAYER_VISIBILITY = 'layerVisibility',
 }
+
+/** Lifecycle phase of a camera navigation gesture. */
+export type CameraPhase = 'start' | 'move' | 'end';
 
 /**
  * Mouse interaction states tracked by map event handlers.
@@ -30,7 +37,7 @@ export enum MouseStatus {
   DRAG = 'mouseDrag',
 }
 
-import type { NamedSelection, SelectionData } from '@urban-toolkit/autk-core';
+import type { CameraProjection, NamedSelection, SelectionData } from '@urban-toolkit/autk-core';
 
 /**
  * Payload emitted for feature picking and hover events.
@@ -61,10 +68,40 @@ export interface NamedSelectionEventData {
 }
 
 /**
+ * Payload emitted for camera navigation events (`start`, `move`, `end`).
+ */
+export interface CameraEventData {
+    /** World-space camera eye position `[x, y, z]`. */
+    eye: [number, number, number];
+    /** World-space camera look-at target `[x, y, z]`. */
+    lookAt: [number, number, number];
+    /** World-space camera up vector `[x, y, z]`. */
+    up: [number, number, number];
+    /** Active camera projection mode. */
+    projection: CameraProjection;
+    /** Gesture lifecycle phase (`'start'`, `'move'`, or `'end'`). */
+    phase: CameraPhase;
+    /** Whether the change came from user pointer input or an API call. */
+    source: 'pointer' | 'api';
+}
+
+/**
+ * Payload emitted when a layer's visibility (`isSkip`) changes.
+ */
+export interface LayerVisibilityEventData {
+    /** Identifier of the layer whose visibility changed. */
+    layerId: string;
+    /** `true` when the layer is now visible (`!isSkip`), `false` when hidden. */
+    visible: boolean;
+}
+
+/**
  * Typed event-bus payload map for `MapEvent` listeners.
  */
 export interface MapEventRecord extends Record<string, unknown> {
     [MapEvent.CLICK]: MapEventData;
     [MapEvent.HOVER]: MapEventData;
     [MapEvent.NAMED_SELECTION]: NamedSelectionEventData;
+    [MapEvent.CAMERA]: CameraEventData;
+    [MapEvent.LAYER_VISIBILITY]: LayerVisibilityEventData;
 }

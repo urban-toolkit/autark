@@ -317,6 +317,55 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
     }
 
     /**
+     * Programmatically positions (or clears with `null`) the active D3 brush rectangle
+     * and recomputes the selected marks inside it without emitting brush events.
+     *
+     * @param extent Brush extent in plot-local pixels (as emitted in `PlotEvent.BRUSH*`), or `null` to clear.
+     */
+    setBrushExtent(extent: BrushExtent | null): void {
+        if (!extent) {
+            this._activeBrushes.clear();
+            this.clearBrushVisuals();
+            this.resolveSelectionFromRects(this._activeBrushes);
+            this.renderSelection();
+            return;
+        }
+        const innerWidth = Math.max(0, this._width - this._margins.left - this._margins.right);
+        const innerHeight = Math.max(0, this._height - this._margins.top - this._margins.bottom);
+        const clamp = (v: number, hi: number) => Math.max(0, Math.min(hi, v));
+        const x0 = extent.pixels.x ? clamp(Math.min(extent.pixels.x[0], extent.pixels.x[1]), innerWidth) : 0;
+        const x1 = extent.pixels.x ? clamp(Math.max(extent.pixels.x[0], extent.pixels.x[1]), innerWidth) : innerWidth;
+        const y0 = extent.pixels.y ? clamp(Math.min(extent.pixels.y[0], extent.pixels.y[1]), innerHeight) : 0;
+        const y1 = extent.pixels.y ? clamp(Math.max(extent.pixels.y[0], extent.pixels.y[1]), innerHeight) : innerHeight;
+
+        const plot = this;
+        let matched = false;
+        this._suppressBrushEvents = true;
+        try {
+            d3.select(this._div).selectAll<SVGGElement, unknown>('.autkBrush').each(function (_d, i) {
+                const el = d3.select<SVGGElement, unknown>(this);
+                const dim = el.attr('autkBrushId');
+                const key = dim && dim.length > 0 ? dim : String(i);
+                if (extent.dimension !== undefined ? key !== extent.dimension : i !== 0) return;
+                const brush = plot._brushBehaviors.get(key);
+                if (!brush) return;
+                matched = true;
+                plot._activeBrushes.set(key, [x0, y0, x1, y1]);
+                const d3Selection: d3.BrushSelection = plot._enabledEvents.includes(PlotEvent.BRUSH)
+                    ? [[x0, y0], [x1, y1]]
+                    : plot._enabledEvents.includes(PlotEvent.BRUSH_X) ? [x0, x1] : [y0, y1];
+                brush.move(el, d3Selection);
+            });
+        } finally {
+            this._suppressBrushEvents = false;
+        }
+        if (matched) {
+            this.resolveSelectionFromRects(this._activeBrushes);
+            this.renderSelection();
+        }
+    }
+
+    /**
      * Rehydrates local aggregated mark selection after `_data` is rebuilt.
      */
     protected override afterDataRefresh(): void {

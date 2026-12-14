@@ -328,20 +328,26 @@ plot.events.on(PlotEvent.BRUSH_X, async (e) => {
     if (current()) banner.hide();
   }
 });`;
-        case 'U04': return `const guide = guideBar({ defaultText: 'Double-click any neighborhood to inspect it.' });
-const shell = floatingChrome({ brand: { title: 'Manhattan Inspector' }, guide: guide.element });
+        case 'U04': return `const layout = floatingLayout();
+layout.slots.topLeft.append(bar({ brand: { title: 'Manhattan Inspector' } }).element);
+layout.slots.topCenter.append(guideBar({ defaultText: 'Double-click any neighborhood to inspect it.' }).element);
+
 const inspector = drawer({ title: 'Selected neighborhoods', side: 'right', open: false, bottomClearancePx: 120 });
 const kpis = kpiGrid();
 inspector.body.append(kpis.element);
-shell.element.append(inspector.element);`;
-        case 'U05': return `const workspace = splitWorkspace();
-const mapCard = panelCard({ title: 'Manhattan map' });
-const monitorCard = panelCard({ title: 'Linked charts' });
+layout.element.append(inspector.element);`;
+        case 'U05': return `const workspace = gridLayout({
+  columns: 'minmax(0, 1.1fr) minmax(320px, 1fr)',
+  areas: ['map monitor'],
+  slots: ['map', 'monitor'] as const,
+});
+const mapCard = panel({ title: 'Manhattan map', flush: true });
+const monitorCard = panel({ title: 'Linked charts' });
 const chartTabs = tabs(uiState, 'chart', { label: 'Chart views', text: (k) => k });
 monitorCard.body.append(chartTabs.element);
-workspace.mapColumn.append(mapCard.element);
-workspace.monitorColumn.append(monitorCard.element);`;
-        case 'U06': return `const layout = gridWorkspace({
+workspace.slots.map.append(mapCard.element);
+workspace.slots.monitor.append(monitorCard.element);`;
+        case 'U06': return `const layout = gridLayout({
   columns: ['1.2fr', '1fr'],
   rows: ['1.35fr', '1fr'],
   areas: ['map scatter', 'map histogram'],
@@ -350,6 +356,30 @@ workspace.monitorColumn.append(monitorCard.element);`;
 layout.slots.map.append(mapCard.element);
 layout.slots.scatter.append(scatterCard.element);
 layout.slots.histogram.append(histCard.element);`;
+        case 'U07': return `const layout = floatingLayout();
+const actions = bar({ items: [displayBtn] });
+actions.addSeparator();
+actions.append(summaryBtn);
+layout.slots.topRight.append(actions.element);
+
+const pop = popover({ anchor: displayBtn, title: 'Display options', placement: 'bottom-end' });
+pop.body.append(styleControl.element, opacityControl.element);
+
+const dlg = modal({ title: 'Scene summary', subtitle: 'Manhattan neighborhoods' });
+layout.element.append(pop.element, dlg.element);`;
+        case 'U08': return `const view = choices({ cam: numbers(6, { digits: 1 }), brush: numbers(4, { digits: 0 }), hideLayer: flag() });
+bindUrl(view, { part: 'hash' });
+
+map.events.on(MapEvent.CAMERA, (e) => {
+  if (e.phase === 'end' && e.source === 'pointer') {
+    view.set('cam', [...e.lookAt, ...e.eye], { history: 'replace', source: 'map' });
+  }
+});
+scatter.events.on(PlotEvent.BRUSH, (e) => {
+  if (e.phase !== 'end') return;
+  const p = e.extent?.pixels;
+  view.set('brush', p?.x && p?.y ? [p.x[0], p.y[0], p.x[1], p.y[1]] : null, { history: 'push', source: 'plot' });
+});`;
         default: throw new Error(`Missing code excerpt for ${id}`);
     }
 }

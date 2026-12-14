@@ -73,6 +73,15 @@ async function inspect(point: readonly number[]) {
 }
 ```
 
+### Layouts & Panels (`@urban-toolkit/autk-ui/dom`)
+
+Import `@urban-toolkit/autk-ui/tokens.css` (design tokens only) or `@urban-toolkit/autk-ui/styles.css` (tokens + component styles), then compose layouts and panels:
+
+- **Layouts (expose named slots):** `floatingLayout` (full-bleed `stage` + `topLeft`, `topCenter`, `topRight`, `bottomLeft`, `bottomCenter`, `bottomRight`) and `gridLayout` (declarative CSS Grid with named `areas` and `slots`).
+- **Panels (work in any slot or standalone):** `panel` (`flush` / `floating`), `bar` (brand pill, toolbar, or dock with separators), `drawer`, `modal`, `popover`.
+- **Feedback:** `loadingOverlay`, `progressBanner`, `guideBar`, `errorToast`.
+- **Controls & summaries:** `segmented`, `toggles`, `tabs`, `rangeSlider`, `kpiGrid`.
+
 ### URL Compatibility Contract
 
 - **History (`push` vs. `replace`)**: `bindUrl` defaults to `replace` so continuous updates (camera moves, sliders) do not flood browser history. Pass `{ history: 'push' }` on discrete actions so Back and Forward step through meaningful changes. Multiple updates in the same event-loop turn batch into one URL write (promoting to `push` if any update requested `push`).

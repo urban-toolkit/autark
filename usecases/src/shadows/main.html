@@ -164,23 +164,27 @@
                             <button id="resetScenario" class="chip-btn" type="button" disabled>Reset</button>
                         </div>
 
-                        <div class="action-card">
+                        <button id="pickBuilding" class="soft-btn full-width" type="button" aria-pressed="false">Pick building</button>
+
+                        <div id="selectedBuildingActions" class="action-card" hidden>
+                            <div class="selected-bldg-head">Selected <strong id="selectedBuildingId">#—</strong></div>
+                            <div class="height-edit-row">
+                                <label class="height-edit-field" for="selectedBuildingHeight">
+                                    <span>Height (m)</span>
+                                    <input id="selectedBuildingHeight" class="drawer-input" type="number" min="1" max="1000" step="1" value="80" />
+                                </label>
+                                <button id="replaceSelected" class="soft-btn" type="button">Apply height</button>
+                            </div>
+                            <button id="demolishSelected" class="soft-btn danger-outline full-width" type="button">Demolish</button>
+                        </div>
+
+                        <div id="newBuildingCard" class="action-card" hidden>
                             <div class="section-head">
-                                <div class="action-card-title">Building blocks</div>
+                                <div class="action-card-title">New building</div>
                                 <button id="addScenarioBlock" class="chip-btn" type="button">Add block</button>
                             </div>
                             <div id="scenarioBlocks" class="massing-blocks"></div>
-                            <div class="btn-row-2">
-                                <button id="addVacantLot" class="soft-btn" type="button" aria-pressed="false">Draw footprint</button>
-                                <button id="pickBuilding" class="soft-btn" type="button" aria-pressed="false">Pick building</button>
-                            </div>
-                            <div id="selectedBuildingActions" class="selected-bldg-box" hidden>
-                                <div class="selected-bldg-head">Selected <strong id="selectedBuildingId">#—</strong></div>
-                                <div class="btn-row-2">
-                                    <button id="demolishSelected" class="soft-btn danger-outline" type="button">Demolish</button>
-                                    <button id="replaceSelected" class="soft-btn" type="button">Replace (<span id="resizeHeightLabel">80</span>m)</button>
-                                </div>
-                            </div>
+                            <button id="addVacantLot" class="soft-btn full-width" type="button" aria-pressed="false">Draw footprint</button>
                         </div>
 
                         <div id="scenarioEditsList" class="edits-list" hidden></div>

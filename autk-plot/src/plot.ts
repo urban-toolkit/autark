@@ -2,7 +2,7 @@ import type { PlotType, UnifiedPlotConfig } from './api';
 
 import type { EventEmitter } from '@urban-toolkit/autk-core';
 
-import type { PlotEventRecord } from './types-events';
+import type { BrushExtent, PlotEventRecord } from './types-events';
 
 import type { PlotAnnotation } from './annotations';
 import type { PlotBaseInteractive } from './plot-base-interactive';
@@ -123,6 +123,16 @@ export class AutkPlot {
      */
     public setSelection(selection: number[], shares?: SelectionShares): void {
         this._plot.setSelection(selection, shares);
+    }
+
+    /**
+     * Programmatically positions or clears (`null`) the plot's brush rectangle and
+     * updates the selected marks inside it without emitting brush events.
+     *
+     * @param extent Brush extent in plot-local pixels (as emitted on `PlotEvent.BRUSH*`), or `null` to clear.
+     */
+    public setBrushExtent(extent: BrushExtent | null): void {
+        this._plot.setBrushExtent(extent);
     }
 
     /**

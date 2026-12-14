@@ -689,18 +689,22 @@ plot.events.on(PlotEvent.BRUSH_X, async (e) => {
 });`;
         case 'U04': return `import '@urban-toolkit/autk-ui/styles.css';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
-import { drawer, floatingChrome, guideBar, kpiGrid } from '@urban-toolkit/autk-ui/dom';
+import { bar, drawer, floatingLayout, guideBar, kpiGrid } from '@urban-toolkit/autk-ui/dom';
 
+const layout = floatingLayout();
+const brandBar = bar({ brand: { title: 'Manhattan Inspector' } });
 const guide = guideBar({ defaultText: 'Double-click any neighborhood to inspect it.' });
-const shell = floatingChrome({ brand: { title: 'Manhattan Inspector' }, guide: guide.element });
+layout.slots.topLeft.append(brandBar.element);
+layout.slots.topCenter.append(guide.element);
+
 const canvas = document.createElement('canvas');
-shell.stage.append(canvas);
+layout.stage.append(canvas);
 
 const inspector = drawer({ title: 'Selected neighborhoods', side: 'right', open: false, bottomClearancePx: 120 });
 const kpis = kpiGrid();
 inspector.body.append(kpis.element);
-shell.element.append(inspector.element);
-document.querySelector('#app')!.append(shell.element);
+layout.element.append(inspector.element);
+document.querySelector('#app')!.append(layout.element);
 
 const map = new AutkMap(canvas, { showUi: { legend: true } });
 await map.init();
@@ -717,36 +721,103 @@ map.events.on(MapEvent.CLICK, ({ selection }) => {
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
 import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
 import { choice, choices, linked } from '@urban-toolkit/autk-ui';
-import { panelCard, splitWorkspace, tabs } from '@urban-toolkit/autk-ui/dom';
+import { gridLayout, panel, tabs } from '@urban-toolkit/autk-ui/dom';
 
 const uiState = choices({ chart: choice(['scatter', 'histogram'], 'scatter') });
-const workspace = splitWorkspace();
-const mapCard = panelCard({ title: 'Manhattan map' });
-const monitorCard = panelCard({ title: 'Linked charts' });
+const workspace = gridLayout({
+  columns: 'minmax(0, 1.1fr) minmax(320px, 1fr)',
+  areas: ['map monitor'],
+  slots: ['map', 'monitor'] as const,
+});
+const mapCard = panel({ title: 'Manhattan map', flush: true });
+const monitorCard = panel({ title: 'Linked charts' });
 const chartTabs = tabs(uiState, 'chart', { label: 'Chart views', text: (k) => k });
 monitorCard.body.append(chartTabs.element);
-workspace.mapColumn.append(mapCard.element);
-workspace.monitorColumn.append(monitorCard.element);
+workspace.slots.map.append(mapCard.element);
+workspace.slots.monitor.append(monitorCard.element);
 document.querySelector('#app')!.append(workspace.element);`;
         case 'U06': return `import '@urban-toolkit/autk-ui/styles.css';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
 import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
 import { linked } from '@urban-toolkit/autk-ui';
-import { gridWorkspace, panelCard } from '@urban-toolkit/autk-ui/dom';
+import { gridLayout, panel } from '@urban-toolkit/autk-ui/dom';
 
-const layout = gridWorkspace({
+const layout = gridLayout({
   columns: ['1.2fr', '1fr'],
   rows: ['1.35fr', '1fr'],
   areas: ['map scatter', 'map histogram'],
   slots: ['map', 'scatter', 'histogram'] as const,
 });
-const mapCard = panelCard({ title: 'Manhattan map', flush: true });
-const scatterCard = panelCard({ title: 'Area vs. Perimeter' });
-const histCard = panelCard({ title: 'Area distribution' });
+const mapCard = panel({ title: 'Manhattan map', flush: true });
+const scatterCard = panel({ title: 'Area vs. Perimeter' });
+const histCard = panel({ title: 'Area distribution' });
 layout.slots.map.append(mapCard.element);
 layout.slots.scatter.append(scatterCard.element);
 layout.slots.histogram.append(histCard.element);
 document.querySelector('#app')!.append(layout.element);`;
+        case 'U07': return `import '@urban-toolkit/autk-ui/styles.css';
+import { AutkMap } from '@urban-toolkit/autk-map';
+import { choice, choices, integer } from '@urban-toolkit/autk-ui';
+import { bar, floatingLayout, modal, panel, popover, rangeSlider, segmented } from '@urban-toolkit/autk-ui/dom';
+
+const state = choices({
+  style: choice(['light', 'dark'], 'light'),
+  opacity: integer({ min: 20, max: 100, fallback: 85 }),
+});
+const layout = floatingLayout();
+const displayBtn = document.createElement('button');
+displayBtn.className = 'autk-btn';
+displayBtn.textContent = 'Display ▾';
+const summaryBtn = document.createElement('button');
+summaryBtn.className = 'autk-btn autk-btn-primary';
+summaryBtn.textContent = 'Scene summary';
+
+const actions = bar({ items: [displayBtn] });
+actions.addSeparator();
+actions.append(summaryBtn);
+layout.slots.topRight.append(actions.element);
+
+const pop = popover({ anchor: displayBtn, title: 'Display options', placement: 'bottom-end' });
+pop.body.append(
+  segmented(state, 'style', { label: 'Map style', text: (v) => v }).element,
+  rangeSlider(state, 'opacity', { label: 'Layer opacity', min: 20, max: 100, step: 5 }).element,
+);
+const dlg = modal({ title: 'Scene summary', subtitle: 'Manhattan neighborhoods' });
+layout.element.append(pop.element, dlg.element);
+displayBtn.addEventListener('click', () => pop.toggle());
+summaryBtn.addEventListener('click', () => dlg.setOpen(true));`;
+        case 'U08': return `import '@urban-toolkit/autk-ui/styles.css';
+import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
+import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
+import { bindUrl, choices, flag, numbers } from '@urban-toolkit/autk-ui';
+
+const view = choices({
+  cam: numbers(6, { digits: 1 }),
+  brush: numbers(4, { digits: 0 }),
+  hideLayer: flag(),
+});
+bindUrl(view, { part: 'hash' });
+
+map.events.on(MapEvent.CAMERA, (e) => {
+  if (e.phase === 'end' && e.source === 'pointer') {
+    view.set('cam', [...e.lookAt, ...e.eye], { history: 'replace', source: 'map' });
+  }
+});
+map.events.on(MapEvent.LAYER_VISIBILITY, ({ layerId, visible }) => {
+  if (layerId === 'neighborhoods') view.set('hideLayer', !visible, { history: 'push', source: 'map' });
+});
+scatter.events.on(PlotEvent.BRUSH, (e) => {
+  if (e.phase !== 'end') return;
+  const p = e.extent?.pixels;
+  view.set('brush', p?.x && p?.y ? [p.x[0], p.y[0], p.x[1], p.y[1]] : null, { history: 'push', source: 'plot' });
+});
+
+// On load or Back/Forward:
+const { cam, brush, hideLayer } = view.value;
+map.updateRenderInfo('neighborhoods', { isSkip: hideLayer });
+if (cam) map.camera.resetCamera([0, 1, 0], [cam[0], cam[1], cam[2]], [cam[3], cam[4], cam[5]]);
+scatter.setBrushExtent(brush ? { pixels: { x: [brush[0], brush[2]], y: [brush[1], brush[3]] } } : null);
+map.setSelection('neighborhoods', scatter.selection);`;
         default: throw new Error(`Missing source excerpt for ${id}`);
     }
 }

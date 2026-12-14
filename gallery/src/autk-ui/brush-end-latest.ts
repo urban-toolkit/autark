@@ -1,8 +1,8 @@
 import '@urban-toolkit/autk-ui/styles.css';
 import type { FeatureCollection } from 'geojson';
-import { AutkMap } from '@urban-toolkit/autk-map';
+import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
 import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
-import { Latest } from '@urban-toolkit/autk-ui';
+import { bindUrl, choices, Latest, numbers } from '@urban-toolkit/autk-ui';
 import { kpiGrid, progressBanner } from '@urban-toolkit/autk-ui/dom';
 import { onExampleDispose, runExample } from '../example';
 
@@ -25,10 +25,21 @@ function simulatedSlowQuery(ids: readonly number[], signal: AbortSignal, collect
 async function main(): Promise<void> {
     const collection = (await fetch(`${BASE_URL}data/mnt_neighs_proj.geojson`).then((r) => r.json())) as FeatureCollection;
 
+    const view = choices({
+        cam: numbers(6, { digits: 1 }),
+        brush: numbers(2, { digits: 0 }),
+    });
+    const unbindUrl = bindUrl(view, { part: 'hash' });
+
     const map = new AutkMap(document.querySelector<HTMLCanvasElement>('canvas')!);
     await map.init();
     map.loadCollection('neighborhoods', { collection });
-    map.fitBounds();
+    if (view.value.cam) {
+        const c = view.value.cam;
+        map.camera.resetCamera([0, 1, 0], [c[0], c[1], c[2]], [c[3], c[4], c[5]]);
+    } else {
+        map.fitBounds();
+    }
     map.draw();
 
     const body = document.querySelector<HTMLElement>('#plotBody')!;
@@ -92,14 +103,41 @@ async function main(): Promise<void> {
         }
     };
 
-    // Only start the slow query once the user finishes (or clears) the brush
-    plot.events.on(PlotEvent.BRUSH_X, (e) => {
-        if (e.phase === 'end') void runQuery(e.selection);
+    map.events.on(MapEvent.CAMERA, (e) => {
+        if (e.phase !== 'end' || e.source !== 'pointer') return;
+        view.set('cam', [...e.lookAt, ...e.eye], { history: 'replace', source: 'map' });
     });
 
-    void runQuery([]);
+    // Only start the slow query once the user finishes (or clears) the brush
+    plot.events.on(PlotEvent.BRUSH_X, (e) => {
+        if (e.phase !== 'end') return;
+        const p = e.extent?.pixels;
+        view.set('brush', p?.x ? [p.x[0], p.x[1]] : null, { history: 'push', source: 'plot' });
+        void runQuery(e.selection);
+    });
+
+    const restoreBrush = () => {
+        const b = view.value.brush;
+        plot.setBrushExtent(b ? { pixels: { x: [b[0], b[1]] } } : null);
+        void runQuery(plot.selection);
+    };
+
+    const offView = view.onChange((next, prev, opts) => {
+        if (opts.source !== 'map' && next.cam !== prev.cam) {
+            if (next.cam) map.camera.resetCamera([0, 1, 0], [next.cam[0], next.cam[1], next.cam[2]], [next.cam[3], next.cam[4], next.cam[5]]);
+            else map.fitBounds();
+            map.draw();
+        }
+        if (opts.source !== 'plot' && next.brush !== prev.brush) {
+            restoreBrush();
+        }
+    });
+
+    restoreBrush();
 
     onExampleDispose(() => {
+        offView();
+        unbindUrl();
         query.cancel();
         banner.dispose();
         plot.destroy();

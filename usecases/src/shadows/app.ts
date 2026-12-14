@@ -163,6 +163,15 @@ export class ShadowsApp {
         return this.selectedBuildingSourceId;
     }
 
+    public getSelectedBuildingHeight(): number | null {
+        if (!this.selectedBuildingSourceId) return null;
+        const feature = this.buildings.features.find(
+            (f) => String(f.properties?.building_id ?? f.id ?? '') === this.selectedBuildingSourceId,
+        );
+        const h = Number(feature?.properties?.height);
+        return Number.isFinite(h) && h > 0 ? Math.round(h) : null;
+    }
+
     public addScenarioEdit(edit: BuildingEdit): void {
         const workspaceCrs = this.data.db.getWorkspaceConfiguration().crs;
         const nextEdits = [...this.scenarioEdits, edit];

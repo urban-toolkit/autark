@@ -1,18 +1,20 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { choice, choices, integer, Latest } from '../src/index';
 import {
+  bar,
   drawer,
   errorToast,
-  floatingChrome,
-  gridWorkspace,
+  floatingLayout,
+  gridLayout,
   guideBar,
   kpiGrid,
   loadingOverlay,
-  panelCard,
+  modal,
+  panel,
+  popover,
   progressBanner,
   rangeSlider,
   segmented,
-  splitWorkspace,
   tabs,
 } from '../src/dom';
 
@@ -49,9 +51,24 @@ class MockElement extends EventTarget {
   removed = false;
   focused = false;
 
+  isConnected = true;
+  offsetWidth = 280;
+  offsetHeight = 140;
+  offsetParent: MockElement | null = null;
+
   constructor(tagName: string) {
     super();
     this.tagName = tagName;
+  }
+
+  contains(node: Node | null): boolean {
+    if (!node) return false;
+    if ((node as unknown) === this) return true;
+    return this.children.some((c) => c.contains(node));
+  }
+
+  getBoundingClientRect() {
+    return { top: 20, left: 40, right: 160, bottom: 56, width: 120, height: 36 };
   }
 
   setAttribute(key: string, value: string) {
@@ -88,9 +105,16 @@ class MockElement extends EventTarget {
 }
 
 function installMockDocument() {
-  (globalThis as unknown as { document: { createElement: (tag: string) => MockElement } }).document = {
-    createElement: (tag: string) => new MockElement(tag),
+  const doc = new EventTarget() as EventTarget & {
+    createElement: (tag: string) => MockElement;
+    activeElement: MockElement | null;
+    documentElement: MockElement;
   };
+  doc.createElement = (tag: string) => new MockElement(tag);
+  doc.activeElement = null;
+  doc.documentElement = new MockElement('html');
+  (globalThis as unknown as { document: typeof doc }).document = doc;
+  return doc;
 }
 
 describe('Layer 3 controls, feedback, and container-scoped layout shells', () => {
@@ -228,24 +252,38 @@ describe('Layer 3 controls, feedback, and container-scoped layout shells', () =>
     banner.dispose();
   });
 
-  it('layout shells are container-scoped by default and manage drawer/card/KPI state cleanly', () => {
-    installMockDocument();
+  it('layouts and panels: floatingLayout, gridLayout, bar, panel, drawer, modal, popover, and kpiGrid', () => {
+    const doc = installMockDocument();
 
-    const shell = floatingChrome({ brand: { title: 'Shadow Profiler' }, brandOffsetLeftPx: 58 });
-    const shellEl = shell.element as unknown as MockElement;
-    expect(shellEl.getAttribute('data-full-viewport')).toBeNull();
-    expect(shellEl.style.getPropertyValue('--autk-brand-offset-left')).toBe('58px');
+    const layout = floatingLayout({ topLeftOffsetPx: 58, bottomRightOffsetPx: 112 });
+    const layoutEl = layout.element as unknown as MockElement;
+    expect(layoutEl.getAttribute('data-full-viewport')).toBeNull();
+    expect(layoutEl.style.getPropertyValue('--autk-top-left-offset')).toBe('58px');
+    expect(layoutEl.style.getPropertyValue('--autk-bottom-right-offset')).toBe('112px');
+    expect(Object.keys(layout.slots)).toEqual([
+      'topLeft',
+      'topCenter',
+      'topRight',
+      'bottomLeft',
+      'bottomCenter',
+      'bottomRight',
+    ]);
 
-    const fullShell = floatingChrome({ fullViewport: true });
-    expect((fullShell.element as unknown as MockElement).getAttribute('data-full-viewport')).toBe('true');
+    const fullLayout = floatingLayout({ fullViewport: true });
+    expect((fullLayout.element as unknown as MockElement).getAttribute('data-full-viewport')).toBe('true');
 
-    const changes: boolean[] = [];
+    const brandBar = bar({ brand: { title: 'Shadow Profiler' } });
+    brandBar.addSeparator();
+    expect((brandBar.element as unknown as MockElement).getAttribute('data-brand')).toBe('true');
+    expect((brandBar.element as unknown as MockElement).children.at(-1)?.className).toBe('autk-bar-sep');
+
+    const drawerChanges: boolean[] = [];
     const inspector = drawer({
       title: 'Analysis',
       side: 'right',
       open: false,
       bottomClearancePx: 170,
-      onOpenChange: (open) => changes.push(open),
+      onOpenChange: (open) => drawerChanges.push(open),
     });
     const drawerEl = inspector.element as unknown as MockElement;
     expect(drawerEl.getAttribute('data-open')).toBe('false');
@@ -255,12 +293,9 @@ describe('Layer 3 controls, feedback, and container-scoped layout shells', () =>
     expect(inspector.isOpen()).toBe(true);
     (inspector.closeButton as unknown as MockElement).click();
     expect(inspector.isOpen()).toBe(false);
-    expect(changes).toEqual([true, false]);
+    expect(drawerChanges).toEqual([true, false]);
 
-    const split = splitWorkspace({ columns: '1fr 420px' });
-    expect((split.element as unknown as MockElement).style.getPropertyValue('--autk-split-columns')).toBe('1fr 420px');
-
-    const grid = gridWorkspace({
+    const grid = gridLayout({
       columns: ['1.2fr', '1fr'],
       rows: ['1fr', '1fr'],
       areas: ['map scatter', 'map histogram'],
@@ -271,7 +306,34 @@ describe('Layer 3 controls, feedback, and container-scoped layout shells', () =>
     expect((grid.slots.map as unknown as MockElement).style.getPropertyValue('grid-area')).toBe('map');
     expect((grid.slots.histogram as unknown as MockElement).style.getPropertyValue('grid-area')).toBe('histogram');
 
-    const card = panelCard({ title: 'Pulse Monitor' });
+    const card = panel({ title: 'Color range', subtitle: 'Visual only', floating: true });
+    expect((card.element as unknown as MockElement).getAttribute('data-floating')).toBe('true');
+
+    // Modal: opens, closes on Escape, invokes onOpenChange
+    const modalChanges: boolean[] = [];
+    const dlg = modal({ title: 'Export scene', onOpenChange: (o) => modalChanges.push(o) });
+    expect((dlg.element as unknown as MockElement).hidden).toBe(true);
+    dlg.setOpen(true);
+    expect(dlg.isOpen()).toBe(true);
+    expect((dlg.element as unknown as MockElement).hidden).toBe(false);
+    const esc = new Event('keydown', { cancelable: true });
+    Object.defineProperty(esc, 'key', { value: 'Escape' });
+    doc.dispatchEvent(esc);
+    expect(dlg.isOpen()).toBe(false);
+    expect(modalChanges).toEqual([true, false]);
+
+    // Popover: syncs aria-expanded on anchor and dismisses on outside click
+    const anchor = doc.createElement('button') as unknown as HTMLElement;
+    const pop = popover({ anchor, title: 'Display options', placement: 'bottom-end' });
+    expect((anchor as unknown as MockElement).getAttribute('aria-expanded')).toBe('false');
+    pop.toggle();
+    expect(pop.isOpen()).toBe(true);
+    expect((anchor as unknown as MockElement).getAttribute('aria-expanded')).toBe('true');
+    const outside = new Event('pointerdown');
+    Object.defineProperty(outside, 'target', { value: doc.documentElement });
+    doc.dispatchEvent(outside);
+    expect(pop.isOpen()).toBe(false);
+
     const kpis = kpiGrid();
     kpis.render([
       { label: 'Mean shadow', value: '42.0 min' },
@@ -284,12 +346,14 @@ describe('Layer 3 controls, feedback, and container-scoped layout shells', () =>
     kpis.clear();
     expect((kpis.element as unknown as MockElement).hidden).toBe(true);
 
-    shell.dispose();
-    fullShell.dispose();
+    layout.dispose();
+    fullLayout.dispose();
+    brandBar.dispose();
     inspector.dispose();
-    split.dispose();
     grid.dispose();
     card.dispose();
+    dlg.dispose();
+    pop.dispose();
     kpis.dispose();
   });
 });

@@ -62,6 +62,9 @@ export class MouseEvents {
     private lastHoverAt = -Infinity;
     private hoverPoint: [number, number, number, number] | null = null;
     private readonly onHoverLeave = () => this.endHover();
+    private _cameraMovedDuringDrag = false;
+    private _wheelEndTimer: ReturnType<typeof setTimeout> | null = null;
+    private static readonly WHEEL_END_DELAY_MS = 180;
 
     /**
      * Creates a mouse and pointer interaction controller for a map instance.
@@ -137,6 +140,11 @@ export class MouseEvents {
         canvas.removeEventListener('dblclick', this._onDblClick);
         canvas.removeEventListener('pointerleave', this.onHoverLeave);
         this.endHover();
+        if (this._wheelEndTimer !== null) {
+            clearTimeout(this._wheelEndTimer);
+            this._wheelEndTimer = null;
+        }
+        this._cameraMovedDuringDrag = false;
         document.removeEventListener('pointerdown', this._onPointerDown, { capture: true });
         document.removeEventListener('pointermove', this._onPointerMove, { capture: true });
         document.removeEventListener('pointerup',   this._onPointerUp,   { capture: true });
@@ -255,12 +263,17 @@ export class MouseEvents {
         if (dx === 0 && dy === 0) return;
         this.endHover();
 
+        if (!this._cameraMovedDuringDrag) {
+            this._cameraMovedDuringDrag = true;
+            this._map.emitCameraEvent('start', 'pointer');
+        }
         if ((event.buttons & 1) === 1 && event.shiftKey) {
             this._map.camera.yaw(dx / cssWidth);
             this._map.camera.pitch(dy / cssHeight);
         } else {
             this._map.camera.translate(dx / cssWidth, dy / cssHeight);
         }
+        this._map.emitCameraEvent('move', 'pointer');
 
         this._lastPoint = point;
         if (event.pointerType === 'touch') {
@@ -298,6 +311,10 @@ export class MouseEvents {
             } else {
                 this._clearGestureState();
                 this._status = MouseStatus.IDLE;
+                if (this._cameraMovedDuringDrag) {
+                    this._cameraMovedDuringDrag = false;
+                    this._map.emitCameraEvent('end', 'pointer');
+                }
             }
 
             event.preventDefault();
@@ -310,6 +327,10 @@ export class MouseEvents {
         event.preventDefault();
         event.stopPropagation();
         this._status = MouseStatus.IDLE;
+        if (this._cameraMovedDuringDrag) {
+            this._cameraMovedDuringDrag = false;
+            this._map.emitCameraEvent('end', 'pointer');
+        }
     }
 
     /**
@@ -330,7 +351,17 @@ export class MouseEvents {
         const x = px / this._map.renderer.cssWidth;
         const y = 1.0 - py / this._map.renderer.cssHeight;
 
+        if (this._wheelEndTimer === null) {
+            this._map.emitCameraEvent('start', 'pointer');
+        } else {
+            clearTimeout(this._wheelEndTimer);
+        }
         this._map.camera.zoom(event.deltaY * 0.01, x, y);
+        this._map.emitCameraEvent('move', 'pointer');
+        this._wheelEndTimer = setTimeout(() => {
+            this._wheelEndTimer = null;
+            this._map.emitCameraEvent('end', 'pointer');
+        }, MouseEvents.WHEEL_END_DELAY_MS);
     }
 
     /**
@@ -383,12 +414,17 @@ export class MouseEvents {
             const centerDx = -center[0] + this._lastGestureCenter[0];
             const centerDy = center[1] - this._lastGestureCenter[1];
 
+            if (!this._cameraMovedDuringDrag) {
+                this._cameraMovedDuringDrag = true;
+                this._map.emitCameraEvent('start', 'pointer');
+            }
             if (Math.abs(distanceDelta) > 1) {
                 this._map.camera.zoom(-distanceDelta * 0.01, center[0] / cssWidth, 1.0 - center[1] / cssHeight);
             } else {
                 this._map.camera.yaw(centerDx / cssWidth);
                 this._map.camera.pitch(centerDy / cssHeight);
             }
+            this._map.emitCameraEvent('move', 'pointer');
         }
 
         this._lastGestureCenter = center;

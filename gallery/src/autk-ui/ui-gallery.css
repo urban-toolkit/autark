@@ -3,9 +3,23 @@
   padding: 0;
 }
 
+.gallery-example #app.ui-compact-workspace .map-panel {
+  display: flex;
+  flex-direction: column;
+}
+
 .gallery-example #app.ui-compact-workspace .map-stage {
-  height: 480px;
+  flex: 1 1 auto;
+  height: auto;
   min-height: 480px;
+}
+
+.gallery-example #app.ui-compact-workspace .panel-footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 16px;
 }
 
 .gallery-example #app.ui-compact-workspace #plotBody {

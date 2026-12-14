@@ -2,11 +2,16 @@ import '@urban-toolkit/autk-ui/styles.css';
 import type { FeatureCollection } from 'geojson';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
 import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
-import { linked } from '@urban-toolkit/autk-ui';
-import { gridWorkspace, panelCard } from '@urban-toolkit/autk-ui/dom';
+import { bindUrl, choices, custom, linked, numbers } from '@urban-toolkit/autk-ui';
+import { gridLayout, panel } from '@urban-toolkit/autk-ui/dom';
 import { onExampleDispose, runExample } from '../example';
 
 const BASE_URL = (import.meta as unknown as { env: { BASE_URL: string } }).env.BASE_URL;
+
+const indexList = custom<readonly number[]>(
+    (raw) => (raw ? Object.freeze(raw.split(',').map(Number).filter((n) => Number.isInteger(n) && n >= 0)) : []),
+    (ids) => (ids.length ? ids.join(',') : null),
+);
 
 async function main(): Promise<void> {
     const collection = (await fetch(`${BASE_URL}data/mnt_neighs_proj.geojson`).then((r) => r.json())) as FeatureCollection;
@@ -15,7 +20,7 @@ async function main(): Promise<void> {
     host.replaceChildren();
 
     // 1. Declarative grid: map spans 2 rows on the left; 1.35fr / 1fr stacked panels on the right
-    const layout = gridWorkspace({
+    const layout = gridLayout({
         columns: ['1.2fr', '1fr'],
         rows: ['1.35fr', '1fr'],
         areas: [
@@ -25,15 +30,15 @@ async function main(): Promise<void> {
         slots: ['map', 'scatter', 'histogram'] as const,
     });
 
-    const mapCard = panelCard({ title: 'Manhattan map', flush: true });
+    const mapCard = panel({ title: 'Manhattan map', flush: true });
     const canvas = document.createElement('canvas');
     canvas.style.width = '100%';
     canvas.style.height = '100%';
     canvas.style.display = 'block';
     mapCard.body.append(canvas);
 
-    const scatterCard = panelCard({ title: 'Area vs. Perimeter (1.35fr)' });
-    const histCard = panelCard({ title: 'Area distribution (1fr)' });
+    const scatterCard = panel({ title: 'Area vs. Perimeter (1.35fr)' });
+    const histCard = panel({ title: 'Area distribution (1fr)' });
 
     layout.slots.map.append(mapCard.element);
     layout.slots.scatter.append(scatterCard.element);
@@ -41,11 +46,24 @@ async function main(): Promise<void> {
     host.append(layout.element);
 
     // 2. Mount AutkMap and two AutkPlot instances sized to their respective grid slots
+    const view = choices({
+        cam: numbers(6, { digits: 1 }),
+        sBrush: numbers(4, { digits: 0 }),
+        hBrush: numbers(2, { digits: 0 }),
+        sel: indexList,
+    });
+    const unbindUrl = bindUrl(view, { part: 'hash' });
+
     const map = new AutkMap(canvas);
     await map.init();
     map.loadCollection('neighborhoods', { collection });
     map.updateRenderInfo('neighborhoods', { isClick: true });
-    map.fitBounds();
+    if (view.value.cam) {
+        const c = view.value.cam;
+        map.camera.resetCamera([0, 1, 0], [c[0], c[1], c[2]], [c[3], c[4], c[5]]);
+    } else {
+        map.fitBounds();
+    }
     map.draw();
 
     const scatter = new AutkPlot(scatterCard.body, {
@@ -71,21 +89,72 @@ async function main(): Promise<void> {
         events: [PlotEvent.BRUSH_X],
     });
 
-    // 3. Link all three views with a single linked() channel
+    // 3. Link all three views and persist camera, brush rectangle, and selection in the URL hash
     const selection = linked<number[]>({ initial: [] });
-    const offMap = selection.connect('map', (ids) => map.setSelection('neighborhoods', ids), { replay: false });
+    const offMap = selection.connect('map', (ids) => {
+        map.setSelection('neighborhoods', ids);
+        map.draw();
+    }, { replay: false });
     const offScatter = selection.connect('scatter', (ids) => scatter.setSelection(ids), { replay: false });
     const offHist = selection.connect('histogram', (ids) => histogram.setSelection(ids), { replay: false });
 
-    map.events.on(MapEvent.CLICK, ({ selection: ids }) => selection.publish(ids, 'map'));
+    const restoreSelection = () => {
+        const { sBrush, hBrush, sel } = view.value;
+        if (sBrush) {
+            scatter.setBrushExtent({ pixels: { x: [sBrush[0], sBrush[2]], y: [sBrush[1], sBrush[3]] } });
+            selection.publish(scatter.selection, 'scatter');
+        } else if (hBrush) {
+            histogram.setBrushExtent({ pixels: { x: [hBrush[0], hBrush[1]] } });
+            selection.publish(histogram.selection, 'histogram');
+        } else {
+            scatter.setBrushExtent(null);
+            histogram.setBrushExtent(null);
+            selection.publish([...sel]);
+        }
+    };
+    restoreSelection();
+
+    map.events.on(MapEvent.CAMERA, (e) => {
+        if (e.phase !== 'end' || e.source !== 'pointer') return;
+        view.set('cam', [...e.lookAt, ...e.eye], { history: 'replace', source: 'map' });
+    });
+    map.events.on(MapEvent.CLICK, ({ selection: ids }) => {
+        selection.publish(ids, 'map');
+        view.update({ sel: ids, sBrush: null, hBrush: null }, { history: 'push', source: 'view' });
+    });
     scatter.events.on(PlotEvent.BRUSH, (e) => {
-        if (e.phase === 'end') selection.publish(e.selection, 'scatter');
+        if (e.phase !== 'end') return;
+        selection.publish(e.selection, 'scatter');
+        const p = e.extent?.pixels;
+        view.update(
+            { sBrush: p?.x && p?.y ? [p.x[0], p.y[0], p.x[1], p.y[1]] : null, hBrush: null, sel: [] },
+            { history: 'push', source: 'view' },
+        );
     });
     histogram.events.on(PlotEvent.BRUSH_X, (e) => {
-        if (e.phase === 'end') selection.publish(e.selection, 'histogram');
+        if (e.phase !== 'end') return;
+        selection.publish(e.selection, 'histogram');
+        const p = e.extent?.pixels;
+        view.update(
+            { hBrush: p?.x ? [p.x[0], p.x[1]] : null, sBrush: null, sel: [] },
+            { history: 'push', source: 'view' },
+        );
+    });
+
+    const offView = view.onChange((next, prev, opts) => {
+        if (opts.source !== 'map' && next.cam !== prev.cam) {
+            if (next.cam) map.camera.resetCamera([0, 1, 0], [next.cam[0], next.cam[1], next.cam[2]], [next.cam[3], next.cam[4], next.cam[5]]);
+            else map.fitBounds();
+            map.draw();
+        }
+        if (opts.source !== 'view' && (next.sel !== prev.sel || next.sBrush !== prev.sBrush || next.hBrush !== prev.hBrush)) {
+            restoreSelection();
+        }
     });
 
     onExampleDispose(() => {
+        offView();
+        unbindUrl();
         offMap();
         offScatter();
         offHist();

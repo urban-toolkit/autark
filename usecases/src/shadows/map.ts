@@ -1,11 +1,12 @@
 import type { FeatureCollection, Geometry } from 'geojson';
 import type { AutkDb } from '@urban-toolkit/autk-db';
 import { AutkMap, MapEvent, RegionDrawer, RegionDrawerEvent, TILE_SOURCES, type DrawTool } from '@urban-toolkit/autk-map';
-import { ColorMapDomainStrategy } from '@urban-toolkit/autk-core';
+import { ColorMapDomainStrategy, type ColorRGB } from '@urban-toolkit/autk-core';
 import { BUILDINGS_LAYER, ROADS_LAYER } from './data';
 import type { RoiPolygon } from './engine/metrics';
 
 const ROI_LAYER = 'shadow-roi-outline';
+const BUILDING_BLUE: ColorRGB = { r: 40, g: 60, b: 112, alpha: 1 };
 
 export class ShadowsMap {
     private readonly map: AutkMap;
@@ -33,7 +34,7 @@ export class ShadowsMap {
                 loadConfig: layer.type === 'buildings' ? { buildingsZeroHeight: true } : undefined,
             });
         }
-        this.map.updateRenderInfo(BUILDINGS_LAYER, { isClick: false });
+        this.map.updateRenderInfo(BUILDINGS_LAYER, { isClick: false, color: BUILDING_BLUE });
         this.map.updateRenderInfo(ROADS_LAYER, { isClick: false, isColorMap: false });
         if (typeof this.map.loadTiles === 'function') {
             this.map.loadTiles('imagery', { source: TILE_SOURCES.osmLight });
@@ -121,7 +122,7 @@ export class ShadowsMap {
             this.map.updateColorMap(BUILDINGS_LAYER, { colorMap });
             this.map.updateThematic(BUILDINGS_LAYER, { collection: { ...buildings, features }, property: 'properties.shadowPreview' });
             this.map.updateRenderInfo(BUILDINGS_LAYER, { isColorMap: true });
-        } else this.map.updateRenderInfo(BUILDINGS_LAYER, { isColorMap: false });
+        } else this.map.updateRenderInfo(BUILDINGS_LAYER, { isColorMap: false, color: BUILDING_BLUE });
         this.map.draw();
     }
 
@@ -179,7 +180,7 @@ export class ShadowsMap {
             type: 'buildings',
             loadConfig: { buildingsZeroHeight: true },
         });
-        this.map.updateRenderInfo(BUILDINGS_LAYER, { isColorMap: false, isClick: false });
+        this.map.updateRenderInfo(BUILDINGS_LAYER, { isColorMap: false, isClick: false, color: BUILDING_BLUE });
         this.map.draw();
     }
 
@@ -197,7 +198,7 @@ export class ShadowsMap {
         mode: 'gross' | 'continuous' = 'gross',
     ): void {
         this.map.updateRenderInfo(ROADS_LAYER, { isColorMap: false });
-        this.map.updateRenderInfo(BUILDINGS_LAYER, { isColorMap: false });
+        this.map.updateRenderInfo(BUILDINGS_LAYER, { isColorMap: false, color: BUILDING_BLUE });
         const layerId = mode === 'continuous' ? 'Continuous shadow impact (min)' : 'Gross shadow impact (min)';
         this.ensureRasterLayer(layerId, diffRaster, 'delta', 0.78);
         const removedBound = Math.max(1e-3, Number.isFinite(removedMaxValue) ? removedMaxValue : 1);

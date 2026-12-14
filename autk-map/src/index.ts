@@ -116,6 +116,13 @@ export type { MapStylePresetId, MapStyleShape } from './map-style';
 export { MapEvent, MouseStatus } from './types-events';
 
 /** Typed event payloads emitted by the map event bus. */
-export type { MapEventData, MapEventRecord, NamedSelectionEventData } from './types-events';
+export type {
+    CameraEventData,
+    CameraPhase,
+    LayerVisibilityEventData,
+    MapEventData,
+    MapEventRecord,
+    NamedSelectionEventData,
+} from './types-events';
 
 export type { ElevationValidationOptions, ElevationValidationStats } from '@urban-toolkit/autk-core';

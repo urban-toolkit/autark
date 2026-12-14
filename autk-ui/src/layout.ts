@@ -1,5 +1,294 @@
-// Container-scoped, slot-based layout shells and panels.
-// Every primitive owns only its chrome, sizing, accessibility, and teardown — apps own all inner content.
+// Container-scoped, slot-based layouts and reusable panels.
+// Layouts own only spatial positioning of slots; panels work inside any layout slot or standalone.
+
+// ─── Layouts ────────────────────────────────────────────────────────────────
+
+/** Named edge/corner slots exposed by `floatingLayout()`. */
+export interface FloatingSlots {
+  readonly topLeft: HTMLDivElement;
+  readonly topCenter: HTMLDivElement;
+  readonly topRight: HTMLDivElement;
+  readonly bottomLeft: HTMLDivElement;
+  readonly bottomCenter: HTMLDivElement;
+  readonly bottomRight: HTMLDivElement;
+}
+
+/** Options of `floatingLayout()`. */
+export interface FloatingLayoutOptions {
+  /** Size to the full viewport (`100vw × 100dvh`) instead of the host container (default: `false`). */
+  fullViewport?: boolean;
+  /** Explicit left offset in pixels for `slots.topLeft` (auto-detects `12px`, or `58px` when a map menu icon is present in `stage`). */
+  topLeftOffsetPx?: number;
+  /** Bottom offset in pixels for `slots.bottomRight` (default: `12`, e.g. `112` above a map legend). */
+  bottomRightOffsetPx?: number;
+}
+
+/**
+ * Full-bleed stage layout (typically a 2D/3D map) with edge/corner slots (`slots.*`)
+ * for mounting `bar()`, `panel({ floating: true })`, `guideBar()`, `drawer()`, etc.
+ * Container-scoped by default (`fullViewport` opt-in).
+ */
+export function floatingLayout(options: FloatingLayoutOptions = {}) {
+  const element = document.createElement('div');
+  element.className = 'autk-floating-layout';
+  if (options.fullViewport) element.setAttribute('data-full-viewport', 'true');
+  if (options.topLeftOffsetPx !== undefined) {
+    element.style.setProperty('--autk-top-left-offset', `${options.topLeftOffsetPx}px`);
+  }
+  if (options.bottomRightOffsetPx !== undefined) {
+    element.style.setProperty('--autk-bottom-right-offset', `${options.bottomRightOffsetPx}px`);
+  }
+
+  const stage = document.createElement('div');
+  stage.className = 'autk-floating-stage';
+
+  const makeSlot = (name: string) => {
+    const slot = document.createElement('div');
+    slot.className = `autk-floating-slot autk-slot-${name}`;
+    slot.setAttribute('data-slot', name);
+    return slot;
+  };
+
+  const slots: FloatingSlots = {
+    topLeft: makeSlot('top-left'),
+    topCenter: makeSlot('top-center'),
+    topRight: makeSlot('top-right'),
+    bottomLeft: makeSlot('bottom-left'),
+    bottomCenter: makeSlot('bottom-center'),
+    bottomRight: makeSlot('bottom-right'),
+  };
+
+  element.append(
+    stage,
+    slots.topLeft,
+    slots.topCenter,
+    slots.topRight,
+    slots.bottomLeft,
+    slots.bottomCenter,
+    slots.bottomRight,
+  );
+
+  return {
+    element,
+    stage,
+    slots,
+    setBottomRightOffset(px: number) {
+      element.style.setProperty('--autk-bottom-right-offset', `${px}px`);
+    },
+    dispose() {
+      element.remove();
+    },
+  };
+}
+
+/** Options of `gridLayout()`. */
+export interface GridLayoutOptions<Area extends string> {
+  /**
+   * Named grid areas, one row string per grid row (standard CSS `grid-template-areas` syntax).
+   * Example: `['map scatter', 'map histogram']` creates `slots.map`, `slots.scatter`, and `slots.histogram`.
+   */
+  areas: readonly string[];
+  /** CSS `grid-template-columns` track list (e.g. `'1.15fr 0.85fr'` or `['1.15fr', '0.85fr']`). */
+  columns?: string | readonly string[];
+  /** CSS `grid-template-rows` track list (e.g. `'1fr 1fr'` or `['1fr', '1fr']`). */
+  rows?: string | readonly string[];
+  /** Gap between grid cells in pixels (default: `12`). */
+  gapPx?: number;
+  /** Size to the full viewport (`100vw × 100dvh`) instead of the host container (default: `false`). */
+  fullViewport?: boolean;
+  /** Optional explicit list of slot names for TypeScript autocomplete. */
+  slots?: readonly Area[];
+}
+
+/**
+ * Declarative CSS Grid layout with named, harmoniously stretched slots (`slots[name]`).
+ * Covers both simple 2-column splits (`areas: ['map panel']`) and multi-row/column dashboards.
+ */
+export function gridLayout<const Area extends string = string>(options: GridLayoutOptions<Area>) {
+  const element = document.createElement('div');
+  element.className = 'autk-grid-layout';
+  if (options.fullViewport) element.setAttribute('data-full-viewport', 'true');
+  if (options.gapPx !== undefined) element.style.setProperty('--autk-layout-gap', `${options.gapPx}px`);
+
+  const cols = typeof options.columns === 'string' ? options.columns : options.columns?.join(' ');
+  const rows = typeof options.rows === 'string' ? options.rows : options.rows?.join(' ');
+  if (cols) element.style.setProperty('--autk-grid-columns', cols);
+  if (rows) element.style.setProperty('--autk-grid-rows', rows);
+  element.style.setProperty(
+    'grid-template-areas',
+    options.areas.map((row) => `"${row.trim()}"`).join(' '),
+  );
+
+  const names = new Set<string>(options.slots ?? []);
+  for (const row of options.areas) {
+    for (const token of row.trim().split(/\s+/)) {
+      if (token && token !== '.') names.add(token);
+    }
+  }
+
+  const slots = {} as Record<Area, HTMLDivElement>;
+  for (const name of names) {
+    const slot = document.createElement('div');
+    slot.className = 'autk-grid-slot';
+    slot.setAttribute('data-slot', name);
+    slot.style.setProperty('grid-area', name);
+    element.append(slot);
+    slots[name as Area] = slot;
+  }
+
+  return {
+    element,
+    slots,
+    dispose() {
+      element.remove();
+    },
+  };
+}
+
+// ─── Panels ─────────────────────────────────────────────────────────────────
+
+/** Options of `panel()`. */
+export interface PanelOptions {
+  /** Optional heading text. When omitted along with `subtitle` and `toolbar`, no header is rendered. */
+  title?: string;
+  /** Optional muted subtitle or live count placed beside the title on the left (e.g. `"22 selected"`). */
+  subtitle?: string;
+  /** Optional element placed on the right side of the panel header. */
+  toolbar?: HTMLElement;
+  /** Remove inner body padding (ideal for full-bleed map canvases or plots). */
+  flush?: boolean;
+  /** Use frosted-glass floating elevation (ideal when mounted in a `floatingLayout` slot). */
+  floating?: boolean;
+}
+
+/**
+ * Reusable panel container with optional header (`title`, `subtitle`, `toolbar`) and `body`.
+ * Works inside `gridLayout()` slots, `floatingLayout()` corner slots (`floating: true`), or standalone.
+ */
+export function panel(options: PanelOptions = {}) {
+  const element = document.createElement('section');
+  element.className = 'autk-panel';
+  if (options.floating) element.setAttribute('data-floating', 'true');
+
+  const hasHeader = Boolean(options.title || options.subtitle || options.toolbar);
+  let header: HTMLElement | null = null;
+  let titleEl: HTMLHeadingElement | null = null;
+  let subtitleEl: HTMLSpanElement | null = null;
+
+  if (hasHeader) {
+    header = document.createElement('header');
+    header.className = 'autk-panel-header';
+
+    const titleGroup = document.createElement('div');
+    titleGroup.className = 'autk-panel-title-group';
+
+    titleEl = document.createElement('h2');
+    titleEl.className = 'autk-panel-title';
+    titleEl.textContent = options.title ?? '';
+    titleEl.hidden = !options.title;
+
+    subtitleEl = document.createElement('span');
+    subtitleEl.className = 'autk-panel-subtitle';
+    subtitleEl.textContent = options.subtitle ?? '';
+    subtitleEl.hidden = !options.subtitle;
+
+    titleGroup.append(titleEl, subtitleEl);
+    header.append(titleGroup);
+    if (options.toolbar) header.append(options.toolbar);
+    element.append(header);
+  }
+
+  const body = document.createElement('div');
+  body.className = 'autk-panel-body';
+  if (options.flush) body.setAttribute('data-flush', 'true');
+
+  element.append(body);
+
+  return {
+    element,
+    header,
+    body,
+    setTitle(title: string) {
+      if (titleEl) {
+        titleEl.textContent = title;
+        titleEl.hidden = !title;
+      }
+    },
+    setSubtitle(subtitle: string) {
+      if (subtitleEl) {
+        subtitleEl.textContent = subtitle;
+        subtitleEl.hidden = !subtitle;
+      }
+    },
+    dispose() {
+      element.remove();
+    },
+  };
+}
+
+/** Options of `bar()`. */
+export interface BarOptions {
+  /** Optional brand identity (icon badge + title) rendered at the start of the bar. */
+  brand?: { title: string; logoSrc?: string };
+  /** Optional initial child elements to place inside the bar. */
+  items?: readonly HTMLElement[];
+  /** Accessible label for the bar container. */
+  ariaLabel?: string;
+}
+
+/**
+ * Compact horizontal frosted-glass bar/pill for brand identity, mode switchers, or inline docks.
+ * Works in any `floatingLayout()` slot (`topLeft`, `topCenter`, `bottomCenter`), in a `gridLayout()`, or standalone.
+ */
+export function bar(options: BarOptions = {}) {
+  const element = document.createElement('div');
+  element.className = 'autk-bar';
+  if (options.ariaLabel) {
+    element.setAttribute('role', 'toolbar');
+    element.setAttribute('aria-label', options.ariaLabel);
+  }
+
+  if (options.brand) {
+    element.setAttribute('data-brand', 'true');
+    if (options.brand.logoSrc) {
+      const badge = document.createElement('span');
+      badge.className = 'autk-brand-badge';
+      badge.setAttribute('aria-hidden', 'true');
+      const img = document.createElement('img');
+      img.src = options.brand.logoSrc;
+      img.alt = '';
+      img.width = 22;
+      img.height = 22;
+      badge.append(img);
+      element.append(badge);
+    }
+    const heading = document.createElement('span');
+    heading.className = 'autk-brand-title';
+    heading.textContent = options.brand.title;
+    element.append(heading);
+  }
+
+  if (options.items?.length) {
+    element.append(...options.items);
+  }
+
+  return {
+    element,
+    append(...nodes: (Node | string)[]) {
+      element.append(...nodes);
+    },
+    addSeparator() {
+      const sep = document.createElement('span');
+      sep.className = 'autk-bar-sep';
+      sep.setAttribute('aria-hidden', 'true');
+      element.append(sep);
+      return sep;
+    },
+    dispose() {
+      element.remove();
+    },
+  };
+}
 
 /** Options of `drawer()`. */
 export interface DrawerOptions {
@@ -85,246 +374,284 @@ export function drawer(options: DrawerOptions) {
   };
 }
 
-/** Options of `floatingChrome()`. */
-export interface FloatingChromeOptions {
-  /** Optional brand pill rendered in the top-left slot. */
-  brand?: { title: string; logoSrc?: string };
-  /** Optional element mounted in the top-center toolbar slot. */
-  toolbar?: HTMLElement;
-  /** Optional element mounted directly beneath the top-center toolbar (e.g. `guideBar().element`). */
-  guide?: HTMLElement;
-  /** Optional element mounted in the bottom-center dock slot. */
-  dock?: HTMLElement;
-  /** Size to the full viewport (`100vw × 100dvh`) instead of the host container (default: `false`). */
-  fullViewport?: boolean;
-  /** Left offset in pixels for the top-left brand slot (default: `58`, aligned next to a 40px map menu). */
-  brandOffsetLeftPx?: number;
-}
+let modalCounter = 0;
 
-/**
- * Map-first floating chrome shell sized to its host container by default (`fullViewport` opt-in).
- * Mount map canvases inside `stage` and auxiliary panels/banners inside `element`.
- */
-export function floatingChrome(options: FloatingChromeOptions = {}) {
-  const element = document.createElement('div');
-  element.className = 'autk-chrome';
-  if (options.fullViewport) element.setAttribute('data-full-viewport', 'true');
-  if (options.brandOffsetLeftPx !== undefined) {
-    element.style.setProperty('--autk-brand-offset-left', `${options.brandOffsetLeftPx}px`);
-  }
-
-  const stage = document.createElement('div');
-  stage.className = 'autk-chrome-stage';
-
-  const topLeft = document.createElement('div');
-  topLeft.className = 'autk-chrome-top-left';
-
-  if (options.brand) {
-    const pill = document.createElement('header');
-    pill.className = 'autk-brand-pill';
-    if (options.brand.logoSrc) {
-      const badge = document.createElement('span');
-      badge.className = 'autk-brand-badge';
-      badge.setAttribute('aria-hidden', 'true');
-      const img = document.createElement('img');
-      img.src = options.brand.logoSrc;
-      img.alt = '';
-      img.width = 22;
-      img.height = 22;
-      badge.append(img);
-      pill.append(badge);
-    }
-    const heading = document.createElement('span');
-    heading.className = 'autk-brand-title';
-    heading.textContent = options.brand.title;
-    pill.append(heading);
-    topLeft.append(pill);
-  }
-
-  const topCenter = document.createElement('div');
-  topCenter.className = 'autk-chrome-top-center';
-  if (options.toolbar) topCenter.append(options.toolbar);
-  if (options.guide) topCenter.append(options.guide);
-
-  const bottomDock = document.createElement('div');
-  bottomDock.className = 'autk-chrome-bottom-dock';
-  if (options.dock) bottomDock.append(options.dock);
-
-  element.append(stage, topLeft, topCenter, bottomDock);
-
-  return {
-    element,
-    stage,
-    topLeft,
-    topCenter,
-    bottomDock,
-    dispose() {
-      element.remove();
-    },
-  };
-}
-
-/** Options of `splitWorkspace()`. */
-export interface SplitWorkspaceOptions {
-  /** CSS `grid-template-columns` value (default: `minmax(0, 1.15fr) minmax(360px, 1fr)`). */
-  columns?: string;
-  /** Gap between columns in pixels (default: `12`). */
-  gapPx?: number;
-  /** Size to the full viewport (`100vw × 100dvh`) instead of the host container (default: `false`). */
-  fullViewport?: boolean;
-}
-
-/**
- * Container-scoped two-column workspace with `mapColumn` and `monitorColumn` slots.
- */
-export function splitWorkspace(options: SplitWorkspaceOptions = {}) {
-  const element = document.createElement('div');
-  element.className = 'autk-split-workspace';
-  if (options.columns) element.style.setProperty('--autk-split-columns', options.columns);
-  if (options.gapPx !== undefined) element.style.setProperty('--autk-workspace-gap', `${options.gapPx}px`);
-  if (options.fullViewport) element.setAttribute('data-full-viewport', 'true');
-
-  const mapColumn = document.createElement('section');
-  mapColumn.className = 'autk-split-column';
-
-  const monitorColumn = document.createElement('aside');
-  monitorColumn.className = 'autk-split-column';
-
-  element.append(mapColumn, monitorColumn);
-
-  return {
-    element,
-    mapColumn,
-    monitorColumn,
-    dispose() {
-      element.remove();
-    },
-  };
-}
-
-/** Options of `gridWorkspace()`. */
-export interface GridWorkspaceOptions<Area extends string> {
-  /**
-   * Named grid areas, one row string per grid row (standard CSS `grid-template-areas` syntax).
-   * Example: `['map scatter', 'map histogram']` creates `slots.map`, `slots.scatter`, and `slots.histogram`.
-   */
-  areas: readonly string[];
-  /** CSS `grid-template-columns` track list (e.g. `'1.2fr 1fr'` or `['1.2fr', '1fr']`). */
-  columns?: string | readonly string[];
-  /** CSS `grid-template-rows` track list (e.g. `'1fr 1fr'` or `['1fr', '1fr']`). */
-  rows?: string | readonly string[];
-  /** Gap between grid cells in pixels (default: `12`). */
-  gapPx?: number;
-  /** Size to the full viewport (`100vw × 100dvh`) instead of the host container (default: `false`). */
-  fullViewport?: boolean;
-  /** Optional explicit list of slot names for TypeScript autocomplete. */
-  slots?: readonly Area[];
-}
-
-/**
- * Declarative CSS Grid workspace with named, harmoniously stretched slots (`slots[name]`).
- * Every slot stretches to fill its grid area so cards align edge-to-edge without uneven bottom gaps.
- */
-export function gridWorkspace<const Area extends string = string>(options: GridWorkspaceOptions<Area>) {
-  const element = document.createElement('div');
-  element.className = 'autk-grid-workspace';
-  if (options.fullViewport) element.setAttribute('data-full-viewport', 'true');
-  if (options.gapPx !== undefined) element.style.setProperty('--autk-workspace-gap', `${options.gapPx}px`);
-
-  const cols = typeof options.columns === 'string' ? options.columns : options.columns?.join(' ');
-  const rows = typeof options.rows === 'string' ? options.rows : options.rows?.join(' ');
-  if (cols) element.style.setProperty('--autk-grid-columns', cols);
-  if (rows) element.style.setProperty('--autk-grid-rows', rows);
-  element.style.setProperty(
-    'grid-template-areas',
-    options.areas.map((row) => `"${row.trim()}"`).join(' '),
-  );
-
-  const names = new Set<string>(options.slots ?? []);
-  for (const row of options.areas) {
-    for (const token of row.trim().split(/\s+/)) {
-      if (token && token !== '.') names.add(token);
-    }
-  }
-
-  const slots = {} as Record<Area, HTMLDivElement>;
-  for (const name of names) {
-    const slot = document.createElement('div');
-    slot.className = 'autk-grid-slot';
-    slot.setAttribute('data-slot', name);
-    slot.style.setProperty('grid-area', name);
-    element.append(slot);
-    slots[name as Area] = slot;
-  }
-
-  return {
-    element,
-    slots,
-    dispose() {
-      element.remove();
-    },
-  };
-}
-
-/** Options of `panelCard()`. */
-export interface PanelCardOptions {
+/** Options of `modal()`. */
+export interface ModalOptions {
+  /** Dialog heading text. */
   title: string;
-  /** Optional muted subtitle or live count placed beside the title on the left (e.g. `"22 selected"`). */
+  /** Optional muted subtitle below or beside the title. */
   subtitle?: string;
-  /** Optional element placed on the right side of the card header. */
-  toolbar?: HTMLElement;
-  /** Remove inner body padding (ideal for full-bleed map canvases inside a card). */
-  flush?: boolean;
+  /** Initial open state (default: `false`). */
+  open?: boolean;
+  /** Max dialog width in pixels (default: `440`). */
+  widthPx?: number;
+  /** Close when clicking the dimmed backdrop (default: `true`). */
+  closeOnBackdrop?: boolean;
+  /** Close when pressing Escape (default: `true`). */
+  closeOnEscape?: boolean;
+  /** Called whenever open state changes. */
+  onOpenChange?: (open: boolean) => void;
 }
 
 /**
- * Solid-surface card for data-dense plots, maps, tables, or controls.
+ * Accessible modal dialog (`role="dialog"`, `aria-modal="true"`) with backdrop, Escape handling,
+ * focus restoration, and `body` / `footer` slots. Container-scoped to its positioned host element.
  */
-export function panelCard(options: PanelCardOptions) {
-  const element = document.createElement('section');
-  element.className = 'autk-panel-card';
+export function modal(options: ModalOptions) {
+  let open = options.open ?? false;
+  const closeOnBackdrop = options.closeOnBackdrop ?? true;
+  const closeOnEscape = options.closeOnEscape ?? true;
+  const titleId = `autk-modal-title-${++modalCounter}`;
+  let previouslyFocused: HTMLElement | null = null;
+
+  const element = document.createElement('div');
+  element.className = 'autk-modal-backdrop';
+  element.hidden = !open;
+
+  const dialog = document.createElement('div');
+  dialog.className = 'autk-modal';
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('aria-modal', 'true');
+  dialog.setAttribute('aria-labelledby', titleId);
+  if (options.widthPx !== undefined) dialog.style.setProperty('--autk-modal-width', `${options.widthPx}px`);
 
   const header = document.createElement('header');
-  header.className = 'autk-panel-card-header';
+  header.className = 'autk-modal-header';
 
   const titleGroup = document.createElement('div');
-  titleGroup.className = 'autk-panel-card-title-group';
+  titleGroup.className = 'autk-panel-title-group';
 
   const titleEl = document.createElement('h2');
-  titleEl.className = 'autk-panel-card-title';
+  titleEl.id = titleId;
+  titleEl.className = 'autk-panel-title';
   titleEl.textContent = options.title;
 
   const subtitleEl = document.createElement('span');
-  subtitleEl.className = 'autk-panel-card-subtitle';
+  subtitleEl.className = 'autk-panel-subtitle';
   subtitleEl.textContent = options.subtitle ?? '';
   subtitleEl.hidden = !options.subtitle;
 
   titleGroup.append(titleEl, subtitleEl);
-  header.append(titleGroup);
-  if (options.toolbar) header.append(options.toolbar);
+
+  const closeButton = document.createElement('button');
+  closeButton.type = 'button';
+  closeButton.className = 'autk-modal-close';
+  closeButton.setAttribute('aria-label', `Close ${options.title}`);
+  closeButton.textContent = '×';
+
+  header.append(titleGroup, closeButton);
 
   const body = document.createElement('div');
-  body.className = 'autk-panel-card-body';
-  if (options.flush) body.setAttribute('data-flush', 'true');
+  body.className = 'autk-modal-body';
 
-  element.append(header, body);
+  const footer = document.createElement('footer');
+  footer.className = 'autk-modal-footer';
+
+  dialog.append(header, body, footer);
+  element.append(dialog);
+
+  function setOpen(next: boolean) {
+    if (open === next) return;
+    open = next;
+    element.hidden = !open;
+    if (open) {
+      const active = document.activeElement as HTMLElement | null;
+      previouslyFocused = active && typeof active.focus === 'function' ? active : null;
+      closeButton.focus();
+    } else if (previouslyFocused && previouslyFocused.isConnected) {
+      previouslyFocused.focus();
+      previouslyFocused = null;
+    }
+    options.onOpenChange?.(open);
+  }
+
+  const events = new AbortController();
+  closeButton.addEventListener('click', () => setOpen(false), { signal: events.signal });
+  if (closeOnBackdrop) {
+    element.addEventListener(
+      'click',
+      (event) => {
+        if (event.target === element) setOpen(false);
+      },
+      { signal: events.signal },
+    );
+  }
+  if (closeOnEscape) {
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        if (open && event.key === 'Escape') {
+          event.stopPropagation();
+          setOpen(false);
+        }
+      },
+      { signal: events.signal },
+    );
+  }
+
+  return {
+    element,
+    dialog,
+    header,
+    body,
+    footer,
+    closeButton,
+    isOpen: () => open,
+    setOpen,
+    setTitle(title: string) {
+      titleEl.textContent = title;
+      closeButton.setAttribute('aria-label', `Close ${title}`);
+    },
+    dispose() {
+      events.abort();
+      element.remove();
+    },
+  };
+}
+
+/** Placement of `popover()` relative to its anchor element. */
+export type PopoverPlacement = 'bottom-start' | 'bottom-end' | 'top-start' | 'top-end';
+
+/** Options of `popover()`. */
+export interface PopoverOptions {
+  /** Trigger element the popover is anchored to. */
+  anchor: HTMLElement;
+  /** Optional header title inside the popover. */
+  title?: string;
+  /** Preferred side and alignment relative to `anchor` (default: `'bottom-end'`). */
+  placement?: PopoverPlacement;
+  /** Initial open state (default: `false`). */
+  open?: boolean;
+  /** Popover width in pixels (default: `280`). */
+  widthPx?: number;
+  /** Gap in pixels between anchor and popover (default: `8`). */
+  offsetPx?: number;
+  /** Close on outside pointer click (default: `true`). */
+  closeOnOutsideClick?: boolean;
+  /** Close when pressing Escape (default: `true`). */
+  closeOnEscape?: boolean;
+  /** Called whenever open state changes. */
+  onOpenChange?: (open: boolean) => void;
+}
+
+/**
+ * Anchored frosted-glass popover positioned relative to a trigger element.
+ * Manages `aria-expanded` on the anchor, outside-click dismissal, and Escape closing.
+ */
+export function popover(options: PopoverOptions) {
+  let open = options.open ?? false;
+  const placement = options.placement ?? 'bottom-end';
+  const offsetPx = options.offsetPx ?? 8;
+  const closeOnOutsideClick = options.closeOnOutsideClick ?? true;
+  const closeOnEscape = options.closeOnEscape ?? true;
+
+  const element = document.createElement('div');
+  element.className = 'autk-popover';
+  element.setAttribute('role', 'dialog');
+  element.hidden = !open;
+  if (options.widthPx !== undefined) element.style.setProperty('--autk-popover-width', `${options.widthPx}px`);
+
+  let header: HTMLElement | null = null;
+  if (options.title) {
+    header = document.createElement('header');
+    header.className = 'autk-popover-header';
+    const titleEl = document.createElement('h3');
+    titleEl.className = 'autk-popover-title';
+    titleEl.textContent = options.title;
+    header.append(titleEl);
+    element.append(header);
+  }
+
+  const body = document.createElement('div');
+  body.className = 'autk-popover-body';
+  element.append(body);
+
+  options.anchor.setAttribute('aria-haspopup', 'dialog');
+  options.anchor.setAttribute('aria-expanded', String(open));
+
+  function reposition() {
+    if (!open || !element.isConnected || !options.anchor.isConnected) return;
+    const host = (element.offsetParent as HTMLElement | null) ?? document.documentElement;
+    const hostRect = host.getBoundingClientRect();
+    const anchorRect = options.anchor.getBoundingClientRect();
+    const popWidth = element.offsetWidth || options.widthPx || 280;
+    const popHeight = element.offsetHeight || 0;
+
+    const isTop = placement.startsWith('top');
+    const isEnd = placement.endsWith('end');
+
+    const rawTop = isTop
+      ? anchorRect.top - hostRect.top - popHeight - offsetPx
+      : anchorRect.bottom - hostRect.top + offsetPx;
+    const rawLeft = isEnd
+      ? anchorRect.right - hostRect.left - popWidth
+      : anchorRect.left - hostRect.left;
+
+    const maxLeft = Math.max(8, hostRect.width - popWidth - 8);
+    element.style.top = `${Math.max(8, Math.round(rawTop))}px`;
+    element.style.left = `${Math.max(8, Math.min(maxLeft, Math.round(rawLeft)))}px`;
+  }
+
+  function setOpen(next: boolean) {
+    if (open === next) return;
+    open = next;
+    element.hidden = !open;
+    options.anchor.setAttribute('aria-expanded', String(open));
+    if (open) reposition();
+    options.onOpenChange?.(open);
+  }
+
+  const events = new AbortController();
+  if (closeOnOutsideClick) {
+    document.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (!open) return;
+        const target = event.target as Node | null;
+        if (target && (element.contains(target) || options.anchor.contains(target))) return;
+        setOpen(false);
+      },
+      { signal: events.signal },
+    );
+  }
+  if (closeOnEscape) {
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        if (open && event.key === 'Escape') {
+          event.stopPropagation();
+          setOpen(false);
+          options.anchor.focus();
+        }
+      },
+      { signal: events.signal },
+    );
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', reposition, { signal: events.signal });
+  }
 
   return {
     element,
     header,
     body,
-    setTitle(title: string) {
-      titleEl.textContent = title;
+    isOpen: () => open,
+    setOpen,
+    toggle() {
+      setOpen(!open);
     },
-    setSubtitle(subtitle: string) {
-      subtitleEl.textContent = subtitle;
-      subtitleEl.hidden = !subtitle;
-    },
+    reposition,
     dispose() {
+      events.abort();
+      options.anchor.removeAttribute('aria-expanded');
+      options.anchor.removeAttribute('aria-haspopup');
       element.remove();
     },
   };
 }
+
+// ─── Data Summary ───────────────────────────────────────────────────────────
 
 /** One metric tile in `kpiGrid()`. */
 export interface KpiTile {

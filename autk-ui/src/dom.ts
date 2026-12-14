@@ -1,4 +1,4 @@
-// Autark UI DOM controls, feedback primitives, and container-scoped layout shells.
+// Autark UI DOM layouts, panels, feedback, and state-bound controls.
 export {
   rangeSlider,
   segmented,
@@ -18,16 +18,22 @@ export {
   type ProgressBannerOptions,
 } from './feedback';
 export {
+  bar,
   drawer,
-  floatingChrome,
-  gridWorkspace,
+  floatingLayout,
+  gridLayout,
   kpiGrid,
-  panelCard,
-  splitWorkspace,
+  modal,
+  panel,
+  popover,
+  type BarOptions,
   type DrawerOptions,
-  type FloatingChromeOptions,
-  type GridWorkspaceOptions,
+  type FloatingLayoutOptions,
+  type FloatingSlots,
+  type GridLayoutOptions,
   type KpiTile,
-  type PanelCardOptions,
-  type SplitWorkspaceOptions,
+  type ModalOptions,
+  type PanelOptions,
+  type PopoverOptions,
+  type PopoverPlacement,
 } from './layout';

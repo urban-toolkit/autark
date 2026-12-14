@@ -8,7 +8,9 @@ async function main(): Promise<void> {
         if (!canvas) throw new Error('Canvas not found.');
         const app = new ShadowsApp();
         await app.init({ canvas, onProgress: setLoadingState });
-        initUi(app);
+        const ui = initUi(app);
+        setLoadingState('Computing initial shadows…', 'Summer solstice · 4 hours');
+        await ui.runInitialShadow((text) => setLoadingState('Computing initial shadows…', text));
         hideLoading();
     } catch (error) {
         console.error(error);

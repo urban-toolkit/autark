@@ -1,25 +1,27 @@
 @import './tokens.css';
 
-/* ─── Base Controls (low specificity via :where so variants always win) ─────── */
-:where(.autk-ui-root, .autk-chrome, .autk-split-workspace, .autk-drawer, .autk-panel-card) {
+/* ─── Base Controls ─────────────────────────────────────────────────────────── */
+:where(.autk-ui-root, .autk-floating-layout, .autk-grid-layout, .autk-bar, .autk-panel, .autk-drawer, .autk-modal, .autk-popover) {
   font-family: var(--autk-font-sans);
   font-size: var(--autk-text-sm);
   color: var(--autk-ink);
   box-sizing: border-box;
 }
 
-:where(.autk-ui-root, .autk-chrome, .autk-split-workspace, .autk-drawer, .autk-panel-card) *,
-:where(.autk-ui-root, .autk-chrome, .autk-split-workspace, .autk-drawer, .autk-panel-card) *::before,
-:where(.autk-ui-root, .autk-chrome, .autk-split-workspace, .autk-drawer, .autk-panel-card) *::after {
+:where(.autk-ui-root, .autk-floating-layout, .autk-grid-layout, .autk-bar, .autk-panel, .autk-drawer, .autk-modal, .autk-popover) *,
+:where(.autk-ui-root, .autk-floating-layout, .autk-grid-layout, .autk-bar, .autk-panel, .autk-drawer, .autk-modal, .autk-popover) *::before,
+:where(.autk-ui-root, .autk-floating-layout, .autk-grid-layout, .autk-bar, .autk-panel, .autk-drawer, .autk-modal, .autk-popover) *::after {
   box-sizing: border-box;
 }
 
-:where(.autk-btn) {
+.autk-btn,
+:is(.autk-ui-root, .autk-floating-layout, .autk-grid-layout, .autk-bar, .autk-panel, .autk-drawer, .autk-modal, .autk-popover) button.autk-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 36px;
+  min-height: 0;
+  height: 32px;
   padding: 0 12px;
   font: 500 var(--autk-text-sm)/1 var(--autk-font-sans);
   background: var(--autk-surface);
@@ -27,41 +29,68 @@
   border: 1px solid var(--autk-border-strong);
   border-radius: var(--autk-radius-control);
   cursor: pointer;
-  transition: background 0.14s var(--autk-ease), border-color 0.14s var(--autk-ease);
+  white-space: nowrap;
+  transition: background 0.14s var(--autk-ease), border-color 0.14s var(--autk-ease), color 0.14s var(--autk-ease);
 }
 
-:where(.autk-btn):hover:not(:disabled) {
+.autk-btn:hover:not(:disabled),
+:is(.autk-ui-root, .autk-floating-layout, .autk-grid-layout, .autk-bar, .autk-panel, .autk-drawer, .autk-modal, .autk-popover) button.autk-btn:hover:not(:disabled) {
   background: var(--autk-surface-hover);
+  color: var(--autk-ink);
+  border-color: var(--autk-border-strong);
 }
 
-:where(.autk-btn):disabled {
+.autk-btn:active:not(:disabled),
+.autk-btn[aria-expanded='true'],
+.autk-btn[aria-pressed='true'],
+:is(.autk-ui-root, .autk-floating-layout, .autk-grid-layout, .autk-bar, .autk-panel, .autk-drawer, .autk-modal, .autk-popover) button.autk-btn:active:not(:disabled),
+:is(.autk-ui-root, .autk-floating-layout, .autk-grid-layout, .autk-bar, .autk-panel, .autk-drawer, .autk-modal, .autk-popover) button.autk-btn[aria-expanded='true'],
+:is(.autk-ui-root, .autk-floating-layout, .autk-grid-layout, .autk-bar, .autk-panel, .autk-drawer, .autk-modal, .autk-popover) button.autk-btn[aria-pressed='true'] {
+  background: var(--autk-accent-soft);
+  color: var(--autk-accent);
+  border-color: rgba(29, 78, 216, 0.35);
+}
+
+.autk-btn:disabled,
+:is(.autk-ui-root, .autk-floating-layout, .autk-grid-layout, .autk-bar, .autk-panel, .autk-drawer, .autk-modal, .autk-popover) button.autk-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
-.autk-btn-primary {
-  height: 38px;
+.autk-btn.autk-btn-primary,
+:is(.autk-ui-root, .autk-floating-layout, .autk-grid-layout, .autk-bar, .autk-panel, .autk-drawer, .autk-modal, .autk-popover) button.autk-btn.autk-btn-primary {
   font-weight: 600;
-  background: var(--autk-accent);
-  color: #ffffff;
-  border: 1px solid transparent;
-  border-radius: var(--autk-radius-pill);
+  background: var(--autk-accent-soft);
+  color: var(--autk-accent);
+  border: 1px solid rgba(29, 78, 216, 0.30);
 }
 
-.autk-btn-primary:hover:not(:disabled) {
-  background: var(--autk-accent-hover);
-  color: #ffffff;
+.autk-btn.autk-btn-primary:hover:not(:disabled),
+:is(.autk-ui-root, .autk-floating-layout, .autk-grid-layout, .autk-bar, .autk-panel, .autk-drawer, .autk-modal, .autk-popover) button.autk-btn.autk-btn-primary:hover:not(:disabled) {
+  background: rgba(29, 78, 216, 0.16);
+  color: var(--autk-accent-hover);
+  border-color: rgba(29, 78, 216, 0.45);
 }
 
-.autk-btn-danger {
+.autk-btn.autk-btn-primary:active:not(:disabled),
+:is(.autk-ui-root, .autk-floating-layout, .autk-grid-layout, .autk-bar, .autk-panel, .autk-drawer, .autk-modal, .autk-popover) button.autk-btn.autk-btn-primary:active:not(:disabled) {
+  background: rgba(29, 78, 216, 0.22);
+  color: var(--autk-accent-hover);
+  border-color: var(--autk-accent);
+}
+
+.autk-btn.autk-btn-danger,
+:is(.autk-ui-root, .autk-floating-layout, .autk-grid-layout, .autk-bar, .autk-panel, .autk-drawer, .autk-modal, .autk-popover) button.autk-btn.autk-btn-danger {
   background: var(--autk-surface);
   color: var(--autk-loss);
   border: 1px solid rgba(220, 38, 38, 0.35);
 }
 
-.autk-btn-danger:hover:not(:disabled) {
+.autk-btn.autk-btn-danger:hover:not(:disabled),
+:is(.autk-ui-root, .autk-floating-layout, .autk-grid-layout, .autk-bar, .autk-panel, .autk-drawer, .autk-modal, .autk-popover) button.autk-btn.autk-btn-danger:hover:not(:disabled) {
   background: var(--autk-loss-soft);
   color: var(--autk-loss);
+  border-color: rgba(220, 38, 38, 0.50);
 }
 
 /* ─── Segmented & Toggle Button Groups ──────────────────────────────────────── */
@@ -128,8 +157,9 @@
 }
 
 button[aria-pressed='true'] .autk-step-badge {
-  background: var(--autk-accent);
-  color: #ffffff;
+  background: var(--autk-accent-soft);
+  color: var(--autk-accent);
+  border: 1px solid rgba(29, 78, 216, 0.30);
 }
 
 /* ─── Tabs ──────────────────────────────────────────────────────────────────── */
@@ -305,10 +335,12 @@ button[aria-pressed='true'] .autk-step-badge {
   max-width: min(40rem, calc(100% - 2rem));
   padding: 7px 14px;
   font-size: var(--autk-text-xs);
+  font-weight: 500;
   line-height: 1.35;
-  color: #ffffff;
-  background: rgba(15, 23, 42, 0.90);
-  backdrop-filter: blur(12px);
+  color: var(--autk-ink);
+  background: var(--autk-glass-strong);
+  backdrop-filter: var(--autk-blur);
+  border: 1px solid var(--autk-border-strong);
   border-radius: var(--autk-radius-pill);
   box-shadow: var(--autk-shadow-float);
 }
@@ -373,8 +405,8 @@ button[aria-pressed='true'] .autk-step-badge {
   display: none;
 }
 
-/* ─── Map-First Floating Chrome (Container-Scoped by Default) ───────────────── */
-.autk-chrome {
+/* ─── Floating Layout (Container-Scoped by Default) ─────────────────────────── */
+.autk-floating-layout {
   position: relative;
   width: 100%;
   height: 100%;
@@ -382,32 +414,79 @@ button[aria-pressed='true'] .autk-step-badge {
   background: var(--autk-canvas-bg);
 }
 
-.autk-chrome[data-full-viewport='true'] {
+.autk-floating-layout[data-full-viewport='true'] {
   width: 100vw;
   height: 100dvh;
 }
 
-.autk-chrome-stage {
+.autk-floating-stage {
   position: absolute;
   inset: 0;
 }
 
-.autk-chrome-top-left {
+.autk-floating-slot {
   position: absolute;
-  top: 10px;
-  left: var(--autk-brand-offset-left, 10px);
   z-index: 20;
   display: flex;
-  align-items: center;
   gap: 8px;
+  pointer-events: none;
 }
 
-.autk-brand-pill {
+.autk-floating-slot > * {
+  pointer-events: auto;
+}
+
+.autk-slot-top-left {
+  top: 10px;
+  left: var(--autk-top-left-offset, 12px);
+  align-items: center;
+}
+
+.autk-floating-layout:has(.autk-floating-stage [id^='autkMapMenuIcon']) .autk-slot-top-left {
+  left: var(--autk-top-left-offset, 58px);
+}
+
+.autk-slot-top-center {
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  flex-direction: column;
+  align-items: center;
+}
+
+.autk-slot-top-right {
+  top: 10px;
+  right: 12px;
+  align-items: center;
+}
+
+.autk-slot-bottom-left {
+  bottom: 14px;
+  left: 12px;
+  align-items: flex-end;
+}
+
+.autk-slot-bottom-center {
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  align-items: center;
+}
+
+.autk-slot-bottom-right {
+  bottom: var(--autk-bottom-right-offset, 12px);
+  right: 12px;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+/* ─── Bar Panel (Brand Pill, Toolbar, Dock) ─────────────────────────────────── */
+.autk-bar {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 40px;
-  padding: 0 14px;
+  min-height: 40px;
+  padding: 4px 10px;
   background: var(--autk-glass);
   backdrop-filter: var(--autk-blur);
   border: 1px solid var(--autk-border);
@@ -415,8 +494,21 @@ button[aria-pressed='true'] .autk-step-badge {
   box-shadow: var(--autk-shadow-float);
 }
 
-.autk-brand-pill:has(.autk-brand-badge) {
+.autk-bar[data-brand='true'] {
+  height: 40px;
+  padding: 0 14px;
+}
+
+.autk-bar[data-brand='true']:has(.autk-brand-badge) {
   padding: 0 16px 0 6px;
+}
+
+.autk-bar-sep {
+  display: inline-block;
+  width: 1px;
+  height: 20px;
+  background: var(--autk-border-strong);
+  flex: 0 0 auto;
 }
 
 .autk-brand-badge {
@@ -439,34 +531,6 @@ button[aria-pressed='true'] .autk-step-badge {
   letter-spacing: -0.015em;
   color: var(--autk-ink);
   white-space: nowrap;
-}
-
-.autk-chrome-top-center {
-  position: absolute;
-  top: 10px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 20;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  pointer-events: none;
-}
-
-.autk-chrome-top-center > * {
-  pointer-events: auto;
-}
-
-.autk-chrome-bottom-dock {
-  position: absolute;
-  bottom: 14px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 /* ─── Slide-In Drawer ───────────────────────────────────────────────────────── */
@@ -523,7 +587,8 @@ button[aria-pressed='true'] .autk-step-badge {
   color: var(--autk-ink);
 }
 
-.autk-drawer-header > .autk-drawer-close {
+.autk-drawer-header > .autk-drawer-close,
+.autk-modal-header > .autk-modal-close {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -540,7 +605,8 @@ button[aria-pressed='true'] .autk-step-badge {
   cursor: pointer;
 }
 
-.autk-drawer-header > .autk-drawer-close:hover {
+.autk-drawer-header > .autk-drawer-close:hover,
+.autk-modal-header > .autk-modal-close:hover {
   background: var(--autk-surface-hover);
   color: var(--autk-ink);
 }
@@ -553,36 +619,23 @@ button[aria-pressed='true'] .autk-step-badge {
   gap: 12px;
 }
 
-/* ─── Split / Grid Workspace & Panel Card ───────────────────────────────────── */
-.autk-split-workspace {
-  display: grid;
-  grid-template-columns: var(--autk-split-columns, minmax(0, 1.15fr) minmax(360px, 1fr));
-  grid-template-rows: minmax(0, 1fr);
-  gap: var(--autk-workspace-gap, 12px);
-  width: 100%;
-  height: 100%;
-  padding: 12px;
-  background: var(--autk-canvas-bg);
-}
-
-.autk-grid-workspace {
+/* ─── Grid Layout & Panel ───────────────────────────────────────────────────── */
+.autk-grid-layout {
   display: grid;
   grid-template-columns: var(--autk-grid-columns, minmax(0, 1fr));
   grid-template-rows: var(--autk-grid-rows, minmax(0, 1fr));
-  gap: var(--autk-workspace-gap, 12px);
+  gap: var(--autk-layout-gap, 12px);
   width: 100%;
   height: 100%;
   padding: 12px;
   background: var(--autk-canvas-bg);
 }
 
-.autk-split-workspace[data-full-viewport='true'],
-.autk-grid-workspace[data-full-viewport='true'] {
+.autk-grid-layout[data-full-viewport='true'] {
   width: 100vw;
   height: 100dvh;
 }
 
-.autk-split-column,
 .autk-grid-slot {
   display: flex;
   flex-direction: column;
@@ -591,7 +644,7 @@ button[aria-pressed='true'] .autk-step-badge {
   min-height: 0;
 }
 
-.autk-panel-card {
+.autk-panel {
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -604,7 +657,14 @@ button[aria-pressed='true'] .autk-step-badge {
   overflow: hidden;
 }
 
-.autk-panel-card-header {
+.autk-panel[data-floating='true'] {
+  flex: 0 0 auto;
+  background: var(--autk-glass);
+  backdrop-filter: var(--autk-blur);
+  box-shadow: var(--autk-shadow-float);
+}
+
+.autk-panel-header {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -614,27 +674,27 @@ button[aria-pressed='true'] .autk-step-badge {
   border-bottom: 1px solid var(--autk-border);
 }
 
-.autk-panel-card-title-group {
+.autk-panel-title-group {
   display: flex;
   align-items: baseline;
   gap: 8px;
   min-width: 0;
 }
 
-.autk-panel-card-title {
+.autk-panel-title {
   margin: 0;
   font-size: var(--autk-text-md);
   font-weight: 600;
   color: var(--autk-ink);
 }
 
-.autk-panel-card-subtitle {
+.autk-panel-subtitle {
   font-size: var(--autk-text-xs);
   font-variant-numeric: tabular-nums;
   color: var(--autk-ink-muted);
 }
 
-.autk-panel-card-body {
+.autk-panel-body {
   flex: 1;
   min-height: 0;
   display: flex;
@@ -643,9 +703,106 @@ button[aria-pressed='true'] .autk-step-badge {
   overflow-y: auto;
 }
 
-.autk-panel-card-body[data-flush='true'] {
+.autk-panel-body[data-flush='true'] {
   padding: 0;
   overflow: hidden;
+}
+
+/* ─── Modal Dialog & Anchored Popover ───────────────────────────────────────── */
+.autk-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.36);
+  backdrop-filter: blur(4px);
+}
+
+.autk-modal-backdrop[hidden] {
+  display: none;
+}
+
+.autk-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(var(--autk-modal-width, 440px), 100%);
+  max-height: calc(100% - 24px);
+  background: var(--autk-surface);
+  border: 1px solid var(--autk-border);
+  border-radius: var(--autk-radius-card);
+  box-shadow: var(--autk-shadow-float);
+  overflow: hidden;
+}
+
+.autk-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--autk-border);
+}
+
+.autk-modal-body {
+  padding: 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: var(--autk-text-sm);
+  color: var(--autk-ink-secondary);
+}
+
+.autk-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--autk-border);
+  background: var(--autk-surface-subtle);
+}
+
+.autk-modal-footer:empty {
+  display: none;
+}
+
+.autk-popover {
+  position: absolute;
+  z-index: 45;
+  width: min(var(--autk-popover-width, 280px), calc(100% - 16px));
+  background: var(--autk-glass-strong);
+  backdrop-filter: var(--autk-blur);
+  border: 1px solid var(--autk-border);
+  border-radius: var(--autk-radius-card);
+  box-shadow: var(--autk-shadow-float);
+  overflow: hidden;
+}
+
+.autk-popover[hidden] {
+  display: none;
+}
+
+.autk-popover-header {
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid var(--autk-border);
+}
+
+.autk-popover-title {
+  margin: 0;
+  font-size: var(--autk-text-sm);
+  font-weight: 600;
+  color: var(--autk-ink);
+}
+
+.autk-popover-body {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 /* ─── KPI Grid ──────────────────────────────────────────────────────────────── */

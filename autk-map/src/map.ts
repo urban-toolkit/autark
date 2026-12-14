@@ -55,7 +55,7 @@ import {
 } from '@urban-toolkit/autk-core';
 
 import type { ColorRGB, ElevationValidationStats, LonLat } from '@urban-toolkit/autk-core';
-import { MapEvent, type MapEventRecord } from './types-events';
+import { MapEvent, type CameraPhase, type MapEventRecord } from './types-events';
 
 import {
     LayerData,
@@ -280,6 +280,19 @@ export class AutkMap {
         this._camera.resetCamera([0, 1, 0], target, [target[0], target[1], view.distance], view.far, view.near);
         if (projection !== undefined) this._camera.setProjection(projection);
         this.requestRender();
+    }
+
+    /** @internal Emits a typed camera lifecycle event (`start` | `move` | `end`). */
+    emitCameraEvent(phase: CameraPhase, source: 'pointer' | 'api'): void {
+        const up = this._camera.getUp();
+        this.events.emit(MapEvent.CAMERA, {
+            eye: this._camera.getEye(),
+            lookAt: this._camera.getLookAt(),
+            up: [up[0], up[1], up[2]],
+            projection: this._camera.getProjection(),
+            phase,
+            source,
+        });
     }
 
     /** View and projection camera. */
@@ -1611,9 +1624,16 @@ export class AutkMap {
             }
             needsLayerList = true;
         }
+        const prevSkip = Boolean(layer.layerRenderInfo.isSkip);
         if (this.tracksHover && (nextInfo.isSkip !== undefined || nextInfo.isClick !== undefined)) this.resetHover();
         layer.updateLayerRenderInfo(nextInfo);
 
+        if ('isSkip' in nextInfo && Boolean(layer.layerRenderInfo.isSkip) !== prevSkip) {
+            this.events.emit(MapEvent.LAYER_VISIBILITY, {
+                layerId: id,
+                visible: !layer.layerRenderInfo.isSkip,
+            });
+        }
         if (needsLegend) { this._ui.refreshLegend(layer); }
         if (needsLayerList) { this._ui.refreshLayerList(); }
         if ('isSkip' in nextInfo && layer.layerInfo.typeLayer === 'tiles') { this.refreshAttribution(); }
