@@ -21,6 +21,7 @@ export default defineConfig({
       '@urban-toolkit/autk-db',
       '@urban-toolkit/autk-plot',
       '@urban-toolkit/autk-compute',
+      '@urban-toolkit/autk-ui',
     ]),
   ],
   optimizeDeps: {
@@ -33,6 +34,7 @@ export default defineConfig({
       '@urban-toolkit/autk-db',
       '@urban-toolkit/autk-plot',
       '@urban-toolkit/autk-compute',
+      '@urban-toolkit/autk-ui',
     ],
   },
 

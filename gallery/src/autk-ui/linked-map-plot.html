@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Autark — Link a map and a plot without echo loops</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="./ui-gallery.css" />
+</head>
+
+<body class="gallery-example gallery-chart">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/introduction.html">Guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">App state &amp; UI</p>
+            <h1 id="example-title">Link a map and a plot without echo loops</h1>
+            <p class="description">Use linked() as a single shared channel for selection and hover between AutkMap and AutkPlot — each view publishes its own changes and never echoes back to itself.</p>
+        </section>
+        <div id="app" class="example-workspace chart-workspace ui-compact-workspace">
+            <section class="map-panel" aria-label="Map area">
+                <div class="panel-header"><h2>Linked map</h2><p id="map-status" class="map-status" role="status" data-example-status>Loading map…</p></div>
+                <div class="map-stage" aria-busy="true"><canvas aria-label="Linked Manhattan map"></canvas></div>
+                <div class="panel-footer"><span>Double-click to select · Hover to highlight</span></div>
+            </section>
+            <aside id="plot" class="details-panel" aria-labelledby="plot-title">
+                <div class="panel-header"><h2 id="plot-title">Linked scatterplot — Area vs. Perimeter</h2></div>
+                <div id="plotBody"></div>
+                <div class="data-note ui-btn-row" style="padding: 12px 16px;">
+                    <button id="clearSelection" type="button" class="autk-btn">Clear selection</button>
+                    <span id="selectionStatus" class="ui-demo-label" style="margin: 0;">0 selected</span>
+                </div>
+            </aside>
+        </div>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+</body>
+<script type="module" src="/src/autk-ui/linked-map-plot.ts"></script>
+
+</html>

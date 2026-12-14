@@ -22,6 +22,7 @@
     "@urban-toolkit/autk-db": "5.0.0",
     "@urban-toolkit/autk-map": "5.0.0",
     "@urban-toolkit/autk-plot": "5.0.0",
+    "@urban-toolkit/autk-ui": "5.0.0",
     "d3-dsv": "^3.0.1",
     "highlight.js": "^11.12.0"
   }

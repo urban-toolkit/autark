@@ -14,7 +14,7 @@ export async function testBrowserPackages(root, consumer, manifest) {
   const entry = resolve(consumer, 'browser-check.js');
   const imports = manifest.packages.map(pkg => `import * as ${browserGlobals[pkg.name]} from '${pkg.name}';`).join('\n');
   writeFileSync(entry, `${imports}\nimport { checkPackages } from ${JSON.stringify(resolve(root, '.github/scripts/package-browser-check.js'))};
-    window.runPackageChecks = () => checkPackages({ core: autkCore, map: autkMap, db: autkDb, plot: autkPlot, compute: autkCompute, umbrella: autk });`);
+    window.runPackageChecks = () => checkPackages({ core: autkCore, map: autkMap, db: autkDb, plot: autkPlot, compute: autkCompute, ui: autkUi, umbrella: autk });`);
   await build({ root: consumer, configFile: false, logLevel: 'error', build: { outDir: resolve(consumer, 'esm'),
     rolldownOptions: { input: entry, output: { entryFileNames: 'check.js', strictExecutionOrder: true,
       codeSplitting: { groups: [{ name: 'vendor', test: /[\\/]node_modules[\\/]/, maxSize: 350_000 }] } } } } });

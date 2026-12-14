@@ -1,0 +1,106 @@
+.gallery-example #app.example-workspace.ui-full-workspace {
+  display: block;
+  padding: 0;
+}
+
+.gallery-example #app.ui-compact-workspace .map-stage {
+  height: 480px;
+  min-height: 480px;
+}
+
+.gallery-example #app.ui-compact-workspace #plotBody {
+  padding: 12px 16px;
+}
+
+.ui-demo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+  padding: 16px;
+}
+
+.ui-demo-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ui-demo-label {
+  font-size: var(--autk-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--autk-ink-muted);
+  margin: 0 0 6px;
+}
+
+.ui-code-box {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--autk-border);
+  border-radius: var(--autk-radius-control);
+  background: var(--autk-surface-subtle);
+  font: 12.5px/1.5 var(--autk-font-mono);
+  color: var(--autk-ink);
+  overflow-x: auto;
+  word-break: break-all;
+}
+
+.ui-log-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font: 12.5px/1.4 var(--autk-font-mono);
+  color: var(--autk-ink-secondary);
+}
+
+.ui-log-list li {
+  padding: 6px 8px;
+  border-radius: var(--autk-radius-sm);
+  background: var(--autk-surface-subtle);
+  border: 1px solid var(--autk-border);
+}
+
+.ui-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.ui-shell-frame {
+  position: relative;
+  height: 480px;
+  border: 1px solid var(--autk-border-strong);
+  border-radius: var(--autk-radius-card);
+  overflow: hidden;
+  background: var(--autk-canvas-bg);
+}
+
+.ui-mock-map {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 30% 35%, rgba(29, 78, 216, 0.14), transparent 45%),
+    radial-gradient(circle at 72% 65%, rgba(2, 132, 199, 0.12), transparent 45%),
+    linear-gradient(135deg, #e2e8f0 0%, #f1f5f9 100%);
+  color: var(--autk-ink-secondary);
+  font-size: var(--autk-text-sm);
+  font-weight: 500;
+}
+
+.ui-plots-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.ui-plot-host {
+  min-height: 280px;
+  width: 100%;
+}

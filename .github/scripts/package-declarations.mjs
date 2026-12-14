@@ -12,7 +12,7 @@ export function writePackageDeclarations(emittedFiles) {
   }
   const manifest = JSON.parse(readFileSync(resolve('package.json'), 'utf8'));
   for (const entry of Object.keys(manifest.exports)) {
-    if (entry === './umd') continue;
+    if (entry === './umd' || entry.endsWith('.css')) continue;
     const name = entry === '.' ? 'index' : entry.slice(2);
     writeFileSync(resolve('dist', `${name}.d.ts`), `export * from './${name}.cjs';\n`);
   }

@@ -20,7 +20,7 @@ import { PlotStyle } from './plot-style';
 import { PlotEvent } from './types-events';
 import { PlotBaseData } from './plot-base-data';
 
-import type { BrushExtent, PlotEventData } from './types-events';
+import type { BrushExtent, BrushPhase, PlotEventData, PlotEventSource } from './types-events';
 import type { FeatureShare, MarkContribution, ProvenanceId, ProvenancePath, SelectionShares } from './types-provenance';
 import { markId } from './provenance';
 import { renderProvenancePathView } from './provenance/path-view';
@@ -733,7 +733,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
             plot._selectedFeatureIds = new Set();
             plot._selectionOrigin = null;
             plot.renderSelection();
-            plot.events.emit(PlotEvent.CLICK, { selection: [] });
+            plot.events.emit(PlotEvent.CLICK, { selection: [], source: 'pointer' });
         });
 
         // A brush overlay sits above the marks, so marks never receive pointer events there.
@@ -768,7 +768,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
         this.syncSelectedFeaturesFromMarks();
         this._selectionOrigin = this._selectedFeatureIds.size > 0 ? 'local' : null;
         this.renderSelection();
-        this.events.emit(PlotEvent.CLICK, this.selectionEventData());
+        this.events.emit(PlotEvent.CLICK, { ...this.selectionEventData(), source: 'pointer' });
     }
 
     /** Whether the plot binds any rectangular brush. */
@@ -829,14 +829,14 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
             this._hoveredMark = null;
             this.paintHover();
             // A hover from another view stays until that view clears it.
-            if (this._hoverFeatureIds.size === 0) this.events.emit(PlotEvent.HOVER, { selection: [], datum: null });
+            if (this._hoverFeatureIds.size === 0) this.events.emit(PlotEvent.HOVER, { selection: [], datum: null, source: 'pointer' });
             return;
         }
         if (this._hoveredMark === node) return;
         this._hoveredMark = node;
         this.paintHover();
         const row = datum as AutkDatum;
-        this.events.emit(PlotEvent.HOVER, { selection: [...(row.autkIds ?? [])], datum: row });
+        this.events.emit(PlotEvent.HOVER, { selection: [...(row.autkIds ?? [])], datum: row, source: 'pointer' });
     }
 
     /**
@@ -901,6 +901,8 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
                     .extent([[0, 0], [plot._width - plot._margins.left - plot._margins.right, plot._height - plot._margins.top - plot._margins.bottom]])
                     .on('start brush end', function (event: any) {
                         if (plot._suppressBrushEvents) return;
+                        const phase = event.type as BrushPhase;
+                        const source: PlotEventSource = event.sourceEvent ? 'pointer' : 'api';
                         if (event.selection) {
                             const [x0, y0] = event.selection[0];
                             const [x1, y1] = event.selection[1];
@@ -908,10 +910,10 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
                             plot.resolveSelectionFromRects(plot._activeBrushes);
                             plot.renderSelection();
                             const extent = plot.brushExtent({ x: [x0, x1], y: [y0, y1] }, dim || undefined);
-                            plot.events.emit(PlotEvent.BRUSH, { ...plot.selectionEventData(), extent });
+                            plot.events.emit(PlotEvent.BRUSH, { ...plot.selectionEventData(), extent, phase, source });
                         } else {
                             plot._activeBrushes.delete(brushKey);
-                            plot.commitBrushSelection(PlotEvent.BRUSH, plot._activeBrushes);
+                            plot.commitBrushSelection(PlotEvent.BRUSH, plot._activeBrushes, phase, source);
                         }
                     });
                 plot._brushBehaviors.set(brushKey, brush);
@@ -941,6 +943,8 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
                     .extent(extent)
                     .on('start brush end', function (event: any) {
                         if (plot._suppressBrushEvents) return;
+                        const phase = event.type as BrushPhase;
+                        const source: PlotEventSource = event.sourceEvent ? 'pointer' : 'api';
                         if (event.selection) {
                             const x0 = event.selection[0];
                             const y0 = -10;
@@ -951,10 +955,10 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
                             plot.resolveSelectionFromRects(plot._activeBrushes);
                             plot.renderSelection();
                             const extent = plot.brushExtent({ x: [x0, x1] }, dim || undefined);
-                            plot.events.emit(PlotEvent.BRUSH_X, { ...plot.selectionEventData(), extent });
+                            plot.events.emit(PlotEvent.BRUSH_X, { ...plot.selectionEventData(), extent, phase, source });
                         } else {
                             plot._activeBrushes.delete(brushKey);
-                            plot.commitBrushSelection(PlotEvent.BRUSH_X, plot._activeBrushes);
+                            plot.commitBrushSelection(PlotEvent.BRUSH_X, plot._activeBrushes, phase, source);
                         }
                     });
                 plot._brushBehaviors.set(brushKey, brush);
@@ -985,6 +989,8 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
                     .extent(extent)
                     .on('start brush end', function (event: any) {
                         if (plot._suppressBrushEvents) return;
+                        const phase = event.type as BrushPhase;
+                        const source: PlotEventSource = event.sourceEvent ? 'pointer' : 'api';
                         if (event.selection) {
                             const cTransform = cBrush.attr('transform');
                             const mTransform = marksGroup.attr('transform');
@@ -1008,10 +1014,10 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
                             plot.resolveSelectionFromRects(plot._activeBrushes);
                             plot.renderSelection();
                             const extent = plot.brushExtent({ y: [event.selection[0], event.selection[1]] }, dim || undefined);
-                            plot.events.emit(PlotEvent.BRUSH_Y, { ...plot.selectionEventData(), extent });
+                            plot.events.emit(PlotEvent.BRUSH_Y, { ...plot.selectionEventData(), extent, phase, source });
                         } else {
                             plot._activeBrushes.delete(brushKey);
-                            plot.commitBrushSelection(PlotEvent.BRUSH_Y, plot._activeBrushes);
+                            plot.commitBrushSelection(PlotEvent.BRUSH_Y, plot._activeBrushes, phase, source);
                         }
                     });
                 plot._brushBehaviors.set(brushKey, brush);
@@ -1371,7 +1377,12 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
      * @param event Interaction event emitted after the brush commit.
      * @param activeBrushes Currently active brush rectangles.
      */
-    private commitBrushSelection(event: PlotEvent.BRUSH | PlotEvent.BRUSH_X | PlotEvent.BRUSH_Y, activeBrushes: Map<string, [number, number, number, number]>): void {
+    private commitBrushSelection(
+        event: PlotEvent.BRUSH | PlotEvent.BRUSH_X | PlotEvent.BRUSH_Y,
+        activeBrushes: Map<string, [number, number, number, number]>,
+        phase?: BrushPhase,
+        source?: PlotEventSource,
+    ): void {
         if (activeBrushes.size === 0) {
             this._selectedMarkDatums = new Set();
             this._selectedFeatureIds = new Set();
@@ -1380,7 +1391,12 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
             this.resolveSelectionFromRects(activeBrushes);
         }
         this.renderSelection();
-        this.events.emit(event, { ...this.selectionEventData(), extent: null });
+        this.events.emit(event, {
+            ...this.selectionEventData(),
+            extent: null,
+            ...(phase ? { phase } : {}),
+            ...(source ? { source } : {}),
+        });
     }
 
     /**

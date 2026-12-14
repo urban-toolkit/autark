@@ -5,7 +5,7 @@ import semver from 'semver';
 import path from 'node:path';
 
 const rootDir = process.cwd();
-const packageDirs = ['autk-core', 'autk-map', 'autk-db', 'autk-plot', 'autk-compute', 'autk'];
+const packageDirs = ['autk-core', 'autk-map', 'autk-db', 'autk-plot', 'autk-compute', 'autk-ui', 'autk'];
 
 function fail(message) {
   throw new Error(message);
@@ -46,10 +46,10 @@ for (const dir of packageDirs) {
     }
   }
   if (!manifest.exports?.['./umd']) fail(`${dir}: missing browser-script entry`);
-  if (dir !== 'autk' && !manifest.dependencies?.['@types/geojson']) {
+  if (dir !== 'autk' && dir !== 'autk-ui' && !manifest.dependencies?.['@types/geojson']) {
     fail(`${dir}: published GeoJSON declarations require a direct @types/geojson dependency`);
   }
-  if (dir !== 'autk' && dir !== 'autk-core') {
+  if (dir !== 'autk' && dir !== 'autk-core' && dir !== 'autk-ui') {
     const files = dir === 'autk-db' ? ['browser.js', 'node.js', 'autk-db.umd.cjs'] : [`${dir}.js`, `${dir}.umd.cjs`];
     for (const file of files) {
       const code = readFileSync(path.join(packageDir, 'dist', file), 'utf8');

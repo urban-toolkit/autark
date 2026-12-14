@@ -15,7 +15,7 @@
 </div>
 <br>
 
-**`@urban-toolkit/autk`** is the umbrella package for **Autark**, re-exporting all toolkit modules from one entry point or individual subpaths (`@urban-toolkit/autk/core`, `/db`, `/compute`, `/map`, `/plot`).
+**`@urban-toolkit/autk`** is the umbrella package for **Autark**, re-exporting all toolkit modules from one entry point or individual subpaths (`@urban-toolkit/autk/core`, `/db`, `/compute`, `/map`, `/plot`, `/ui`).
 
 ## Installation
 
@@ -68,6 +68,7 @@ plot.events.on(PlotEvent.CLICK, ({ selection }) => map.setSelection('buildings',
 - [`@urban-toolkit/autk-compute`](https://github.com/urban-toolkit/autark/tree/main/autk-compute): WebGPU computation engine for WGSL and render-based spatial analysis.
 - [`@urban-toolkit/autk-map`](https://github.com/urban-toolkit/autark/tree/main/autk-map): WebGPU-based 2D, 3D, raster-tile, and terrain map visualization library.
 - [`@urban-toolkit/autk-plot`](https://github.com/urban-toolkit/autark/tree/main/autk-plot): D3.js-based plotting library with provenance and linked selections.
+- [`@urban-toolkit/autk-ui`](https://github.com/urban-toolkit/autark/tree/main/autk-ui): View state, shareable URLs, linked views, async guards, and opt-in DOM controls.
 
 ## Documentation
 

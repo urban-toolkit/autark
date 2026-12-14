@@ -1,0 +1,72 @@
+{
+  "name": "@urban-toolkit/autk-ui",
+  "version": "5.0.0",
+  "license": "MIT",
+  "description": "Small browser and state utilities for linked Autark applications",
+  "keywords": [
+    "urban",
+    "visualization",
+    "analytics",
+    "state",
+    "ui"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/urban-toolkit/autark",
+    "directory": "autk-ui"
+  },
+  "type": "module",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "main": "./dist/index.cjs",
+  "engines": {
+    "node": ">=22.14.0"
+  },
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      },
+      "default": "./dist/index.js"
+    },
+    "./dom": {
+      "import": {
+        "types": "./dist/dom.d.ts",
+        "default": "./dist/dom.js"
+      },
+      "require": {
+        "types": "./dist/dom.d.cts",
+        "default": "./dist/dom.cjs"
+      },
+      "default": "./dist/dom.js"
+    },
+    "./tokens.css": "./dist/tokens.css",
+    "./styles.css": "./dist/styles.css",
+    "./umd": "./dist/autk-ui.umd.cjs"
+  },
+  "scripts": {
+    "dev": "vite",
+    "dev-build": "node ../.github/scripts/build-package.mjs --watch",
+    "build": "node ../.github/scripts/build-package.mjs",
+    "preview": "vite preview",
+    "format": "prettier --write .",
+    "doc": "typedoc --options typedoc.json"
+  },
+  "devDependencies": {
+    "prettier": "^3.9.10",
+    "typedoc": "^0.28.20",
+    "typedoc-plugin-markdown": "^4.14.0",
+    "typescript": "^6.0.3",
+    "vite": "^8.3.4",
+    "vite-plugin-dts": "^5.1.2"
+  }
+}

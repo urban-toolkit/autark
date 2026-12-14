@@ -60,21 +60,16 @@
         </section>
 
         <aside class="monitor-column" aria-label="Pulse Monitor">
-            <div class="resolution-toolbar">
-                <h2>Pulse Monitor</h2>
-                <div id="resolutionTabs" class="segmented compact-segmented" role="group" aria-label="Time resolution"></div>
-            </div>
-
             <section class="monitor-card explorer-card" aria-label="Pulse Monitor rank and similarity">
                 <div class="toolbar monitor-toolbar">
+                    <div class="beats-title-group">
+                        <h2>Pulse Monitor</h2>
+                        <span id="selectionCount" class="chart-note"></span>
+                    </div>
                     <div id="monitorTabs" class="tabs" role="tablist" aria-label="Pulse Monitor views">
                         <button type="button" role="tab" aria-selected="true" id="rankTab" aria-controls="rankPanel" data-panel="rankPanel">Rank Overview</button>
                         <button type="button" role="tab" aria-selected="false" id="similarityTab" aria-controls="similarityPanel" data-panel="similarityPanel" tabindex="-1">Similarity Search</button>
                         <button type="button" role="tab" aria-selected="false" id="pulsesTab" aria-controls="pulsesPanel" data-panel="pulsesPanel" tabindex="-1">Pulses</button>
-                    </div>
-                    <div class="selection-actions">
-                        <span id="selectionCount" class="chart-note"></span>
-                        <button type="button" id="clearSelectionBtn" disabled>Clear</button>
                     </div>
                 </div>
 
@@ -83,15 +78,15 @@
                 <div id="rankPanel" role="tabpanel" aria-labelledby="rankTab" class="card-body explorer-panel">
                     <div class="trio-grid" aria-label="Rank scatterplots by temporal resolution">
                         <div class="trio-col" data-res-col="hour">
-                            <div class="trio-col-head"><span>Hour of day</span><span class="chart-note">24 bins</span></div>
+                            <button type="button" class="trio-col-head" data-resolution="hour" aria-pressed="true"><span>Hour of day</span><span class="chart-note">24 bins</span></button>
                             <div id="rankHostHour" class="plot-host"></div>
                         </div>
                         <div class="trio-col" data-res-col="dayOfWeek">
-                            <div class="trio-col-head"><span>Day of week</span><span class="chart-note">7 bins</span></div>
+                            <button type="button" class="trio-col-head" data-resolution="dayOfWeek" aria-pressed="false"><span>Day of week</span><span class="chart-note">7 bins</span></button>
                             <div id="rankHostDay" class="plot-host"></div>
                         </div>
                         <div class="trio-col" data-res-col="month">
-                            <div class="trio-col-head"><span>Month of year</span><span class="chart-note">12 bins</span></div>
+                            <button type="button" class="trio-col-head" data-resolution="month" aria-pressed="false"><span>Month of year</span><span class="chart-note">12 bins</span></button>
                             <div id="rankHostMonth" class="plot-host"></div>
                         </div>
                     </div>

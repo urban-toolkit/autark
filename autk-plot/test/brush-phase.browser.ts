@@ -1,0 +1,161 @@
+import * as d3 from 'd3';
+import type { FeatureCollection } from 'geojson';
+import { afterEach, describe, expect, it } from 'vitest';
+import { linked } from '@urban-toolkit/autk-ui';
+
+import { AutkPlot, PlotEvent } from '../src';
+import type { PlotEventData } from '../src';
+
+const collection: FeatureCollection = {
+    type: 'FeatureCollection',
+    features: [0, 5, 10].map((x, i) => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [i, i] },
+        properties: { x, y: x * 10, category: ['low', 'middle', 'high'][i] },
+    })),
+};
+
+function createScatter(events: PlotEvent[] = [PlotEvent.BRUSH]) {
+    const div = document.createElement('div');
+    document.body.appendChild(div);
+    const plot = new AutkPlot(div, {
+        type: 'scatterplot',
+        collection,
+        attributes: { axis: ['x', 'y'] },
+        events,
+        width: 360,
+        height: 340,
+        margins: { left: 40, right: 20, top: 40, bottom: 40 },
+    });
+    const overlay = div.querySelector<SVGRectElement>('.autkBrush .overlay')!;
+    const instance = plot.instance as unknown as { _brushBehaviors: Map<string, d3.BrushBehavior<unknown>> };
+    const behavior = instance._brushBehaviors.get('0')!;
+    const group = d3.select(div.querySelector<SVGGElement>('.autkBrush')!);
+    return { div, plot, overlay, behavior, group };
+}
+
+function dragBrush(overlay: SVGRectElement, fromOffset: [number, number], toOffset: [number, number]) {
+    const rect = overlay.getBoundingClientRect();
+    const x0 = rect.left + fromOffset[0];
+    const y0 = rect.top + fromOffset[1];
+    const x1 = rect.left + toOffset[0];
+    const y1 = rect.top + toOffset[1];
+
+    overlay.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, clientX: x0, clientY: y0, view: window }));
+    window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, cancelable: true, button: 0, clientX: (x0 + x1) / 2, clientY: (y0 + y1) / 2, view: window }));
+    window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, cancelable: true, button: 0, clientX: x1, clientY: y1, view: window }));
+    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0, clientX: x1, clientY: y1, view: window }));
+}
+
+function clickOverlayToClear(overlay: SVGRectElement) {
+    const rect = overlay.getBoundingClientRect();
+    const x = rect.left + 5;
+    const y = rect.top + 5;
+    overlay.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y, view: window }));
+    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y, view: window }));
+}
+
+afterEach(() => document.body.replaceChildren());
+
+describe('Brush phase, source, and linked views', () => {
+    it('emits start, brush, and end phases with pointer source, firing end once even when released outside the chart', () => {
+        const { overlay, plot } = createScatter([PlotEvent.BRUSH]);
+        const all: PlotEventData[] = [];
+        const committed: PlotEventData[] = [];
+
+        plot.events.on(PlotEvent.BRUSH, (data) => {
+            all.push(data);
+            if (data.phase === 'end') committed.push(data);
+        });
+
+        // Drag from inside the plot and release far outside the chart bounds
+        dragBrush(overlay, [2, 2], [600, 600]);
+
+        expect(all.some((e) => e.phase === 'start')).toBe(true);
+        expect(all.some((e) => e.phase === 'brush')).toBe(true);
+        expect(committed).toHaveLength(1);
+        expect(committed[0].phase).toBe('end');
+        expect(committed[0].source).toBe('pointer');
+        expect(committed[0].selection).toEqual([0, 1, 2]);
+        expect(committed[0].extent).not.toBeNull();
+    });
+
+    it('carries phase and source through the brush clear path (extent: null)', () => {
+        const { overlay, plot, group, behavior } = createScatter([PlotEvent.BRUSH]);
+        const committed: PlotEventData[] = [];
+
+        plot.events.on(PlotEvent.BRUSH, (data) => {
+            if (data.phase === 'end') committed.push(data);
+        });
+
+        dragBrush(overlay, [0, 0], [310, 270]);
+        expect(committed).toHaveLength(1);
+        expect(committed[0].selection).toEqual([0, 1, 2]);
+
+        // Clear by clicking on the brush overlay
+        clickOverlayToClear(overlay);
+        expect(committed).toHaveLength(2);
+        expect(committed[1]).toMatchObject({
+            selection: [],
+            extent: null,
+            phase: 'end',
+            source: 'pointer',
+        });
+
+        // Programmatic brush move and clear report source: 'api'
+        group.call(behavior.move, [[0, 0], [300, 260]]);
+        group.call(behavior.move, null);
+        expect(committed).toHaveLength(4);
+        expect(committed[2]).toMatchObject({ selection: [0, 1, 2], phase: 'end', source: 'api' });
+        expect(committed[3]).toMatchObject({ selection: [], extent: null, phase: 'end', source: 'api' });
+    });
+
+    it('preserves setSelection suppression of brush emissions when clearing brush visuals', () => {
+        const { overlay, plot } = createScatter([PlotEvent.BRUSH]);
+        const events: PlotEventData[] = [];
+
+        plot.events.on(PlotEvent.BRUSH, (data) => events.push(data));
+        dragBrush(overlay, [0, 0], [310, 270]);
+        const countAfterDrag = events.length;
+        expect(countAfterDrag).toBeGreaterThan(0);
+
+        // External setSelection clears brush visuals without emitting BRUSH events
+        plot.setSelection([1]);
+        expect(events).toHaveLength(countAfterDrag);
+    });
+
+    it('links two plots via autk-ui linked(): one committed update on brush end, clear propagation, and zero echoes', () => {
+        const left = createScatter([PlotEvent.BRUSH]);
+        const right = createScatter([PlotEvent.BRUSH]);
+
+        const selection = linked<number[]>({ initial: [] });
+        const rightUpdates: number[][] = [];
+        const leftUpdates: number[][] = [];
+
+        selection.connect('left', (ids) => {
+            leftUpdates.push(ids);
+            left.plot.setSelection(ids);
+        }, { replay: false });
+        selection.connect('right', (ids) => {
+            rightUpdates.push(ids);
+            right.plot.setSelection(ids);
+        }, { replay: false });
+
+        left.plot.events.on(PlotEvent.BRUSH, (e) => {
+            if (e.phase === 'end') selection.publish(e.selection, 'left');
+        });
+        right.plot.events.on(PlotEvent.BRUSH, (e) => {
+            if (e.phase === 'end') selection.publish(e.selection, 'right');
+        });
+
+        // Drag on left plot -> exactly one committed update on right plot, no echo back to left
+        dragBrush(left.overlay, [0, 0], [310, 270]);
+        expect(rightUpdates).toEqual([[0, 1, 2]]);
+        expect(leftUpdates).toEqual([]);
+
+        // Clear brush on left plot -> propagates empty selection to right plot once
+        clickOverlayToClear(left.overlay);
+        expect(rightUpdates).toEqual([[0, 1, 2], []]);
+        expect(leftUpdates).toEqual([]);
+    });
+});

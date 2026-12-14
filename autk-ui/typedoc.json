@@ -1,0 +1,9 @@
+{
+  "readme": "../README.md",
+  "plugin": ["typedoc-plugin-markdown"],
+  "out": "docs",
+  "entryPoints": ["src/index.ts", "src/dom.ts"],
+  "navigationLinks": {
+    "Github": "https://github.com/urban-toolkit/autark"
+  }
+}

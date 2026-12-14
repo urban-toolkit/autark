@@ -30,6 +30,12 @@ export enum PlotEvent {
     BRUSH_X = 'brushX'
 }
 
+/** Lifecycle phase of a brush interaction (`'start'`, `'brush'`, or `'end'`). */
+export type BrushPhase = 'start' | 'brush' | 'end';
+
+/** Origin of a plot interaction event (`'pointer'` for user input, `'api'` for programmatic moves). */
+export type PlotEventSource = 'pointer' | 'api';
+
 /**
  * Payload emitted by all plot interaction events.
  *
@@ -45,6 +51,10 @@ export type PlotEventData = SelectionData & {
     shares?: SelectionShares;
     /** Present on brush events; `null` means the emitting brush was cleared. */
     extent?: BrushExtent | null;
+    /** Lifecycle phase on brush events (`'start'`, `'brush'`, or `'end'`). */
+    phase?: BrushPhase;
+    /** Whether the interaction came from pointer input (`'pointer'`) or a programmatic call (`'api'`). */
+    source?: PlotEventSource;
 };
 
 /** The data interval or ordered keys covered on one axis. */
@@ -73,4 +83,7 @@ export type PlotEventRecord = {
 } & Record<PlotEvent.BRUSH | PlotEvent.BRUSH_X | PlotEvent.BRUSH_Y, PlotEventData & { extent: BrushExtent | null }>;
 
 /** Hovered source IDs and rendered mark data; an empty selection and `null` clear hover. */
-export type PlotHoverEventData = SelectionData & { datum: AutkDatum | null };
+export type PlotHoverEventData = SelectionData & {
+    datum: AutkDatum | null;
+    source?: PlotEventSource;
+};

@@ -10,7 +10,7 @@ This procedure uses staged publishing, not direct publishing. GitHub only submit
 
 1. In GitHub **Settings → Environments**, create `npm-release` and configure required reviewers. Protect deployments so only `main` is eligible. The approval controls submission to npm staging, not final publication.
 2. In **Settings → Secrets and variables → Actions → Variables**, keep `NPM_RELEASE_ENABLED=false` until an explicitly authorized release.
-3. On each npm package (`autk-core`, `autk-map`, `autk-db`, `autk-plot`, `autk-compute`, `autk`), configure a Trusted Publisher:
+3. On each npm package (`autk-core`, `autk-map`, `autk-db`, `autk-plot`, `autk-compute`, `autk-ui`, `autk`), configure a Trusted Publisher:
    - Owner: `urban-toolkit`
    - Repository: `autark`
    - Workflow filename: `publish.yml`
@@ -38,7 +38,7 @@ npm run test:packages
 npm run test:webgpu --workspace=@urban-toolkit/autk-compute
 ```
 
-`release:prepare` raises all six versions together, updates internal references in libraries/gallery/usecases, and refreshes the root lockfile without running install scripts. It does not create Git tags, commits, pushes, stages or public versions. Non-canonical SemVer strings (such as leading zeros like `5.0.0-rc.01`) are rejected.
+`release:prepare` raises all seven versions together, updates internal references in libraries/gallery/usecases, and refreshes the root lockfile without running install scripts. It does not create Git tags, commits, pushes, stages or public versions. Non-canonical SemVer strings (such as leading zeros like `5.0.0-rc.01`) are rejected.
 
 Review the generated manifest/lockfile changes and write `.doc/RELEASE-${version}.md` before pushing; [4.0.0](RELEASE-4.0.0.md) is a completed example. The staging script validates that `.doc/RELEASE-${version}.md` exists and is non-empty before submitting any package to npm staging. Visually inspect the gallery and run hardware WebGPU checks locally; CI validates shader generation and runs the complete Vitest suite.
 
@@ -46,9 +46,9 @@ Commit and push only when authorized, using a message such as `chore(release): p
 
 ## CI and staging
 
-1. The release commit's main-push CI must succeed. CI builds, validates, packs and tests the actual six `.tgz` files in a temporary consumer outside the repository. Types are checked without `skipLibCheck`; Node imports and a browser bundle are checked without source aliases.
+1. The release commit's main-push CI must succeed. CI builds, validates, packs and tests the actual seven `.tgz` files in a temporary consumer outside the repository. Types are checked without `skipLibCheck`; Node imports and a browser bundle are checked without source aliases.
 2. CI uploads `npm-packages-<run-id>-<attempt>` with a manifest identifying the exact commit and CI attempt. Artifacts are retained for 90 days. Preserve a copy for longer-term recovery if needed.
-3. `Publish to npm` ignores failed runs, PRs/forks, non-main pushes and commits with unchanged package versions. Release detection compares the tested commit against the highest prior remote release tags on `origin` (falling back to `HEAD^` only when no prior tags exist), so multi-commit pushes to `main` and finalization retries are handled reliably. A release must increase all six packages to the same version; partial or divergent version bumps are rejected. When releases are disabled, it does nothing.
+3. `Publish to npm` ignores failed runs, PRs/forks, non-main pushes and commits with unchanged package versions. Release detection compares the tested commit against the highest prior remote release tags on `origin` (falling back to `HEAD^` only when no prior tags exist), so multi-commit pushes to `main` and finalization retries are handled reliably. A release must increase all seven packages to the same version; partial or divergent version bumps are rejected. When releases are disabled, it does nothing.
 4. The candidate job validates the originating run through the GitHub API. The staging job waits for approval of `npm-release`, checks out the tested SHA and downloads only that CI attempt's artifact.
 5. Before any staging call, the script validates `.doc/RELEASE-${version}.md`, verifies all tarball hashes and packed manifests, checks published versions and remote tags, and enforces monotonicity against `latest` (and `next` for prereleases). Registry/network/authentication failures abort; they are not interpreted as missing versions.
 6. The script submits selected packages in order: core → map → db → plot → compute → umbrella. It sets the npm subprocess's provenance source SHA to the tested commit, since a `workflow_run` execution's default SHA may refer to a newer main commit. It uses `npm stage publish <tarball> --access=public --tag=<dist-tag> --provenance --ignore-scripts`, where `<dist-tag>` is `latest` for stable releases and `next` for prereleases. It never approves a stage or publishes directly.
@@ -72,7 +72,7 @@ npm stage approve <stage-id>
 
 Repeat for the other packages. OIDC is not a substitute for maintainer approval and cannot list/view/approve pending stages. `npm whoami` or a workflow that skips already-public versions does not validate OIDC staging authorization.
 
-These six approvals are not atomic. Some versions may become public before others; do not announce the release until every selected package is approved.
+These seven approvals are not atomic. Some versions may become public before others; do not announce the release until every selected package is approved.
 
 ## Finalize Git tags
 

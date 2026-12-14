@@ -75,11 +75,10 @@ describe('Urban Pulse beat controls', () => {
         expect(document.querySelector('.beat-timeline')).toBeNull();
         const periods = document.querySelector<HTMLElement>('.beats-card .beat-periods')!;
         const periodButtons = () => periods.querySelectorAll<HTMLButtonElement>('.beat-bin');
-        const resolution = document.querySelector<HTMLElement>('.monitor-column > .resolution-toolbar')!;
-        const resolutionTabs = resolution.querySelector<HTMLElement>('#resolutionTabs')!;
-        expect(resolutionTabs.getAttribute('aria-label')).toBe('Time resolution');
-        expect(resolution.querySelector('h2')?.textContent).toBe('Pulse Monitor');
-        expect(resolutionTabs.textContent).toBe('HourDayMonth');
+        const resolutionButton = (res: PulseResolution) =>
+            document.querySelector<HTMLButtonElement>(`.trio-col-head[data-resolution="${res}"]`)!;
+        expect(resolutionButton('hour').getAttribute('aria-pressed')).toBe('true');
+        expect(document.querySelector('.explorer-card .monitor-toolbar h2')?.textContent).toBe('Pulse Monitor');
         expect(document.querySelector('.map-density-legend')).toBeNull();
         const hourPlot = document.querySelector('#rankHostHour svg');
         const rankTab = document.querySelector<HTMLButtonElement>('#rankTab')!;
@@ -89,7 +88,7 @@ describe('Urban Pulse beat controls', () => {
         expect(document.querySelector('#monitorGuide')?.textContent).toContain('set references');
         document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
         expect(document.activeElement?.id).toBe('rankTab');
-        resolution.querySelector<HTMLButtonElement>('[data-resolution="dayOfWeek"]')!.click();
+        resolutionButton('dayOfWeek').click();
         expect(periodButtons()).toHaveLength(7);
         expect(periods.querySelector('.beat-bin[aria-pressed="true"]')?.textContent).toBe('Thu');
         const friday = periodButtons()[4];
@@ -100,9 +99,9 @@ describe('Urban Pulse beat controls', () => {
         expect(friday.getAttribute('aria-pressed')).toBe('true');
         expect(document.activeElement).toBe(friday);
         expect(document.querySelector('#rankHostHour svg')).toBe(hourPlot);
-        resolution.querySelector<HTMLButtonElement>('[data-resolution="month"]')!.click();
+        resolutionButton('month').click();
         expect(periods.querySelector('.beat-bin[aria-pressed="true"]')?.textContent).toBe('Jun');
-        resolution.querySelector<HTMLButtonElement>('[data-resolution="hour"]')!.click();
+        resolutionButton('hour').click();
         expect(periods.querySelector('.beat-bin[aria-pressed="true"]')?.textContent).toBe('12');
         expect(periodButtons()[1].textContent).toBe('2');
         expect(periodButtons()[1].getAttribute('aria-label')).toContain('01:00');

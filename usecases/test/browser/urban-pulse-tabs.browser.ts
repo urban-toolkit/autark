@@ -33,7 +33,12 @@ describe('Urban Pulse monitor tab layout', () => {
         expect(brand.height).toBe(40);
         const badge = bounds(content.querySelector('.brand-badge')!);
         const title = bounds(content.querySelector('.brand-pill h1')!);
-        expect((badge.left + title.right) / 2).toBeCloseTo((brand.left + brand.right) / 2, 0);
+        const brandCenter = (brand.left + brand.right) / 2;
+        const groupCenter = (badge.left + title.right) / 2;
+        const titleCenter = (title.left + title.right) / 2;
+        // Optically balanced between centering the whole badge+title group and centering only the title.
+        expect(brandCenter).toBeGreaterThanOrEqual(groupCenter - 1);
+        expect(brandCenter).toBeLessThanOrEqual(titleCenter + 1);
         for (const card of cards) {
             const label = bounds(card.querySelector('.map-caption')!);
             const mapStage = bounds(card.querySelector('.map-stage')!);

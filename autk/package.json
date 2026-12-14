@@ -91,6 +91,17 @@
       },
       "default": "./dist/plot.js"
     },
+    "./ui": {
+      "import": {
+        "types": "./dist/ui.d.ts",
+        "default": "./dist/ui.js"
+      },
+      "require": {
+        "types": "./dist/ui.d.cts",
+        "default": "./dist/ui.cjs"
+      },
+      "default": "./dist/ui.js"
+    },
     "./umd": "./dist/autk.umd.cjs"
   },
   "scripts": {
@@ -103,7 +114,8 @@
     "@urban-toolkit/autk-map": "5.0.0",
     "@urban-toolkit/autk-db": "5.0.0",
     "@urban-toolkit/autk-compute": "5.0.0",
-    "@urban-toolkit/autk-plot": "5.0.0"
+    "@urban-toolkit/autk-plot": "5.0.0",
+    "@urban-toolkit/autk-ui": "5.0.0"
   },
   "devDependencies": {
     "prettier": "^3.9.10",

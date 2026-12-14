@@ -1,5 +1,5 @@
 // Runs against installed artifacts, never workspace source aliases.
-export async function checkPackages({ core, map, db, plot, compute, umbrella }) {
+export async function checkPackages({ core, map, db, plot, compute, ui, umbrella }) {
   const assert = (condition, message) => { if (!condition) throw new Error(message); };
   const passed = [];
   const proj = '+proj=merc +lon_0=0 +k=1 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs';
@@ -81,6 +81,7 @@ export async function checkPackages({ core, map, db, plot, compute, umbrella }) 
     assert(umbrella.db.AutkDb === db.AutkDb, 'Umbrella duplicated DB');
     assert(umbrella.plot.AutkPlot === plot.AutkPlot, 'Umbrella duplicated plot');
     assert(umbrella.compute.ComputeGpgpu === compute.ComputeGpgpu, 'Umbrella duplicated compute');
+    if (ui) assert(umbrella.ui.Latest === ui.Latest, 'Umbrella duplicated ui');
     passed.push('umbrella-identities');
   }
   return passed;

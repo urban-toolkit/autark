@@ -1,5 +1,5 @@
-export type ModuleId = 'autk-map' | 'autk-db' | 'autk-compute' | 'autk-plot';
-export type SectionId = 'loading' | 'features' | 'imagery' | 'plots' | 'analytics';
+export type ModuleId = 'autk-map' | 'autk-db' | 'autk-compute' | 'autk-plot' | 'autk-ui';
+export type SectionId = 'loading' | 'features' | 'imagery' | 'plots' | 'analytics' | 'ui';
 
 export interface GalleryExample {
     id: string;
@@ -17,6 +17,7 @@ export const modules: Record<ModuleId, { label: string; color: string }> = {
     'autk-db': { label: 'autk-db', color: '#f59e0b' },
     'autk-compute': { label: 'autk-compute', color: '#10b981' },
     'autk-plot': { label: 'autk-plot', color: '#8b5cf6' },
+    'autk-ui': { label: 'autk-ui', color: '#ec4899' },
 };
 
 export const sections: { id: SectionId; title: string; description: string }[] = [
@@ -25,6 +26,7 @@ export const sections: { id: SectionId; title: string; description: string }[] =
     { id: 'imagery', title: 'Imagery and terrain', description: 'Use imagery basemaps, rasters, and elevation to build a scene.' },
     { id: 'plots', title: 'Plots', description: 'Explore data through charts coordinated with a map.' },
     { id: 'analytics', title: 'Analytics', description: 'Join datasets, aggregate observations, and calculate urban measures.' },
+    { id: 'ui', title: 'App state & UI', description: 'Shareable URL view state, linked selections, async guards, and container-scoped layouts.' },
 ];
 
 /** Warn about external data services, not toolkit initialization or bundled/local datasets. */
@@ -75,4 +77,10 @@ export const examples: GalleryExample[] = [
     { id: 'A07', section: 'analytics', title: 'Calculate a view score', description: 'Evaluate a view-scoring rule against a local city scene.', path: 'src/autk-map/compute-render-osm-view-score.html', modules: ['autk-compute', 'autk-db', 'autk-map'], tryIt: 'Compare locations with different view scores using the legend.' },
     { id: 'A08', section: 'analytics', title: 'Analyze visibility', description: 'Explore observer and target visibility in a local city scene.', path: 'src/autk-map/compute-render-osm-visibility.html', modules: ['autk-compute', 'autk-db', 'autk-map'], tryIt: 'Select an observer or target and inspect the visibility result.' },
     { id: 'A09', section: 'analytics', title: 'Explore Manhattan taxi flows', description: 'Draw custom regions over Manhattan, connect them with a flow arrow, and inspect matching 2015 NYC taxi pickups, dropoffs, and hourly trips with SQL.', path: 'src/autk-map/manhattan-taxi-flows.html', modules: ['autk-db', 'autk-map', 'autk-plot'], tryIt: 'Draw two regions with Polygon or Rectangle, switch to Flow Arrow, and drag from origin to destination to see blue pickups, orange dropoffs, and the hourly bar chart update.' },
+    { id: 'U01', section: 'ui', title: 'Save map settings in the URL', description: 'Keep AutkMap style and color scale in one choices() model synced with the URL hash and browser history.', path: 'src/autk-ui/url-state-map.html', modules: ['autk-ui', 'autk-map'], tryIt: 'Switch map style and color scale, then use Back and Forward to replay your changes.' },
+    { id: 'U02', section: 'ui', title: 'Link a map and a plot without echo loops', description: 'Coordinate selection and hover between AutkMap and AutkPlot using linked() channels.', path: 'src/autk-ui/linked-map-plot.html', modules: ['autk-ui', 'autk-map', 'autk-plot'], tryIt: 'Brush the scatterplot, double-click on the map, or hover either view, then click Clear selection.' },
+    { id: 'U03', section: 'ui', title: 'Run slow queries only when a brush ends', description: 'Combine native brush completion (e.phase === "end") with Latest and progressBanner() to drop obsolete work safely.', path: 'src/autk-ui/brush-end-latest.html', modules: ['autk-ui', 'autk-map', 'autk-plot'], tryIt: 'Brush the histogram bars and notice the query runs once on release; brush again or click Cancel mid-run.' },
+    { id: 'U04', section: 'ui', title: 'Add a slide-in inspector drawer over a map', description: 'Mount a live AutkMap inside floatingChrome() with guideBar(), drawer(), and kpiGrid().', path: 'src/autk-ui/map-drawer-chrome.html', modules: ['autk-ui', 'autk-map'], tryIt: 'Double-click neighborhoods on the map to open the slide-in drawer with area and perimeter KPIs.' },
+    { id: 'U05', section: 'ui', title: 'Organize linked charts in a split workspace with tabs', description: 'Pair a live AutkMap with tabbed AutkPlot views using splitWorkspace(), panelCard(), and accessible tabs().', path: 'src/autk-ui/split-workspace-tabs.html', modules: ['autk-ui', 'autk-map', 'autk-plot'], tryIt: 'Switch chart tabs with clicks or Arrow keys and brush either chart to highlight matching neighborhoods on the map.' },
+    { id: 'U06', section: 'ui', title: 'Arrange a map and stacked panels with a grid layout', description: 'Use gridWorkspace() with custom column and row proportions so a map spans both rows alongside two stacked, linked AutkPlot cards.', path: 'src/autk-ui/grid-workspace.html', modules: ['autk-ui', 'autk-map', 'autk-plot'], tryIt: 'Brush either right-hand panel or double-click the map to see all three grid slots stay in sync.' },
 ];

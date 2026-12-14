@@ -1,5 +1,6 @@
 import { pointInGeometry } from '@urban-toolkit/autk-core';
 import type { Ring } from '@urban-toolkit/autk-core';
+import { linked } from '@urban-toolkit/autk-ui';
 import {
     DATASET_DIRECTORY,
     DEFAULT_BIN_BY_RESOLUTION,
@@ -109,13 +110,19 @@ export class UrbanPulseApp {
     private overviewFilterActive = false;
     private similarityFilterActive = false;
     private selectionSource: InteractionSource | undefined;
-    private hoveredPulseId: string | undefined;
+    private readonly hoverLink = linked<string | undefined>({ initial: undefined, equals: Object.is });
+    private lastHoverSource: InteractionSource | undefined;
     private searchReferenceIds = new Set<string>();
     private useRawBeatValues = false;
     private similarityCityScope: SimilarityCityScope = 'both';
     private readonly listeners = new Set<UrbanPulseListener>();
-    private readonly hoverListeners = new Set<UrbanPulseHoverListener>();
+    private readonly hoverDisposers = new Set<() => void>();
+    private nextHoverListenerId = 1;
     private disposed = false;
+
+    constructor() {
+        this.hoverDisposers.add(this.hoverLink.connect('map', () => this.syncMapHover(), { replay: false }));
+    }
 
     public async init({
         canvases,
@@ -261,10 +268,14 @@ export class UrbanPulseApp {
     }
 
     public subscribeHover(listener: UrbanPulseHoverListener): () => void {
-        this.hoverListeners.add(listener);
-        return () => {
-            this.hoverListeners.delete(listener);
+        const id = Symbol(`hover:${this.nextHoverListenerId++}`);
+        const disconnect = this.hoverLink.connect(id, (pulseId) => listener(pulseId, this.lastHoverSource), { replay: false });
+        const dispose = () => {
+            disconnect();
+            this.hoverDisposers.delete(dispose);
         };
+        this.hoverDisposers.add(dispose);
+        return dispose;
     }
 
     public getSnapshot(): UrbanPulseStateSnapshot {
@@ -282,7 +293,7 @@ export class UrbanPulseApp {
             overviewFilterActive: this.overviewFilterActive,
             similarityFilterActive: this.similarityFilterActive,
             selectionSource: this.selectionSource,
-            hoveredPulseId: this.hoveredPulseId,
+            hoveredPulseId: this.hoverLink.value,
             searchReferenceIds: new Set(this.searchReferenceIds),
             useRawBeatValues: this.useRawBeatValues,
             similarityCityScope: this.similarityCityScope,
@@ -380,14 +391,8 @@ export class UrbanPulseApp {
     public setHoveredPulse(pulseId: string | undefined, source: InteractionSource = 'ui'): void {
         if (this.disposed) return;
         const resolved = pulseId && this.pulseById.has(pulseId) ? pulseId : undefined;
-        if (resolved === this.hoveredPulseId) return;
-        this.hoveredPulseId = resolved;
-        if (source !== 'map') {
-            this.syncMapHover();
-        }
-        for (const listener of this.hoverListeners) {
-            listener(resolved, source);
-        }
+        this.lastHoverSource = source;
+        this.hoverLink.publish(resolved, source);
     }
 
     public selectBeat(pulseId: string, resolution: PulseResolution, bin: number): void {
@@ -455,7 +460,7 @@ export class UrbanPulseApp {
             view.map.destroy();
         }
         this.listeners.clear();
-        this.hoverListeners.clear();
+        for (const dispose of [...this.hoverDisposers]) dispose();
         await this.heatmapEngine?.destroy();
     }
 
@@ -534,8 +539,9 @@ export class UrbanPulseApp {
     }
 
     private syncMapHover(): void {
+        const hovered = this.hoverLink.value;
         for (const view of this.views) {
-            const indices = this.hoveredPulseId ? view.lookup.idsToIndices([this.hoveredPulseId]) : [];
+            const indices = hovered ? view.lookup.idsToIndices([hovered]) : [];
             view.map.setHover(indices);
         }
     }

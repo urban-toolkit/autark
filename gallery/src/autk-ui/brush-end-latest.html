@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Autark — Run slow queries only when a brush ends</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="./ui-gallery.css" />
+</head>
+
+<body class="gallery-example gallery-chart">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/introduction.html">Guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">App state &amp; UI</p>
+            <h1 id="example-title">Run slow queries only when a brush ends</h1>
+            <p class="description">Combine autk-plot's native brush end phase (e.phase === 'end') with Latest and progressBanner() so slow work runs once on release and cancels safely.</p>
+        </section>
+        <div id="app" class="example-workspace chart-workspace ui-compact-workspace" style="position: relative;">
+            <section class="map-panel" aria-label="Map area">
+                <div class="panel-header"><h2>Filtered neighborhoods</h2><p id="map-status" class="map-status" role="status" data-example-status>Loading map…</p></div>
+                <div class="map-stage" aria-busy="true"><canvas aria-label="Manhattan neighborhoods map"></canvas></div>
+                <div class="panel-footer"><span id="queryStatus">Brush the histogram to trigger a guarded async query.</span></div>
+            </section>
+            <aside id="plot" class="details-panel" aria-labelledby="plot-title">
+                <div class="panel-header"><h2 id="plot-title">Area histogram</h2></div>
+                <div id="plotBody"></div>
+                <div id="kpiHost" style="padding: 0 14px 14px;"></div>
+            </aside>
+        </div>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+</body>
+<script type="module" src="/src/autk-ui/brush-end-latest.ts"></script>
+
+</html>

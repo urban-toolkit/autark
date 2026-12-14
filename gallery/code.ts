@@ -296,6 +296,60 @@ selection.events.on(SelectionEvent.CHANGE, async () => {
   const where = selectionSql(selection, trips, { flow: ['pickup', 'dropoff'] });
   const hourly = await db.rawQuery({ query: \`SELECT hour, count(*) AS trips FROM trips WHERE \${where} GROUP BY hour\`, output: { type: 'RETURN_OBJECT' } });
 });`;
+        case 'U01': return `const view = choices({
+  style: omitDefault(choice(['light', 'dark', 'osm'], 'light')),
+  palette: omitDefault(choice(['blues', 'reds'], 'blues')),
+});
+bindUrl(view, { part: 'hash' });
+
+const styleControl = segmented(view, 'style', { label: 'Map style', text: (s) => s, history: 'push' });
+view.onChange((next, prev) => {
+  if (next.style !== prev.style) map.style.setPredefinedStyle(next.style);
+  if (next.palette !== prev.palette) map.updateColorMap('neighborhoods', { colorMap: { interpolator: next.palette === 'reds' ? ColorMapInterpolator.SEQ_REDS : ColorMapInterpolator.SEQ_BLUES } });
+  map.draw();
+});`;
+        case 'U02': return `const selection = linked<number[]>({ initial: [] });
+selection.connect('map', (ids) => map.setSelection('neighborhoods', ids), { replay: false });
+selection.connect('plot', (ids) => plot.setSelection(ids), { replay: false });
+
+map.events.on(MapEvent.CLICK, ({ selection: ids }) => selection.publish(ids, 'map'));
+plot.events.on(PlotEvent.BRUSH, ({ selection: ids }) => selection.publish(ids, 'plot'));`;
+        case 'U03': return `const query = new Latest();
+const banner = progressBanner({ onCancel: () => { query.cancel(); banner.hide(); } });
+
+plot.events.on(PlotEvent.BRUSH_X, async (e) => {
+  if (e.phase !== 'end') return;
+  const current = query.start();
+  banner.show('Querying neighborhoods…');
+  try {
+    const result = await runSlowQuery(e.selection, current.signal);
+    if (current()) map.setSelection('neighborhoods', [...e.selection]);
+  } finally {
+    if (current()) banner.hide();
+  }
+});`;
+        case 'U04': return `const guide = guideBar({ defaultText: 'Double-click any neighborhood to inspect it.' });
+const shell = floatingChrome({ brand: { title: 'Manhattan Inspector' }, guide: guide.element });
+const inspector = drawer({ title: 'Selected neighborhoods', side: 'right', open: false, bottomClearancePx: 120 });
+const kpis = kpiGrid();
+inspector.body.append(kpis.element);
+shell.element.append(inspector.element);`;
+        case 'U05': return `const workspace = splitWorkspace();
+const mapCard = panelCard({ title: 'Manhattan map' });
+const monitorCard = panelCard({ title: 'Linked charts' });
+const chartTabs = tabs(uiState, 'chart', { label: 'Chart views', text: (k) => k });
+monitorCard.body.append(chartTabs.element);
+workspace.mapColumn.append(mapCard.element);
+workspace.monitorColumn.append(monitorCard.element);`;
+        case 'U06': return `const layout = gridWorkspace({
+  columns: ['1.2fr', '1fr'],
+  rows: ['1.35fr', '1fr'],
+  areas: ['map scatter', 'map histogram'],
+  slots: ['map', 'scatter', 'histogram'] as const,
+});
+layout.slots.map.append(mapCard.element);
+layout.slots.scatter.append(scatterCard.element);
+layout.slots.histogram.append(histCard.element);`;
         default: throw new Error(`Missing code excerpt for ${id}`);
     }
 }

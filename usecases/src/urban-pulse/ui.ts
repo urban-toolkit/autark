@@ -1,3 +1,4 @@
+import { bindUrl, choice, choices, flag, omitDefault } from '@urban-toolkit/autk-ui';
 import {
     formatBinLabel,
     getBinLabels,
@@ -16,19 +17,11 @@ function byId<T extends HTMLElement>(id: string): T {
     return el as T;
 }
 
-const COMPACT_RESOLUTION_LABELS: Record<PulseResolution, string> = {
-    hour: 'Hour',
-    dayOfWeek: 'Day',
-    month: 'Month',
-};
-
 function selectionSignature(ids: ReadonlySet<string>): string {
     return Array.from(ids).sort().join(',');
 }
 
 export function initUi(app: UrbanPulseApp): () => void {
-    const resolutionGroup = byId<HTMLElement>('resolutionTabs');
-
     const monitorTabs = Array.from(document.querySelectorAll<HTMLButtonElement>('#monitorTabs [role="tab"]'));
     const tabPanels = new Map<string, HTMLElement>(
         monitorTabs.map((tab) => [tab.dataset.panel ?? '', byId<HTMLElement>(tab.dataset.panel ?? '')]),
@@ -54,10 +47,10 @@ export function initUi(app: UrbanPulseApp): () => void {
     const similarityPlotHost = byId<HTMLElement>('similarityPlotHost');
 
     const pulseList = byId<HTMLElement>('pulseList');
-    const clearSelectionBtn = byId<HTMLButtonElement>('clearSelectionBtn');
     const selectionCount = byId<HTMLElement>('selectionCount');
 
     const resolutionCols = Array.from(document.querySelectorAll<HTMLElement>('[data-res-col]'));
+    const resolutionButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.trio-col-head[data-resolution]'));
 
     const mapCardRefs = [0, 1].map((idx) => ({
         title: byId<HTMLElement>(`mapName${idx}`),
@@ -74,7 +67,10 @@ export function initUi(app: UrbanPulseApp): () => void {
             similarityHost: similarityPlotHost,
         },
         {
-            onRankSelection: (pulseIds, resolution, brushActive) => app.setSelection(pulseIds, `rank:${resolution}`, brushActive),
+            onRankSelection: (pulseIds, resolution, brushActive) => {
+                if (view.value.res !== resolution) view.set('res', resolution, { history: 'push' });
+                app.setSelection(pulseIds, `rank:${resolution}`, brushActive);
+            },
             onHover: (pulseId, source) => app.setHoveredPulse(pulseId, source),
             onBeatClick: (pulseId, resolution, bin) => app.selectBeat(pulseId, resolution, bin),
             onSimilaritySelection: (pulseIds, brushActive) => app.setSelection(pulseIds, 'similarity', brushActive),
@@ -91,7 +87,63 @@ export function initUi(app: UrbanPulseApp): () => void {
     let boundDatasetIds: string[] = [];
     let latestState: UrbanPulseStateSnapshot | undefined;
 
-    let activeTabPanel = 'rankPanel';
+    const TAB_TO_PANEL = {
+        rank: 'rankPanel',
+        similarity: 'similarityPanel',
+        pulses: 'pulsesPanel',
+    } as const;
+    type MonitorTabKey = keyof typeof TAB_TO_PANEL;
+    const PANEL_TO_TAB: Record<string, MonitorTabKey> = {
+        rankPanel: 'rank',
+        similarityPanel: 'similarity',
+        pulsesPanel: 'pulses',
+    };
+
+    // Shareable URL-backed view state (syncs resolution, monitor tab, beat options, and city scope).
+    const view = choices({
+        res: omitDefault(choice(['hour', 'dayOfWeek', 'month'], 'hour')),
+        tab: omitDefault(choice(['rank', 'similarity', 'pulses'], 'rank')),
+        beat: omitDefault(choice(['function', 'significant', 'maxima'], 'function')),
+        sort: omitDefault(choice(['rank', 'similarity'], 'rank')),
+        raw: flag(),
+        scope: omitDefault(choice(['both', 'same', 'other'], 'both')),
+    });
+    const unbindUrl = bindUrl(view, { part: 'hash' });
+
+    const resolutionEvents = new AbortController();
+    for (const col of resolutionCols) {
+        const res = col.dataset.resCol as PulseResolution | undefined;
+        if (!res) continue;
+        col.addEventListener(
+            'pointerdown',
+            () => {
+                if (view.value.res !== res) view.set('res', res, { history: 'push' });
+            },
+            { signal: resolutionEvents.signal },
+        );
+    }
+    for (const btn of resolutionButtons) {
+        const res = btn.dataset.resolution as PulseResolution | undefined;
+        if (!res) continue;
+        btn.addEventListener(
+            'click',
+            () => {
+                if (view.value.res !== res) view.set('res', res, { history: 'push' });
+            },
+            { signal: resolutionEvents.signal },
+        );
+    }
+
+    // Apply URL-restored initial view settings to inputs and app state.
+    beatTypeSelect.value = view.value.beat;
+    beatSortSelect.value = view.value.sort;
+    beatScaleToggle.checked = view.value.raw;
+    similarityCityScopeSelect.value = view.value.scope;
+    if (view.value.res !== 'hour') app.setResolution(view.value.res);
+    if (view.value.raw) app.setUseRawBeatValues(true);
+    if (view.value.scope !== 'both') app.setSimilarityCityScope?.(view.value.scope);
+
+    let activeTabPanel: string = TAB_TO_PANEL[view.value.tab];
     const guide = document.getElementById('monitorGuide');
     const guides: Record<string, string> = {
         rankPanel: 'Brush a rank plot to filter results, or draw a map region to find similar pulses.',
@@ -99,7 +151,7 @@ export function initUi(app: UrbanPulseApp): () => void {
         pulsesPanel: 'Select pulses from either city to inspect their beats below.',
     };
 
-    const activateTab = (panelId: string): void => {
+    const syncTabDom = (panelId: string): void => {
         activeTabPanel = panelId;
         if (guide) guide.textContent = guides[panelId] ?? guides.rankPanel;
         for (const tab of monitorTabs) {
@@ -115,6 +167,16 @@ export function initUi(app: UrbanPulseApp): () => void {
             renderPlots(latestState);
         }
     };
+
+    const activateTab = (panelId: string, history: 'push' | 'replace' = 'push'): void => {
+        const key = PANEL_TO_TAB[panelId];
+        if (key && view.value.tab !== key) {
+            view.set('tab', key, { history });
+        } else {
+            syncTabDom(panelId);
+        }
+    };
+    syncTabDom(activeTabPanel);
 
     for (const tab of monitorTabs) {
         tab.addEventListener('click', () => {
@@ -133,8 +195,10 @@ export function initUi(app: UrbanPulseApp): () => void {
         });
     }
 
-    const onClearSelection = (): void => app.clearSelection();
-    const onBeatRawToggle = (): void => app.setUseRawBeatValues(beatScaleToggle.checked);
+    const onBeatRawToggle = (): void => {
+        view.set('raw', beatScaleToggle.checked);
+        app.setUseRawBeatValues(beatScaleToggle.checked);
+    };
 
     const onKeyDown = (event: KeyboardEvent): void => {
         if (event.defaultPrevented) return;
@@ -151,15 +215,43 @@ export function initUi(app: UrbanPulseApp): () => void {
         }
     };
 
-    clearSelectionBtn.addEventListener('click', onClearSelection);
     beatScaleToggle.addEventListener('change', onBeatRawToggle);
     window.addEventListener('keydown', onKeyDown);
 
-    const onBeatTypeChange = (): void => { if (latestState) renderPlots(latestState); };
-    const onBeatSortChange = (): void => { if (latestState) renderPlots(latestState); };
-    const onSimilarityCityScopeChange = (): void => {
-        app.setSimilarityCityScope?.(similarityCityScopeSelect.value as SimilarityCityScope);
+    const onBeatTypeChange = (): void => {
+        view.set('beat', beatTypeSelect.value as BeatType, { history: 'push' });
+        if (latestState) renderPlots(latestState);
     };
+    const onBeatSortChange = (): void => {
+        view.set('sort', beatSortSelect.value as BeatSortOrder, { history: 'push' });
+        if (latestState) renderPlots(latestState);
+    };
+    const onSimilarityCityScopeChange = (): void => {
+        const nextScope = similarityCityScopeSelect.value as SimilarityCityScope;
+        view.set('scope', nextScope, { history: 'push' });
+        app.setSimilarityCityScope?.(nextScope);
+    };
+
+    const unsubscribeView = view.onChange((next, prev) => {
+        if (next.res !== prev.res) app.setResolution(next.res);
+        if (next.tab !== prev.tab) syncTabDom(TAB_TO_PANEL[next.tab]);
+        if (next.beat !== prev.beat) {
+            beatTypeSelect.value = next.beat;
+            if (latestState) renderPlots(latestState);
+        }
+        if (next.sort !== prev.sort) {
+            beatSortSelect.value = next.sort;
+            if (latestState) renderPlots(latestState);
+        }
+        if (next.raw !== prev.raw) {
+            beatScaleToggle.checked = next.raw;
+            app.setUseRawBeatValues(next.raw);
+        }
+        if (next.scope !== prev.scope) {
+            similarityCityScopeSelect.value = next.scope;
+            app.setSimilarityCityScope?.(next.scope);
+        }
+    });
     const onClearBeatFilters = (): void => {
         if (!latestState) return;
         filtersByResolution.delete(latestState.resolution);
@@ -326,21 +418,14 @@ export function initUi(app: UrbanPulseApp): () => void {
             });
         }
 
-        if (resolutionGroup.childElementCount !== state.availableResolutions.length) {
-            resolutionGroup.replaceChildren();
-            for (const res of state.availableResolutions) {
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.dataset.resolution = res;
-                btn.textContent = COMPACT_RESOLUTION_LABELS[res];
-                btn.addEventListener('click', () => app.setResolution(res));
-                resolutionGroup.appendChild(btn);
-            }
+        if (view.value.res !== state.resolution) {
+            view.set('res', state.resolution, { history: 'replace' });
         }
-        resolutionGroup.querySelectorAll<HTMLButtonElement>('button[data-resolution]').forEach((btn) => {
-            const active = btn.dataset.resolution === state.resolution;
-            btn.setAttribute('aria-pressed', String(active));
-        });
+        for (const btn of resolutionButtons) {
+            const res = btn.dataset.resolution as PulseResolution;
+            btn.setAttribute('aria-pressed', String(res === state.resolution));
+            btn.disabled = !state.availableResolutions.includes(res);
+        }
 
         const currentBinLabel = formatBinLabel(state.resolution, state.bin);
 
@@ -409,7 +494,6 @@ export function initUi(app: UrbanPulseApp): () => void {
         selectionCount.textContent = selectedCount === 0
             ? 'No selection'
             : `${selectedCount} selected`;
-        clearSelectionBtn.disabled = selectedCount === 0 && !state.overviewFilterActive && !state.similarityFilterActive;
 
         pulseList.replaceChildren();
         for (const view of state.views) {
@@ -479,9 +563,11 @@ export function initUi(app: UrbanPulseApp): () => void {
     return () => {
         unsubscribe();
         unsubscribeHover();
+        unsubscribeView();
+        unbindUrl();
+        resolutionEvents.abort();
         resizeObserver.disconnect();
         plots.destroy();
-        clearSelectionBtn.removeEventListener('click', onClearSelection);
         beatScaleToggle.removeEventListener('change', onBeatRawToggle);
         beatTypeSelect.removeEventListener('change', onBeatTypeChange);
         beatSortSelect.removeEventListener('change', onBeatSortChange);

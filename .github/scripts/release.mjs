@@ -5,7 +5,7 @@ import { basename, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import semver from 'semver';
 
-export const packageDirs = ['autk-core', 'autk-map', 'autk-db', 'autk-plot', 'autk-compute', 'autk'];
+export const packageDirs = ['autk-core', 'autk-map', 'autk-db', 'autk-plot', 'autk-compute', 'autk-ui', 'autk'];
 
 /** Resolve the release channel and npm dist-tag for a canonical SemVer version. */
 export function getReleaseChannel(version) {

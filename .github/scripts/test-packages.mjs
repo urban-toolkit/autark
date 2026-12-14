@@ -23,8 +23,8 @@ try {
         const actual = JSON.parse(readFileSync(resolve(installed, 'package.json'), 'utf8'));
         if (actual.version !== pkg.version) throw new Error(`${pkg.name}: installed wrong version`);
     }
-    const specifiers = [...manifest.packages.map(pkg => pkg.name),
-        ...['core', 'map', 'db', 'compute', 'plot'].map(name => `@urban-toolkit/autk/${name}`)];
+    const specifiers = [...manifest.packages.map(pkg => pkg.name), '@urban-toolkit/autk-ui/dom',
+        ...['core', 'map', 'db', 'compute', 'plot', 'ui'].map(name => `@urban-toolkit/autk/${name}`)];
     const imports = specifiers.map((name, i) => `import * as pkg${i} from '${name}';`).join('\n');
     writeFileSync(resolve(consumer, 'index.ts'), `${imports}\nconsole.log(${specifiers.map((_, i) => `pkg${i}`).join(', ')});\n
         export function configureRenderSizes(map: import('@urban-toolkit/autk-map').AutkMap) {
@@ -51,6 +51,9 @@ try {
         import type { TileStoreStats as UmbrellaTileStoreStats, TileLayerOptions as UmbrellaTileLayerOptions } from '@urban-toolkit/autk/map';
         import type { AxisTickOptions, Interval, OnAxis, ReduceBucketsOptions, ScaleChannel, ResolvePlotDomain } from '@urban-toolkit/autk-plot';
         import type { AxisTickOptions as UmbrellaAxisTickOptions, ResolvePlotDomain as UmbrellaResolvePlotDomain } from '@urban-toolkit/autk/plot';
+        import type { Choices, Codec, Current, UrlBrowser } from '@urban-toolkit/autk-ui';
+        import type { Choices as UmbrellaChoices, UrlBrowser as UmbrellaUrlBrowser } from '@urban-toolkit/autk/ui';
+        import type { ButtonOptions } from '@urban-toolkit/autk-ui/dom';
         const db: AutkDb = new UmbrellaDb();
         const strategy: ColorMapDomainStrategy = ColorMapDomainStrategy.USER;
         // @ts-expect-error A broken re-export can silently turn the enum into any.
@@ -61,6 +64,7 @@ try {
             RenderViewSampling, UmbrellaSampling, RenderAggregation, UmbrellaAggregation, ViewOrigin, CameraSample, GpuPipeline,
             TileStoreStats, UmbrellaTileStoreStats, TileLayer, TileLayerOptions, UmbrellaTileLayerOptions, TileSelectionOptions, TerrainImageryDetail,
             AxisTickOptions, UmbrellaAxisTickOptions, Interval, OnAxis<number>, ReduceBucketsOptions, ScaleChannel, ResolvePlotDomain, UmbrellaResolvePlotDomain,
+            Choices<{ a: Codec<string> }>, UmbrellaChoices<{ a: Codec<string> }>, Current, UrlBrowser, UmbrellaUrlBrowser, ButtonOptions<'a', { a: string }>,
         ];
         export async function checkLayerGeometryNullability(instance: AutkDb) {
             const layer = await instance.getLayer('any_layer');

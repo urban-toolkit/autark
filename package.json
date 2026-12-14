@@ -19,6 +19,7 @@
     "autk-map",
     "autk-compute",
     "autk-plot",
+    "autk-ui",
     "gallery",
     "usecases"
   ],

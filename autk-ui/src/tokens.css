@@ -1,0 +1,48 @@
+/* Autark Architectural Light Design Tokens */
+:root {
+  /* Typography — minimum legible UI text is 13px */
+  --autk-font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --autk-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+  --autk-text-xs: 0.8125rem;   /* 13px — captions, muted labels, table metadata */
+  --autk-text-sm: 0.875rem;    /* 14px — buttons, inputs, selects, body controls */
+  --autk-text-md: 0.95rem;     /* 15px — app title, section headers */
+  --autk-text-lg: 1.125rem;    /* 18px — KPI primary metrics */
+
+  /* Surfaces & Frosted Glass */
+  --autk-canvas-bg: #eef2f6;
+  --autk-glass: rgba(255, 255, 255, 0.88);
+  --autk-glass-strong: rgba(255, 255, 255, 0.97);
+  --autk-surface: #ffffff;
+  --autk-surface-subtle: #f8fafc;
+  --autk-surface-hover: #f1f5f9;
+  --autk-blur: blur(20px) saturate(165%);
+
+  /* Hairline Borders */
+  --autk-border: rgba(15, 23, 42, 0.09);
+  --autk-border-strong: rgba(15, 23, 42, 0.16);
+
+  /* Ink Hierarchy */
+  --autk-ink: #0f172a;
+  --autk-ink-secondary: #475569;
+  --autk-ink-muted: #64748b;
+
+  /* Accents & Semantic Diverging Colors */
+  --autk-accent: #1d4ed8;
+  --autk-accent-hover: #1e40af;
+  --autk-accent-soft: rgba(29, 78, 216, 0.10);
+  --autk-loss: #dc2626;
+  --autk-loss-soft: rgba(220, 38, 38, 0.10);
+  --autk-gain: #0284c7;
+  --autk-gain-soft: rgba(2, 132, 199, 0.10);
+
+  /* Architectural Corner Radii */
+  --autk-radius-sm: 5px;       /* inline list rows, chips, compact badges */
+  --autk-radius-control: 6px;  /* inputs, selects, KPI tiles, segmented items */
+  --autk-radius-pill: 8px;     /* toolbars, floating bars, primary buttons */
+  --autk-radius-card: 10px;    /* cards, panels, drawers, popovers */
+
+  /* Elevation & Motion */
+  --autk-shadow-float: 0 1px 2px rgba(15, 23, 42, 0.05), 0 12px 32px -8px rgba(15, 23, 42, 0.14);
+  --autk-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --autk-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}

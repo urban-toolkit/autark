@@ -13,6 +13,7 @@
 - `@urban-toolkit/autk-compute`: WebGPU-based computation engine.
 - `@urban-toolkit/autk-map`: 2D/3D map visualization library.
 - `@urban-toolkit/autk-plot`: D3.js based plot library.
+- `@urban-toolkit/autk-ui`: View state, shareable URLs, linked views, async guards, and opt-in DOM controls.
 - `@urban-toolkit/autk`: Aggregated convenience package that re-exports the published modules.
 
 ## Key Package Conventions
@@ -50,7 +51,7 @@
 
 ## Releases
 - Every coordinated npm publication must also have a GitHub Release using the umbrella package tag, with migration notes and marked Latest.
-- Create it only after all six npm packages and their matching Git tags are verified. See `.doc/NPM-RELEASE.md`.
+- Create it only after all seven npm packages and their matching Git tags are verified. See `.doc/NPM-RELEASE.md`.
 
 ## GIT
 - Commit each completed, verified PR integration or release fix without asking again. For other work, commit only when explicitly requested.

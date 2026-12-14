@@ -7,6 +7,7 @@ export const browserGlobals = {
   '@urban-toolkit/autk-db': 'autkDb',
   '@urban-toolkit/autk-compute': 'autkCompute',
   '@urban-toolkit/autk-plot': 'autkPlot',
+  '@urban-toolkit/autk-ui': 'autkUi',
   '@urban-toolkit/autk': 'autk',
 };
 
@@ -26,13 +27,13 @@ export function packageFormats(directory) {
         build: {
           emptyOutDir: process.env.AUTK_BUILD_FIRST === '1' && !process.argv.includes('--watch'),
           lib: {
-            ...(name === 'autk' && format === 'umd' ? { entry: resolve(directory, 'src/index.ts') } : {}),
+            ...((name === 'autk' || name === 'autk-ui') && format === 'umd' ? { entry: resolve(directory, 'src/index.ts') } : {}),
             name: browserGlobals[manifest.name],
             formats: [format],
             fileName: (_format, entry) => {
               if (format === 'umd') return `${name}.umd.cjs`;
               if (name === 'autk-db') return `${nodeDb ? 'node' : 'browser'}.js`;
-              if (name === 'autk') return `${entry}.js`;
+              if (name === 'autk' || name === 'autk-ui') return `${entry}.js`;
               return `${name}.js`;
             },
           },
@@ -56,7 +57,7 @@ export function packageFormats(directory) {
       for (const chunk of Object.values(bundle)) {
         if (chunk.type !== 'chunk') continue;
         for (const id of Object.keys(chunk.modules)) {
-          const bundled = id.replaceAll('\\', '/').match(/\/(?:@urban-toolkit\/)?(autk-(?:core|map|db|plot|compute))\/(?:src|dist)\//)?.[1];
+          const bundled = id.replaceAll('\\', '/').match(/\/(?:@urban-toolkit\/)?(autk-(?:core|map|db|plot|compute|ui))\/(?:src|dist)\//)?.[1];
           if (bundled && bundled !== name) this.error(`${name}: must not embed ${bundled} in ${format} output`);
           if (format !== 'umd' || !id.includes('node_modules') || id.startsWith('\u0000')) continue;
           let directory = dirname(id.split('?')[0]);

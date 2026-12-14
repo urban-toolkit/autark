@@ -1,30 +1,7 @@
+@import '@urban-toolkit/autk-ui/tokens.css';
 @import '../shared/loading.css';
 
 :root {
-    --autk-font-sans: 'Inter', system-ui, sans-serif;
-    --autk-text-xs: 0.8125rem;
-    --autk-text-sm: 0.875rem;
-    --autk-text-md: 0.95rem;
-    --autk-canvas-bg: #eef2f6;
-    --autk-glass: rgba(255, 255, 255, 0.88);
-    --autk-blur: blur(20px) saturate(165%);
-    --autk-surface: #ffffff;
-    --autk-surface-subtle: #f8fafc;
-    --autk-surface-hover: #f1f5f9;
-    --autk-border: rgba(15, 23, 42, 0.09);
-    --autk-border-strong: rgba(15, 23, 42, 0.16);
-    --autk-ink: #0f172a;
-    --autk-ink-secondary: #475569;
-    --autk-ink-muted: #64748b;
-    --autk-accent: #1d4ed8;
-    --autk-accent-hover: #1e40af;
-    --autk-accent-soft: rgba(29, 78, 216, 0.10);
-    --autk-radius-sm: 5px;
-    --autk-radius-control: 6px;
-    --autk-radius-pill: 8px;
-    --autk-radius-card: 10px;
-    --autk-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
-    --autk-shadow-float: 0 1px 2px rgba(15, 23, 42, 0.05), 0 12px 32px -8px rgba(15, 23, 42, 0.14);
     --font-ui: var(--autk-font-sans);
     --font-small: var(--autk-text-sm);
     --font-caption: var(--autk-text-xs);
@@ -77,7 +54,8 @@ a { color: var(--accent); }
     width: 212px;
     max-width: calc(100% - 64px);
     height: 40px;
-    padding: 0 0.75rem;
+    /* Optical balance: compensate for the left icon weight so text feels centered without drifting right. */
+    padding: 0 1.05rem 0 0.45rem;
     border: 1px solid var(--border);
     border-radius: var(--autk-radius-pill);
     background: var(--autk-glass);
@@ -143,11 +121,8 @@ a { color: var(--accent); }
     min-width: 0;
     display: flex;
     flex-direction: column;
-    overflow: auto;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card);
-    box-shadow: var(--autk-shadow-sm);
+    gap: var(--space-md);
+    overflow: hidden;
 }
 
 .map-card, .monitor-card {
@@ -158,13 +133,13 @@ a { color: var(--accent); }
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-card);
+    box-shadow: var(--autk-shadow-sm);
     overflow: hidden;
 }
 
 .map-card { position: relative; container-type: inline-size; }
-.monitor-card { border: 0; border-radius: 0; }
 .explorer-card { flex: 0 0 auto; }
-.beats-card { flex: 1 1 auto; min-height: 190px; border-top: 1px solid var(--border); }
+.beats-card { flex: 1 1 auto; min-height: 190px; }
 
 .toolbar {
     flex: none;
@@ -288,6 +263,12 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
     justify-content: space-between;
     gap: var(--space-sm);
     padding: var(--space-md);
+    margin-bottom: calc(-1 * var(--space-md));
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-bottom: 0;
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+    box-shadow: var(--autk-shadow-sm);
 }
 .resolution-toolbar h2 { font-size: var(--autk-text-md); font-weight: 600; }
 .monitor-guide {
@@ -311,20 +292,30 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .compact-segmented button:hover { background: var(--autk-surface-hover); color: var(--autk-ink); }
 .compact-segmented button[aria-pressed="true"] { background: var(--surface); color: var(--autk-ink); font-weight: 600; box-shadow: var(--autk-shadow-sm); }
 
-/* Monitor tabs & 3-column signature grid */
-.monitor-toolbar { justify-content: space-between; flex-wrap: wrap; }
-.tabs { display: flex; flex-wrap: wrap; gap: 0.15rem; }
+/* Monitor tabs (matching autk-ui underline tab style) & 3-column signature grid */
+.monitor-toolbar { justify-content: space-between; flex-wrap: wrap; padding-bottom: 0; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; align-self: flex-end; }
 .tabs button {
-    min-height: 32px;
-    padding: 0.18rem 0.6rem;
-    border-color: transparent;
+    min-height: 0;
+    height: 34px;
+    padding: 0 10px;
+    margin-bottom: -1px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
     background: transparent;
+    color: var(--autk-ink-secondary);
     white-space: nowrap;
 }
+.tabs button:hover {
+    background: transparent;
+    color: var(--autk-ink);
+}
 .tabs button[aria-selected="true"] {
-    background: var(--accent-soft);
+    background: transparent;
     color: var(--accent);
     font-weight: 600;
+    border-bottom-color: var(--accent);
 }
 .selection-actions { display: flex; align-items: center; gap: 0.45rem; margin-left: auto; }
 .selection-actions button { min-height: 32px; padding: 0.18rem 0.5rem; }
@@ -360,10 +351,18 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    padding: 0 0.25rem 0.2rem;
+    width: 100%;
+    min-height: 0;
+    padding: 0.2rem 0.3rem;
+    border: 0;
+    border-radius: var(--autk-radius-sm);
+    background: transparent;
+    color: var(--autk-ink);
     font-size: var(--font-caption);
     font-weight: 600;
+    cursor: pointer;
 }
+.trio-col-head:hover { background: var(--autk-surface-hover); }
 .trio-col[data-active-res="true"] .trio-col-head { color: var(--accent); }
 .plot-host { display: block; width: 100%; min-height: 0; }
 

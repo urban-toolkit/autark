@@ -617,6 +617,136 @@ selection.events.on(SelectionEvent.CHANGE, async () => {
   });
   console.log('Hourly flow counts:', hourly);
 });`;
+        case 'U01': return `import '@urban-toolkit/autk-ui/styles.css';
+import { ColorMapInterpolator } from '@urban-toolkit/autk-core';
+import { AutkMap } from '@urban-toolkit/autk-map';
+import { bindUrl, choice, choices, omitDefault } from '@urban-toolkit/autk-ui';
+import { segmented } from '@urban-toolkit/autk-ui/dom';
+
+const collection = await fetch('/data/mnt_neighs_proj.geojson').then((r) => r.json());
+const view = choices({
+  style: omitDefault(choice(['light', 'dark', 'osm'], 'light')),
+  palette: omitDefault(choice(['blues', 'reds'], 'blues')),
+});
+bindUrl(view, { part: 'hash' });
+
+const map = new AutkMap(document.querySelector('canvas')!, { showUi: { legend: true } });
+map.style.setPredefinedStyle(view.value.style);
+await map.init();
+map.loadCollection('neighborhoods', { collection, property: 'properties.shape_area' });
+map.updateColorMap('neighborhoods', { colorMap: { interpolator: ColorMapInterpolator.SEQ_BLUES } });
+map.updateRenderInfo('neighborhoods', { isColorMap: true });
+map.fitBounds();
+map.draw();
+
+document.body.append(segmented(view, 'style', { label: 'Style', text: (s) => s, history: 'push' }).element);
+view.onChange((next, prev) => {
+  if (next.style !== prev.style) map.style.setPredefinedStyle(next.style);
+  if (next.palette !== prev.palette) map.updateColorMap('neighborhoods', { colorMap: { interpolator: next.palette === 'reds' ? ColorMapInterpolator.SEQ_REDS : ColorMapInterpolator.SEQ_BLUES } });
+  map.draw();
+});`;
+        case 'U02': return `import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
+import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
+import { linked } from '@urban-toolkit/autk-ui';
+
+const collection = await fetch('/data/mnt_neighs_proj.geojson').then((r) => r.json());
+const map = new AutkMap(document.querySelector('canvas')!);
+await map.init();
+map.loadCollection('neighborhoods', { collection });
+map.updateRenderInfo('neighborhoods', { isClick: true, isHover: true });
+map.fitBounds();
+map.draw();
+
+const plot = new AutkPlot(document.querySelector('#plotBody')!, {
+  type: 'scatterplot', collection, attributes: { axis: ['shape_area', 'shape_leng'] }, events: [PlotEvent.BRUSH, PlotEvent.HOVER],
+});
+
+const selection = linked<number[]>({ initial: [] });
+selection.connect('map', (ids) => map.setSelection('neighborhoods', ids), { replay: false });
+selection.connect('plot', (ids) => plot.setSelection(ids), { replay: false });
+map.events.on(MapEvent.CLICK, ({ selection: ids }) => selection.publish(ids, 'map'));
+plot.events.on(PlotEvent.BRUSH, ({ selection: ids }) => selection.publish(ids, 'plot'));`;
+        case 'U03': return `import '@urban-toolkit/autk-ui/styles.css';
+import { AutkMap } from '@urban-toolkit/autk-map';
+import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
+import { Latest } from '@urban-toolkit/autk-ui';
+import { progressBanner } from '@urban-toolkit/autk-ui/dom';
+
+const query = new Latest();
+const banner = progressBanner({ onCancel: () => { query.cancel(); banner.hide(); } });
+document.querySelector('#app')!.append(banner.element);
+
+plot.events.on(PlotEvent.BRUSH_X, async (e) => {
+  if (e.phase !== 'end') return;
+  const current = query.start();
+  banner.show('Querying neighborhoods…');
+  try {
+    await runSlowQuery(e.selection, current.signal);
+    if (current()) map.setSelection('neighborhoods', [...e.selection]);
+  } finally {
+    if (current()) banner.hide();
+  }
+});`;
+        case 'U04': return `import '@urban-toolkit/autk-ui/styles.css';
+import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
+import { drawer, floatingChrome, guideBar, kpiGrid } from '@urban-toolkit/autk-ui/dom';
+
+const guide = guideBar({ defaultText: 'Double-click any neighborhood to inspect it.' });
+const shell = floatingChrome({ brand: { title: 'Manhattan Inspector' }, guide: guide.element });
+const canvas = document.createElement('canvas');
+shell.stage.append(canvas);
+
+const inspector = drawer({ title: 'Selected neighborhoods', side: 'right', open: false, bottomClearancePx: 120 });
+const kpis = kpiGrid();
+inspector.body.append(kpis.element);
+shell.element.append(inspector.element);
+document.querySelector('#app')!.append(shell.element);
+
+const map = new AutkMap(canvas, { showUi: { legend: true } });
+await map.init();
+map.loadCollection('neighborhoods', { collection });
+map.updateRenderInfo('neighborhoods', { isClick: true });
+map.fitBounds();
+map.draw();
+
+map.events.on(MapEvent.CLICK, ({ selection }) => {
+  kpis.render([{ label: 'Selected', value: String(selection.length) }]);
+  inspector.setOpen(selection.length > 0);
+});`;
+        case 'U05': return `import '@urban-toolkit/autk-ui/styles.css';
+import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
+import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
+import { choice, choices, linked } from '@urban-toolkit/autk-ui';
+import { panelCard, splitWorkspace, tabs } from '@urban-toolkit/autk-ui/dom';
+
+const uiState = choices({ chart: choice(['scatter', 'histogram'], 'scatter') });
+const workspace = splitWorkspace();
+const mapCard = panelCard({ title: 'Manhattan map' });
+const monitorCard = panelCard({ title: 'Linked charts' });
+const chartTabs = tabs(uiState, 'chart', { label: 'Chart views', text: (k) => k });
+monitorCard.body.append(chartTabs.element);
+workspace.mapColumn.append(mapCard.element);
+workspace.monitorColumn.append(monitorCard.element);
+document.querySelector('#app')!.append(workspace.element);`;
+        case 'U06': return `import '@urban-toolkit/autk-ui/styles.css';
+import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
+import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
+import { linked } from '@urban-toolkit/autk-ui';
+import { gridWorkspace, panelCard } from '@urban-toolkit/autk-ui/dom';
+
+const layout = gridWorkspace({
+  columns: ['1.2fr', '1fr'],
+  rows: ['1.35fr', '1fr'],
+  areas: ['map scatter', 'map histogram'],
+  slots: ['map', 'scatter', 'histogram'] as const,
+});
+const mapCard = panelCard({ title: 'Manhattan map', flush: true });
+const scatterCard = panelCard({ title: 'Area vs. Perimeter' });
+const histCard = panelCard({ title: 'Area distribution' });
+layout.slots.map.append(mapCard.element);
+layout.slots.scatter.append(scatterCard.element);
+layout.slots.histogram.append(histCard.element);
+document.querySelector('#app')!.append(layout.element);`;
         default: throw new Error(`Missing source excerpt for ${id}`);
     }
 }
