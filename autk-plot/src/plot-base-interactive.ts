@@ -320,25 +320,36 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
      * Programmatically positions (or clears with `null`) the active D3 brush rectangle
      * and recomputes the selected marks inside it without emitting brush events.
      *
-     * @param extent Brush extent in plot-local pixels (as emitted in `PlotEvent.BRUSH*`), or `null` to clear.
+     * @param extent Brush extent in plot-local pixels or normalized bounds, or `null` to clear.
+     * @param options.selection Keep these saved feature IDs when replaying the rectangle.
      */
-    setBrushExtent(extent: BrushExtent | null): void {
+    setBrushExtent(extent: BrushExtent | null, options: { selection?: readonly number[] } = {}): void {
         if (!extent) {
             this._activeBrushes.clear();
+            this._selectedMarkDatums.clear();
+            this._selectedFeatureIds.clear();
+            this._selectionOrigin = null;
             this.clearBrushVisuals();
-            this.resolveSelectionFromRects(this._activeBrushes);
             this.renderSelection();
             return;
         }
         const innerWidth = Math.max(0, this._width - this._margins.left - this._margins.right);
         const innerHeight = Math.max(0, this._height - this._margins.top - this._margins.bottom);
+        const x = extent.normalized?.x?.map(value => value * innerWidth) ?? extent.pixels.x;
+        const y = extent.normalized?.y?.map(value => value * innerHeight) ?? extent.pixels.y;
         const clamp = (v: number, hi: number) => Math.max(0, Math.min(hi, v));
-        const x0 = extent.pixels.x ? clamp(Math.min(extent.pixels.x[0], extent.pixels.x[1]), innerWidth) : 0;
-        const x1 = extent.pixels.x ? clamp(Math.max(extent.pixels.x[0], extent.pixels.x[1]), innerWidth) : innerWidth;
-        const y0 = extent.pixels.y ? clamp(Math.min(extent.pixels.y[0], extent.pixels.y[1]), innerHeight) : 0;
-        const y1 = extent.pixels.y ? clamp(Math.max(extent.pixels.y[0], extent.pixels.y[1]), innerHeight) : innerHeight;
+        const x0 = x ? clamp(Math.min(x[0], x[1]), innerWidth) : 0;
+        const x1 = x ? clamp(Math.max(x[0], x[1]), innerWidth) : innerWidth;
+        const y0 = y ? clamp(Math.min(y[0], y[1]), innerHeight) : 0;
+        const y1 = y ? clamp(Math.max(y[0], y[1]), innerHeight) : innerHeight;
 
+        if (options.selection !== undefined) this.setSelection([...options.selection]);
         const plot = this;
+        const marksGroup = d3.select(this._div).select<SVGGElement>('.autkMarksGroup');
+        const parseTranslate = (t: string | null) => {
+            const delta = t?.match(/translate\(([-\d.]+),\s*([-\d.]+)\)/);
+            return [delta ? parseFloat(delta[1]) : 0, delta ? parseFloat(delta[2]) : 0];
+        };
         let matched = false;
         this._suppressBrushEvents = true;
         try {
@@ -350,17 +361,29 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
                 const brush = plot._brushBehaviors.get(key);
                 if (!brush) return;
                 matched = true;
-                plot._activeBrushes.set(key, [x0, y0, x1, y1]);
-                const d3Selection: d3.BrushSelection = plot._enabledEvents.includes(PlotEvent.BRUSH)
-                    ? [[x0, y0], [x1, y1]]
-                    : plot._enabledEvents.includes(PlotEvent.BRUSH_X) ? [x0, x1] : [y0, y1];
+                let d3Selection: d3.BrushSelection;
+                if (plot._enabledEvents.includes(PlotEvent.BRUSH)) {
+                    plot._activeBrushes.set(key, [x0, y0, x1, y1]);
+                    d3Selection = [[x0, y0], [x1, y1]];
+                } else if (plot._enabledEvents.includes(PlotEvent.BRUSH_X)) {
+                    plot._activeBrushes.set(key, [x0, -10, x1, plot._height]);
+                    d3Selection = [x0, x1];
+                } else {
+                    const [cX, cY] = parseTranslate(el.attr('transform'));
+                    const [mX, mY] = parseTranslate(marksGroup.attr('transform'));
+                    const shiftX = cX - mX;
+                    const shiftY = cY - mY;
+                    const extWidth = 10;
+                    plot._activeBrushes.set(key, [shiftX - extWidth, y0 + shiftY, shiftX + extWidth, y1 + shiftY]);
+                    d3Selection = [y0, y1];
+                }
                 brush.move(el, d3Selection);
             });
         } finally {
             this._suppressBrushEvents = false;
         }
         if (matched) {
-            this.resolveSelectionFromRects(this._activeBrushes);
+            if (options.selection === undefined) this.resolveSelectionFromRects(this._activeBrushes);
             this.renderSelection();
         }
     }
@@ -930,7 +953,12 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
 
     /** Adds axis data bounds to brush-local SVG bounds when the renderer knows the scales. */
     protected brushExtent(pixels: BrushExtent['pixels'], dimension?: string): BrushExtent {
-        return dimension === undefined ? { pixels } : { pixels, dimension };
+        const width = Math.max(1, this._width - this._margins.left - this._margins.right);
+        const height = Math.max(1, this._height - this._margins.top - this._margins.bottom);
+        const normalized: BrushExtent['pixels'] = {};
+        if (pixels.x) normalized.x = [pixels.x[0] / width, pixels.x[1] / width];
+        if (pixels.y) normalized.y = [pixels.y[0] / height, pixels.y[1] / height];
+        return dimension === undefined ? { pixels, normalized } : { pixels, normalized, dimension };
     }
 
     /**

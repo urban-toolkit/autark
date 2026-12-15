@@ -40,7 +40,7 @@ describe('Brush extent', () => {
     it('reports a numeric range per brushed axis and null on clear', () => {
         const { move } = brush({ type: 'scatterplot', attributes: { axis: ['x', 'y'] } }, PlotEvent.BRUSH);
         const result = move([[0, 0], [300, 260]]);
-        expect(result?.extent).toEqual({ pixels: { x: [0, 300], y: [0, 260] }, data: {
+        expect(result?.extent).toMatchObject({ pixels: { x: [0, 300], y: [0, 260] }, data: {
             x: { kind: 'numeric', range: [0, 10] }, y: { kind: 'numeric', range: [0, 100] },
         } });
         expect(result?.selection).toEqual([0, 1, 2]);
@@ -60,24 +60,24 @@ describe('Brush extent', () => {
             ticks: { x: { label: key => key.toUpperCase() } } }, PlotEvent.BRUSH_X);
         const bar = div.querySelector('rect.autkMark')!;
         const x = Number(bar.getAttribute('x'));
-        expect(move([x, x + 1])?.extent).toEqual({ pixels: { x: [x, x + 1] }, data: { x: { kind: 'categorical', keys: ['low'] } } });
-        expect(move([1, 2])?.extent).toEqual({ pixels: { x: [1, 2] }, data: { x: { kind: 'categorical', keys: [] } } });
+        expect(move([x, x + 1])?.extent).toMatchObject({ pixels: { x: [x, x + 1] }, data: { x: { kind: 'categorical', keys: ['low'] } } });
+        expect(move([1, 2])?.extent).toMatchObject({ pixels: { x: [1, 2] }, data: { x: { kind: 'categorical', keys: [] } } });
     });
 
     it('reports raw line buckets rather than ranks or display labels', () => {
         const { move } = brush({ type: 'linechart', attributes: { axis: ['series', '@transform'] },
             transform: { preset: 'reduce-series' }, ticks: { x: { label: key => `Bucket ${key}` } } }, PlotEvent.BRUSH_X);
-        expect(move([130, 170])?.extent).toEqual({ pixels: { x: [130, 170] }, data: { x: { kind: 'categorical', keys: ['1'] } } });
+        expect(move([130, 170])?.extent).toMatchObject({ pixels: { x: [130, 170] }, data: { x: { kind: 'categorical', keys: ['1'] } } });
     });
 
     it('reports the named dimension of a parallel coordinates brush', () => {
         const { move } = brush({ type: 'parallel-coordinates', attributes: { axis: ['x', 'category'] } }, PlotEvent.BRUSH_Y, 'category');
-        expect(move([0, 260])?.extent).toEqual({ dimension: 'category', pixels: { y: [0, 260] },
+        expect(move([0, 260])?.extent).toMatchObject({ dimension: 'category', pixels: { y: [0, 260] },
             data: { y: { kind: 'categorical', keys: ['low', 'middle', 'high'] } } });
     });
 
     it('still reports pixels for plots without Cartesian scales', () => {
         const { move } = brush({ type: 'pie', attributes: { axis: ['category', '@transform'] }, transform: { preset: 'binning-1d' } }, PlotEvent.BRUSH);
-        expect(move([[30, 40], [60, 80]])?.extent).toEqual({ pixels: { x: [30, 60], y: [40, 80] } });
+        expect(move([[30, 40], [60, 80]])?.extent).toMatchObject({ pixels: { x: [30, 60], y: [40, 80] } });
     });
 });

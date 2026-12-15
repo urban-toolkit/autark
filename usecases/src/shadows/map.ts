@@ -4,8 +4,8 @@ import { AutkMap, MapEvent, RegionDrawer, RegionDrawerEvent, TILE_SOURCES, type 
 import { ColorMapDomainStrategy, type ColorRGB } from '@urban-toolkit/autk-core';
 import { BUILDINGS_LAYER, ROADS_LAYER } from './data';
 import type { RoiPolygon } from './engine/metrics';
+import { applyCameraPose, readCameraPose, type CameraPose } from '../shared/camera-param';
 
-const ROI_LAYER = 'shadow-roi-outline';
 const BUILDING_BLUE: ColorRGB = { r: 40, g: 60, b: 112, alpha: 1 };
 
 export class ShadowsMap {
@@ -13,7 +13,6 @@ export class ShadowsMap {
     private readonly canvas: HTMLCanvasElement;
     private drawer?: RegionDrawer;
     private activeRasterLayerId: string | null = null;
-    private roiLoaded = false;
 
     public constructor(canvas: HTMLCanvasElement) {
         this.canvas = canvas;
@@ -67,28 +66,8 @@ export class ShadowsMap {
         this.drawer?.setTool(tool);
     }
 
-    public showRoiPolygon(ring: RoiPolygon | null): void {
-        if (this.roiLoaded) {
-            this.map.removeLayer(ROI_LAYER);
-            this.roiLoaded = false;
-        }
-        if (ring && ring.length >= 3) {
-            const closed = ring.map(([lon, lat]) => [lon, lat]);
-            const first = closed[0];
-            const last = closed[closed.length - 1];
-            if (first[0] !== last[0] || first[1] !== last[1]) closed.push([first[0], first[1]]);
-            const collection: FeatureCollection = {
-                type: 'FeatureCollection',
-                features: [{
-                    type: 'Feature',
-                    properties: { kind: 'roi' },
-                    geometry: { type: 'LineString', coordinates: closed },
-                }],
-            };
-            this.map.loadCollection(ROI_LAYER, { collection, type: 'roads', sourceCrs: 'EPSG:4326' });
-            this.map.updateRenderInfo(ROI_LAYER, { isColorMap: false, isClick: false, opacity: 0.95 });
-            this.roiLoaded = true;
-        }
+    /** Keeps the map clean after the ROI polygon is committed (only the masked shadow raster is shown). */
+    public showRoiPolygon(_ring: RoiPolygon | null): void {
         this.map.draw();
     }
 
@@ -227,6 +206,23 @@ export class ShadowsMap {
 
     public highlightBuilding(id: number | null): void {
         this.map.setSelection(BUILDINGS_LAYER, id === null ? [] : [id]);
+        this.map.draw();
+    }
+
+    public onCameraEnd(handler: (cam: CameraPose) => void): void {
+        this.map.events.on(MapEvent.CAMERA, (e) => {
+            if (e.phase === 'end' && e.source === 'pointer') {
+                handler(readCameraPose(this.map));
+            }
+        });
+    }
+
+    public setCamera(cam: CameraPose | null): void {
+        if (cam) {
+            applyCameraPose(this.map, cam);
+        } else {
+            this.map.fitBounds();
+        }
         this.map.draw();
     }
 }

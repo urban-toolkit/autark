@@ -17,17 +17,20 @@ export class Latest {
 
   /** Start a request: the returned function says whether it is still the newest one. */
   start(): Current {
-    this.cancel();
-    const mine = this.count;
-    const controller = (this.controller = new AbortController());
+    const previous = this.controller;
+    const mine = ++this.count;
+    const controller = new AbortController();
+    this.controller = controller;
+    previous?.abort();
     return Object.assign(() => mine === this.count, { signal: controller.signal });
   }
 
   /** Make every pending request obsolete (the point was cleared, the split view closed), and abort its signal. */
   cancel(): void {
+    const previous = this.controller;
     this.count++;
-    this.controller?.abort();
     this.controller = null;
+    previous?.abort();
   }
 }
 
@@ -77,17 +80,22 @@ export class Opening<T> {
       return current() ? item : null;
     };
 
-    const pending = run().finally(() => {
+    let begin!: () => void;
+    const pending = new Promise<T | null>((resolve) => {
+      begin = () => resolve(run());
+    }).finally(() => {
       if (this.pending === pending) this.pending = null;
     });
     const settled = pending.then(
       () => undefined,
       () => undefined,
     );
-    this.settling = settled.finally(() => {
+    this.settling = settled;
+    void settled.then(() => {
       if (this.settling === settled) this.settling = null;
     });
-    if (current()) this.pending = pending;
+    this.pending = pending;
+    begin();
     return pending;
   }
 

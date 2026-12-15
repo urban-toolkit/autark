@@ -131,18 +131,23 @@ export function numbers(
   }
   const accepts = (values: readonly number[]) =>
     values.length === count && values.every(Number.isFinite) && (!valid || valid(values));
+  const round = (values: readonly number[]) =>
+    places ? values.map((v, i) => Number(v.toFixed(places[i])) || 0) : values;
   return custom(
     (raw) => {
       const parts = raw?.split(',');
       if (parts?.length !== count || parts.some((part) => part.trim() === '')) return null;
       const values = parts.map(Number);
-      return accepts(values) ? Object.freeze(values) : null;
+      const rounded = round(values);
+      return accepts(values) && accepts(rounded) ? Object.freeze(rounded) : null;
     },
     (values) => {
       if (values === null) return null;
       if (!accepts(values)) throw new RangeError('Invalid numeric tuple');
       // Number(toFixed) drops trailing zeros and turns -0 into 0, so equal values always write the same text.
-      return (places ? values.map((v, i) => Number(v.toFixed(places[i])) || 0) : values).join(',');
+      const rounded = round(values);
+      if (!accepts(rounded)) throw new RangeError('Rounded numeric tuple is invalid');
+      return rounded.join(',');
     },
   );
 }
@@ -190,7 +195,8 @@ export function list<T extends string>(
   function format(values: readonly T[]) {
     if (values.length < minimum) throw new RangeError('Too few list choices');
     if (new Set(values).size !== values.length) throw new RangeError('Repeated list choice');
-    return rank(values).map(item.format).join(',');
+    if (values.some((value) => !item.options.includes(value))) throw new RangeError('Unknown list choice');
+    return rank(values).join(',');
   }
   format(fallback);
   const defaults = Object.freeze(rank([...fallback]));

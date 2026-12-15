@@ -129,24 +129,31 @@
                         <h3 id="designTitle" class="section-heading">1. Edit Site</h3>
                         <button type="button" id="resetFootprint" class="compact-btn" hidden>Reset</button>
                     </div>
-                    <div class="action-card">
+
+                    <div id="selectedSiteCard" class="action-card">
+                        <div class="selected-bldg-head">
+                            <span>Selected <strong id="siteStatus">—</strong></span>
+                            <span id="modelDetails" class="chart-note" title="Illustrative design, not a zoning limit"></span>
+                        </div>
+                        <div class="height-edit-row">
+                            <label class="height-edit-field" for="siteHeightInput">
+                                <span>Height (m)</span>
+                                <input id="siteHeightInput" class="drawer-input" type="number" min="1" max="1000" step="1" value="40" />
+                            </label>
+                            <button type="button" id="applySiteHeight">Apply height</button>
+                        </div>
+                        <button type="button" id="demolishSite" class="danger-outline full-width">Demolish</button>
+                    </div>
+
+                    <div id="newBuildingCard" class="action-card" hidden>
                         <div class="section-head">
-                            <div class="action-card-title">Building blocks</div>
+                            <div class="action-card-title">New building</div>
                             <button type="button" id="addBlock" class="compact-btn">Add block</button>
                         </div>
                         <form id="proposalForm">
                             <div id="proposalBlocks" class="massing-blocks"></div>
-                            <div class="selected-bldg-box">
-                                <div class="selected-bldg-head">
-                                    <span>Selected <strong id="siteStatus">—</strong></span>
-                                    <span id="modelDetails" class="chart-note" title="Illustrative design, not a zoning limit"></span>
-                                </div>
-                                <div class="btn-row-3">
-                                    <button type="button" id="drawFootprint" aria-pressed="false">Draw footprint</button>
-                                    <button type="button" id="demolishSite" class="danger-outline">Demolish</button>
-                                    <button type="submit" class="primary">Replace (<span id="proposalHeightLabel">40</span>m)</button>
-                                </div>
-                            </div>
+                            <button type="button" id="drawFootprint" class="full-width" aria-pressed="false">Draw footprint</button>
+                            <button type="submit" id="applyProposalBlocks" class="primary full-width" hidden>Apply blocks (<span id="proposalHeightLabel">40</span>m)</button>
                         </form>
                     </div>
                 </section>

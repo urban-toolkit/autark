@@ -85,5 +85,22 @@ describe('Urban Pulse one-way brush pipeline', () => {
         expect(document.querySelectorAll('#beatPlotHost .up-beat-row')).toHaveLength(4);
         document.querySelector<HTMLButtonElement>('[data-panel="rankPanel"]')!.click();
         expect(['x', 'y', 'width', 'height'].map(name => rankBrush.getAttribute(name))).toEqual(originalRankBounds);
+        await Promise.resolve();
+        const params = new URLSearchParams(location.hash.slice(1));
+        expect(params.get('ranked')?.split(',').sort()).toEqual([...state.overviewPulseIds].sort());
+        expect(params.has('rankBox')).toBe(true);
+        history.replaceState(null, '', location.pathname);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+        params.set('tab', 'pulses');
+        history.replaceState(null, '', `#${params}`);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+        expect([...app.getSnapshot().selectedPulseIds].sort()).toEqual([...state.overviewPulseIds].sort());
+        expect(document.querySelector<HTMLButtonElement>('[data-panel="pulsesPanel"]')?.getAttribute('aria-selected')).toBe('true');
+        document.querySelector('#pulsesTab')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+        expect(document.querySelector('#rankTab')?.getAttribute('aria-selected')).toBe('true');
+        const restored = rankHost.querySelector<SVGRectElement>('.autkBrush .selection')!;
+        ['x', 'y', 'width', 'height'].forEach((attribute, index) =>
+            expect(Number(restored.getAttribute(attribute)), attribute).toBeCloseTo(Number(originalRankBounds[index])),
+        );
     });
 });

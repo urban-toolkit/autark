@@ -318,6 +318,9 @@ export function drawer(options: DrawerOptions) {
   element.setAttribute('data-side', side);
   element.setAttribute('data-open', String(open));
   element.setAttribute('aria-label', options.title);
+  element.setAttribute('aria-hidden', String(!open));
+  element.inert = !open;
+  let previouslyFocused: HTMLElement | null = null;
   if (options.widthPx !== undefined) element.style.setProperty('--autk-drawer-width', `${options.widthPx}px`);
   if (options.bottomClearancePx !== undefined) {
     element.style.setProperty('--autk-drawer-bottom-clearance', `${options.bottomClearancePx}px`);
@@ -347,6 +350,15 @@ export function drawer(options: DrawerOptions) {
     if (open === next) return;
     open = next;
     element.setAttribute('data-open', String(open));
+    element.setAttribute('aria-hidden', String(!open));
+    element.inert = !open;
+    if (open) {
+      const active = document.activeElement as HTMLElement | null;
+      previouslyFocused = active && typeof active.focus === 'function' ? active : null;
+    } else if (previouslyFocused && previouslyFocused.isConnected && element.contains(document.activeElement)) {
+      previouslyFocused.focus();
+      previouslyFocused = null;
+    }
     options.onOpenChange?.(open);
   }
 
@@ -375,6 +387,12 @@ export function drawer(options: DrawerOptions) {
 }
 
 let modalCounter = 0;
+const openModals: HTMLElement[] = [];
+const isTopModal = (element: HTMLElement) => openModals.at(-1) === element;
+function unregisterModal(element: HTMLElement): void {
+  const index = openModals.indexOf(element);
+  if (index >= 0) openModals.splice(index, 1);
+}
 
 /** Options of `modal()`. */
 export interface ModalOptions {
@@ -399,7 +417,7 @@ export interface ModalOptions {
  * focus restoration, and `body` / `footer` slots. Container-scoped to its positioned host element.
  */
 export function modal(options: ModalOptions) {
-  let open = options.open ?? false;
+  let open = false;
   const closeOnBackdrop = options.closeOnBackdrop ?? true;
   const closeOnEscape = options.closeOnEscape ?? true;
   const titleId = `autk-modal-title-${++modalCounter}`;
@@ -451,19 +469,23 @@ export function modal(options: ModalOptions) {
   dialog.append(header, body, footer);
   element.append(dialog);
 
-  function setOpen(next: boolean) {
+  function setOpen(next: boolean, notify = true) {
     if (open === next) return;
     open = next;
     element.hidden = !open;
     if (open) {
       const active = document.activeElement as HTMLElement | null;
       previouslyFocused = active && typeof active.focus === 'function' ? active : null;
-      closeButton.focus();
-    } else if (previouslyFocused && previouslyFocused.isConnected) {
-      previouslyFocused.focus();
+      openModals.push(element);
+      if (element.isConnected) closeButton.focus();
+      else queueMicrotask(() => { if (open && isTopModal(element)) closeButton.focus(); });
+    } else {
+      const wasTop = isTopModal(element);
+      unregisterModal(element);
+      if (wasTop && previouslyFocused?.isConnected) previouslyFocused.focus();
       previouslyFocused = null;
     }
-    options.onOpenChange?.(open);
+    if (notify) options.onOpenChange?.(open);
   }
 
   const events = new AbortController();
@@ -477,18 +499,49 @@ export function modal(options: ModalOptions) {
       { signal: events.signal },
     );
   }
-  if (closeOnEscape) {
-    document.addEventListener(
-      'keydown',
-      (event) => {
-        if (open && event.key === 'Escape') {
-          event.stopPropagation();
-          setOpen(false);
-        }
-      },
-      { signal: events.signal },
+  const FOCUSABLE_SELECTOR =
+    'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+  function getFocusableElements(): HTMLElement[] {
+    if (typeof dialog.querySelectorAll !== 'function') return [closeButton];
+    return Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+      (el) => !el.hidden && !(el as HTMLElement & { inert?: boolean }).inert && !el.closest?.('[hidden], [inert]'),
     );
   }
+
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (!open || !isTopModal(element)) return;
+      if (closeOnEscape && event.key === 'Escape') {
+        event.stopPropagation();
+        setOpen(false);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const focusable = getFocusableElements();
+      if (focusable.length === 0) {
+        event.preventDefault();
+        closeButton.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+      if (event.shiftKey) {
+        if (!active || active === first || !dialog.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (!active || active === last || !dialog.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
+    },
+    { signal: events.signal },
+  );
+
+  if (options.open) setOpen(true, false);
 
   return {
     element,
@@ -504,6 +557,7 @@ export function modal(options: ModalOptions) {
       closeButton.setAttribute('aria-label', `Close ${title}`);
     },
     dispose() {
+      setOpen(false, false);
       events.abort();
       element.remove();
     },
@@ -549,6 +603,10 @@ export function popover(options: PopoverOptions) {
   const element = document.createElement('div');
   element.className = 'autk-popover';
   element.setAttribute('role', 'dialog');
+  const id = `autk-popover-${++modalCounter}`;
+  element.setAttribute('id', id);
+  element.setAttribute('aria-label', options.title ?? options.anchor.textContent?.trim() ?? 'Options');
+  element.setAttribute('tabindex', '-1');
   element.hidden = !open;
   if (options.widthPx !== undefined) element.style.setProperty('--autk-popover-width', `${options.widthPx}px`);
 
@@ -568,6 +626,7 @@ export function popover(options: PopoverOptions) {
   element.append(body);
 
   options.anchor.setAttribute('aria-haspopup', 'dialog');
+  options.anchor.setAttribute('aria-controls', id);
   options.anchor.setAttribute('aria-expanded', String(open));
 
   function reposition() {
@@ -598,7 +657,12 @@ export function popover(options: PopoverOptions) {
     open = next;
     element.hidden = !open;
     options.anchor.setAttribute('aria-expanded', String(open));
-    if (open) reposition();
+    if (open) {
+      reposition();
+      if (element.isConnected) element.focus();
+    } else if (element.contains(document.activeElement)) {
+      options.anchor.focus();
+    }
     options.onOpenChange?.(open);
   }
 
@@ -632,6 +696,12 @@ export function popover(options: PopoverOptions) {
     window.addEventListener('resize', reposition, { signal: events.signal });
   }
 
+  if (open) queueMicrotask(() => {
+    if (!open || !element.isConnected) return;
+    reposition();
+    element.focus();
+  });
+
   return {
     element,
     header,
@@ -646,6 +716,7 @@ export function popover(options: PopoverOptions) {
       events.abort();
       options.anchor.removeAttribute('aria-expanded');
       options.anchor.removeAttribute('aria-haspopup');
+      options.anchor.removeAttribute('aria-controls');
       element.remove();
     },
   };

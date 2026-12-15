@@ -275,3 +275,19 @@ describe('codecs and bindUrl', () => {
     expect(() => list(options, [], { minimum: 2 })).toThrow(RangeError);
   });
 });
+
+it('encodes wrapped choice defaults as literal list tokens', () => {
+  const items = list(omitDefault(choice(['a', 'b'], 'a')));
+  const state = choices({ items });
+  state.set('items', ['a', 'b']);
+  expect(state.value.items).toEqual(['a', 'b']);
+  expect(state.params().get('items')).toBe('a,b');
+});
+
+it('rejects edits that become invalid after numeric rounding and falls back for saved URLs', () => {
+  const x = numbers(1, { digits: 0, valid: ([value]) => value > 0 });
+  const state = choices({ x });
+  expect(() => state.set('x', [0.1])).toThrow(RangeError);
+  expect(state.read(new URLSearchParams({ x: '0.1' })).x).toBeNull();
+  expect(state.value.x).toBeNull();
+});

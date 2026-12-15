@@ -100,3 +100,42 @@ describe('runs started before a scene edit', () => {
         expect(map.showBuildingAttribution).not.toHaveBeenCalled();
     });
 });
+
+describe('restoration and cancellation', () => {
+    it('does not publish a preview aborted during its final display phase', async () => {
+        const { app } = editedApp();
+        app.refreshDisplayAndMetrics = vi.fn();
+        vi.mocked(computeAreaShadows).mockResolvedValueOnce(areaResult() as any);
+        const controller = new AbortController();
+        await expect(app.showAccrualPreview('2024-06-21T08:00', 4, 1, 'gross', {
+            signal: controller.signal,
+            onPhase: () => controller.abort(),
+        })).rejects.toMatchObject({ name: 'AbortError' });
+        expect(app.refreshDisplayAndMetrics).not.toHaveBeenCalled();
+    });
+
+    it('does not publish attribution aborted during its final display phase', async () => {
+        const { app, map } = editedApp();
+        vi.mocked(accumulateSourceAttributionAsync).mockResolvedValueOnce({ contributions: [], unionShadowedAreaM2: 0 } as any);
+        const controller = new AbortController();
+        await expect(app.computeRoiAttribution('2024-06-21T08:00', 4, 1, 'overlap', {
+            signal: controller.signal,
+            onPhase: () => controller.abort(),
+        })).rejects.toMatchObject({ name: 'AbortError' });
+        expect(map.showBuildingAttribution).not.toHaveBeenCalled();
+    });
+
+    it('replays edits targeting a building added earlier in the scenario', () => {
+        const { app } = editedApp();
+        app.baselineBuildings = { type: 'FeatureCollection', features: [] };
+        const addition = {
+            kind: 'add', sourceId: 'proposed-tower-1', heightMeters: 80,
+            blocks: [{ height: 80, width: 100, depth: 100 }],
+            footprint: [[-74, 40.71], [-73.99, 40.71], [-73.99, 40.72], [-74, 40.71]],
+        };
+        const demolition = { kind: 'demolish', sourceId: addition.sourceId };
+        const restored = app.setScenarioEdits([addition, demolition]);
+        expect(restored.skippedIds).toEqual([]);
+        expect(app.buildings.features).toHaveLength(0);
+    });
+});

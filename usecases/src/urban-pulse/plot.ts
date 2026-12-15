@@ -52,6 +52,10 @@ function rankSource(resolution: PulseResolution): InteractionSource {
     return `rank:${resolution}`;
 }
 
+function normalizedBrush([x0, y0, x1, y1]: readonly number[]): BrushExtent {
+    return { pixels: {}, normalized: { x: [x0, x1], y: [y0, y1] } };
+}
+
 /**
  * Coordinates the Urban Pulse Monitor plots:
  *   1. Three linked Rank scatterplots side-by-side (`hour`, `dayOfWeek`, `month`)
@@ -317,7 +321,7 @@ export class UrbanPulsePlots {
         this.similarityPlot.setSelection(this.similarityLookup.idsToIndices(selectedIds));
 
         this.similarityPlot.events.on(PlotEvent.CLICK, ({ selection }) => {
-            this.callbacks.onSimilaritySelection(this.similarityLookup.indicesToIds(selection), selection.length > 0);
+            this.callbacks.onSimilaritySelection(this.similarityLookup.indicesToIds(selection), selection.length > 0, null);
         });
         this.similarityPlot.events.on(PlotEvent.BRUSH, ({ selection, extent, phase }) => {
             this.callbacks.onSimilaritySelection(
@@ -339,6 +343,15 @@ export class UrbanPulsePlots {
         if (!this.similarityPlot) return [];
         this.similarityPlot.setBrushExtent(extent ? { pixels: extent } : null);
         return this.similarityLookup.indicesToIds(this.similarityPlot.selection);
+    }
+
+    public restoreRankBrush(resolution: PulseResolution, box: readonly number[], ids: ReadonlySet<string>): void {
+        const lookup = this.rankLookups.get(resolution);
+        if (lookup) this.rankPlots.get(resolution)?.setBrushExtent(normalizedBrush(box), { selection: lookup.idsToIndices(ids) });
+    }
+
+    public restoreSimilarityBrush(box: readonly number[], ids: ReadonlySet<string>): void {
+        this.similarityPlot?.setBrushExtent(normalizedBrush(box), { selection: this.similarityLookup.idsToIndices(ids) });
     }
 
     public setOverviewSelection(selectedIds: ReadonlySet<string>, source?: InteractionSource, clearBrushes = false): void {

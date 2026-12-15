@@ -2,9 +2,10 @@ import '@urban-toolkit/autk-ui/styles.css';
 import type { FeatureCollection } from 'geojson';
 import { ColorMapInterpolator } from '@urban-toolkit/autk-core';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
-import { bindUrl, choices, custom, numbers } from '@urban-toolkit/autk-ui';
+import { bindUrl, choices, custom } from '@urban-toolkit/autk-ui';
 import { bar, drawer, floatingLayout, guideBar, kpiGrid } from '@urban-toolkit/autk-ui/dom';
 import { onExampleDispose, runExample } from '../example';
+import { applyCameraPose, cameraParam, readCameraPose, type CameraPose } from './camera-param';
 
 const BASE_URL = (import.meta as unknown as { env: { BASE_URL: string } }).env.BASE_URL;
 
@@ -51,7 +52,7 @@ async function main(): Promise<void> {
 
     // 3. Initialize AutkMap inside the layout stage and bind camera + selection to URL hash
     const view = choices({
-        cam: numbers(6, { digits: 1 }),
+        cam: cameraParam(),
         sel: indexList,
     });
     const unbindUrl = bindUrl(view, { part: 'hash' });
@@ -81,8 +82,8 @@ async function main(): Promise<void> {
         inspector.setOpen(true);
     };
 
-    const applyCamera = (cam: readonly number[] | null) => {
-        if (cam) map.camera.resetCamera([0, 1, 0], [cam[0], cam[1], cam[2]], [cam[3], cam[4], cam[5]]);
+    const applyCamera = (cam: CameraPose | null) => {
+        if (cam) applyCameraPose(map, cam);
         else map.fitBounds();
     };
 
@@ -92,7 +93,7 @@ async function main(): Promise<void> {
 
     map.events.on(MapEvent.CAMERA, (e) => {
         if (e.phase !== 'end' || e.source !== 'pointer') return;
-        view.set('cam', [...e.lookAt, ...e.eye], { history: 'replace', source: 'map' });
+        view.set('cam', readCameraPose(map), { history: 'replace', source: 'map' });
     });
 
     map.events.on(MapEvent.CLICK, ({ selection }) => {

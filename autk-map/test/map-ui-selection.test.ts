@@ -139,17 +139,18 @@ afterEach(() => {
 
 describe('MapUiConfig and AutkMap.updateUi', () => {
     it('keeps selection hidden by default for showUi: true and defaults omitted object keys to false', () => {
-        expect(resolveMapUiConfig(undefined)).toEqual({ menu: true, legend: true, selection: false });
-        expect(resolveMapUiConfig(true)).toEqual({ menu: true, legend: true, selection: false });
-        expect(resolveMapUiConfig(false)).toEqual({ menu: false, legend: false, selection: false });
-        expect(resolveMapUiConfig({ selection: true })).toEqual({ menu: false, legend: false, selection: true });
-        expect(resolveMapUiConfig({ menu: true, selection: true })).toEqual({ menu: true, legend: false, selection: true });
-        expect(resolveMapUiConfig({ legend: true })).toEqual({ menu: false, legend: true, selection: false });
+        expect(resolveMapUiConfig(undefined)).toEqual({ menu: true, legend: true, selection: false, selectionFlow: false });
+        expect(resolveMapUiConfig(true)).toEqual({ menu: true, legend: true, selection: false, selectionFlow: false });
+        expect(resolveMapUiConfig(false)).toEqual({ menu: false, legend: false, selection: false, selectionFlow: false });
+        expect(resolveMapUiConfig({ selection: true })).toEqual({ menu: false, legend: false, selection: true, selectionFlow: true });
+        expect(resolveMapUiConfig({ selection: true, selectionFlow: false })).toEqual({ menu: false, legend: false, selection: true, selectionFlow: false });
+        expect(resolveMapUiConfig({ menu: true, selection: true })).toEqual({ menu: true, legend: false, selection: true, selectionFlow: true });
+        expect(resolveMapUiConfig({ legend: true })).toEqual({ menu: false, legend: true, selection: false, selectionFlow: false });
     });
 
     it('individually toggles hamburger menu, legend, and selection editor at runtime via updateUi()', () => {
         const { map, parent } = createFakeMap({ selection: true });
-        expect(map.uiConfig).toEqual({ menu: false, legend: false, selection: true });
+        expect(map.uiConfig).toEqual({ menu: false, legend: false, selection: true, selectionFlow: true });
         expect(map.showUi).toBe(true);
 
         // Simulate initialized UI state
@@ -163,9 +164,13 @@ describe('MapUiConfig and AutkMap.updateUi', () => {
 
         // Enable hamburger menu only alongside selection
         map.updateUi({ menu: true });
-        expect(map.uiConfig).toEqual({ menu: true, legend: false, selection: true });
+        expect(map.uiConfig).toEqual({ menu: true, legend: false, selection: true, selectionFlow: true });
         expect(hasPanel('autkMapUi')?.style.display).toBe('flex');
         expect(hasPanel('autkMapLegend')).toBeUndefined();
+
+        // Toggle selectionFlow independently while selection remains enabled
+        map.updateUi({ selectionFlow: false });
+        expect(map.uiConfig).toEqual({ menu: true, legend: false, selection: true, selectionFlow: false });
 
         // Hide selection panel and verify active tool resets to 'none'
         map.setSelectionTool('move');
@@ -177,12 +182,12 @@ describe('MapUiConfig and AutkMap.updateUi', () => {
         // Hide all controls
         map.updateUi(false);
         expect(map.showUi).toBe(false);
-        expect(map.uiConfig).toEqual({ menu: false, legend: false, selection: false });
+        expect(map.uiConfig).toEqual({ menu: false, legend: false, selection: false, selectionFlow: false });
         expect(hasPanel('autkMapUi')?.style.display).toBe('none');
 
         // Restore default true (menu + legend, selection still hidden)
         map.updateUi(true);
-        expect(map.uiConfig).toEqual({ menu: true, legend: true, selection: false });
+        expect(map.uiConfig).toEqual({ menu: true, legend: true, selection: false, selectionFlow: false });
         expect(hasPanel('autkMapUi')?.style.display).toBe('flex');
         expect(hasPanel('autkMapLegend')).toBeDefined();
         expect(hasPanel('autkMapSelectionUi')?.style.display).toBe('none');

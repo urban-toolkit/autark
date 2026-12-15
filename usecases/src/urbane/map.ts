@@ -7,6 +7,7 @@ import type { UrbaneLevel } from './config';
 import { buildingId, IMPACT_CHANGE_THRESHOLD } from './impact';
 import type { ImpactView, VisibilityChange } from './impact';
 import { ROAD_IMPACT_ID } from './sky-impact';
+import { applyCameraPose, readCameraPose, type CameraPose } from '../shared/camera-param';
 
 export const IMPACT_CONTEXT = 'impact_context';
 const IMPACT_SITE = 'impact_site';
@@ -223,6 +224,23 @@ export class UrbaneMap {
         this.impactContext = undefined;
         this.renderedSite = undefined;
         this.map.updateRenderInfo('active_buildings', { isSkip: false, isClick: true });
+        this.map.draw();
+    }
+
+    public onCameraEnd(handler: (cam: CameraPose) => void): void {
+        this.map.events.on(MapEvent.CAMERA, (e) => {
+            if (e.phase === 'end' && e.source === 'pointer') {
+                handler(readCameraPose(this.map));
+            }
+        });
+    }
+
+    public setCamera(cam: CameraPose | null): void {
+        if (cam) {
+            applyCameraPose(this.map, cam);
+        } else {
+            this.map.fitBounds();
+        }
         this.map.draw();
     }
 }

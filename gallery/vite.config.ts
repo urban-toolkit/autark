@@ -1,4 +1,23 @@
+import { readdirSync } from 'node:fs';
+import { relative, resolve } from 'node:path';
 import { ViteDevServer, defineConfig } from 'vite';
+
+function collectHtmlInputs(rootDir: string): Record<string, string> {
+  const inputs: Record<string, string> = { index: resolve(rootDir, 'index.html') };
+  const visit = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = resolve(dir, entry.name);
+      if (entry.isDirectory()) {
+        visit(fullPath);
+      } else if (entry.name.endsWith('.html')) {
+        const key = relative(rootDir, fullPath).replace(/\.html$/, '').replace(/\\/g, '/');
+        inputs[key] = fullPath;
+      }
+    }
+  };
+  visit(resolve(rootDir, 'src'));
+  return inputs;
+}
 
 export function pluginWatchNodeModules(modules: string[]) {
   const pattern = `/node_modules\\/(?!${modules.join('|')}).*/`;
@@ -36,6 +55,12 @@ export default defineConfig({
       '@urban-toolkit/autk-compute',
       '@urban-toolkit/autk-ui',
     ],
+  },
+
+  build: {
+    rollupOptions: {
+      input: collectHtmlInputs(import.meta.dirname),
+    },
   },
 
   server: {

@@ -10,18 +10,112 @@ import {
     type Current,
 } from '@urban-toolkit/autk-ui';
 import type { ShadowsApp } from './app';
+import { cameraParam } from '../shared/camera-param';
 import type { AttributionRule, SourceAttributionResult } from './engine/attribution';
 import { ShadowAnalysisCharts } from './charts';
 import {
     createMassingEditor,
     defaultMassingBlocks,
     totalMassingHeight,
+    type MassingBlock,
 } from '../shared/building-massing';
-import { MONTH_LABELS, type RoiMetrics } from './engine/metrics';
-import type { ScenarioDiffMetrics } from './engine/scenarios';
+import { MONTH_LABELS, type RoiMetrics, type RoiPolygon } from './engine/metrics';
+import type { BuildingEdit, ScenarioDiffMetrics } from './engine/scenarios';
 import { clearError, reportError } from '../shared/ui';
 
 type WorkspaceMode = 'explore' | 'area' | 'scenario';
+
+function parseRing(raw: string): RoiPolygon | null {
+    const nums = raw.split(',').map(Number);
+    if (nums.length < 6 || nums.length % 2 !== 0) return null;
+    const ring: [number, number][] = [];
+    for (let i = 0; i < nums.length; i += 2) {
+        const lon = nums[i];
+        const lat = nums[i + 1];
+        if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) return null;
+        ring.push([lon, lat]);
+    }
+    return ring;
+}
+
+function formatRing(ring: RoiPolygon): string {
+    return ring.map(([lon, lat]) => `${lon.toFixed(5)},${lat.toFixed(5)}`).join(',');
+}
+
+const roiCodec = custom<RoiPolygon | null>(
+    (raw) => (raw ? parseRing(raw) : null),
+    (ring) => (ring && ring.length >= 3 ? formatRing(ring) : null),
+);
+
+const editsCodec = custom<readonly BuildingEdit[]>(
+    (raw) => {
+        if (!raw) return [];
+        const edits: BuildingEdit[] = [];
+        let towerIdx = 1;
+        for (const entry of raw.split(';')) {
+            if (entry.startsWith('d:')) {
+                const sourceId = entry.slice(2).trim();
+                if (sourceId) edits.push({ kind: 'demolish', sourceId });
+            } else if (entry.startsWith('r:')) {
+                const parts = entry.slice(2).split(':');
+                const sourceId = parts[0]?.trim();
+                const heightMeters = Number(parts[1]);
+                if (sourceId && Number.isFinite(heightMeters) && heightMeters > 0) {
+                    edits.push({ kind: 'replace', sourceId, heightMeters: Math.round(heightMeters) });
+                }
+            } else if (entry.startsWith('a:')) {
+                const parts = entry.slice(2).split(':');
+                if (parts.length !== 2) continue;
+                const blocks: MassingBlock[] = [];
+                for (const bStr of parts[0].split('+')) {
+                    const [h, w, d] = bStr.split(',').map(Number);
+                    if (Number.isFinite(h) && h > 0 && Number.isFinite(w) && w > 0 && Number.isFinite(d) && d > 0) {
+                        blocks.push({ height: h, width: w, depth: d });
+                    }
+                }
+                const footprint = parseRing(parts[1]);
+                if (blocks.length && footprint) {
+                    edits.push({
+                        kind: 'add',
+                        sourceId: `proposed-tower-${towerIdx++}`,
+                        footprint,
+                        heightMeters: totalMassingHeight(blocks),
+                        blocks,
+                    });
+                }
+            }
+        }
+        return Object.freeze(edits);
+    },
+    (edits) => {
+        if (!edits.length) return null;
+        return edits.map((edit) => {
+            if (edit.kind === 'demolish') return `d:${edit.sourceId}`;
+            if (edit.kind === 'replace') return `r:${edit.sourceId}:${Math.round(edit.heightMeters)}`;
+            const blocks = edit.blocks?.length ? edit.blocks : defaultMassingBlocks(edit.heightMeters);
+            const blocksStr = blocks.map((b) => `${Math.round(b.height)},${Math.round(b.width)},${Math.round(b.depth)}`).join('+');
+            return `a:${blocksStr}:${formatRing(edit.footprint)}`;
+        }).join(';');
+    },
+);
+
+export function formatEditChipLabel(edit: BuildingEdit): string {
+    if (edit.kind === 'add') return `+ Added ${edit.heightMeters}m`;
+    if (edit.kind === 'demolish') return `− Demolished #${edit.sourceId}`;
+    return `↕ #${edit.sourceId} → ${edit.heightMeters}m`;
+}
+
+export function renderEditChips(container: HTMLElement, edits: readonly BuildingEdit[]): void {
+    container.hidden = edits.length === 0;
+    container.replaceChildren(
+        ...edits.map((edit) => {
+            const chip = document.createElement('span');
+            chip.className = 'edit-chip';
+            chip.textContent = formatEditChipLabel(edit);
+            return chip;
+        }),
+    );
+}
 
 function formatArea(areaM2: number): string {
     return areaM2 >= 10_000 ? `${(areaM2 / 10_000).toFixed(2)} ha` : `${Math.round(areaM2).toLocaleString()} m²`;
@@ -154,12 +248,17 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
     const STALE = 'The buildings changed during the run; run it again.';
 
     const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-    const TIME_RE = /^\d{2}:\d{2}$/;
+    const TIME_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+    const validDate = (value: string): boolean => {
+        if (!DATE_RE.test(value)) return false;
+        const date = new Date(`${value}T00:00:00Z`);
+        return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+    };
     const view = choices({
         mode: omitDefault(choice<WorkspaceMode>(['explore', 'area', 'scenario'], 'explore')),
         monthly: flag(),
         date: omitDefault(custom<string>(
-            (raw) => (raw && DATE_RE.test(raw) ? raw : '2024-06-21'),
+            (raw) => (raw && validDate(raw) ? raw : '2024-06-21'),
             (val) => val,
         )),
         days: omitDefault(integer({ min: 1, max: 366, fallback: 1 })),
@@ -170,8 +269,14 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
         hours: omitDefault(integer({ min: 1, max: 24, fallback: 4 })),
         metric: omitDefault(choice<'gross' | 'continuous'>(['gross', 'continuous'], 'gross')),
         rule: omitDefault(choice<AttributionRule>(['overlap', 'nearest'], 'overlap')),
+        cam: cameraParam(),
+        roi: roiCodec,
+        edits: editsCodec,
+        attr: flag(),
+        impact: flag(),
     });
     bindUrl(view, { part: 'hash' });
+    let syncingFromUrl = false;
 
     const MODE_HINTS: Record<WorkspaceMode, string> = {
         explore: 'Select dates and hours below, then click Run to explore citywide shadows.',
@@ -267,6 +372,7 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
     clearRoi.addEventListener('click', () => {
         clearMapTools();
         app.setRoiPolygon(null);
+        view.update({ roi: null, attr: false }, { history: 'push', source: 'ui' });
     });
 
     // Period & time-of-day presets
@@ -364,7 +470,7 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
     });
 
     startDate.addEventListener('change', () => {
-        if (DATE_RE.test(startDate.value)) view.set('date', startDate.value);
+        if (validDate(startDate.value)) view.set('date', startDate.value);
     });
     days.addEventListener('change', () => {
         const clamped = Math.max(1, Math.min(366, Math.round(Number(days.value) || 1)));
@@ -392,7 +498,7 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
         view.set('rule', rule);
     });
 
-    view.onChange((next, prev) => {
+    view.onChange((next, prev, opts) => {
         syncInputsFromView();
         if (next.hours !== prev.hours && next.mode !== 'scenario') {
             syncRangeBounds();
@@ -402,6 +508,23 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
         }
         if (next.monthly !== prev.monthly) {
             applyMonthlyOpen(next.monthly);
+        }
+        if (opts.source === 'url') {
+            const needsRecompute = next.date !== prev.date
+                || next.days !== prev.days
+                || next.time !== prev.time
+                || next.hours !== prev.hours
+                || next.metric !== prev.metric
+                || next.rule !== prev.rule
+                || next.roi !== prev.roi
+                || next.edits !== prev.edits
+                || next.attr !== prev.attr
+                || next.impact !== prev.impact;
+            if (needsRecompute) {
+                void restoreSnapshot(undefined, true);
+            } else if (next.cam !== prev.cam) {
+                app.setCamera(next.cam);
+            }
         }
     });
 
@@ -470,7 +593,7 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
             }
             renderMetricsBox(metricsBox, metrics);
             displayPopover.hidden = metrics === null;
-            if (hasRoi && view.value.mode === 'explore') {
+            if (hasRoi && !syncingFromUrl && view.value.mode === 'explore') {
                 setMode('area');
             }
         },
@@ -491,15 +614,21 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
             const hasDemolished = edits.some((edit) => edit.kind === 'demolish');
             newBuildingCard.hidden = !hasDemolished;
             resetScenario.disabled = edits.length === 0;
-            scenarioEditsList.hidden = edits.length === 0;
-            scenarioEditsList.innerHTML = edits.map((edit) => {
-                if (edit.kind === 'add') return `<span class="edit-chip">+ Added ${edit.heightMeters}m</span>`;
-                if (edit.kind === 'demolish') return `<span class="edit-chip">− Demolished #${edit.sourceId}</span>`;
-                return `<span class="edit-chip">↕ #${edit.sourceId} → ${edit.heightMeters}m</span>`;
-            }).join('');
+            renderEditChips(scenarioEditsList, edits);
             scenarioStatus.textContent = edits.length
                 ? `${edits.length} edit${edits.length === 1 ? '' : 's'} ready to compare against baseline.`
                 : '0 edits on baseline.';
+            if (!syncingFromUrl && editsCodec.format(edits) !== editsCodec.format(view.value.edits)) {
+                view.update({ edits, impact: false, attr: false }, { history: 'push', source: 'scenario' });
+            }
+        },
+        onRoiChange: (ring) => {
+            if (!syncingFromUrl) {
+                view.update({ roi: ring, attr: false }, { history: 'push', source: 'map' });
+            }
+        },
+        onCameraEnd: (cam) => {
+            view.set('cam', cam, { history: 'replace', source: 'map' });
         },
     });
 
@@ -534,9 +663,18 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
             btn.type = 'button';
             btn.className = 'attribution-row';
             const pctWidth = Math.max(4, Math.round((item.weightedAreaM2 / maxArea) * 100));
-            btn.innerHTML = `<span>#${item.sourceId}</span>`
-                + `<div class="attribution-bar-track"><div class="attribution-bar-fill" style="width:${pctWidth}%"></div></div>`
-                + `<span class="attribution-val">${formatArea(item.weightedAreaM2)}</span>`;
+            const idSpan = document.createElement('span');
+            idSpan.textContent = `#${item.sourceId}`;
+            const track = document.createElement('div');
+            track.className = 'attribution-bar-track';
+            const fill = document.createElement('div');
+            fill.className = 'attribution-bar-fill';
+            fill.style.width = `${pctWidth}%`;
+            track.appendChild(fill);
+            const valSpan = document.createElement('span');
+            valSpan.className = 'attribution-val';
+            valSpan.textContent = formatArea(item.weightedAreaM2);
+            btn.append(idSpan, track, valSpan);
             btn.addEventListener('click', () => app.highlightBuildingSource(item.sourceId));
             attributionList.appendChild(btn);
         }
@@ -569,7 +707,9 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
             renderAttribution(res);
             displayPopover.hidden = true;
             status.textContent = `${res.contributions.length} buildings contribute to ${formatArea(res.unionShadowedAreaM2)} union shadow.`;
+            view.set('attr', true, { history: 'replace', source: 'run' });
         } catch (error) {
+            if (activeCurrent !== current) return;
             if (current.signal.aborted) status.textContent = 'Analysis canceled.';
             else {
                 status.textContent = error instanceof Error ? error.message : String(error);
@@ -679,7 +819,9 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
             );
             if (!current()) return;
             status.textContent = result ?? STALE;
+            view.update({ attr: false, impact: false }, { history: 'replace', source: 'run' });
         } catch (error) {
+            if (activeCurrent !== current) return;
             if (current.signal.aborted) status.textContent = 'Calculation canceled.';
             else {
                 status.textContent = error instanceof Error ? error.message : String(error);
@@ -716,8 +858,10 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
                 syncImpactRangeBounds(diff);
                 displayPopover.hidden = false;
                 scenarioStatus.textContent = 'Red = added shadow · Blue = removed shadow. Use the color range sliders to scale each independently.';
+                view.set('impact', true, { history: 'replace', source: 'run' });
             } else scenarioStatus.textContent = STALE;
         } catch (error) {
+            if (activeCurrent !== current) return;
             if (current.signal.aborted) scenarioStatus.textContent = 'Comparison canceled.';
             else {
                 scenarioStatus.textContent = error instanceof Error ? error.message : String(error);
@@ -747,6 +891,7 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
             if (!current()) return;
             if (!profile) monthlyStatus.textContent = STALE;
         } catch (error) {
+            if (activeCurrent !== current) return;
             if (current.signal.aborted) monthlyStatus.textContent = 'Monthly profile canceled.';
             else {
                 monthlyStatus.textContent = error instanceof Error ? error.message : String(error);
@@ -757,21 +902,99 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
         }
     });
 
-    return {
-        runInitialShadow: async (onProgress) => {
-            if (!startDate.value || !startTime.value) return;
+    const restoreSnapshot = async (onProgress?: (text: string) => void, showBusyBanner = false): Promise<void> => {
+        const current = activeCurrent = activeRun.start();
+        if (showBusyBanner) setBusy(true, 'Restoring view…');
+        const snapshot = view.value;
+        clearError();
+        scenarioMetrics.hidden = true;
+        scenarioMetrics.replaceChildren();
+        attributionList.hidden = true;
+        attributionList.replaceChildren();
+
+        const reportProgress = (text: string) => {
+            if (!current()) return;
+            if (onProgress) onProgress(text);
+            else if (showBusyBanner) computeBannerText.textContent = text;
+        };
+
+        try {
+            let skippedIds: string[];
+            syncingFromUrl = true;
+            try {
+                if (snapshot.cam || showBusyBanner) app.setCamera(snapshot.cam);
+                app.setRoiPolygon(snapshot.roi);
+                const editRes = app.setScenarioEdits(snapshot.edits);
+                skippedIds = editRes.skippedIds;
+                applyMode(snapshot.mode);
+                applyMonthlyOpen(snapshot.monthly);
+            } finally {
+                syncingFromUrl = false;
+            }
+            if (skippedIds.length) {
+                scenarioStatus.textContent = `Ignored ${skippedIds.length} unknown building target${skippedIds.length === 1 ? '' : 's'} from URL.`;
+            }
+
+            const timeWindow = `${snapshot.date}T${snapshot.time}`;
+            const { hours: hrs, days: numDays, metric: metricMode, rule } = snapshot;
+
+            if (snapshot.impact && snapshot.edits.length > 0) {
+                reportProgress('Restoring scenario impact comparison…');
+                const diff = await app.compareScenario(timeWindow, hrs, numDays, metricMode, {
+                    signal: current.signal,
+                    onProgress: (stage, c, t) => reportProgress(`Scenario (${stage}): ${c}/${t} samples…`),
+                    onPhase: (msg) => reportProgress(msg),
+                });
+                if (!current()) return;
+                if (diff) {
+                    renderScenarioDiff(diff);
+                    syncImpactRangeBounds(diff);
+                    displayPopover.hidden = false;
+                    scenarioStatus.textContent = 'Red = added shadow · Blue = removed shadow. Use the color range sliders to scale each independently.';
+                }
+                return;
+            }
+
             syncRangeBounds();
             const result = await app.showAccrualPreview(
-                getLocalDateTime(),
-                Number(hours.value),
-                Number(days.value),
-                metric.value === 'continuous' ? 'continuous' : 'gross',
+                timeWindow,
+                hrs,
+                numDays,
+                metricMode,
                 {
-                    onProgress: (completed, total) => onProgress?.(`GPU shadow: ${completed}/${total} samples…`),
-                    onPhase: (msg) => onProgress?.(msg),
+                    signal: current.signal,
+                    onProgress: (completed, total) => reportProgress(`GPU shadow: ${completed}/${total} samples…`),
+                    onPhase: (msg) => reportProgress(msg),
                 },
             );
+            if (!current()) return;
             status.textContent = result ?? STALE;
-        },
+
+            if (snapshot.attr && snapshot.roi) {
+                reportProgress('Restoring shadow contributors…');
+                const res = await app.computeRoiAttribution(timeWindow, hrs, numDays, rule, {
+                    signal: current.signal,
+                    onProgress: (c, t) => reportProgress(`Contributors: ${c}/${t} sun directions…`),
+                    onPhase: (msg) => reportProgress(msg),
+                });
+                if (!current()) return;
+                if (res) {
+                    renderAttribution(res);
+                    displayPopover.hidden = true;
+                    status.textContent = `${res.contributions.length} buildings contribute to ${formatArea(res.unionShadowedAreaM2)} union shadow.`;
+                }
+            }
+        } catch (error) {
+            if (!current.signal.aborted) {
+                status.textContent = error instanceof Error ? error.message : String(error);
+                reportError(error);
+            }
+        } finally {
+            finish(current);
+        }
+    };
+
+    return {
+        runInitialShadow: (onProgress) => restoreSnapshot(onProgress, false),
     };
 }

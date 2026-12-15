@@ -31,7 +31,7 @@ type Listener<F extends Fields> = (next: Values<F>, previous: Values<F>, options
 export interface Choices<F extends Fields> {
   /** The fields it was made from. */
   readonly fields: F;
-  /** The current snapshot. It is frozen: change it with `set` or `update`, never by assignment. */
+  /** The current snapshot is shallow-frozen. Custom codecs should return immutable values. */
   readonly value: Values<F>;
   /**
    * Change one field. The value is written and read back through its field, so the model holds what a link would

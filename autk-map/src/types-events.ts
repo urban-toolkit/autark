@@ -81,7 +81,10 @@ export interface CameraEventData {
     projection: CameraProjection;
     /** Gesture lifecycle phase (`'start'`, `'move'`, or `'end'`). */
     phase: CameraPhase;
-    /** Whether the change came from user pointer input or an API call. */
+    /**
+     * Whether the change came from user pointer input or a programmatic camera API call (`setView`, `fitBounds`, `resetCamera`).
+     * Consumers synchronizing multiple maps should ignore `'api'` events to avoid echo loops.
+     */
     source: 'pointer' | 'api';
 }
 

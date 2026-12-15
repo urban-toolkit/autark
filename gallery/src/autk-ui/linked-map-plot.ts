@@ -4,6 +4,8 @@ import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
 import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
 import { bindUrl, choices, custom, linked, numbers } from '@urban-toolkit/autk-ui';
 import { onExampleDispose, runExample } from '../example';
+import { applyCameraPose, cameraParam, readCameraPose } from './camera-param';
+import { neighborhoodBrush, neighborhoodBrushExtent, neighborhoodSelection } from './neighborhood-selection';
 
 const BASE_URL = (import.meta as unknown as { env: { BASE_URL: string } }).env.BASE_URL;
 
@@ -14,9 +16,12 @@ const indexList = custom<readonly number[]>(
 
 async function main(): Promise<void> {
     const collection = (await fetch(`${BASE_URL}data/mnt_neighs_proj.geojson`).then((r) => r.json())) as FeatureCollection;
+    const neighborhoods = neighborhoodSelection(collection);
 
     const view = choices({
-        cam: numbers(6, { digits: 1 }),
+        cam: cameraParam(),
+        brushed: neighborhoodBrush,
+        box: numbers(4, { digits: 8 }),
         brush: numbers(4, { digits: 0 }),
         sel: indexList,
     });
@@ -28,7 +33,7 @@ async function main(): Promise<void> {
     map.updateRenderInfo('neighborhoods', { isClick: true, isHover: true });
     if (view.value.cam) {
         const c = view.value.cam;
-        map.camera.resetCamera([0, 1, 0], [c[0], c[1], c[2]], [c[3], c[4], c[5]]);
+        applyCameraPose(map, c);
     } else {
         map.fitBounds();
     }
@@ -70,8 +75,16 @@ async function main(): Promise<void> {
     const offPlotHover = hover.connect('plot', (ids) => plot.setHover(ids), { replay: false });
 
     const restoreSelectionFromView = () => {
-        const { brush, sel } = view.value;
-        if (brush) {
+        const { brush, brushed, box, sel } = view.value;
+        if (brushed !== null) {
+            const ids = neighborhoods.indices(brushed);
+            if (box) {
+                plot.setBrushExtent(neighborhoodBrushExtent(box), { selection: ids });
+                selection.publish(ids, 'plot');
+            } else {
+                selection.publish(ids);
+            }
+        } else if (brush) {
             plot.setBrushExtent({ pixels: { x: [brush[0], brush[2]], y: [brush[1], brush[3]] } });
             selection.publish(plot.selection, 'plot');
         } else {
@@ -84,11 +97,11 @@ async function main(): Promise<void> {
     // 2. Each view publishes to the channel with its own name and persists to the URL
     map.events.on(MapEvent.CAMERA, (e) => {
         if (e.phase !== 'end' || e.source !== 'pointer') return;
-        view.set('cam', [...e.lookAt, ...e.eye], { history: 'replace', source: 'map' });
+        view.set('cam', readCameraPose(map), { history: 'replace', source: 'map' });
     });
     map.events.on(MapEvent.CLICK, ({ selection: ids }) => {
         selection.publish(ids, 'map');
-        view.update({ sel: ids, brush: null }, { history: 'push', source: 'map' });
+        view.update({ sel: ids, brush: null, brushed: null, box: null }, { history: 'push', source: 'map' });
     });
     map.events.on(MapEvent.HOVER, ({ selection: ids, source }) => {
         if (source === 'pointer') hover.publish(ids, 'map');
@@ -96,9 +109,9 @@ async function main(): Promise<void> {
     plot.events.on(PlotEvent.BRUSH, (e) => {
         selection.publish(e.selection, 'plot');
         if (e.phase !== 'end') return;
-        const p = e.extent?.pixels;
+        const { x, y } = e.extent?.normalized ?? {};
         view.update(
-            { brush: p?.x && p?.y ? [p.x[0], p.y[0], p.x[1], p.y[1]] : null, sel: [] },
+            { brush: null, box: x && y ? [x[0], y[0], x[1], y[1]] : null, brushed: e.extent ? neighborhoods.keys(e.selection) : null, sel: [] },
             { history: 'push', source: 'plot' },
         );
     });
@@ -106,7 +119,7 @@ async function main(): Promise<void> {
 
     const offView = view.onChange((next, prev, opts) => {
         if (opts.source !== 'map' && next.cam !== prev.cam) {
-            if (next.cam) map.camera.resetCamera([0, 1, 0], [next.cam[0], next.cam[1], next.cam[2]], [next.cam[3], next.cam[4], next.cam[5]]);
+            if (next.cam) applyCameraPose(map, next.cam);
             else map.fitBounds();
             map.draw();
         }
@@ -117,7 +130,7 @@ async function main(): Promise<void> {
 
     // Clearing updates state and notifies every connected view
     clearBtn.onclick = () => {
-        view.update({ brush: null, sel: [] }, { history: 'push', source: 'clear' });
+        view.update({ brush: null, brushed: null, box: null, sel: [] }, { history: 'push', source: 'clear' });
     };
 
     onExampleDispose(() => {

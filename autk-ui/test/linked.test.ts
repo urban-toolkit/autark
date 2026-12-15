@@ -49,3 +49,12 @@ describe('linked', () => {
     expect(received).toEqual([1]);
   });
 });
+
+it('continues delivering to healthy views before reporting a subscriber failure', () => {
+  const channel = linked({ initial: 0, equals: Object.is });
+  let observed = 0;
+  channel.connect('failing', (value) => { if (value) throw new Error('render failed'); });
+  channel.connect('healthy', (value) => { observed = value; });
+  expect(() => channel.publish(1)).toThrow('render failed');
+  expect(observed).toBe(1);
+});

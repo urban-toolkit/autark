@@ -66,6 +66,8 @@ export type BrushAxisExtent =
 export type BrushExtent = {
     /** Bounds in the brush group's local SVG coordinates, on the brushed axes only. */
     pixels: Partial<Record<'x' | 'y', [number, number]>>;
+    /** Bounds as fractions of the plot drawing area, for replay at another size. */
+    normalized?: BrushExtent['pixels'];
     /** Data bounds on axes whose scales are available. */
     data?: Partial<Record<'x' | 'y', BrushAxisExtent>>;
     /** The named dimension for brushes on their own axes (e.g. parallel coordinates). */

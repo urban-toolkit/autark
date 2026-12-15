@@ -1,8 +1,12 @@
-import { bindUrl, choice, choices, custom, flag, numbers, omitDefault } from '@urban-toolkit/autk-ui';
+import type { BrushExtent } from '@urban-toolkit/autk-plot';
+import { bindUrl, choice, choices, custom, flag, integer, numbers, omitDefault } from '@urban-toolkit/autk-ui';
+import { cameraParam } from '../shared/camera-param';
 import type { Ring } from '@urban-toolkit/autk-core';
 import {
     formatBinLabel,
     getBinLabels,
+    RESOLUTION_BIN_COUNT,
+    DEFAULT_BIN_BY_RESOLUTION,
 } from './config';
 import type { PulseResolution } from './config';
 import type { UrbanPulseApp, UrbanPulseStateSnapshot } from './app';
@@ -44,6 +48,28 @@ const ringsCodec = custom<readonly Ring[]>(
             .join(';');
     },
 );
+
+const pulseIdsCodec = custom<readonly string[] | null>(
+    (raw) => raw === null ? null : Object.freeze([...new Set(raw ? raw.split(',') : [])]),
+    (ids) => ids?.join(',') ?? null,
+);
+
+type BeatFilter = readonly [PulseResolution, number, BeatState];
+const beatFiltersCodec = custom<readonly BeatFilter[]>(
+    (raw) => Object.freeze((raw ?? '').split(',').flatMap((token): BeatFilter[] => {
+        const [resolution, binText, state] = token.split(':');
+        if (resolution !== 'hour' && resolution !== 'dayOfWeek' && resolution !== 'month') return [];
+        if (state !== 'sig' && state !== 'max' && state !== 'none' && state !== 'missing') return [];
+        const bin = Number(binText);
+        return /^\d+$/.test(binText) && bin < RESOLUTION_BIN_COUNT[resolution] ? [[resolution, bin, state]] : [];
+    })),
+    (filters) => filters.length ? filters.map(([res, bin, state]) => `${res}:${bin}:${state}`).join(',') : null,
+);
+
+function brushBox(extent: BrushExtent | null): number[] | null {
+    const { x, y } = extent?.normalized ?? {};
+    return x && y ? [x[0], y[0], x[1], y[1]] : null;
+}
 
 export function initUi(app: UrbanPulseApp): () => void {
     const monitorTabs = Array.from(document.querySelectorAll<HTMLButtonElement>('#monitorTabs [role="tab"]'));
@@ -93,9 +119,10 @@ export function initUi(app: UrbanPulseApp): () => void {
         {
             onRankSelection: (pulseIds, resolution, brushActive, committedExtent) => {
                 if (committedExtent !== undefined) {
-                    const p = committedExtent?.pixels;
-                    const nextBrush = p?.x && p?.y ? [p.x[0], p.y[0], p.x[1], p.y[1]] : null;
-                    view.update({ res: resolution, brush: nextBrush }, { history: 'push', source: 'plot' });
+                    view.update(
+                        { res: resolution, bRes: resolution, brush: null, rankBox: brushBox(committedExtent), ranked: brushActive ? pulseIds : null, simBrush: null, similar: null, similarityBox: null },
+                        { history: 'push', source: 'plot' },
+                    );
                 } else if (view.value.res !== resolution) {
                     view.set('res', resolution, { history: 'push' });
                 }
@@ -105,9 +132,10 @@ export function initUi(app: UrbanPulseApp): () => void {
             onBeatClick: (pulseId, resolution, bin) => app.selectBeat(pulseId, resolution, bin),
             onSimilaritySelection: (pulseIds, brushActive, committedExtent) => {
                 if (committedExtent !== undefined) {
-                    const p = committedExtent?.pixels;
-                    const nextSimBrush = p?.x && p?.y ? [p.x[0], p.y[0], p.x[1], p.y[1]] : null;
-                    view.set('simBrush', nextSimBrush, { history: 'push', source: 'plot' });
+                    view.update(
+                        { simBrush: null, similarityBox: brushBox(committedExtent), similar: brushActive ? pulseIds : null },
+                        { history: 'push', source: 'plot' },
+                    );
                 }
                 app.setSelection(pulseIds, 'similarity', brushActive);
             },
@@ -144,23 +172,44 @@ export function initUi(app: UrbanPulseApp): () => void {
         sort: omitDefault(choice(['rank', 'similarity'], 'rank')),
         raw: flag(),
         scope: omitDefault(choice(['both', 'same', 'other'], 'both')),
+        bRes: omitDefault(choice(['legacy', 'hour', 'dayOfWeek', 'month'], 'legacy')),
+        bin: integer({ min: 0, max: 23, fallback: null }),
+        filters: beatFiltersCodec,
+        rankBox: numbers(4, { digits: 8 }),
+        similarityBox: numbers(4, { digits: 8 }),
+        ranked: pulseIdsCodec,
+        similar: pulseIdsCodec,
         brush: numbers(4, { digits: 0 }),
         simBrush: numbers(4, { digits: 0 }),
-        cam0: numbers(6, { digits: 1 }),
-        cam1: numbers(6, { digits: 1 }),
+        cam0: cameraParam(),
+        cam1: cameraParam(),
         r0: ringsCodec,
         r1: ringsCodec,
     });
     const unbindUrl = bindUrl(view, { part: 'hash' });
-    const restoredMapViews = new Set<number>();
+    const applyBeatFilters = (filters: readonly BeatFilter[]) => {
+        filtersByResolution.clear();
+        for (const [resolution, bin, value] of filters) {
+            const byBin = filtersByResolution.get(resolution) ?? new Map<number, BeatState>();
+            byBin.set(bin, value);
+            filtersByResolution.set(resolution, byBin);
+        }
+    };
+    const saveBeatFilters = () => {
+        const filters: BeatFilter[] = [...filtersByResolution].flatMap(([resolution, values]) =>
+            [...values].map(([bin, value]): BeatFilter => [resolution, bin, value]));
+        view.set('filters', filters, { history: 'push' });
+    };
+    let restoring = false;
+    const brushResolution = (state: typeof view.value): PulseResolution => state.bRes === 'legacy' ? state.res : state.bRes;
 
     app.onMapCameraEnd?.((index, cam) => {
         if (index === 0) view.set('cam0', cam, { history: 'replace', source: 'map' });
         else if (index === 1) view.set('cam1', cam, { history: 'replace', source: 'map' });
     });
     app.onMapRegionsChange?.((index, rings) => {
-        if (index === 0) view.set('r0', rings, { history: 'push', source: 'map' });
-        else if (index === 1) view.set('r1', rings, { history: 'push', source: 'map' });
+        if (index === 0) view.update({ r0: rings, simBrush: null, similar: null, similarityBox: null }, { history: 'push', source: 'map' });
+        else if (index === 1) view.update({ r1: rings, simBrush: null, similar: null, similarityBox: null }, { history: 'push', source: 'map' });
     });
 
     const resolutionEvents = new AbortController();
@@ -192,9 +241,6 @@ export function initUi(app: UrbanPulseApp): () => void {
     beatSortSelect.value = view.value.sort;
     beatScaleToggle.checked = view.value.raw;
     similarityCityScopeSelect.value = view.value.scope;
-    if (view.value.res !== 'hour') app.setResolution(view.value.res);
-    if (view.value.raw) app.setUseRawBeatValues(true);
-    if (view.value.scope !== 'both') app.setSimilarityCityScope?.(view.value.scope);
 
     let activeTabPanel: string = TAB_TO_PANEL[view.value.tab];
     const guide = document.getElementById('monitorGuide');
@@ -281,64 +327,99 @@ export function initUi(app: UrbanPulseApp): () => void {
     };
     const onSimilarityCityScopeChange = (): void => {
         const nextScope = similarityCityScopeSelect.value as SimilarityCityScope;
-        view.set('scope', nextScope, { history: 'push' });
-        app.setSimilarityCityScope?.(nextScope);
+        view.update({ scope: nextScope, simBrush: null, similar: null, similarityBox: null }, { history: 'push' });
+    };
+
+    // Legacy links need chart geometry once. New links restore independently of the visible tab.
+    const withMeasurablePanel = <T>(id: string, read: () => T): T => {
+        const panel = tabPanels.get(id)!;
+        const hidden = panel.hidden;
+        panel.hidden = false;
+        try { return read(); }
+        finally { panel.hidden = hidden; }
+    };
+
+    const restoreBrushes = (next: typeof view.value, previous?: typeof view.value) => {
+        const resolution = brushResolution(next);
+        if (previous) plots.setRankBrushExtent(brushResolution(previous), null);
+        lastRankKey = '';
+        lastSimilarityKey = '';
+        let ranked = next.ranked;
+        if (ranked === null && next.brush) {
+            const [x0, y0, x1, y1] = next.brush;
+            const state = app.getSnapshot();
+            ranked = withMeasurablePanel('rankPanel', () => {
+                plots.renderRankPlots(state.allPulses, state.datasetLabels, state.overviewPulseIds);
+                return plots.setRankBrushExtent(resolution, { x: [x0, x1], y: [y0, y1] });
+            });
+        }
+        if (ranked !== null || previous) app.setSelection(ranked ?? [], `rank:${resolution}`, ranked !== null);
+        if (previous) plots.setSimilarityBrushExtent(null);
+        let similar = next.similar;
+        if (similar === null && !next.simBrush) return;
+        const state = app.getSnapshot();
+        if (similar === null && next.simBrush && state.similarityResult) {
+            const [x0, y0, x1, y1] = next.simBrush;
+            similar = withMeasurablePanel('similarityPanel', () => {
+                plots.renderSimilarityPlot(state.similarityResult, state.selectedPulseIds);
+                return plots.setSimilarityBrushExtent({ x: [x0, x1], y: [y0, y1] });
+            });
+        }
+        if (similar !== null && state.similarityResult) {
+            const matches = new Set(state.similarityResult.matches.map(({ pulse }) => pulse.id));
+            app.setSelection(similar.filter((id) => matches.has(id)), 'similarity', true);
+            if (next.similar !== null) plots.setSelection(app.getSnapshot().selectedPulseIds);
+        }
+    };
+
+    const applySavedState = (next: typeof view.value, prev?: typeof view.value) => {
+        restoring = true;
+        try {
+            if (!prev || next.res !== prev.res) app.setResolution(next.res);
+            if (!prev || next.bin !== prev.bin || next.res !== prev.res) {
+                app.setBin(Math.min(next.bin ?? DEFAULT_BIN_BY_RESOLUTION[next.res], RESOLUTION_BIN_COUNT[next.res] - 1));
+            }
+            if (!prev || next.raw !== prev.raw) app.setUseRawBeatValues(next.raw);
+            if (!prev || next.scope !== prev.scope) app.setSimilarityCityScope(next.scope);
+            if (next.cam0 !== (prev?.cam0 ?? null)) app.setMapCamera(0, next.cam0);
+            if (next.cam1 !== (prev?.cam1 ?? null)) app.setMapCamera(1, next.cam1);
+            if (prev ? next.r0 !== prev.r0 : next.r0.length) app.setMapRegions(0, next.r0);
+            if (prev ? next.r1 !== prev.r1 : next.r1.length) app.setMapRegions(1, next.r1);
+            if (!prev || next.brush !== prev.brush || next.ranked !== prev.ranked || next.similar !== prev.similar
+                || next.rankBox !== prev.rankBox || next.similarityBox !== prev.similarityBox
+                || next.simBrush !== prev.simBrush || brushResolution(next) !== brushResolution(prev)
+                || next.scope !== prev.scope || next.r0 !== prev.r0 || next.r1 !== prev.r1) {
+                restoreBrushes(next, prev);
+            }
+        } finally {
+            restoring = false;
+        }
     };
 
     const unsubscribeView = view.onChange((next, prev, opts) => {
-        if (next.res !== prev.res) app.setResolution(next.res);
+        beatTypeSelect.value = next.beat;
+        beatSortSelect.value = next.sort;
+        beatScaleToggle.checked = next.raw;
+        similarityCityScopeSelect.value = next.scope;
+        if (next.filters !== prev.filters) applyBeatFilters(next.filters);
+        if (opts.source === 'url') {
+            applySavedState(next, prev);
+            lastSearchReferenceSignature = selectionSignature(app.getSnapshot().searchReferenceIds);
+            latestState = undefined;
+            syncTabDom(TAB_TO_PANEL[next.tab]);
+            render(app.getSnapshot());
+            return;
+        }
+        if (opts.source !== 'app' && next.res !== prev.res) app.setResolution(next.res);
+        if (next.raw !== prev.raw) app.setUseRawBeatValues(next.raw);
+        if (next.scope !== prev.scope) app.setSimilarityCityScope(next.scope);
         if (next.tab !== prev.tab) syncTabDom(TAB_TO_PANEL[next.tab]);
-        if (next.beat !== prev.beat) {
-            beatTypeSelect.value = next.beat;
-            if (latestState) renderPlots(latestState);
-        }
-        if (next.sort !== prev.sort) {
-            beatSortSelect.value = next.sort;
-            if (latestState) renderPlots(latestState);
-        }
-        if (next.raw !== prev.raw) {
-            beatScaleToggle.checked = next.raw;
-            app.setUseRawBeatValues(next.raw);
-        }
-        if (next.scope !== prev.scope) {
-            similarityCityScopeSelect.value = next.scope;
-            app.setSimilarityCityScope?.(next.scope);
-        }
-        if (opts.source !== 'plot' && (next.brush !== prev.brush || (next.brush && next.res !== prev.res))) {
-            if (next.brush) {
-                const ids = plots.setRankBrushExtent(next.res, {
-                    x: [next.brush[0], next.brush[2]],
-                    y: [next.brush[1], next.brush[3]],
-                });
-                app.setSelection(ids, `rank:${next.res}`, true);
-            } else {
-                plots.setRankBrushExtent(prev.res, null);
-                app.setSelection([], `rank:${prev.res}`, false);
-            }
-        }
-        if (opts.source !== 'plot' && next.simBrush !== prev.simBrush) {
-            if (next.simBrush) {
-                const ids = plots.setSimilarityBrushExtent({
-                    x: [next.simBrush[0], next.simBrush[2]],
-                    y: [next.simBrush[1], next.simBrush[3]],
-                });
-                app.setSelection(ids, 'similarity', true);
-            } else {
-                plots.setSimilarityBrushExtent(null);
-                app.setSelection([], 'similarity', false);
-            }
-        }
-        if (opts.source !== 'map') {
-            if (next.cam0 !== prev.cam0) app.setMapCamera?.(0, next.cam0);
-            if (next.cam1 !== prev.cam1) app.setMapCamera?.(1, next.cam1);
-            if (next.r0 !== prev.r0) app.setMapRegions?.(0, next.r0);
-            if (next.r1 !== prev.r1) app.setMapRegions?.(1, next.r1);
-        }
+        else if (latestState && (next.beat !== prev.beat || next.sort !== prev.sort || next.filters !== prev.filters)) renderPlots(latestState);
     });
     const onClearBeatFilters = (): void => {
         if (!latestState) return;
         filtersByResolution.delete(latestState.resolution);
-        renderPlots(latestState);
+        saveBeatFilters();
     };
     beatTypeSelect.addEventListener('change', onBeatTypeChange);
     beatSortSelect.addEventListener('change', onBeatSortChange);
@@ -349,45 +430,17 @@ export function initUi(app: UrbanPulseApp): () => void {
         const rankPanel = tabPanels.get('rankPanel');
         const simPanel = tabPanels.get('similarityPanel');
 
-        // Restore per-map camera & drawn regions as soon as each map dataset finishes loading.
-        let restoredRegionsTriggeredRender = false;
-        state.views.forEach((v, idx) => {
-            if (restoredMapViews.has(idx) || v.pulses.length === 0) return;
-            restoredMapViews.add(idx);
-            const cam = idx === 0 ? view.value.cam0 : view.value.cam1;
-            const rings = idx === 0 ? view.value.r0 : view.value.r1;
-            if (cam) app.setMapCamera?.(idx, cam);
-            if (rings.length) {
-                app.setMapRegions?.(idx, rings);
-                restoredRegionsTriggeredRender = true;
-            }
-        });
-        if (restoredRegionsTriggeredRender) return;
-
-        // 1. Three simultaneous Rank scatterplots (rebuild only on data/resize/tab reveal).
         const rankKey = String(state.allPulses.length);
-        if (rankPanel && !rankPanel.hidden && rankKey !== lastRankKey) {
-            plots.renderRankPlots(
-                state.allPulses,
-                state.datasetLabels,
-                state.overviewPulseIds,
-            );
+        const redrawRank = Boolean(rankPanel && !rankPanel.hidden && rankKey !== lastRankKey);
+        if (redrawRank) {
+            plots.renderRankPlots(state.allPulses, state.datasetLabels, state.overviewPulseIds);
             lastRankKey = rankKey;
-            if (view.value.brush && state.allPulses.length > 0) {
-                const b = view.value.brush;
-                const ids = plots.setRankBrushExtent(view.value.res, {
-                    x: [b[0], b[2]],
-                    y: [b[1], b[3]],
-                });
-                app.setSelection(ids, `rank:${view.value.res}`, true);
-                return;
-            }
         }
 
         // 2. Full-width paper-faithful Pulse Beats for the active resolution.
         const filters = filtersByResolution.get(state.resolution) ?? new Map<number, BeatState>();
         const hasSearchReference = Boolean(state.similarityResult?.references.length);
-        if (!hasSearchReference) beatSortSelect.value = 'rank';
+        beatSortSelect.value = hasSearchReference ? view.value.sort : 'rank';
         beatSimilaritySort.disabled = !hasSearchReference;
         beatSortSelect.title = hasSearchReference
             ? 'Overall rank sorts by prominence. Similarity sorts by distance to map references.'
@@ -426,7 +479,7 @@ export function initUi(app: UrbanPulseApp): () => void {
                     if (next) currentFilters.set(bin, next);
                     else currentFilters.delete(bin);
                     filtersByResolution.set(resolution, currentFilters);
-                    if (latestState) renderPlots(latestState);
+                    saveBeatFilters();
                 });
                 column.append(period, filter);
                 return column;
@@ -483,18 +536,11 @@ export function initUi(app: UrbanPulseApp): () => void {
         const sim = state.similarityResult;
         const cityScope = state.similarityCityScope ?? 'both';
         const simKey = `${selectionSignature(state.searchReferenceIds)}:${cityScope}:${state.overviewFilterActive}:${selectionSignature(state.overviewPulseIds)}:${sim?.matches.map(match => `${match.pulse.id}:${match.referenceId}`).join(',') ?? ''}`;
-        if (simPanel && !simPanel.hidden && simKey !== lastSimilarityKey) {
+        const redrawSimilarity = Boolean(simPanel && !simPanel.hidden && simKey !== lastSimilarityKey);
+        if (redrawSimilarity) {
             plots.renderSimilarityPlot(sim, state.selectedPulseIds);
             lastSimilarityKey = simKey;
-            if (view.value.simBrush && sim && sim.matches.length > 0) {
-                const sb = view.value.simBrush;
-                const ids = plots.setSimilarityBrushExtent({
-                    x: [sb[0], sb[2]],
-                    y: [sb[1], sb[3]],
-                });
-                app.setSelection(ids, 'similarity', true);
-                return;
-            }
+
         }
 
         // Rank Overview drives the search but must never receive selection from its results.
@@ -508,15 +554,27 @@ export function initUi(app: UrbanPulseApp): () => void {
             plots.setSelection(state.selectedPulseIds, state.selectionSource);
             lastSelectionSig = nextSelectionSig;
         }
+        const { rankBox, similarityBox } = view.value;
+        if (redrawRank && rankBox && state.overviewFilterActive) {
+            plots.restoreRankBrush(brushResolution(view.value), rankBox, state.overviewPulseIds);
+        }
+        if (redrawSimilarity && similarityBox && state.similarityFilterActive) {
+            plots.restoreSimilarityBrush(similarityBox, state.selectedPulseIds);
+        }
     };
 
     const render = (state: UrbanPulseStateSnapshot): void => {
+        if (restoring) return;
         latestState = state;
         const referenceSignature = selectionSignature(state.searchReferenceIds);
         if (referenceSignature !== lastSearchReferenceSignature) {
             lastSearchReferenceSignature = referenceSignature;
             if (state.searchReferenceIds.size > 0) activateTab('similarityPanel');
             if (latestState !== state) return;
+        }
+        if (state.selectionSource === 'map' && !state.similarityFilterActive
+            && (view.value.simBrush !== null || view.value.similar !== null)) {
+            view.update({ simBrush: null, similar: null, similarityBox: null });
         }
 
         // Highlight active resolution column across both Rank and Beats trios.
@@ -535,8 +593,9 @@ export function initUi(app: UrbanPulseApp): () => void {
             });
         }
 
-        if (view.value.res !== state.resolution) {
-            view.set('res', state.resolution, { history: 'replace' });
+        const bin = state.bin === DEFAULT_BIN_BY_RESOLUTION[state.resolution] ? null : state.bin;
+        if (view.value.res !== state.resolution || view.value.bin !== bin) {
+            view.update({ res: state.resolution, bin }, { history: 'replace', source: 'app' });
         }
         for (const btn of resolutionButtons) {
             const res = btn.dataset.resolution as PulseResolution;
@@ -613,20 +672,20 @@ export function initUi(app: UrbanPulseApp): () => void {
             : `${selectedCount} selected`;
 
         pulseList.replaceChildren();
-        for (const view of state.views) {
+        for (const mapView of state.views) {
             const group = document.createElement('div');
             group.className = 'pulse-group';
 
             const heading = document.createElement('h3');
             heading.className = 'pulse-group-title';
-            heading.dataset.dataset = view.dataset.id;
-            heading.textContent = `${view.dataset.label} (${view.pulses.length})`;
+            heading.dataset.dataset = mapView.dataset.id;
+            heading.textContent = `${mapView.dataset.label} (${mapView.pulses.length})`;
             group.appendChild(heading);
 
             const list = document.createElement('ul');
             list.className = 'pulse-items';
 
-            for (const pulse of view.pulses) {
+            for (const pulse of mapView.pulses) {
                 const isSelected = state.selectedPulseIds.has(pulse.id);
 
                 const li = document.createElement('li');
@@ -636,7 +695,10 @@ export function initUi(app: UrbanPulseApp): () => void {
                 btn.type = 'button';
                 btn.className = 'pulse-row';
                 btn.setAttribute('aria-pressed', String(isSelected));
-                btn.addEventListener('click', () => app.togglePulseSelection(pulse.id));
+                btn.addEventListener('click', () => {
+                    view.update({ similar: null, simBrush: null, similarityBox: null });
+                    app.togglePulseSelection(pulse.id);
+                });
 
                 const nameSpan = document.createElement('span');
                 nameSpan.className = 'pulse-name';
@@ -673,6 +735,9 @@ export function initUi(app: UrbanPulseApp): () => void {
     });
     resizeObserver.observe(monitorColumn);
 
+    applyBeatFilters(view.value.filters);
+    applySavedState(view.value);
+    lastSearchReferenceSignature = selectionSignature(app.getSnapshot().searchReferenceIds);
     const unsubscribe = app.subscribe(render);
     const unsubscribeHover = app.subscribeHover((pulseId, source) => {
         plots.setHover(pulseId, source);

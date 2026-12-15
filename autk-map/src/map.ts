@@ -280,10 +280,12 @@ export class AutkMap {
         this._camera.resetCamera([0, 1, 0], target, [target[0], target[1], view.distance], view.far, view.near);
         if (projection !== undefined) this._camera.setProjection(projection);
         this.requestRender();
+        this.emitCameraEvent('end', 'api');
     }
 
     /** @internal Emits a typed camera lifecycle event (`start` | `move` | `end`). */
     emitCameraEvent(phase: CameraPhase, source: 'pointer' | 'api'): void {
+        if (!this._camera || !this.events) return;
         const up = this._camera.getUp();
         this.events.emit(MapEvent.CAMERA, {
             eye: this._camera.getEye(),
@@ -1917,6 +1919,7 @@ export class AutkMap {
      */
     resetCamera(): void {
         (this._terrainRenderPath ?? this._flatRenderPath).resetCamera();
+        this.emitCameraEvent('end', 'api');
     }
 
     /**
@@ -1950,6 +1953,7 @@ export class AutkMap {
             this._flatRenderPath.fitBounds(localBounds);
         }
         this.requestRender();
+        this.emitCameraEvent('end', 'api');
     }
 
     /**

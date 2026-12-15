@@ -438,6 +438,14 @@ export class UrbaneApp {
         this.onChange();
     }
 
+    public onCameraEnd(handler: (cam: import('../shared/camera-param').CameraPose) => void): void {
+        this.map.onCameraEnd(handler);
+    }
+
+    public setCamera(cam: import('../shared/camera-param').CameraPose | null): void {
+        this.map.setCamera(cam);
+    }
+
     private getCurrentCollection(): FeatureCollection {
         return this.currentLevel === 'neighborhoods' ? this.neighborhoods : this.activeBuildings;
     }

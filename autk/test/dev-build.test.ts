@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 it('cleans every workspace without installed tools and preserves sources and the lockfile', () => {
   const fixture = mkdtempSync(resolve(tmpdir(), 'autark-clean-'));
-  const workspaces = ['autk-core', 'autk-map', 'autk-db', 'autk-plot', 'autk-compute', 'autk', 'gallery', 'usecases'];
+  const workspaces = ['autk-core', 'autk-map', 'autk-db', 'autk-plot', 'autk-compute', 'autk-ui', 'autk', 'gallery', 'usecases'];
   try {
     writeFileSync(resolve(fixture, 'package-lock.json'), '{}');
     for (const dir of workspaces) {
@@ -41,6 +41,7 @@ describe('workspace library watch builds', () => {
     ['autk-map', 'vite.config.js'],
     ['autk-plot', 'vite.config.js'],
     ['autk-db', 'vite.config.ts'],
+    ['autk-ui', 'vite.config.ts'],
     ['autk', 'vite.config.ts'],
   ])('resolves %s entry paths with the native config loader', async (pkg, file) => {
     const root = resolve(pkg);
@@ -49,9 +50,12 @@ describe('workspace library watch builds', () => {
       undefined, undefined, 'native',
     );
     const lib = loaded?.config.build?.lib;
-    expect(lib && lib.entry).toEqual(pkg === 'autk'
-      ? Object.fromEntries(['index', 'core', 'map', 'db', 'compute', 'plot'].map(name => [name, resolve(root, `src/${name}.ts`)]))
-      : resolve(root, 'src/index.ts'));
+    const expectedEntry = pkg === 'autk'
+      ? Object.fromEntries(['index', 'core', 'map', 'db', 'compute', 'plot', 'ui'].map(name => [name, resolve(root, `src/${name}.ts`)]))
+      : pkg === 'autk-ui'
+        ? Object.fromEntries(['index', 'dom'].map(name => [name, resolve(root, `src/${name}.ts`)]))
+        : resolve(root, 'src/index.ts');
+    expect(lib && lib.entry).toEqual(expectedEntry);
   });
 
   it.each([
@@ -60,6 +64,7 @@ describe('workspace library watch builds', () => {
     ['autk-map', 'vite.config.js'],
     ['autk-plot', 'vite.config.js'],
     ['autk-db', 'vite.config.ts'],
+    ['autk-ui', 'vite.config.ts'],
     ['autk', 'vite.config.ts'],
   ])('preserves published exports and declarations during %s watch startup', async (pkg, file) => {
     const argv = process.argv;

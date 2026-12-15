@@ -48,8 +48,10 @@ class MockElement extends EventTarget {
   height = 0;
   disabled = false;
   hidden = false;
+  inert = false;
   removed = false;
   focused = false;
+  parentElement: MockElement | null = null;
 
   isConnected = true;
   offsetWidth = 280;
@@ -84,11 +86,43 @@ class MockElement extends EventTarget {
   }
 
   append(...nodes: MockElement[]) {
-    this.children.push(...nodes);
+    for (const node of nodes) {
+      node.parentElement = this;
+      this.children.push(node);
+    }
   }
 
   replaceChildren(...nodes: MockElement[]) {
-    this.children = [...nodes];
+    this.children = [];
+    this.append(...nodes);
+  }
+
+  closest(selector: string): MockElement | null {
+    let cur: MockElement | null = this;
+    while (cur) {
+      if (selector.includes('[hidden]') && cur.hidden) return cur;
+      if (selector.includes('[inert]') && cur.inert) return cur;
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+
+  querySelectorAll(_selector: string): MockElement[] {
+    const out: MockElement[] = [];
+    const visit = (node: MockElement) => {
+      for (const child of node.children) {
+        const tag = child.tagName.toLowerCase();
+        const tabIndex = child.getAttribute('tabindex');
+        const isFocusable =
+          ((tag === 'button' || tag === 'input' || tag === 'select' || tag === 'textarea') && !child.disabled && child.type !== 'hidden') ||
+          (tag === 'a' && child.getAttribute('href') !== null) ||
+          (tabIndex !== null && tabIndex !== '-1');
+        if (isFocusable) out.push(child);
+        visit(child);
+      }
+    };
+    visit(this);
+    return out;
   }
 
   remove() {
@@ -97,6 +131,8 @@ class MockElement extends EventTarget {
 
   focus() {
     this.focused = true;
+    const doc = (globalThis as unknown as { document?: { activeElement: MockElement | null } }).document;
+    if (doc) doc.activeElement = this;
   }
 
   click() {
@@ -287,12 +323,18 @@ describe('Layer 3 controls, feedback, and container-scoped layout shells', () =>
     });
     const drawerEl = inspector.element as unknown as MockElement;
     expect(drawerEl.getAttribute('data-open')).toBe('false');
+    expect(drawerEl.getAttribute('aria-hidden')).toBe('true');
+    expect(drawerEl.inert).toBe(true);
     expect(drawerEl.style.getPropertyValue('--autk-drawer-bottom-clearance')).toBe('170px');
 
     inspector.setOpen(true);
     expect(inspector.isOpen()).toBe(true);
+    expect(drawerEl.getAttribute('aria-hidden')).toBe('false');
+    expect(drawerEl.inert).toBe(false);
     (inspector.closeButton as unknown as MockElement).click();
     expect(inspector.isOpen()).toBe(false);
+    expect(drawerEl.getAttribute('aria-hidden')).toBe('true');
+    expect(drawerEl.inert).toBe(true);
     expect(drawerChanges).toEqual([true, false]);
 
     const grid = gridLayout({
@@ -309,13 +351,35 @@ describe('Layer 3 controls, feedback, and container-scoped layout shells', () =>
     const card = panel({ title: 'Color range', subtitle: 'Visual only', floating: true });
     expect((card.element as unknown as MockElement).getAttribute('data-floating')).toBe('true');
 
-    // Modal: opens, closes on Escape, invokes onOpenChange
+    // Modal: opens, traps Tab/Shift+Tab focus inside dialog, closes on Escape, invokes onOpenChange
     const modalChanges: boolean[] = [];
     const dlg = modal({ title: 'Export scene', onOpenChange: (o) => modalChanges.push(o) });
+    const confirmBtn = doc.createElement('button') as unknown as HTMLElement;
+    dlg.footer.append(confirmBtn);
     expect((dlg.element as unknown as MockElement).hidden).toBe(true);
     dlg.setOpen(true);
     expect(dlg.isOpen()).toBe(true);
     expect((dlg.element as unknown as MockElement).hidden).toBe(false);
+    expect(doc.activeElement).toBe(dlg.closeButton as unknown as MockElement);
+
+    const dispatchTab = (shiftKey: boolean) => {
+      const ev = new Event('keydown', { cancelable: true });
+      Object.defineProperty(ev, 'key', { value: 'Tab' });
+      Object.defineProperty(ev, 'shiftKey', { value: shiftKey });
+      doc.dispatchEvent(ev);
+      return ev;
+    };
+
+    // Shift+Tab from first focusable element wraps to last (confirmBtn)
+    const backTab = dispatchTab(true);
+    expect(backTab.defaultPrevented).toBe(true);
+    expect(doc.activeElement).toBe(confirmBtn as unknown as MockElement);
+
+    // Tab from last focusable element wraps back to first (closeButton)
+    const fwdTab = dispatchTab(false);
+    expect(fwdTab.defaultPrevented).toBe(true);
+    expect(doc.activeElement).toBe(dlg.closeButton as unknown as MockElement);
+
     const esc = new Event('keydown', { cancelable: true });
     Object.defineProperty(esc, 'key', { value: 'Escape' });
     doc.dispatchEvent(esc);

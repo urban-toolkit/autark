@@ -14,6 +14,7 @@ function setup(scale: number) {
         activeClickLayer: { layerRenderInfo },
         camera: { zoom: vi.fn(), translate: vi.fn() },
         requestPickingFrame: vi.fn(),
+        emitCameraEvent: vi.fn(),
     };
     const mouse = new MouseEvents(map as never);
     const event = {
@@ -41,6 +42,10 @@ describe.each([0.5, 1, 2])('pointer coordinates at CSS scale %s', (scale) => {
         const { mouse, map, event } = setup(scale);
         mouse.pointerDown(event as unknown as PointerEvent);
         mouse.pointerMove({ ...event, clientX: event.clientX + 20 * scale, clientY: event.clientY + 10 * scale } as unknown as PointerEvent);
+        mouse.pointerUp({ ...event, clientX: event.clientX + 20 * scale, clientY: event.clientY + 10 * scale } as unknown as PointerEvent);
         expect(map.camera.translate).toHaveBeenCalledWith(-0.1, 0.1);
+        expect(map.emitCameraEvent).toHaveBeenCalledWith('start', 'pointer');
+        expect(map.emitCameraEvent).toHaveBeenCalledWith('move', 'pointer');
+        expect(map.emitCameraEvent).toHaveBeenCalledWith('end', 'pointer');
     });
 });

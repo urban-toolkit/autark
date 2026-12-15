@@ -66,7 +66,7 @@ describe('release artifact provenance', () => {
         const file = resolve(artifacts, 'manifest.json');
         writeFileSync(file, JSON.stringify(manifest));
         const context = { commit, runId: '12', runAttempt: '1' };
-        expect(readReleaseArtifacts(artifacts, context, root).packages).toHaveLength(6);
+        expect(readReleaseArtifacts(artifacts, context, root).packages).toHaveLength(7);
         expect(() => readReleaseArtifacts(artifacts, { ...context, runAttempt: '2' }, root)).toThrow('tested CI attempt');
         writeFileSync(file, JSON.stringify({ ...manifest, packages: [{ ...packages[0], filename: '../core.tgz' }, ...packages.slice(1)] }));
         expect(() => readReleaseArtifacts(artifacts, context, root)).toThrow('Invalid package');
@@ -254,7 +254,7 @@ describe('prerelease channel and release hardening (R2)', () => {
             remoteTags,
             fallbackPrevious: () => '5.0.0-rc.1',
         });
-        expect(selectReleasePackages(rcPackages, multiCommitPrev)).toHaveLength(6);
+        expect(selectReleasePackages(rcPackages, multiCommitPrev)).toHaveLength(7);
 
         // Normal commit after 5.0.0-rc.1 has been tagged on an earlier commit: no-op.
         const afterTagLsRemote = `${lsRemote}\n` + packageDirs.map(dir => `${rcCommit}\trefs/tags/@urban-toolkit/${dir}@5.0.0-rc.1`).join('\n');
@@ -272,7 +272,7 @@ describe('prerelease channel and release hardening (R2)', () => {
             remoteTags: afterTagRemoteTags,
             fallbackPrevious: () => '5.0.0-rc.1',
         });
-        expect(selectReleasePackages(rcPackages, retryPrev)).toHaveLength(6);
+        expect(selectReleasePackages(rcPackages, retryPrev)).toHaveLength(7);
     });
 
     it('validates release notes before staging and rejects missing or empty notes', () => {
@@ -312,7 +312,7 @@ describe('prerelease channel and release hardening (R2)', () => {
         const manifest = { schemaVersion: 1, commit: rcCommit, runId: '42', runAttempt: '1', packages };
         writeFileSync(resolve(artifacts, 'manifest.json'), JSON.stringify(manifest));
         const context = { commit: rcCommit, runId: '42', runAttempt: '1' };
-        expect(readReleaseArtifacts(artifacts, context, root).packages).toHaveLength(6);
+        expect(readReleaseArtifacts(artifacts, context, root).packages).toHaveLength(7);
 
         writeFileSync(resolve(artifacts, 'manifest.json'), JSON.stringify({
             ...manifest,

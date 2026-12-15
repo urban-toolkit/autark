@@ -40,9 +40,12 @@ describe('Urban Pulse beat controls', () => {
             useRawBeatValues: false, similarityResult: undefined, allPulses: pulses,
             datasetLabels: new Map([['nyc', 'NYC'], ['sf', 'SF']]), views: [],
         };
-        let render!: (snapshot: UrbanPulseStateSnapshot) => void;
+        let render: (snapshot: UrbanPulseStateSnapshot) => void = () => {};
         const hoveredCalls: Array<[string | undefined, InteractionSource | undefined]> = [];
         const app = {
+            getSnapshot: () => state,
+            setUseRawBeatValues() {},
+            setSimilarityCityScope() {},
             subscribe(callback: typeof render) { render = callback; callback(state); return () => {}; },
             subscribeHover() { return () => {}; },
             setResolution(resolution: UrbanPulseStateSnapshot['resolution']) {

@@ -63,7 +63,11 @@ describe('Urban Pulse map-reference similarity', () => {
         window.dispatchEvent(new MouseEvent('mouseup', {
             bubbles: true, view: window, button: 0, clientX: x + 10, clientY: y + 10,
         }));
-        expect(onSimilaritySelection).toHaveBeenLastCalledWith([candidate.id], true);
+        const lastCall = onSimilaritySelection.mock.calls.at(-1);
+        expect(lastCall?.[0]).toEqual([candidate.id]);
+        expect(lastCall?.[1]).toBe(true);
+        expect(Array.isArray(lastCall?.[2]?.pixels?.x)).toBe(true);
+        expect(Array.isArray(lastCall?.[2]?.pixels?.y)).toBe(true);
         expect(getComputedStyle(point).fill).toBe(originalColor);
         plots.setSelection(new Set([candidate.id]), 'rank:hour');
         expect(getComputedStyle(point).fill).toBe(originalColor);

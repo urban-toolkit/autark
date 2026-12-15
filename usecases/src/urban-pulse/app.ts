@@ -111,7 +111,7 @@ export class UrbanPulseApp {
     private similarityFilterActive = false;
     private selectionSource: InteractionSource | undefined;
     private readonly hoverLink = linked<string | undefined>({ initial: undefined, equals: Object.is });
-    private cameraEndHandler?: (datasetIndex: number, cam: [number, number, number, number, number, number]) => void;
+    private cameraEndHandler?: (datasetIndex: number, cam: import('../shared/camera-param').CameraPose) => void;
     private regionsChangeHandler?: (datasetIndex: number, rings: readonly Ring[]) => void;
     private lastHoverSource: InteractionSource | undefined;
     private searchReferenceIds = new Set<string>();
@@ -459,11 +459,11 @@ export class UrbanPulseApp {
         return ok;
     }
 
-    public onMapCameraEnd(handler: (datasetIndex: number, cam: [number, number, number, number, number, number]) => void): void {
+    public onMapCameraEnd(handler: (datasetIndex: number, cam: import('../shared/camera-param').CameraPose) => void): void {
         this.cameraEndHandler = handler;
     }
 
-    public setMapCamera(datasetIndex: number, cam: readonly number[] | null): void {
+    public setMapCamera(datasetIndex: number, cam: import('../shared/camera-param').CameraPose | null): void {
         this.views[datasetIndex]?.map.setCamera?.(cam);
     }
 

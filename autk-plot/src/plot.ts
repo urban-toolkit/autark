@@ -129,10 +129,11 @@ export class AutkPlot {
      * Programmatically positions or clears (`null`) the plot's brush rectangle and
      * updates the selected marks inside it without emitting brush events.
      *
-     * @param extent Brush extent in plot-local pixels (as emitted on `PlotEvent.BRUSH*`), or `null` to clear.
+     * @param extent Brush extent in plot-local pixels or normalized coordinates, or `null` to clear.
+     * @param options.selection Saved feature IDs to highlight while replaying the rectangle.
      */
-    public setBrushExtent(extent: BrushExtent | null): void {
-        this._plot.setBrushExtent(extent);
+    public setBrushExtent(extent: BrushExtent | null, options: { selection?: readonly number[] } = {}): void {
+        this._plot.setBrushExtent(extent, options);
     }
 
     /**

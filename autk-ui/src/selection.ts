@@ -4,7 +4,8 @@
  * A channel that keeps views in step on one shared value, such as the selected feature IDs or the feature under the
  * pointer. Each view connects with a name and a function that shows a value, and publishes the changes it makes.
  *
- * - A publish reaches every connected view but its source, which already shows it.
+ * - A publish reaches every connected view but its source, which already shows it. Delivery continues after
+ *   subscriber errors and reports them to the publisher once delivery finishes.
  * - A publish made while views are receiving a value is ignored, preventing synchronous echo loops.
  * - Views can connect and disconnect at any time, also while receiving. Connecting under a name already in use
  *   replaces that view.
@@ -55,14 +56,22 @@ export function linked<T>({ initial, equals }: { initial: T; equals?: (previous:
       if (delivering || equals?.(value, next)) return;
       value = next;
       delivering = true;
+      const errors: unknown[] = [];
       try {
         // A callback can detach a view or connect a replacement that gets an immediate replay.
         for (const [id, sink] of [...targets]) {
-          if (id !== source && targets.get(id) === sink) sink.receive(next);
+          if (id === source || targets.get(id) !== sink) continue;
+          try {
+            sink.receive(next);
+          } catch (error) {
+            errors.push(error);
+          }
         }
       } finally {
         delivering = false;
       }
+      if (errors.length === 1) throw errors[0];
+      if (errors.length > 1) throw new AggregateError(errors, 'Linked views failed');
     },
   };
 }

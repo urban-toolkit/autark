@@ -2,9 +2,10 @@ import '@urban-toolkit/autk-ui/styles.css';
 import type { FeatureCollection } from 'geojson';
 import { ColorMapInterpolator } from '@urban-toolkit/autk-core';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
-import { bindUrl, choice, choices, numbers, omitDefault } from '@urban-toolkit/autk-ui';
+import { bindUrl, choice, choices, omitDefault } from '@urban-toolkit/autk-ui';
 import { segmented } from '@urban-toolkit/autk-ui/dom';
 import { onExampleDispose, runExample } from '../example';
+import { applyCameraPose, cameraParam, readCameraPose } from './camera-param';
 
 const BASE_URL = (import.meta as unknown as { env: { BASE_URL: string } }).env.BASE_URL;
 
@@ -15,7 +16,7 @@ async function main(): Promise<void> {
     const view = choices({
         style: omitDefault(choice(['light', 'dark', 'osm'], 'light')),
         palette: omitDefault(choice(['blues', 'reds'], 'blues')),
-        cam: numbers(6, { digits: 1 }),
+        cam: cameraParam(),
     });
     const unbindUrl = bindUrl(view, { part: 'hash' });
 
@@ -29,7 +30,7 @@ async function main(): Promise<void> {
     map.updateRenderInfo('neighborhoods', { isColorMap: true });
     if (view.value.cam) {
         const c = view.value.cam;
-        map.camera.resetCamera([0, 1, 0], [c[0], c[1], c[2]], [c[3], c[4], c[5]]);
+        applyCameraPose(map, c);
     } else {
         map.fitBounds();
     }
@@ -73,7 +74,7 @@ async function main(): Promise<void> {
 
     map.events.on(MapEvent.CAMERA, (e) => {
         if (e.phase !== 'end' || e.source !== 'pointer') return;
-        view.set('cam', [...e.lookAt, ...e.eye], { history: 'replace', source: 'map' });
+        view.set('cam', readCameraPose(map), { history: 'replace', source: 'map' });
     });
 
     const offView = view.onChange((next, prev, opts) => {
@@ -86,7 +87,7 @@ async function main(): Promise<void> {
         if (opts.source !== 'map' && next.cam !== prev.cam) {
             if (next.cam) {
                 const c = next.cam;
-                map.camera.resetCamera([0, 1, 0], [c[0], c[1], c[2]], [c[3], c[4], c[5]]);
+                applyCameraPose(map, c);
             } else {
                 map.fitBounds();
             }

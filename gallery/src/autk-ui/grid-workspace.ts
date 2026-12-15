@@ -5,6 +5,8 @@ import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
 import { bindUrl, choices, custom, linked, numbers } from '@urban-toolkit/autk-ui';
 import { gridLayout, panel } from '@urban-toolkit/autk-ui/dom';
 import { onExampleDispose, runExample } from '../example';
+import { applyCameraPose, cameraParam, readCameraPose } from './camera-param';
+import { neighborhoodBrush, neighborhoodBrushExtent, neighborhoodSelection } from './neighborhood-selection';
 
 const BASE_URL = (import.meta as unknown as { env: { BASE_URL: string } }).env.BASE_URL;
 
@@ -15,6 +17,7 @@ const indexList = custom<readonly number[]>(
 
 async function main(): Promise<void> {
     const collection = (await fetch(`${BASE_URL}data/mnt_neighs_proj.geojson`).then((r) => r.json())) as FeatureCollection;
+    const neighborhoods = neighborhoodSelection(collection);
 
     const host = document.querySelector<HTMLElement>('#grid-host')!;
     host.replaceChildren();
@@ -47,7 +50,10 @@ async function main(): Promise<void> {
 
     // 2. Mount AutkMap and two AutkPlot instances sized to their respective grid slots
     const view = choices({
-        cam: numbers(6, { digits: 1 }),
+        cam: cameraParam(),
+        brushed: neighborhoodBrush,
+        scatterBox: numbers(4, { digits: 8 }),
+        histogramBox: numbers(2, { digits: 8 }),
         sBrush: numbers(4, { digits: 0 }),
         hBrush: numbers(2, { digits: 0 }),
         sel: indexList,
@@ -60,7 +66,7 @@ async function main(): Promise<void> {
     map.updateRenderInfo('neighborhoods', { isClick: true });
     if (view.value.cam) {
         const c = view.value.cam;
-        map.camera.resetCamera([0, 1, 0], [c[0], c[1], c[2]], [c[3], c[4], c[5]]);
+        applyCameraPose(map, c);
     } else {
         map.fitBounds();
     }
@@ -99,8 +105,19 @@ async function main(): Promise<void> {
     const offHist = selection.connect('histogram', (ids) => histogram.setSelection(ids), { replay: false });
 
     const restoreSelection = () => {
-        const { sBrush, hBrush, sel } = view.value;
-        if (sBrush) {
+        const { sBrush, hBrush, brushed, sel, scatterBox, histogramBox } = view.value;
+        if (brushed !== null) {
+            const ids = neighborhoods.indices(brushed);
+            if (scatterBox) {
+                scatter.setBrushExtent(neighborhoodBrushExtent(scatterBox), { selection: ids });
+                selection.publish(ids, 'scatter');
+            } else if (histogramBox) {
+                histogram.setBrushExtent(neighborhoodBrushExtent(histogramBox), { selection: ids });
+                selection.publish(ids, 'histogram');
+            } else {
+                selection.publish(ids);
+            }
+        } else if (sBrush) {
             scatter.setBrushExtent({ pixels: { x: [sBrush[0], sBrush[2]], y: [sBrush[1], sBrush[3]] } });
             selection.publish(scatter.selection, 'scatter');
         } else if (hBrush) {
@@ -116,38 +133,38 @@ async function main(): Promise<void> {
 
     map.events.on(MapEvent.CAMERA, (e) => {
         if (e.phase !== 'end' || e.source !== 'pointer') return;
-        view.set('cam', [...e.lookAt, ...e.eye], { history: 'replace', source: 'map' });
+        view.set('cam', readCameraPose(map), { history: 'replace', source: 'map' });
     });
     map.events.on(MapEvent.CLICK, ({ selection: ids }) => {
         selection.publish(ids, 'map');
-        view.update({ sel: ids, sBrush: null, hBrush: null }, { history: 'push', source: 'view' });
+        view.update({ sel: ids, sBrush: null, hBrush: null, brushed: null, scatterBox: null, histogramBox: null }, { history: 'push', source: 'view' });
     });
     scatter.events.on(PlotEvent.BRUSH, (e) => {
         if (e.phase !== 'end') return;
         selection.publish(e.selection, 'scatter');
-        const p = e.extent?.pixels;
+        const { x, y } = e.extent?.normalized ?? {};
         view.update(
-            { sBrush: p?.x && p?.y ? [p.x[0], p.y[0], p.x[1], p.y[1]] : null, hBrush: null, sel: [] },
+            { sBrush: null, hBrush: null, scatterBox: x && y ? [x[0], y[0], x[1], y[1]] : null, histogramBox: null, brushed: e.extent ? neighborhoods.keys(e.selection) : null, sel: [] },
             { history: 'push', source: 'view' },
         );
     });
     histogram.events.on(PlotEvent.BRUSH_X, (e) => {
         if (e.phase !== 'end') return;
         selection.publish(e.selection, 'histogram');
-        const p = e.extent?.pixels;
+        const x = e.extent?.normalized?.x;
         view.update(
-            { hBrush: p?.x ? [p.x[0], p.x[1]] : null, sBrush: null, sel: [] },
+            { sBrush: null, hBrush: null, scatterBox: null, histogramBox: x ?? null, brushed: e.extent ? neighborhoods.keys(e.selection) : null, sel: [] },
             { history: 'push', source: 'view' },
         );
     });
 
     const offView = view.onChange((next, prev, opts) => {
         if (opts.source !== 'map' && next.cam !== prev.cam) {
-            if (next.cam) map.camera.resetCamera([0, 1, 0], [next.cam[0], next.cam[1], next.cam[2]], [next.cam[3], next.cam[4], next.cam[5]]);
+            if (next.cam) applyCameraPose(map, next.cam);
             else map.fitBounds();
             map.draw();
         }
-        if (opts.source !== 'view' && (next.sel !== prev.sel || next.sBrush !== prev.sBrush || next.hBrush !== prev.hBrush)) {
+        if (opts.source !== 'view' && (next.brushed !== prev.brushed || next.scatterBox !== prev.scatterBox || next.histogramBox !== prev.histogramBox || next.sel !== prev.sel || next.sBrush !== prev.sBrush || next.hBrush !== prev.hBrush)) {
             restoreSelection();
         }
     });

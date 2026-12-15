@@ -53,7 +53,7 @@ describe('Urbane CSV controls', () => {
         const dataPanel = document.querySelector<HTMLElement>('#dataPanel')!;
         expect(dataPanel.closest('.compare-panel')).toBeNull();
         expect(dataPanel.querySelector('details')).toBeNull();
-        expect(dataPanel.querySelectorAll('[role="tab"]')).toHaveLength(2);
+        expect(Array.from(dataPanel.querySelectorAll('[role="tab"]'), tab => tab.id)).toEqual(['tableTab', 'activeTab', 'csvTab']);
         const names = Array.from(dataPanel.querySelectorAll('.weight-row > span:first-child'), node => node.textContent);
         expect(names).toContain('Subway');
         expect(names).toContain('Sky Exposure');
@@ -126,10 +126,9 @@ describe('Urbane CSV controls', () => {
         await new Promise(resolve => setTimeout(resolve, 30));
         const panel = dataPanel.getBoundingClientRect();
         const chart = document.querySelector('#plotBodyParallel')!.getBoundingClientRect();
-        expect(panel.bottom).toBeLessThanOrEqual(chart.top);
+        expect(chart.bottom).toBeLessThanOrEqual(panel.top);
         expect(chart.height).toBeGreaterThan(60);
-        expect(document.querySelector('.analysis-column')!.getBoundingClientRect().height)
-            .toBeGreaterThan(document.querySelector('.inspector')!.getBoundingClientRect().height);
+        expect(dataPanel.closest('#inspectorDrawer')).not.toBeNull();
         document.querySelector<HTMLButtonElement>('#activeTab')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
         expect(document.querySelector('#csvTab')!.getAttribute('aria-selected')).toBe('true');
         expect(document.querySelector<HTMLElement>('#csvMenu')!.hidden).toBe(false);

@@ -1,3 +1,5 @@
+import { bindUrl, choice, choices, custom, flag, omitDefault } from '@urban-toolkit/autk-ui';
+import { cameraParam } from '../shared/camera-param';
 import type { UrbaneApp } from './app';
 import { parseIndicatorCsv, prepareCsvPoints } from './csv-indicators';
 import type { CsvAggregation, CsvTable } from './csv-indicators';
@@ -18,24 +20,48 @@ export function initUi(app: UrbaneApp): void {
     const inspectorDrawer = query('inspectorDrawer');
     const toggleInspectorBtn = query<HTMLButtonElement>('toggleInspectorBtn');
     const closeInspectorBtn = query<HTMLButtonElement>('closeInspectorBtn');
-    let inspectorOpen = true;
+    // Shareable URL-backed view state (inspector drawer, active explore tab, thematic, map overlays, camera).
+    const view = choices({
+        inspector: omitDefault(choice(['open', 'closed'], 'open')),
+        tab: omitDefault(choice(['tablePanel', 'axisMenu', 'csvMenu'], 'tablePanel')),
+        thematic: omitDefault(custom<string>((raw) => raw || SCORE_FIELD, (v) => v)),
+        basemap: omitDefault(choice(['1', '0'], '1')),
+        roads: flag(),
+        analysis: omitDefault(choice<'view' | 'sky'>(['view', 'sky'], 'view')),
+        cam: cameraParam(),
+    });
+    bindUrl(view, { part: 'hash' });
+
+    let inspectorOpen = view.value.inspector === 'open';
     const syncFloatingPanels = () => {
         inspectorDrawer.dataset.open = String(inspectorOpen);
         inspectorDrawer.setAttribute('aria-hidden', String(!inspectorOpen));
         toggleInspectorBtn.setAttribute('aria-pressed', String(inspectorOpen));
     };
-    toggleInspectorBtn.addEventListener('click', () => { inspectorOpen = !inspectorOpen; syncFloatingPanels(); });
-    closeInspectorBtn.addEventListener('click', () => { inspectorOpen = false; syncFloatingPanels(); });
+    toggleInspectorBtn.addEventListener('click', () => {
+        view.set('inspector', inspectorOpen ? 'closed' : 'open', { history: 'push' });
+    });
+    closeInspectorBtn.addEventListener('click', () => {
+        view.set('inspector', 'closed', { history: 'push' });
+    });
     const dataPanel = query('dataPanel');
     const dataTabs = [...dataPanel.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-    let activeExploreTab = dataTabs[0];
-    const selectDataTab = (tab: HTMLButtonElement) => {
+    let activeExploreTab = dataTabs.find((t) => t.dataset.panel === view.value.tab) ?? dataTabs[0];
+    const applyDataTab = (tab: HTMLButtonElement) => {
         activeExploreTab = tab;
         for (const button of dataTabs) {
             const selected = button === tab;
             button.setAttribute('aria-selected', String(selected));
             button.tabIndex = selected ? 0 : -1;
             query(button.dataset.panel!).hidden = !selected;
+        }
+    };
+    const selectDataTab = (tab: HTMLButtonElement) => {
+        const panelId = tab.dataset.panel as 'tablePanel' | 'axisMenu' | 'csvMenu' | undefined;
+        if (panelId && view.value.tab !== panelId) {
+            view.set('tab', panelId, { history: 'push' });
+        } else {
+            applyDataTab(tab);
         }
     };
     dataTabs.forEach((tab, index) => {
@@ -58,20 +84,37 @@ export function initUi(app: UrbaneApp): void {
     const thematic = query<HTMLSelectElement>('thematicSelect');
     const basemap = query<HTMLInputElement>('showBasemap');
     const roads = query<HTMLInputElement>('showRoads');
-    roads.addEventListener('change', () => void act(() => app.setRoads(roads.checked)));
+    roads.checked = view.value.roads;
+    roads.addEventListener('change', () => {
+        view.set('roads', roads.checked, { history: 'push', source: 'ui' });
+        void act(() => app.setRoads(roads.checked));
+    });
     const scoreStatus = query('scoreStatus');
     const drawFootprint = query<HTMLButtonElement>('drawFootprint');
     const demolishSite = query<HTMLButtonElement>('demolishSite');
     const resetFootprint = query<HTMLButtonElement>('resetFootprint');
+    const siteHeightInput = query<HTMLInputElement>('siteHeightInput');
+    const applySiteHeight = query<HTMLButtonElement>('applySiteHeight');
+    const selectedSiteCard = query('selectedSiteCard');
+    const newBuildingCard = query('newBuildingCard');
+    const applyProposalBlocks = query<HTMLButtonElement>('applyProposalBlocks');
     const proposalHeightLabel = query('proposalHeightLabel');
     const computeImpact = query<HTMLButtonElement>('computeImpact');
     const impactAnalysis = query<HTMLSelectElement>('impactAnalysis');
-    impactAnalysis.addEventListener('change', () => app.setImpactAnalysis(impactAnalysis.value as 'view' | 'sky'));
+    impactAnalysis.addEventListener('change', () => {
+        const analysis = impactAnalysis.value as 'view' | 'sky';
+        view.set('analysis', analysis, { history: 'push', source: 'ui' });
+        app.setImpactAnalysis(analysis);
+    });
     const viewButtons = [...query('impactViews').querySelectorAll<HTMLButtonElement>('button')];
     const status = query('operationStatus');
     const datasets = app.datasets.map(dataset => ({ value: `sjoin.count.${dataset}`, label: dataset.replace(/_/g, ' ').replace(/\b\p{L}/gu, letter => letter.toUpperCase()) }));
     const baseIndicators = [{ value: SCORE_FIELD, label: 'Score' }, ...datasets, { value: SKY_EXPOSURE_FIELD, label: 'Sky Exposure' }];
-    thematic.addEventListener('change', () => void act(() => app.updateThematic(thematic.value)));
+    thematic.addEventListener('change', () => {
+        view.set('thematic', thematic.value, { history: 'push', source: 'ui' });
+        void act(() => app.updateThematic(thematic.value));
+    });
+    basemap.checked = view.value.basemap === '1';
     const applyBasemap = () => void act(() => {
         try { app.setBasemap(basemap.checked); }
         catch (error) {
@@ -79,7 +122,10 @@ export function initUi(app: UrbaneApp): void {
             throw error;
         }
     });
-    basemap.addEventListener('change', applyBasemap);
+    basemap.addEventListener('change', () => {
+        view.set('basemap', basemap.checked ? '1' : '0', { history: 'push', source: 'ui' });
+        applyBasemap();
+    });
 
     let sliders: HTMLInputElement[] = [];
     let axes: HTMLInputElement[] = [];
@@ -257,6 +303,14 @@ export function initUi(app: UrbaneApp): void {
     };
     const massingEditor = createMassingEditor(blockHost, addBlock, defaultBlocks(), syncProposalHeight);
     syncProposalHeight(massingEditor.readBlocks());
+    applySiteHeight.addEventListener('click', () => void act(() => {
+        const height = Math.max(1, Math.min(1000, Math.round(Number(siteHeightInput.value) || 40)));
+        siteHeightInput.value = String(height);
+        const blocks: MassingBlock[] = [{ height, width: 100, depth: 100 }];
+        massingEditor.setBlocks(blocks);
+        syncProposalHeight(blocks);
+        app.updateProposal(blocks, null);
+    }));
     drawFootprint.addEventListener('click', () => {
         app.setFootprintDrawing(!app.drawingFootprint);
     });
@@ -318,9 +372,11 @@ export function initUi(app: UrbaneApp): void {
     proposalButton.addEventListener('click', () => void act(() => {
         if (!app.scenario) {
             app.openProposal();
+            if (view.value.analysis !== 'view') {
+                app.setImpactAnalysis(view.value.analysis);
+            }
             massingEditor.setBlocks(defaultBlocks());
-            inspectorOpen = true;
-            syncFloatingPanels();
+            view.set('inspector', 'open');
         }
     }, true));
     expandChart.addEventListener('click', () => {
@@ -365,6 +421,9 @@ export function initUi(app: UrbaneApp): void {
         query('tableHint').textContent = scenario ? 'Building indicators · site fixed' : neighborhoods
             ? '' : '';
         thematic.value = app.thematicColumn;
+        if (view.value.thematic !== app.thematicColumn) {
+            view.set('thematic', app.thematicColumn, { history: 'replace', source: 'app' });
+        }
         thematic.disabled = busy || !!scenario;
         basemap.disabled = busy;
         roads.disabled = busy || scenario?.analysis === 'sky';
@@ -406,6 +465,13 @@ export function initUi(app: UrbaneApp): void {
         if (!scenario) return;
         impactAnalysis.value = scenario.analysis;
         drawFootprint.setAttribute('aria-pressed', String(app.drawingFootprint));
+        const showNewBuilding = Boolean(scenario.demolished || scenario.customFootprint);
+        selectedSiteCard.hidden = showNewBuilding;
+        newBuildingCard.hidden = !showNewBuilding;
+        applyProposalBlocks.hidden = !scenario.customFootprint;
+        if (!scenario.demolished && document.activeElement !== siteHeightInput) {
+            siteHeightInput.value = String(Math.max(1, Math.round(totalMassingHeight(scenario.blocks))));
+        }
         resetFootprint.hidden = !scenario.customFootprint && !scenario.demolished;
 
         const title = (id: string) => {
@@ -467,7 +533,45 @@ export function initUi(app: UrbaneApp): void {
         }
     }
 
+    app.onCameraEnd?.((cam) => {
+        view.set('cam', cam, { history: 'replace', source: 'map' });
+    });
+
+    view.onChange((next, prev, opts) => {
+        if (next.inspector !== prev.inspector) {
+            inspectorOpen = next.inspector === 'open';
+            syncFloatingPanels();
+        }
+        if (next.tab !== prev.tab) {
+            const tab = dataTabs.find((t) => t.dataset.panel === next.tab) ?? dataTabs[0];
+            applyDataTab(tab);
+        }
+        if (opts.source !== 'ui') {
+            if (opts.source !== 'app' && next.thematic !== prev.thematic) void act(() => app.updateThematic(next.thematic));
+            if (next.basemap !== prev.basemap) {
+                basemap.checked = next.basemap === '1';
+                applyBasemap();
+            }
+            if (next.roads !== prev.roads) {
+                roads.checked = next.roads;
+                void act(() => app.setRoads(next.roads));
+            }
+            if (next.analysis !== prev.analysis && app.scenario) {
+                app.setImpactAnalysis(next.analysis);
+            }
+        }
+        if (opts.source !== 'map' && next.cam !== prev.cam) {
+            app.setCamera?.(next.cam);
+        }
+    });
+
+    const initial = view.value;
+    if (initial.thematic !== app.thematicColumn && !initial.thematic.startsWith('csv.')) {
+        app.updateThematic(initial.thematic);
+    }
     app.onChange = refresh;
     refresh();
     applyBasemap();
+    if (view.value.roads) void act(() => app.setRoads(true));
+    if (view.value.cam) app.setCamera?.(view.value.cam);
 }

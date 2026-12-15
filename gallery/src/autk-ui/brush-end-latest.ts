@@ -5,13 +5,20 @@ import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
 import { bindUrl, choices, Latest, numbers } from '@urban-toolkit/autk-ui';
 import { kpiGrid, progressBanner } from '@urban-toolkit/autk-ui/dom';
 import { onExampleDispose, runExample } from '../example';
+import { applyCameraPose, cameraParam, readCameraPose } from './camera-param';
+import { neighborhoodBrush, neighborhoodBrushExtent, neighborhoodSelection } from './neighborhood-selection';
 
 const BASE_URL = (import.meta as unknown as { env: { BASE_URL: string } }).env.BASE_URL;
 
-function simulatedSlowQuery(ids: readonly number[], signal: AbortSignal, collection: FeatureCollection): Promise<{ count: number; totalArea: number }> {
+function simulatedSlowQuery(
+    ids: readonly number[],
+    hasBrush: boolean,
+    signal: AbortSignal,
+    collection: FeatureCollection,
+): Promise<{ count: number; totalArea: number }> {
     return new Promise((resolve, reject) => {
         const timer = window.setTimeout(() => {
-            const items = ids.length ? ids.map((i) => collection.features[i]).filter(Boolean) : collection.features;
+            const items = hasBrush ? ids.map((i) => collection.features[i]).filter(Boolean) : collection.features;
             const totalArea = items.reduce((sum, f) => sum + Number(f.properties?.shape_area ?? 0), 0);
             resolve({ count: items.length, totalArea });
         }, 800);
@@ -24,9 +31,12 @@ function simulatedSlowQuery(ids: readonly number[], signal: AbortSignal, collect
 
 async function main(): Promise<void> {
     const collection = (await fetch(`${BASE_URL}data/mnt_neighs_proj.geojson`).then((r) => r.json())) as FeatureCollection;
+    const neighborhoods = neighborhoodSelection(collection);
 
     const view = choices({
-        cam: numbers(6, { digits: 1 }),
+        cam: cameraParam(),
+        brushed: neighborhoodBrush,
+        box: numbers(2, { digits: 8 }),
         brush: numbers(2, { digits: 0 }),
     });
     const unbindUrl = bindUrl(view, { part: 'hash' });
@@ -36,7 +46,7 @@ async function main(): Promise<void> {
     map.loadCollection('neighborhoods', { collection });
     if (view.value.cam) {
         const c = view.value.cam;
-        map.camera.resetCamera([0, 1, 0], [c[0], c[1], c[2]], [c[3], c[4], c[5]]);
+        applyCameraPose(map, c);
     } else {
         map.fitBounds();
     }
@@ -78,11 +88,11 @@ async function main(): Promise<void> {
     });
     appHost.append(banner.element);
 
-    const runQuery = async (ids: readonly number[]) => {
+    const runQuery = async (ids: readonly number[], hasBrush: boolean) => {
         const current = query.start();
-        banner.show(`Querying ${ids.length || collection.features.length} neighborhoods…`);
+        banner.show(hasBrush ? `Querying ${ids.length} neighborhoods…` : `Querying all ${collection.features.length} neighborhoods…`);
         try {
-            const result = await simulatedSlowQuery(ids, current.signal, collection);
+            const result = await simulatedSlowQuery(ids, hasBrush, current.signal, collection);
             if (!current()) return;
             completed++;
             map.setSelection('neighborhoods', [...ids]);
@@ -92,7 +102,7 @@ async function main(): Promise<void> {
                 { label: 'Runs', value: String(completed), tone: 'gain' },
                 { label: 'Canceled', value: String(canceled) },
             ]);
-            status.textContent = ids.length
+            status.textContent = hasBrush
                 ? `Committed brush end: ${ids.length} neighborhoods selected.`
                 : 'Brush cleared: showing all neighborhoods.';
         } catch (error) {
@@ -105,30 +115,37 @@ async function main(): Promise<void> {
 
     map.events.on(MapEvent.CAMERA, (e) => {
         if (e.phase !== 'end' || e.source !== 'pointer') return;
-        view.set('cam', [...e.lookAt, ...e.eye], { history: 'replace', source: 'map' });
+        view.set('cam', readCameraPose(map), { history: 'replace', source: 'map' });
     });
 
     // Only start the slow query once the user finishes (or clears) the brush
     plot.events.on(PlotEvent.BRUSH_X, (e) => {
         if (e.phase !== 'end') return;
-        const p = e.extent?.pixels;
-        view.set('brush', p?.x ? [p.x[0], p.x[1]] : null, { history: 'push', source: 'plot' });
-        void runQuery(e.selection);
+        const x = e.extent?.normalized?.x;
+        view.update({ brush: null, box: x ?? null, brushed: e.extent ? neighborhoods.keys(e.selection) : null }, { history: 'push', source: 'plot' });
+        void runQuery(e.selection, e.extent !== null);
     });
 
     const restoreBrush = () => {
-        const b = view.value.brush;
+        const { brush: b, brushed, box } = view.value;
+        if (brushed !== null) {
+            const ids = neighborhoods.indices(brushed);
+            if (box) plot.setBrushExtent(neighborhoodBrushExtent(box), { selection: ids });
+            else plot.setSelection(ids);
+            void runQuery(ids, true);
+            return;
+        }
         plot.setBrushExtent(b ? { pixels: { x: [b[0], b[1]] } } : null);
-        void runQuery(plot.selection);
+        void runQuery(plot.selection, Boolean(b));
     };
 
     const offView = view.onChange((next, prev, opts) => {
         if (opts.source !== 'map' && next.cam !== prev.cam) {
-            if (next.cam) map.camera.resetCamera([0, 1, 0], [next.cam[0], next.cam[1], next.cam[2]], [next.cam[3], next.cam[4], next.cam[5]]);
+            if (next.cam) applyCameraPose(map, next.cam);
             else map.fitBounds();
             map.draw();
         }
-        if (opts.source !== 'plot' && next.brush !== prev.brush) {
+        if (opts.source !== 'plot' && (next.brush !== prev.brush || next.brushed !== prev.brushed || next.box !== prev.box)) {
             restoreBrush();
         }
     });

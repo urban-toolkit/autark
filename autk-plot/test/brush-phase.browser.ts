@@ -15,7 +15,7 @@ const collection: FeatureCollection = {
     })),
 };
 
-function createScatter(events: PlotEvent[] = [PlotEvent.BRUSH]) {
+function createScatter(events: PlotEvent[] = [PlotEvent.BRUSH], width = 360) {
     const div = document.createElement('div');
     document.body.appendChild(div);
     const plot = new AutkPlot(div, {
@@ -23,7 +23,7 @@ function createScatter(events: PlotEvent[] = [PlotEvent.BRUSH]) {
         collection,
         attributes: { axis: ['x', 'y'] },
         events,
-        width: 360,
+        width,
         height: 340,
         margins: { left: 40, right: 20, top: 40, bottom: 40 },
     });
@@ -157,5 +157,54 @@ describe('Brush phase, source, and linked views', () => {
         clickOverlayToClear(left.overlay);
         expect(rightUpdates).toEqual([[0, 1, 2], []]);
         expect(leftUpdates).toEqual([]);
+    });
+
+    it('redraws a saved brush at a different width while keeping its saved IDs', () => {
+        const narrow = createScatter();
+        const commits: PlotEventData[] = [];
+        narrow.plot.events.on(PlotEvent.BRUSH, (event) => {
+            if (event.phase === 'end') commits.push(event);
+        });
+        dragBrush(narrow.overlay, [50, 20], [200, 180]);
+        const extent = commits[0].extent!;
+        expect(extent.normalized?.x).toBeDefined();
+
+        const wide = createScatter([PlotEvent.BRUSH], 660);
+        const restoredEvents: PlotEventData[] = [];
+        wide.plot.events.on(PlotEvent.BRUSH, (event) => restoredEvents.push(event));
+        wide.plot.setBrushExtent({ pixels: {}, normalized: extent.normalized }, { selection: [2] });
+        const rect = wide.div.querySelector('.autkBrush .selection')!;
+        const overlayWidth = Number(wide.overlay.getAttribute('width'));
+        const [start, end] = extent.normalized!.x!;
+        expect(Number(rect.getAttribute('x'))).toBeCloseTo(start * overlayWidth);
+        expect(Number(rect.getAttribute('width'))).toBeCloseTo((end - start) * overlayWidth);
+        expect(wide.plot.selection).toEqual([2]);
+        expect(restoredEvents).toEqual([]);
+    });
+
+    it('restores a vertical axis brush via setBrushExtent() on parallel coordinates using axis coordinates', () => {
+        const div = document.createElement('div');
+        document.body.appendChild(div);
+        const plot = new AutkPlot(div, {
+            type: 'parallel-coordinates',
+            collection,
+            attributes: { axis: ['x', 'y'] },
+            events: [PlotEvent.BRUSH_Y],
+            width: 360,
+            height: 300,
+            margins: { left: 40, right: 40, top: 30, bottom: 30 },
+        });
+        const brushes = div.querySelectorAll<SVGGElement>('.autkBrush');
+        expect(brushes.length).toBeGreaterThanOrEqual(2);
+        const secondAxis = brushes[1].getAttribute('autkBrushId') ?? '1';
+
+        // Brush only the top half of the second axis (high y values: features 1 and/or 2, excluding 0 at the bottom)
+        plot.setBrushExtent({ pixels: { y: [0, 110] }, dimension: secondAxis });
+        expect(plot.selection.length).toBeGreaterThan(0);
+        expect(plot.selection).not.toContain(0);
+
+        // Clear via null
+        plot.setBrushExtent(null);
+        expect(plot.selection).toEqual([]);
     });
 });

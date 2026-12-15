@@ -16,7 +16,7 @@ it('keeps the Urbane map viewport fixed when entering impact mode', async () => 
     await new Promise<void>(resolve => { frame.onload = () => resolve(); document.body.append(frame); });
     const doc = frame.contentDocument!;
     const app = doc.querySelector<HTMLElement>('#app')!;
-    const stage = doc.querySelector<HTMLElement>('.map-stage')!;
+    const stage = doc.querySelector<HTMLElement>('#app > canvas')!;
     const explore = doc.querySelector<HTMLElement>('#exploreTools')!;
     const views = doc.querySelector<HTMLElement>('#impactViews')!;
     for (const width of [1200, 700, 400]) {
@@ -30,7 +30,7 @@ it('keeps the Urbane map viewport fixed when entering impact mode', async () => 
             const guide = doc.querySelector<HTMLElement>('#mapGuide')!.getBoundingClientRect();
             expect(guide.left).toBeGreaterThanOrEqual(before.left);
             expect(guide.right).toBeLessThanOrEqual(before.right);
-            expect(doc.querySelector('#mapGuide .workflow-steps')).not.toBeNull();
+            expect(doc.querySelector('.mode-bar .workflow-steps')).not.toBeNull();
             app.classList.add('impact-mode');
             explore.hidden = true;
             views.hidden = false;

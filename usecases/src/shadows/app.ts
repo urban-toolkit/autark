@@ -82,6 +82,8 @@ export class ShadowsApp {
     private onMetricsChange?: (metrics: RoiMetrics | null, hasRoi: boolean) => void;
     private onMonthlyChange?: (samples: MonthlyShadowSample[], totalScore: number) => void;
     private onScenarioChange?: (edits: readonly BuildingEdit[], selectedSourceId: string | null) => void;
+    private onRoiChange?: (ring: RoiPolygon | null) => void;
+    private onCameraEnd?: (cam: import('../shared/camera-param').CameraPose) => void;
     private selectedBuildingSourceId: string | null = null;
 
     public async init(args: {
@@ -116,8 +118,10 @@ export class ShadowsApp {
                 });
             } else {
                 this.setRoiPolygon(ring);
+                this.onRoiChange?.(ring);
             }
         });
+        this.map.onCameraEnd((cam) => this.onCameraEnd?.(cam));
         this.map.onBuildingSelection((index) => {
             if (index === null) {
                 this.selectedBuildingSourceId = null;
@@ -134,10 +138,18 @@ export class ShadowsApp {
         onMetricsChange?: (metrics: RoiMetrics | null, hasRoi: boolean) => void;
         onMonthlyChange?: (samples: MonthlyShadowSample[], totalScore: number) => void;
         onScenarioChange?: (edits: readonly BuildingEdit[], selectedSourceId: string | null) => void;
+        onRoiChange?: (ring: RoiPolygon | null) => void;
+        onCameraEnd?: (cam: import('../shared/camera-param').CameraPose) => void;
     }): void {
         this.onMetricsChange = callbacks.onMetricsChange;
         this.onMonthlyChange = callbacks.onMonthlyChange;
         this.onScenarioChange = callbacks.onScenarioChange;
+        this.onRoiChange = callbacks.onRoiChange;
+        this.onCameraEnd = callbacks.onCameraEnd;
+    }
+
+    public setCamera(cam: import('../shared/camera-param').CameraPose | null): void {
+        this.map.setCamera(cam);
     }
 
     public setRoiTool(tool: DrawTool): void {
@@ -183,6 +195,42 @@ export class ShadowsApp {
         this.selectedBuildingSourceId = null;
         this.map.updateBuildingsGeometry(this.buildings);
         this.onScenarioChange?.(this.scenarioEdits, null);
+    }
+
+    /**
+     * Replaces the scenario edit list, filtering out `demolish` and `replace` targets
+     * that do not exist in the loaded baseline buildings.
+     */
+    public setScenarioEdits(edits: readonly BuildingEdit[]): { applied: readonly BuildingEdit[]; skippedIds: string[] } {
+        const workspaceCrs = this.data.db.getWorkspaceConfiguration().crs;
+        const knownIds = new Set(
+            this.baselineBuildings.features.map((f) => String(f.properties?.building_id ?? f.id ?? '')),
+        );
+        const validEdits: BuildingEdit[] = [];
+        const skippedIds: string[] = [];
+        for (const edit of edits) {
+            if (edit.kind === 'add' || knownIds.has(edit.sourceId)) {
+                validEdits.push(edit);
+                if (edit.kind === 'add') knownIds.add(edit.sourceId);
+                if (edit.kind === 'demolish') knownIds.delete(edit.sourceId);
+            } else {
+                skippedIds.push(edit.sourceId);
+            }
+        }
+        const buildings = validEdits.length
+            ? applyScenarioEdits(this.baselineBuildings, validEdits, workspaceCrs)
+            : this.baselineBuildings;
+        this.scenarioEdits = validEdits;
+        this.scenarioRevision++;
+        this.lastScenarioDiff = undefined;
+        this.map.clearScenarioDiff();
+        this.buildings = buildings;
+        this.previewScene = undefined;
+        this.selectedBuildingSourceId = null;
+        this.nextAddedTowerId = this.scenarioEdits.filter((e) => e.kind === 'add').length + 1;
+        this.map.updateBuildingsGeometry(this.buildings);
+        this.onScenarioChange?.(this.scenarioEdits, null);
+        return { applied: this.scenarioEdits, skippedIds };
     }
 
     public resetScenarioEdits(): void {
@@ -287,6 +335,8 @@ export class ShadowsApp {
             options.onPhase('Updating scenario difference overlay & metrics…');
             await new Promise<void>(resolve => setTimeout(resolve, 0));
         }
+        options?.signal?.throwIfAborted();
+        if (revision !== this.previewRevision || capturedScenarioRev !== this.scenarioRevision) return undefined;
         const mask = this.getRoiMask(AREA_GRID_SIZE);
         const { delta, metrics } = computeScenarioDiffMetrics(baseBand, propBand, mask, mode, windowMinutes);
         const displayDelta = buildDiffDisplayBand(delta, this.roiPolygon ? mask : null);
@@ -383,6 +433,12 @@ export class ShadowsApp {
                 sceneKey: `rev${scenarioRev}:g${AREA_GRID_SIZE}`,
             });
         if (revision !== this.previewRevision || scenarioRev !== this.scenarioRevision) return undefined;
+        if (options?.onPhase) {
+            options.onPhase('Updating map raster & building layers…');
+            await new Promise<void>(resolve => setTimeout(resolve, 0));
+        }
+        options?.signal?.throwIfAborted();
+        if (revision !== this.previewRevision || scenarioRev !== this.scenarioRevision) return undefined;
         if (onBaseline) {
             const baselineKey = `${localDateTime}|${hours}|${days}|${clusterToleranceDegrees}`;
             this.baselineQueryCache.set(baselineKey, result);
@@ -399,10 +455,6 @@ export class ShadowsApp {
             buildingValues: new Map(result.buildings.map(b => [b.sourceId, mode === 'gross' ? b.grossMinutes : b.continuousMinutes])),
             windowMinutes: maxMinutes,
         };
-        if (options?.onPhase) {
-            options.onPhase('Updating map raster & building layers…');
-            await new Promise<void>(resolve => setTimeout(resolve, 0));
-        }
         const metrics = this.refreshDisplayAndMetrics();
         const meanMin = metrics ? metrics.meanValue.toFixed(1) : '0.0';
         const graphNote = result.evaluatedSamples !== undefined && result.totalSamples !== undefined
@@ -461,6 +513,7 @@ export class ShadowsApp {
                 bands.push(null);
             }
         }
+        options?.signal?.throwIfAborted();
         if (scenarioRev !== this.scenarioRevision) return undefined;
         this.monthlyRawGrids = { gridSize: profileGridSize, windowMinutes, bands };
         return this.recomputeMonthlyFromRawGrids()!;
@@ -500,6 +553,7 @@ export class ShadowsApp {
             throw new Error('Draw a Polygon or Rectangle ROI first to attribute shadows to buildings.');
         }
         const scenarioRev = this.scenarioRevision;
+        const roi = this.roiPolygon;
         const scene = this.previewScene ??= prepareShadowScene(this.buildings, this.data.db.getWorkspaceConfiguration().crs, MANHATTAN_SHADOW_CRS);
         // Match the citywide shadow grid so small ROIs retain enough receiver samples
         // to identify the buildings responsible for their visible shadow.
@@ -538,7 +592,8 @@ export class ShadowsApp {
             options.onPhase('Updating 3D building attribution colors…');
             await new Promise<void>(resolve => setTimeout(resolve, 0));
         }
-        if (scenarioRev !== this.scenarioRevision) return undefined;
+        options?.signal?.throwIfAborted();
+        if (scenarioRev !== this.scenarioRevision || roi !== this.roiPolygon) return undefined;
         const maxArea = result.contributions[0]?.weightedAreaM2 ?? 1;
         const valueMap = new Map(result.contributions.map((c) => [c.sourceId, c.weightedAreaM2]));
         this.map.showBuildingAttribution(this.buildings, valueMap, maxArea);

@@ -6,6 +6,7 @@ import {
 } from '@urban-toolkit/autk-map';
 import { ColorMapDomainStrategy } from '@urban-toolkit/autk-core';
 import type { Ring } from '@urban-toolkit/autk-core';
+import { applyCameraPose, readCameraPose, type CameraPose } from '../shared/camera-param';
 import {
     DATASET_ACCENT_RGB,
     DEFAULT_ACCENT_RGB,
@@ -32,8 +33,8 @@ export interface MapAdapter {
     onHover(handler: (indices: number[]) => void): void;
     onRegionsChanged(handler: (rings: Ring[]) => void): void;
     setRegions?(rings: readonly Ring[]): void;
-    onCameraEnd?(handler: (cam: [number, number, number, number, number, number]) => void): void;
-    setCamera?(cam: readonly number[] | null): void;
+    onCameraEnd?(handler: (cam: CameraPose) => void): void;
+    setCamera?(cam: CameraPose | null): void;
     destroy(): void;
 }
 
@@ -252,18 +253,18 @@ export class UrbanPulseMap implements MapAdapter {
         this.map.draw();
     }
 
-    public onCameraEnd(handler: (cam: [number, number, number, number, number, number]) => void): void {
+    public onCameraEnd(handler: (cam: CameraPose) => void): void {
         this.map.events.on(MapEvent.CAMERA, (e) => {
             if (e.phase === 'end' && e.source === 'pointer') {
-                handler([e.lookAt[0], e.lookAt[1], e.lookAt[2], e.eye[0], e.eye[1], e.eye[2]]);
+                handler(readCameraPose(this.map));
             }
         });
     }
 
-    public setCamera(cam: readonly number[] | null): void {
+    public setCamera(cam: CameraPose | null): void {
         if (this.destroyed) return;
-        if (cam && cam.length >= 6) {
-            this.map.camera.resetCamera([0, 1, 0], [cam[0], cam[1], cam[2]], [cam[3], cam[4], cam[5]]);
+        if (cam) {
+            applyCameraPose(this.map, cam);
         } else {
             this.map.fitBounds();
         }

@@ -41,6 +41,44 @@ describe('Latest', () => {
     expect(second.signal.aborted).toBe(true);
     expect(second()).toBe(false);
   });
+
+  it('handles a reentrant start() inside an abort listener without leaving two current tickets', () => {
+    const reading = new Latest();
+    const first = reading.start();
+    let nested: ReturnType<Latest['start']> | undefined;
+    first.signal.addEventListener('abort', () => {
+      nested = reading.start();
+    });
+
+    const outer = reading.start();
+    expect(first()).toBe(false);
+    expect(outer()).toBe(false);
+    expect(outer.signal.aborted).toBe(true);
+    expect(nested?.()).toBe(true);
+    expect(nested?.signal.aborted).toBe(false);
+
+    reading.cancel();
+    expect(nested?.()).toBe(false);
+    expect(nested?.signal.aborted).toBe(true);
+  });
+
+  it('preserves a reentrant start() triggered during cancel()', () => {
+    const reading = new Latest();
+    const first = reading.start();
+    let nested: ReturnType<Latest['start']> | undefined;
+    first.signal.addEventListener('abort', () => {
+      nested = reading.start();
+    });
+
+    reading.cancel();
+    expect(first()).toBe(false);
+    expect(nested?.()).toBe(true);
+    expect(nested?.signal.aborted).toBe(false);
+
+    reading.cancel();
+    expect(nested?.()).toBe(false);
+    expect(nested?.signal.aborted).toBe(true);
+  });
 });
 
 describe('Opening', () => {
@@ -151,4 +189,16 @@ describe('Opening', () => {
     opening.close();
     expect(released).toEqual([0, 0]);
   });
+});
+
+it('shares the pending initialization with a synchronous nested open', async () => {
+  const opening = new Opening<number>(() => {});
+  let nested: Promise<number | null> | undefined;
+  const init = () => opening.open(async () => 2, () => {});
+  const first = opening.open(async () => {
+    nested = init();
+    return 1;
+  }, () => {});
+  expect(nested).toBe(first);
+  await expect(first).resolves.toBe(1);
 });

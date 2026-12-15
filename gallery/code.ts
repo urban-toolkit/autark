@@ -367,18 +367,21 @@ pop.body.append(styleControl.element, opacityControl.element);
 
 const dlg = modal({ title: 'Scene summary', subtitle: 'Manhattan neighborhoods' });
 layout.element.append(pop.element, dlg.element);`;
-        case 'U08': return `const view = choices({ cam: numbers(6, { digits: 1 }), brush: numbers(4, { digits: 0 }), hideLayer: flag() });
+        case 'U08': return `const view = choices({ cam: cameraParam(), brushed: neighborhoodBrush, box: numbers(4, { digits: 8 }), hideLayer: flag() });
 bindUrl(view, { part: 'hash' });
 
 map.events.on(MapEvent.CAMERA, (e) => {
   if (e.phase === 'end' && e.source === 'pointer') {
-    view.set('cam', [...e.lookAt, ...e.eye], { history: 'replace', source: 'map' });
+    view.set('cam', readCameraPose(map), { history: 'replace', source: 'map' });
   }
 });
 scatter.events.on(PlotEvent.BRUSH, (e) => {
   if (e.phase !== 'end') return;
-  const p = e.extent?.pixels;
-  view.set('brush', p?.x && p?.y ? [p.x[0], p.y[0], p.x[1], p.y[1]] : null, { history: 'push', source: 'plot' });
+  const { x, y } = e.extent?.normalized ?? {};
+  view.update({
+    brushed: e.extent ? neighborhoods.keys(e.selection) : null,
+    box: x && y ? [x[0], y[0], x[1], y[1]] : null,
+  }, { history: 'push', source: 'plot' });
 });`;
         default: throw new Error(`Missing code excerpt for ${id}`);
     }

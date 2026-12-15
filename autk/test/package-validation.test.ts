@@ -10,7 +10,7 @@ let root: string;
 
 beforeEach(() => {
   root = mkdtempSync(resolve(tmpdir(), 'autark-package-validation-'));
-  for (const name of ['autk-core', 'autk-map', 'autk-db', 'autk-plot', 'autk-compute', 'autk']) {
+  for (const name of ['autk-core', 'autk-map', 'autk-db', 'autk-plot', 'autk-compute', 'autk-ui', 'autk']) {
     const dir = resolve(root, name);
     mkdirSync(resolve(dir, 'dist'), { recursive: true });
     writeFileSync(resolve(dir, 'package.json'), JSON.stringify({
@@ -18,10 +18,18 @@ beforeEach(() => {
       version: '1.0.0',
       files: ['dist'],
       types: './dist/index.d.ts',
-      exports: { '.': { types: './dist/index.d.ts', default: './dist/index.js' }, './umd': `./dist/${name}.umd.cjs` },
+      exports: {
+        '.': { types: './dist/index.d.ts', default: './dist/index.js' },
+        ...(name === 'autk-ui' ? {
+          './dom': { types: './dist/dom.d.ts', default: './dist/dom.js' },
+          './tokens.css': './dist/tokens.css',
+          './styles.css': './dist/styles.css',
+        } : {}),
+        './umd': `./dist/${name}.umd.cjs`,
+      },
       dependencies: {
-        ...(name !== 'autk' ? { '@types/geojson': '^7946.0.16' } : {}),
-        ...(name !== 'autk-core' && name !== 'autk' ? { '@urban-toolkit/autk-core': '1.0.0' } : {}),
+        ...(name !== 'autk' && name !== 'autk-ui' ? { '@types/geojson': '^7946.0.16' } : {}),
+        ...(name !== 'autk-core' && name !== 'autk' && name !== 'autk-ui' ? { '@urban-toolkit/autk-core': '1.0.0' } : {}),
         ...(name === 'autk-db' ? { '@duckdb/duckdb-wasm': '1.33.1-dev57.0', 'apache-arrow': '^17.0.0' } : {}),
       },
     }));
@@ -29,6 +37,12 @@ beforeEach(() => {
     writeFileSync(resolve(dir, 'dist/index.d.ts'), 'export {};\n');
     writeFileSync(resolve(dir, 'dist', `${name}.js`), "export * from '@urban-toolkit/autk-core';\n");
     writeFileSync(resolve(dir, 'dist', `${name}.umd.cjs`), "module.exports = require('@urban-toolkit/autk-core');\n");
+    if (name === 'autk-ui') {
+      writeFileSync(resolve(dir, 'dist/dom.js'), 'export {};\n');
+      writeFileSync(resolve(dir, 'dist/dom.d.ts'), 'export {};\n');
+      writeFileSync(resolve(dir, 'dist/tokens.css'), ':root {}\n');
+      writeFileSync(resolve(dir, 'dist/styles.css'), '.autk-panel {}\n');
+    }
     if (name === 'autk-db') {
       writeFileSync(resolve(dir, 'dist/browser.js'), "export * from '@urban-toolkit/autk-core';\n");
       writeFileSync(resolve(dir, 'dist/node.js'), "export * from '@urban-toolkit/autk-core';\n");

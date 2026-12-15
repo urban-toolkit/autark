@@ -674,6 +674,7 @@ export class AutkMapUi {
 
         this._menuIcon = document.createElement('div');
         this._menuIcon.id = this.scopedId('autkMapUi');
+        this._menuIcon.setAttribute('data-autk-stage-inset', 'top-left');
         Object.assign(this._menuIcon.style, {
             width: '40px', height: '40px', position: 'absolute', display: 'flex',
             alignItems: 'center', justifyContent: 'center', zIndex: '11',

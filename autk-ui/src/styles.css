@@ -442,7 +442,7 @@ button[aria-pressed='true'] .autk-step-badge {
   align-items: center;
 }
 
-.autk-floating-layout:has(.autk-floating-stage [id^='autkMapMenuIcon']) .autk-slot-top-left {
+.autk-floating-layout:has(.autk-floating-stage [data-autk-stage-inset='top-left']) .autk-slot-top-left {
   left: var(--autk-top-left-offset, 58px);
 }
 
