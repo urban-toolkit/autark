@@ -3,12 +3,14 @@ import {
     choice,
     choices,
     custom,
+    date,
     flag,
     integer,
     Latest,
     omitDefault,
     type Current,
 } from '@urban-toolkit/autk-ui';
+import { dateInput } from '@urban-toolkit/autk-ui/dom';
 import type { ShadowsApp } from './app';
 import { cameraParam } from '../shared/camera-param';
 import type { AttributionRule, SourceAttributionResult } from './engine/attribution';
@@ -180,7 +182,6 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
 
     // Bottom solar time dock (3 separated parts: Dates · Hours · Metric + Run)
     const periodPreset = document.querySelector<HTMLSelectElement>('#periodPreset')!;
-    const startDate = document.querySelector<HTMLInputElement>('#startDate')!;
     const days = document.querySelector<HTMLInputElement>('#shadowDays')!;
     const windowPreset = document.querySelector<HTMLSelectElement>('#windowPreset')!;
     const startTime = document.querySelector<HTMLInputElement>('#startTime')!;
@@ -247,20 +248,11 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
     };
     const STALE = 'The buildings changed during the run; run it again.';
 
-    const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
     const TIME_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
-    const validDate = (value: string): boolean => {
-        if (!DATE_RE.test(value)) return false;
-        const date = new Date(`${value}T00:00:00Z`);
-        return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-    };
     const view = choices({
         mode: omitDefault(choice<WorkspaceMode>(['explore', 'area', 'scenario'], 'explore')),
         monthly: flag(),
-        date: omitDefault(custom<string>(
-            (raw) => (raw && validDate(raw) ? raw : '2024-06-21'),
-            (val) => val,
-        )),
+        date: omitDefault(date({ fallback: '2024-06-21' })),
         days: omitDefault(integer({ min: 1, max: 366, fallback: 1 })),
         time: omitDefault(custom<string>(
             (raw) => (raw && TIME_RE.test(raw) ? raw : '13:00'),
@@ -276,6 +268,11 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
         impact: flag(),
     });
     bindUrl(view, { part: 'hash' });
+    const dateControl = dateInput(view, 'date', { label: 'Start date' });
+    const startDate = dateControl.input;
+    startDate.className = 'dock-input';
+    startDate.id = 'startDate';
+    document.querySelector('#startDate')!.replaceWith(startDate);
     let syncingFromUrl = false;
 
     const MODE_HINTS: Record<WorkspaceMode, string> = {
@@ -435,7 +432,6 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
 
     const syncInputsFromView = () => {
         const s = view.value;
-        startDate.value = s.date;
         days.value = String(s.days);
         const periodMatch = Object.entries(PERIOD_PRESETS).find(
             ([, spec]) => spec.date === s.date && spec.days === s.days,
@@ -469,9 +465,6 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
         view.update({ time: spec.clock, hours: spec.hours });
     });
 
-    startDate.addEventListener('change', () => {
-        if (validDate(startDate.value)) view.set('date', startDate.value);
-    });
     days.addEventListener('change', () => {
         const clamped = Math.max(1, Math.min(366, Math.round(Number(days.value) || 1)));
         days.value = String(clamped);

@@ -3,15 +3,20 @@
 export {
   choice,
   custom,
+  date,
+  decimal,
   flag,
   integer,
+  interval,
   list,
   numbers,
   omitDefault,
   optional,
+  text,
   type Choice,
   type ChoiceList,
   type Codec,
+  type Interval,
 } from './codecs';
 export {
   choices,

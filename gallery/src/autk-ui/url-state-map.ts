@@ -3,7 +3,7 @@ import type { FeatureCollection } from 'geojson';
 import { ColorMapInterpolator } from '@urban-toolkit/autk-core';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
 import { bindUrl, choice, choices, omitDefault } from '@urban-toolkit/autk-ui';
-import { segmented } from '@urban-toolkit/autk-ui/dom';
+import { segmented, select } from '@urban-toolkit/autk-ui/dom';
 import { onExampleDispose, runExample } from '../example';
 import { applyCameraPose, cameraParam, readCameraPose } from './camera-param';
 
@@ -52,7 +52,7 @@ async function main(): Promise<void> {
     const paletteLabel = document.createElement('p');
     paletteLabel.className = 'ui-demo-label';
     paletteLabel.textContent = 'Color scale (pushes history)';
-    const paletteControl = segmented(view, 'palette', {
+    const paletteControl = select(view, 'palette', {
         label: 'Color scale',
         text: (p) => (p === 'blues' ? 'Blues' : 'Reds'),
         history: 'push',

@@ -250,6 +250,8 @@ export interface RangeSliderOptions {
   format?(value: number): string;
   /** Optional class added to the wrapper. */
   className?: string;
+  /** Commit while dragging (default) or when the slider is released. */
+  commit?: 'input' | 'change';
   /** How the URL records slider input (default: binding's default, usually `'replace'`). */
   history?: HistoryMode;
 }
@@ -286,7 +288,7 @@ export function rangeSlider<K extends string, F extends Fields & Record<K, Codec
   const format = options.format ?? ((v: number) => String(v));
   const events = new AbortController();
   input.addEventListener(
-    'input',
+    options.commit ?? 'input',
     () => {
       const numeric = Number(input.value);
       if (Number.isFinite(numeric)) {

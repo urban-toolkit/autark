@@ -218,3 +218,76 @@ export function list<T extends string>(
     format,
   };
 }
+
+/** A finite decimal in the given bounds. Missing or malformed text uses the fallback. */
+export function decimal<F extends number | null>({
+  min = -Infinity,
+  max = Infinity,
+  fallback,
+}: IntegerOptions & { fallback: F }): Codec<F extends null ? number | null : number> {
+  if (!(min <= max)) throw new RangeError('Invalid decimal range');
+  const valid = (value: number) => Number.isFinite(value) && value >= min && value <= max;
+  if (fallback !== null && !valid(fallback)) throw new RangeError('Default is outside the decimal range');
+  return custom(
+    (raw) => {
+      if (raw === null || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(raw)) return fallback;
+      const value = Number(raw);
+      return valid(value) ? value : fallback;
+    },
+    (value) => {
+      if (value === null && fallback === null) return null;
+      if (value === null || !valid(value)) throw new RangeError('Expected a finite decimal in range');
+      return String(value);
+    },
+  ) as Codec<F extends null ? number | null : number>;
+}
+
+/** Plain text. Empty strings are valid and distinct from a missing parameter. */
+export function text({ fallback = '', maxLength = Infinity } = {}): Codec<string> {
+  if (!(maxLength === Infinity || Number.isSafeInteger(maxLength) && maxLength >= 0) || fallback.length > maxLength) {
+    throw new RangeError('Invalid text length');
+  }
+  return custom(
+    (raw) => raw !== null && raw.length <= maxLength ? raw : fallback,
+    (value) => {
+      if (typeof value !== 'string' || value.length > maxLength) throw new RangeError('Invalid text');
+      return value;
+    },
+  );
+}
+
+/** A calendar date in YYYY-MM-DD form, independent of the browser's time zone. */
+export function date({ fallback }: { fallback: string }): Codec<string> {
+  const valid = (value: string) =>
+    /^\d{4}-\d{2}-\d{2}$/.test(value) && !value.startsWith('0000-') &&
+    new Date(value + 'T00:00:00Z').toJSON()?.slice(0, 10) === value;
+  if (!valid(fallback)) throw new RangeError('Invalid default date');
+  return custom(
+    (raw) => raw !== null && valid(raw) ? raw : fallback,
+    (value) => {
+      if (!valid(value)) throw new RangeError('Expected a valid calendar date');
+      return value;
+    },
+  );
+}
+
+export type Interval = readonly [number, number];
+
+/** A finite, ordered pair. Both ends must be within the specified bounds. */
+export function interval({ min = -Infinity, max = Infinity, fallback }: IntegerOptions & { fallback: Interval }): Codec<Interval> {
+  if (!(min <= max)) throw new RangeError('Invalid interval bounds');
+  const pair = numbers(2, { valid: ([low, high]) => min <= low && low <= high && high <= max });
+  const freeze = ([low, high]: readonly number[]): Interval => Object.freeze([low, high]);
+  pair.format(fallback);
+  const defaultValue = freeze(fallback);
+  return custom(
+    (raw) => {
+      const value = pair.parse(raw);
+      return value ? freeze(value) : defaultValue;
+    },
+    (value) => {
+      if (value == null) throw new RangeError('Expected an interval');
+      return pair.format(value);
+    },
+  );
+}

@@ -6,6 +6,7 @@ import { bindUrl, choice, choices, integer, omitDefault } from '@urban-toolkit/a
 import { applyCameraPose, cameraParam, readCameraPose } from './camera-param';
 import {
     bar,
+    button,
     floatingLayout,
     kpiGrid,
     modal,
@@ -97,12 +98,8 @@ async function main(): Promise<void> {
     const kpis = kpiGrid();
     summaryModal.body.append(summaryIntro, kpis.element);
 
-    const closeFooterBtn = document.createElement('button');
-    closeFooterBtn.type = 'button';
-    closeFooterBtn.className = 'autk-btn autk-btn-primary';
-    closeFooterBtn.textContent = 'Done';
-    closeFooterBtn.addEventListener('click', () => summaryModal.setOpen(false));
-    summaryModal.footer.append(closeFooterBtn);
+    const done = button({ label: 'Done', variant: 'primary', onClick: () => summaryModal.setOpen(false) });
+    summaryModal.footer.append(done.element);
 
     const canvas = document.createElement('canvas');
     canvas.style.width = '100%';
@@ -169,6 +166,7 @@ async function main(): Promise<void> {
         styleControl.dispose();
         opacityControl.dispose();
         displayPopover.dispose();
+        done.dispose();
         summaryModal.dispose();
         statusPanel.dispose();
         brandBar.dispose();

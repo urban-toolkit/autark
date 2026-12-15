@@ -852,3 +852,36 @@ button[aria-pressed='true'] .autk-step-badge {
     transition: none;
   }
 }
+
+/* Native form controls and action groups */
+.autk-input,
+.autk-select {
+  max-width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  color: var(--autk-ink);
+  background: var(--autk-surface);
+  border: 1px solid var(--autk-border-strong);
+  border-radius: var(--autk-radius-control);
+  font: 500 var(--autk-text-sm)/1.25 var(--autk-font-sans);
+}
+
+.autk-checkbox,
+.autk-button-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.autk-interval {
+  min-inline-size: 0;
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+}
+
+.autk-checkbox input,
+.autk-interval input {
+  accent-color: var(--autk-accent);
+}
