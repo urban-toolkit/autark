@@ -30,10 +30,6 @@ The **application owns the FeatureCollection** and passes it to the map and plot
 
 A slot can hold a canvas, a chart, a panel, or another DOM element. For example, a dashboard can mount the map in one grid slot and a panel containing a chart in another. See [the DOM workspace examples](#4-compose-a-workspace-with-the-dom-api) for placement diagrams and code.
 
-### Prefer built-in map controls
-
-Use the controls supplied by `autk-map` when they support the required interaction. The map can provide its layer menu, legend, and named-selection tools through `showUi`. Use `autk-ui` to position the map, arrange the surrounding views, and provide application-specific controls such as dataset selection and query filters. Keep a custom map control only when the built-in control cannot preserve the app's interaction. [autk-map reference](../autk-map/REFERENCE.md)
-
 ### Visual design and CSS
 
 The default design uses compact controls, light surfaces, and translucent floating panels. The package exposes two CSS entry points.
