@@ -30,15 +30,11 @@ it('type-checks the standalone TypeScript shown for every UI gallery example', (
   expect(diagnostics.map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))).toEqual([]);
 });
 
-it('restores saved neighborhood IDs after the input order changes', async () => {
-  const { neighborhoodBrush, neighborhoodSelection } = await import('../../gallery/src/autk-ui/neighborhood-selection');
-  const features = ['MN01', 'MN02', 'MN03'].map(nta2020 => ({
-    type: 'Feature' as const, geometry: null, properties: { nta2020 },
-  }));
-  const original = neighborhoodSelection({ type: 'FeatureCollection', features });
-  const reordered = neighborhoodSelection({ type: 'FeatureCollection', features: [...features].reverse() });
-  const encoded = neighborhoodBrush.format(original.keys([0, 1]));
-  expect(reordered.indices(neighborhoodBrush.parse(encoded)!)).toEqual([2, 1]);
-  expect(neighborhoodBrush.parse(neighborhoodBrush.format([]))).toEqual([]);
-  expect(neighborhoodBrush.parse(null)).toBeNull();
+it('round-trips positional feature IDs and distinguishes empty and cleared brushes', async () => {
+  const { brushFeatureIds } = await import('../../gallery/src/autk-ui/brush-state');
+  expect(brushFeatureIds.format([0, 12, 3])).toBe('0,12,3');
+  expect(brushFeatureIds.parse('0,12,3')).toEqual([0, 12, 3]);
+  expect(brushFeatureIds.parse(brushFeatureIds.format([]))).toEqual([]);
+  expect(brushFeatureIds.parse(null)).toBeNull();
+  expect(brushFeatureIds.parse('MN01,MN02')).toBeNull();
 });

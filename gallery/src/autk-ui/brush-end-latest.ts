@@ -6,7 +6,7 @@ import { bindUrl, choices, Latest, numbers } from '@urban-toolkit/autk-ui';
 import { kpiGrid, progressBanner } from '@urban-toolkit/autk-ui/dom';
 import { onExampleDispose, runExample } from '../example';
 import { applyCameraPose, cameraParam, readCameraPose } from './camera-param';
-import { neighborhoodBrush, neighborhoodBrushExtent, neighborhoodSelection } from './neighborhood-selection';
+import { brushFeatureIds, savedBrushExtent } from './brush-state';
 
 const BASE_URL = (import.meta as unknown as { env: { BASE_URL: string } }).env.BASE_URL;
 
@@ -31,11 +31,10 @@ function simulatedSlowQuery(
 
 async function main(): Promise<void> {
     const collection = (await fetch(`${BASE_URL}data/mnt_neighs_proj.geojson`).then((r) => r.json())) as FeatureCollection;
-    const neighborhoods = neighborhoodSelection(collection);
 
     const view = choices({
         cam: cameraParam(),
-        brushed: neighborhoodBrush,
+        brushed: brushFeatureIds,
         box: numbers(2, { digits: 8 }),
         brush: numbers(2, { digits: 0 }),
     });
@@ -122,15 +121,15 @@ async function main(): Promise<void> {
     plot.events.on(PlotEvent.BRUSH_X, (e) => {
         if (e.phase !== 'end') return;
         const x = e.extent?.normalized?.x;
-        view.update({ brush: null, box: x ?? null, brushed: e.extent ? neighborhoods.keys(e.selection) : null }, { history: 'push', source: 'plot' });
+        view.update({ brush: null, box: x ?? null, brushed: e.extent ? e.selection : null }, { history: 'push', source: 'plot' });
         void runQuery(e.selection, e.extent !== null);
     });
 
     const restoreBrush = () => {
         const { brush: b, brushed, box } = view.value;
         if (brushed !== null) {
-            const ids = neighborhoods.indices(brushed);
-            if (box) plot.setBrushExtent(neighborhoodBrushExtent(box), { selection: ids });
+            const ids = [...brushed];
+            if (box) plot.setBrushExtent(savedBrushExtent(box), { selection: ids });
             else plot.setSelection(ids);
             void runQuery(ids, true);
             return;

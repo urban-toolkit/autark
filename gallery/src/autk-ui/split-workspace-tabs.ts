@@ -6,7 +6,7 @@ import { bindUrl, choice, choices, custom, linked, numbers } from '@urban-toolki
 import { gridLayout, panel, tabs } from '@urban-toolkit/autk-ui/dom';
 import { onExampleDispose, runExample } from '../example';
 import { applyCameraPose, cameraParam, readCameraPose } from './camera-param';
-import { neighborhoodBrush, neighborhoodBrushExtent, neighborhoodSelection } from './neighborhood-selection';
+import { brushFeatureIds, savedBrushExtent } from './brush-state';
 
 const BASE_URL = (import.meta as unknown as { env: { BASE_URL: string } }).env.BASE_URL;
 
@@ -17,7 +17,6 @@ const indexList = custom<readonly number[]>(
 
 async function main(): Promise<void> {
     const collection = (await fetch(`${BASE_URL}data/mnt_neighs_proj.geojson`).then((r) => r.json())) as FeatureCollection;
-    const neighborhoods = neighborhoodSelection(collection);
 
     const host = document.querySelector<HTMLElement>('#split-host')!;
     host.replaceChildren();
@@ -25,7 +24,7 @@ async function main(): Promise<void> {
     const uiState = choices({
         chart: choice(['scatter', 'histogram'], 'scatter'),
         cam: cameraParam(),
-        brushed: neighborhoodBrush,
+        brushed: brushFeatureIds,
         scatterBox: numbers(4, { digits: 8 }),
         histogramBox: numbers(2, { digits: 8 }),
         sBrush: numbers(4, { digits: 0 }),
@@ -109,12 +108,12 @@ async function main(): Promise<void> {
     const restoreSelection = () => {
         const { sBrush, hBrush, brushed, sel, scatterBox, histogramBox } = uiState.value;
         if (brushed !== null) {
-            const ids = neighborhoods.indices(brushed);
+            const ids = [...brushed];
             if (scatterBox) {
-                scatter.setBrushExtent(neighborhoodBrushExtent(scatterBox), { selection: ids });
+                scatter.setBrushExtent(savedBrushExtent(scatterBox), { selection: ids });
                 selection.publish(ids, 'scatter');
             } else if (histogramBox) {
-                histogram.setBrushExtent(neighborhoodBrushExtent(histogramBox), { selection: ids });
+                histogram.setBrushExtent(savedBrushExtent(histogramBox), { selection: ids });
                 selection.publish(ids, 'histogram');
             } else {
                 selection.publish(ids);
@@ -148,7 +147,7 @@ async function main(): Promise<void> {
         selection.publish(e.selection, 'scatter');
         const { x, y } = e.extent?.normalized ?? {};
         uiState.update(
-            { sBrush: null, hBrush: null, scatterBox: x && y ? [x[0], y[0], x[1], y[1]] : null, histogramBox: null, brushed: e.extent ? neighborhoods.keys(e.selection) : null, sel: [] },
+            { sBrush: null, hBrush: null, scatterBox: x && y ? [x[0], y[0], x[1], y[1]] : null, histogramBox: null, brushed: e.extent ? e.selection : null, sel: [] },
             { history: 'push', source: 'view' },
         );
     });
@@ -157,7 +156,7 @@ async function main(): Promise<void> {
         selection.publish(e.selection, 'histogram');
         const x = e.extent?.normalized?.x;
         uiState.update(
-            { sBrush: null, hBrush: null, scatterBox: null, histogramBox: x ?? null, brushed: e.extent ? neighborhoods.keys(e.selection) : null, sel: [] },
+            { sBrush: null, hBrush: null, scatterBox: null, histogramBox: x ?? null, brushed: e.extent ? e.selection : null, sel: [] },
             { history: 'push', source: 'view' },
         );
     });

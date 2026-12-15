@@ -91,7 +91,6 @@ Import `@urban-toolkit/autk-ui/tokens.css` (design tokens only) or `@urban-toolk
 ## Documentation
 
 - [User Guide (`autk-ui`)](https://autarkjs.org/autk-ui/)
-- [Architecture Proposal](https://github.com/urban-toolkit/autark/blob/main/.doc/AUTK-UI-PROPOSAL.md)
 - [Examples Gallery](https://autarkjs.org/gallery/)
 - [Demo Apps](https://autarkjs.org/demo-apps/)
 

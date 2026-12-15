@@ -367,7 +367,7 @@ pop.body.append(styleControl.element, opacityControl.element);
 
 const dlg = modal({ title: 'Scene summary', subtitle: 'Manhattan neighborhoods' });
 layout.element.append(pop.element, dlg.element);`;
-        case 'U08': return `const view = choices({ cam: cameraParam(), brushed: neighborhoodBrush, box: numbers(4, { digits: 8 }), hideLayer: flag() });
+        case 'U08': return `const view = choices({ cam: cameraParam(), brushed: brushFeatureIds, box: numbers(4, { digits: 8 }), hideLayer: flag() });
 bindUrl(view, { part: 'hash' });
 
 map.events.on(MapEvent.CAMERA, (e) => {
@@ -379,7 +379,7 @@ scatter.events.on(PlotEvent.BRUSH, (e) => {
   if (e.phase !== 'end') return;
   const { x, y } = e.extent?.normalized ?? {};
   view.update({
-    brushed: e.extent ? neighborhoods.keys(e.selection) : null,
+    brushed: e.extent ? e.selection : null,
     box: x && y ? [x[0], y[0], x[1], y[1]] : null,
   }, { history: 'push', source: 'plot' });
 });`;

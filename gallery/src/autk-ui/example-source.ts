@@ -1,5 +1,5 @@
 import cameraModule from '../../../usecases/src/shared/camera-param.ts?raw';
-import selectionModule from './neighborhood-selection.ts?raw';
+import selectionModule from './brush-state.ts?raw';
 import exampleCss from '../../example.css?raw';
 import uiCss from './ui-gallery.css?raw';
 
@@ -31,7 +31,6 @@ export function uiExampleSource(id: string): string | undefined {
         .replace('import { custom, type Codec }', 'import { custom as cameraCodec, type Codec }')
         .replace('return custom<', 'return cameraCodec<');
     const selection = selectionModule
-        .replace(/^import type \{ FeatureCollection \}.*\n/m, '')
         .replace('import { custom }', 'import { custom as selectionCodec }')
         .replace('= custom<', '= selectionCodec<');
     return [
@@ -39,10 +38,10 @@ export function uiExampleSource(id: string): string | undefined {
         program.slice(0, program.indexOf('const BASE_URL'))
             .replace(/^import .*from '\.\.\/example';\n/m, '')
             .replace(/^import .*from '\.\/camera-param';\n/m, '')
-            .replace(/^import .*from '\.\/neighborhood-selection';\n/m, '')
+            .replace(/^import .*from '\.\/brush-state';\n/m, '')
             .trim(),
         camera.trim(),
-        program.includes('neighborhood-selection') ? selection.trim() : '',
+        program.includes('brush-state') ? selection.trim() : '',
         `const style = document.createElement('style');
 style.textContent = ${JSON.stringify(exampleCss + '\n' + uiCss)};
 document.head.append(style);

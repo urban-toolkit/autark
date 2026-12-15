@@ -5,7 +5,7 @@ import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
 import { bindUrl, choices, custom, linked, numbers } from '@urban-toolkit/autk-ui';
 import { onExampleDispose, runExample } from '../example';
 import { applyCameraPose, cameraParam, readCameraPose } from './camera-param';
-import { neighborhoodBrush, neighborhoodBrushExtent, neighborhoodSelection } from './neighborhood-selection';
+import { brushFeatureIds, savedBrushExtent } from './brush-state';
 
 const BASE_URL = (import.meta as unknown as { env: { BASE_URL: string } }).env.BASE_URL;
 
@@ -16,11 +16,10 @@ const indexList = custom<readonly number[]>(
 
 async function main(): Promise<void> {
     const collection = (await fetch(`${BASE_URL}data/mnt_neighs_proj.geojson`).then((r) => r.json())) as FeatureCollection;
-    const neighborhoods = neighborhoodSelection(collection);
 
     const view = choices({
         cam: cameraParam(),
-        brushed: neighborhoodBrush,
+        brushed: brushFeatureIds,
         box: numbers(4, { digits: 8 }),
         brush: numbers(4, { digits: 0 }),
         sel: indexList,
@@ -77,9 +76,9 @@ async function main(): Promise<void> {
     const restoreSelectionFromView = () => {
         const { brush, brushed, box, sel } = view.value;
         if (brushed !== null) {
-            const ids = neighborhoods.indices(brushed);
+            const ids = [...brushed];
             if (box) {
-                plot.setBrushExtent(neighborhoodBrushExtent(box), { selection: ids });
+                plot.setBrushExtent(savedBrushExtent(box), { selection: ids });
                 selection.publish(ids, 'plot');
             } else {
                 selection.publish(ids);
@@ -111,7 +110,7 @@ async function main(): Promise<void> {
         if (e.phase !== 'end') return;
         const { x, y } = e.extent?.normalized ?? {};
         view.update(
-            { brush: null, box: x && y ? [x[0], y[0], x[1], y[1]] : null, brushed: e.extent ? neighborhoods.keys(e.selection) : null, sel: [] },
+            { brush: null, box: x && y ? [x[0], y[0], x[1], y[1]] : null, brushed: e.extent ? e.selection : null, sel: [] },
             { history: 'push', source: 'plot' },
         );
     });
