@@ -193,6 +193,7 @@ const OSM_SOURCE = {
  *
  * - `esriWorldImagery`: Esri World Imagery satellite and aerial imagery.
  *   Provider access and usage terms apply.
+ * - `esriWorldLightGray`: Esri World Light Gray Canvas raster basemap.
  * - `openStreetMap`: the public OpenStreetMap tile server. Its usage policy
  *   forbids heavy use and bulk downloading; use a suitable hosted provider
  *   or your own server for heavier traffic.
@@ -205,7 +206,43 @@ export const TILE_SOURCES = {
         attribution: 'Esri, Vantor, Earthstar Geographics, GIS User Community',
         maxZoom: 19,
     },
+    esriWorldLightGray: {
+        urlTemplate: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+        attribution: 'Tiles: Esri, HERE, Garmin, OpenStreetMap contributors, and the GIS User Community',
+        maxZoom: 16,
+    },
     openStreetMap: OSM_SOURCE,
     osmLight: { ...OSM_SOURCE, theme: 'light' },
     osmDark: { ...OSM_SOURCE, theme: 'dark' },
 } as const satisfies Record<string, TileSource>;
+
+/** Open styles supported by Esri's authenticated Static Basemap Tiles service. */
+export const ESRI_OPEN_BASEMAP_STYLES = Object.freeze([
+    'navigation', 'navigation-dark', 'light-gray', 'dark-gray',
+] as const);
+
+export type EsriOpenBasemapStyle = (typeof ESRI_OPEN_BASEMAP_STYLES)[number];
+
+/**
+ * Create an Esri Open Basemap source with a caller-provided ArcGIS Location Platform
+ * API key or short-lived token authorized for Static Basemap Tiles.
+ */
+export function esriOpenBasemap(style: EsriOpenBasemapStyle, token: string): TileSource {
+    if (!ESRI_OPEN_BASEMAP_STYLES.includes(style)) {
+        throw new RangeError('Unsupported Esri Open Basemap style.');
+    }
+    if (typeof token !== 'string' || !token.trim()) {
+        throw new Error('An ArcGIS Static Basemap Tiles token is required.');
+    }
+    const query = new URLSearchParams({ token: token.trim() });
+    return {
+        urlTemplate: 'https://static-map-tiles-api.arcgis.com/arcgis/rest/services/static-basemap-tiles-service/v1'
+            + `/open/${style}/static/tile/{z}/{y}/{x}?${query}`,
+        attribution: [
+            { text: 'Map data © OpenStreetMap contributors', url: OSM_COPYRIGHT_URL },
+            'Microsoft, Esri Community Maps contributors, Map layer by Esri',
+        ],
+        tileSize: 512,
+        maxZoom: 22,
+    };
+}

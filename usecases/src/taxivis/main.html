@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en" class="taxivis">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TaxiVis · Autark</title>
+  <link rel="icon" type="image/svg+xml" href="../provenance/img/favicon.svg">
+  <link rel="stylesheet" href="./main.css">
+</head>
+<body>
+  <main>
+    <section class="map-frame" aria-label="Trip map">
+      <header class="autk-bar app-brand" data-brand="true">
+        <a class="autk-brand-badge" href="../../" aria-label="Back to Autark case studies" title="Autark case studies">
+          <img src="../shared/autark-logo.svg" alt="" width="22" height="22">
+        </a>
+        <h1 class="autk-brand-title">TaxiVis</h1>
+      </header>
+      <div class="map">
+        <canvas aria-label="Map of taxi trip pickups and dropoffs"></canvas>
+        <div id="comparison-content" hidden>
+          <p id="mm-what" class="hint"></p>
+          <p id="mm-note" class="hint" role="status">Preparing comparison…</p>
+          <div id="mm-scale" hidden>Shared trip density <span>Low</span><span id="mm-ramp" aria-hidden="true"></span><span>High</span></div>
+          <div id="mm-grid" class="mm-grid"></div>
+          <section class="mm-chart" aria-labelledby="mm-chart-title" hidden>
+            <h3 id="mm-chart-title">Trips by hour</h3>
+            <div id="mm-lines"></div>
+          </section>
+        </div>
+      </div>
+      <div id="status" class="status" role="status">Starting the database…</div>
+    </section>
+
+    <aside aria-label="Trip analysis" hidden>
+      <div class="dataset-control">
+        <label class="control-label" for="dataset">Dataset</label>
+        <div id="dataset-picker"></div>
+        <p class="visually-hidden" id="sample-note"></p>
+      </div>
+      <button type="button" class="autk-btn" id="export-csv" title="Download the matching trips as a CSV file">Export CSV</button>
+      <div class="selection-panel">
+        <div class="analysis-top">
+          <div class="analysis-summary">
+            <span class="control-label" id="match-label">Matching trips</span>
+            <strong class="match-count" id="match-count">—</strong>
+          </div>
+          <button type="button" class="autk-btn" id="clear-queries">Clear</button>
+        </div>
+        <div class="query-results">
+          <div id="queries"></div>
+          <p class="active-window" id="active-window" hidden></p>
+        </div>
+      </div>
+      <div id="analysis-charts">
+      <div class="card">
+        <h2 id="series-heading">Time series</h2>
+        <div class="plot-controls"><label>Y axis <select class="autk-select" id="measure" aria-label="Time series Y axis"></select></label></div>
+        <p class="hint">Drag across the chart to set the shared time window.</p>
+        <div id="series" class="plot-host"></div>
+      </div>
+      <div class="card">
+        <h2>Histogram</h2>
+        <div class="plot-controls"><label>X axis <select class="autk-select" id="attr" aria-label="Histogram X axis"></select></label></div>
+        <p class="hint">Compare shares across queries. Drag to filter by a range of bins.</p>
+        <div id="histogram" class="plot-host"></div>
+      </div>
+      <div class="card">
+        <h2>Scatter plot</h2>
+        <div class="plot-controls">
+          <label>X axis <select class="autk-select" id="scatter-x" aria-label="Scatter plot X axis"></select></label>
+          <label>Y axis <select class="autk-select" id="scatter-y" aria-label="Scatter plot Y axis"></select></label>
+        </div>
+        <p class="hint">Drag a box to focus the other views on those trips.</p>
+        <div id="scatter" class="plot-host"></div>
+        <p class="brush-note" id="brush-note">No brush applied.</p>
+      </div>
+      <section class="card" id="hood-top" aria-labelledby="hood-heading" hidden>
+        <h2 id="hood-heading">Busiest neighborhoods</h2>
+        <div id="hood-results"></div>
+      </section>
+      </div>
+      <div id="analysis-filters">
+        <section class="time-filter" aria-labelledby="time-title">
+          <div class="filter-heading">
+            <h2 id="time-title">Time window</h2>
+            <span class="filter-context" id="time-zone">All queries · New York time</span>
+          </div>
+          <div class="time-fields">
+            <label>From <input type="datetime-local" id="t-start" step="3600" aria-describedby="time-zone"></label>
+            <label>To <input type="datetime-local" id="t-end" step="3600" aria-describedby="time-zone"></label>
+          </div>
+          <div class="time-actions">
+            <div class="time-step" role="group" aria-label="Shift the time window">
+              <button type="button" class="autk-btn" id="t-prev" aria-label="Previous time window">←</button>
+              <select class="autk-select" id="t-step" aria-label="Time step">
+                <option value="3600">1 hour</option>
+                <option value="21600">6 hours</option>
+                <option value="86400" selected>1 day</option>
+                <option value="604800">1 week</option>
+              </select>
+              <button type="button" class="autk-btn" id="t-next" aria-label="Next time window">→</button>
+            </div>
+            <button type="button" class="autk-btn" id="t-all">Whole period</button>
+          </div>
+        </section>
+        <section class="time-filter repeat-filter" aria-labelledby="repeat-heading">
+          <div class="filter-heading">
+            <h2 id="repeat-heading">Repeat within window</h2>
+            <span class="filter-context" id="rec-summary"></span>
+          </div>
+          <div class="repeat-grid">
+            <span id="repeat-days" class="control-label">Days</span>
+            <div class="days" id="t-days" role="group" aria-labelledby="repeat-days"></div>
+            <span id="repeat-hours" class="control-label">Hours</span>
+            <div class="hours" id="t-hours" role="group" aria-labelledby="repeat-hours"></div>
+            <span id="repeat-presets" class="control-label">Presets</span>
+            <div class="presets" role="group" aria-labelledby="repeat-presets">
+              <button type="button" class="autk-btn" data-preset="all">All times</button>
+              <button type="button" class="autk-btn" data-preset="weekdays">Weekdays</button>
+              <button type="button" class="autk-btn" data-preset="weekends">Weekends</button>
+              <button type="button" class="autk-btn" data-preset="rush">Rush hours</button>
+              <button type="button" class="autk-btn" data-preset="night">Nights</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

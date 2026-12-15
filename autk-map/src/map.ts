@@ -34,6 +34,7 @@ import {
     EventEmitter,
     NamedSelection,
     SelectionEvent,
+    samePlace,
     isNumericLike,
     TriangulatorPoints,
     PolylineBuilder,
@@ -187,6 +188,7 @@ export class AutkMap {
     private _selectionTool: SelectionTool = 'none';
     private _nextSelectionIndex = 0;
     private readonly _selectionColor?: string;
+    private readonly _selectionDrawing?: MapOptions['selectionDrawing'];
     /** Set after the first render-loop error to deduplicate repeated frame failures. */
     protected _renderErrorLogged: boolean = false;
     /** CPU time and rate of the frames rendered so far. */
@@ -220,6 +222,7 @@ export class AutkMap {
      */
     constructor(canvas: HTMLCanvasElement, options: MapOptions = {}) {
         this._selectionColor = options.selectionColor;
+        this._selectionDrawing = options.selectionDrawing;
         if (options.crs !== undefined && !isSupportedCrs(options.crs)) throw new Error("Unsupported workspace CRS.");
         this._workspaceCrs = options.crs ?? DEFAULT_WORKSPACE_CRS;
         this._canvas = canvas;
@@ -241,7 +244,7 @@ export class AutkMap {
         this._layerManager = new LayerManager();
 
         this._keyEvents = new KeyEvents(this);
-        this._mouseEvents = new MouseEvents(this);
+        this._mouseEvents = new MouseEvents(this, options.pickOn);
         this._resizeEvents = new ResizeEvents(this);
         this._mapEvents = new EventEmitter<MapEventRecord>();
         this._picking = new MapPickingController(this._renderer, this._layerManager, this._mapEvents, () => this.requestPickingFrame());
@@ -572,6 +575,30 @@ export class AutkMap {
         return true;
     }
 
+    /** Undo a named selection edit and remove any flows that referenced a removed region. */
+    undoNamedSelection(selection: NamedSelection | null = this._activeNamedSelection): boolean {
+        if (!selection || !this._namedSelections.includes(selection)) return false;
+        const previousRegions = selection.places.filter(place => place.kind === 'region');
+        if (!selection.undo()) return false;
+        const removed = previousRegions.filter(place => !selection.hasPlace(place));
+        if (removed.length) {
+            for (const other of [...this._namedSelections]) {
+                if (other === selection) continue;
+                const flows = other.flows.filter(flow => removed.some(
+                    place => samePlace(flow.from, place) || samePlace(flow.to, place),
+                ));
+                for (const flow of flows) other.removeFlow(flow);
+                if (flows.length && other.isEmpty) this.removeNamedSelection(other);
+            }
+        }
+        if (selection.isEmpty) this.removeNamedSelection(selection);
+        if (!this._namedSelections.some(candidate => !candidate.isEmpty) &&
+            (this._selectionTool === 'move' || this._selectionTool === 'delete')) {
+            this.setSelectionTool('none');
+        }
+        return true;
+    }
+
     private emitNamedSelection(changed: NamedSelection | null): void {
         this._mapEvents.emit(MapEvent.NAMED_SELECTION, {
             active: this._activeNamedSelection,
@@ -736,6 +763,7 @@ export class AutkMap {
         if (!this._canvas.parentElement) return;
         if (typeof document === 'undefined' || typeof document.createElementNS !== 'function') return;
         this._selectionOverlay = new SelectionOverlay(this, this._canvas.parentElement, {
+            ...this._selectionDrawing,
             onStatus: (message) => this._ui.setSelectionStatus(message),
             onToolChange: (tool) => {
                 this._selectionTool = tool;
@@ -1974,6 +2002,11 @@ export class AutkMap {
 
         this._terrainRenderPath.toggleOverlayBoundsDebug();
         this.requestRender();
+    }
+
+    /** Synchronizes the viewport immediately after changing the canvas layout. */
+    resize(): void {
+        if (this._isInitialized && !this._isDestroyed) this._resizeEvents.resize(true);
     }
 
     /**

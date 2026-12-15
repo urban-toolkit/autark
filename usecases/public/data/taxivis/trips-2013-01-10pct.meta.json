@@ -1,0 +1,22 @@
+{
+ "file": "trips-2013-01-10pct.csv",
+ "source": "2013_01_merged.csv",
+ "rate": 0.1,
+ "scale": 10.0,
+ "seed": 42,
+ "start": "2013-01-01",
+ "end": "2013-02-01",
+ "rows": 1443918,
+ "bbox": [
+  -74.306454,
+  40.445692,
+  -73.649827,
+  40.965359
+ ],
+ "dropped": 358610,
+ "raw_rows": 14776615,
+ "pickups_outside_neighborhoods": 15312,
+ "dropoffs_outside_neighborhoods": 31465,
+ "dow": "0 = Sunday",
+ "bytes": 166401026
+}

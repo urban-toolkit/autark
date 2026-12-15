@@ -2,8 +2,9 @@
 
 Detailed API contracts, behavior notes, and edge cases for `@urban-toolkit/autk-map`. For installation, quick start, and full documentation, see [README.md](README.md) and [autarkjs.org](https://autarkjs.org/).
 
-`MapEvent.CLICK` replaces the former selection event without changing the double-click
-gesture. `MapEvent.HOVER` uses the same `{ layerId, selection, source }` payload: one feature
+`MapEvent.CLICK` uses double-click picking by default. To pick with a single click or tap, pass
+`pickOn: 'click'` to the `AutkMap` constructor. Panning and drawing gestures do not trigger
+single-click picking. `MapEvent.HOVER` uses the same `{ layerId, selection, source }` payload: one feature
 index on a hit or `[]` on clear. `source` is `pointer` for pointer movement and `api` for
 `setHover`; listeners that mirror pointer hover should ignore `api` echoes. Hover leaves the click selection intact. Configure
 its target with `map.updateRenderInfo(layerId, { isHover: true })`. Click and hover can
@@ -169,7 +170,7 @@ map.setView({ center: { latitude: 40.7831, longitude: -73.9712 }, zoom: 12 });
 map.loadTiles('imagery', { source: TILE_SOURCES.esriWorldImagery });
 ```
 
-* **Sources.** Presets are `esriWorldImagery`, `openStreetMap`, `osmLight`, and `osmDark`. The OSM themes use the standard OSM raster endpoint and apply muted colors on the client. `osmLight` has a pale background and `osmDark` reverses luminance onto a dark background. Roads and labels baked into the images remain; this does not add vector tile styling. Custom raster sources can also set `theme: 'light' | 'dark' | 'original'`. Colors are processed once when a tile is loaded and cached with the texture; overlays and other render pipelines are unchanged. Anything else works through a URL template with `{z}`, `{x}`, `{y}`, optional `{s}` (with `subdomains`) and `{reverseY}` for TMS-style servers. `attribution` is required and is shown beside the Autark link at the bottom left of the map. It is a string, a `{ text, url }` entry that links to the provider's page, or a list of either; links must be `http(s)` URLs. The OpenStreetMap-based presets link to `openstreetmap.org/copyright`.
+* **Sources.** Presets are `esriWorldImagery`, `esriWorldLightGray`, `openStreetMap`, `osmLight`, and `osmDark`. Use `esriWorldLightGray` for the Esri World Light Gray Canvas basemap, which supplies tiles up to zoom 16. The OSM themes use the standard OSM raster endpoint and apply muted colors on the client. `osmLight` has a pale background and `osmDark` reverses luminance onto a dark background. Roads and labels baked into the images remain; this does not add vector tile styling. Custom raster sources can also set `theme: 'light' | 'dark' | 'original'`. Colors are processed once when a tile is loaded and cached with the texture; overlays and other render pipelines are unchanged. Anything else works through a URL template with `{z}`, `{x}`, `{y}`, optional `{s}` (with `subdomains`) and `{reverseY}` for TMS-style servers. `attribution` is required and is shown beside the Autark link at the bottom left of the map. It is a string, a `{ text, url }` entry that links to the provider's page, or a list of either; links must be `http(s)` URLs. The OpenStreetMap-based presets link to `openstreetmap.org/copyright`.
 * **Provider terms.** Presets are conveniences, not licences. OpenStreetMap's public servers forbid heavy use and bulk downloading; use your own server or a commercial provider in production. Esri imagery needs its attribution to stay visible.
 * **Coordinate system.** The constructor's `crs` is the workspace coordinate system, defaulting to `'EPSG:3395'` as in `AutkDb`. Any horizontal CRS understood by Proj4js can be supplied as a name, PROJ string, or WKT definition. Tiles remain Web Mercator and are reprojected into a two-dimensional CPU mesh. Unknown definitions are rejected before creating a layer; choose a projection and view within their valid geographic domain.
 * **Order and origin.** By default, tile layers sit under other layers, so a `surface` layer would cover them. An explicit geographic `center` initializes tile-only maps; otherwise the first data layer establishes the origin. `zoom` requires a center and defaults to 12. Centers are WGS84 coordinates regardless of the output CRS.
@@ -178,6 +179,20 @@ map.loadTiles('imagery', { source: TILE_SOURCES.esriWorldImagery });
 * **Hiding.** Hiding a tile layer (`updateRenderInfo(id, { isSkip: true })`) cancels its queued, in-flight and retrying requests and keeps the textures already loaded, so showing it again draws at once and loads only what is missing.
 * **Statistics.** `map.getTileStats(id)` returns a read-only snapshot: the zoom (and the zoom the view wanted, when the tile cap lowered it), how many selected tiles are drawn with their own image, with an ancestor's or not at all, the request queue, cached textures with an estimated size in bytes, and cumulative counts of requests (retries included, not network transfers), cache reuses and pressure evictions. `map.renderStats` gives the number of frames rendered, the CPU time of the last frame and the average, and the frame rate while rendering. Time is CPU time around preparing and submitting a frame, not GPU time, and the rate is 0 while the map is idle. Reading either does not trigger rendering, so a page can poll them on a timer; a frame count that stops increasing means the map is idle.
 * **Limits.** Camera fitting retains automatic far-plane expansion; planet-scale views remain outside the tile feature's scope. Tiles beyond 20 camera heights from the ground point under the camera are not requested, so a nearly level camera shows imagery only up to that distance.
+
+#### Esri Open Basemaps
+
+Use `esriOpenBasemap(style, token)` for `navigation`, `navigation-dark`, `light-gray`, or `dark-gray`. The `ESRI_OPEN_BASEMAP_STYLES` export lists all four style names. These presets use 512 px raster tiles and include provider attribution. Supply a browser-restricted API key or a short-lived token with permission for ArcGIS Static Basemap Tiles. [Esri Open Basemap tile catalog](https://developers.arcgis.com/documentation/mapping-and-location-services/mapping/basemaps/open-styles-tiles/)
+
+```ts
+import { esriOpenBasemap } from '@urban-toolkit/autk-map';
+
+map.loadTiles('basemap', {
+    source: esriOpenBasemap('navigation-dark', arcgisToken),
+});
+```
+
+The existing `TILE_SOURCES.esriWorldLightGray` preset uses the legacy World Light Gray Canvas service. Esri lists that service for retirement in December 2029. [Esri retirement schedule](https://www.esri.com/arcgis-blog/products/arcgis-living-atlas/announcements/sunsetting-legacy-basemaps#retiring-december-2029)
 
 ### Render sizing verification
 
@@ -211,6 +226,7 @@ The new line path removes CPU polygon buffering/triangulation, but carries addit
 * `fitBounds(bounds?, options?)`: Moves the camera, looking straight down, so a rectangle (by default the first loaded collection) fits the viewport. Pass `{ height }` (in workspace units, default `0`) to fit the rectangle at that elevation above ground—for example, the tallest roof of a buildings layer—while keeping the camera target on the ground. A flat map otherwise starts at a fixed height over the middle of the first layer. Opt-in: loading layers does not call it.
 * `requestRender()`: Requests one on-demand frame after an unobserved change; does not mark CPU buffers or cached uniforms dirty.
 * `screenToLonLat(px, py)`, `lonLatToScreen(lon, lat)`: Convert between canvas pixels and longitude and latitude on the ground plane (elevation 0). `screenToLonLat` returns `null` above the horizon of a tilted view.
+* `showUi: { selection: true, selectionFlow: true }` enables the native selection toolbar. Supply `MapOptions.selectionDrawing` handlers to route completed shape or arrow gestures into an application query model. Register the resulting objects with `addNamedSelection()` so native editing and rendering use the same selections. `undoNamedSelection()` updates the active selection and removes flows attached to a removed region.
 * `new RegionDrawer(map, host, options?)`: An overlay that draws polygons, rectangles, and arrows and emits them in longitude and latitude (`region`, `arrow` events). Vertices stay on the ground while the map zooms, and clicks above the horizon are ignored. `setTool('none')` gives the pointer back to the map; `destroy()` removes the overlay.
 * `destroy()`: Releases event handlers and GPU resources.
 

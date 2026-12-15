@@ -20,6 +20,7 @@
 - Import shared core APIs from `@urban-toolkit/autk-core`, not from local symlinks or copied sources.
 - Treat `@urban-toolkit/autk-core` as a first-class workspace dependency during development and as a published dependency for npm consumers.
 - When changing shared core APIs, check the dependent packages (`autk-map`, `autk-db`, `autk-compute`, `autk-plot`) for type, build, and packaging impact.
+- Prefer built-in `autk-map` controls for map interactions when they support the required behavior. Use `autk-ui` for workspace composition and application-specific controls. Document any custom map control and the interaction it supports.
 
 ## Development Commands
 

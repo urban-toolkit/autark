@@ -11,6 +11,7 @@
 import { pointInRing, samePlace } from '@urban-toolkit/autk-core';
 import type { Flow, LonLat, NamedSelection, Place, Ring } from '@urban-toolkit/autk-core';
 
+import type { MapSelectionDrawingOptions } from './api';
 import type { AutkMap } from './map';
 import { MapCamera } from './map-camera';
 import { RegionDrawer, RegionDrawerEvent } from './region-drawer';
@@ -144,9 +145,12 @@ export class SelectionOverlay {
     private readonly _onVisualChange?: () => void;
     private readonly _previewColor: () => string;
     private readonly _createPopulatedSelection?: (populate: (selection: NamedSelection) => void) => NamedSelection;
+    private readonly _onRegion?: MapSelectionDrawingOptions['onRegion'];
+    private readonly _onArrow?: MapSelectionDrawingOptions['onArrow'];
     private readonly _onKey = (event: KeyboardEvent) => {
-        if (this._isDestroyed || isEditableTarget(event.target)) return;
+        if (this._isDestroyed || event.defaultPrevented || isEditableTarget(event.target)) return;
         if (event.key === 'Escape' && this._drag) {
+            event.preventDefault();
             this.cancelMoveDrag();
         }
     };
@@ -155,7 +159,7 @@ export class SelectionOverlay {
     constructor(
         private readonly map: AutkMap,
         host: HTMLElement,
-        callbacks?: {
+        callbacks?: MapSelectionDrawingOptions & {
             onStatus?: (message: string) => void;
             onToolChange?: (tool: SelectionTool) => void;
             onVisualChange?: () => void;
@@ -164,6 +168,8 @@ export class SelectionOverlay {
         },
     ) {
         this._host = host;
+        this._onRegion = callbacks?.onRegion;
+        this._onArrow = callbacks?.onArrow;
         this._onStatus = callbacks?.onStatus;
         this._onToolChange = callbacks?.onToolChange;
         this._onVisualChange = callbacks?.onVisualChange;
@@ -307,7 +313,7 @@ export class SelectionOverlay {
                     && this._hoverDelete.kind === 'arrow'
                     && this._hoverDelete.selection === selection
                     && this._hoverDelete.flow === flow;
-                this.appendArrow(hostPoints, isHoveredDelete);
+                this.appendArrow(hostPoints, selection.color, isHoveredDelete);
             }
         }
     }
@@ -336,9 +342,9 @@ export class SelectionOverlay {
         this._tool = 'none';
     }
 
-    private appendArrow(points: readonly XY[], isHoveredDelete: boolean): void {
+    private appendArrow(points: readonly XY[], color: string, isHoveredDelete: boolean): void {
         const group = document.createElementNS(SVG_NS, 'g');
-        const strokeColor = isHoveredDelete ? '#dc2626' : '#0f172a';
+        const strokeColor = isHoveredDelete ? '#dc2626' : (color || '#0f172a');
         const opacity = '0.92';
         const prev = points[points.length - 2];
         const tip = points[points.length - 1];
@@ -532,14 +538,9 @@ export class SelectionOverlay {
         selection.removePlace(place, { cascadeFlows: true });
         for (const other of [...this.map.namedSelections]) {
             if (other === selection) continue;
-            for (const flow of [...other.flows]) {
-                if (samePlace(flow.from, place) || samePlace(flow.to, place)) {
-                    other.removeFlow(flow);
-                }
-            }
-            if (other.isEmpty) {
-                this.map.removeNamedSelection(other);
-            }
+            const attached = other.flows.filter(flow => samePlace(flow.from, place) || samePlace(flow.to, place));
+            for (const flow of attached) other.removeFlow(flow);
+            if (attached.length && other.isEmpty) this.map.removeNamedSelection(other);
         }
         if (selection.isEmpty) {
             this.map.removeNamedSelection(selection);
@@ -575,6 +576,7 @@ export class SelectionOverlay {
     }
 
     private handleDrawnRegion(ring: Ring): void {
+        if (this._onRegion) return this._onRegion(ring);
         if (ring.length < 4 || hasSelfIntersection(ring)) {
             this._onStatus?.('Region ignored: polygon edges must not self-intersect.');
             return;
@@ -586,6 +588,7 @@ export class SelectionOverlay {
     }
 
     private handleDrawnArrow(from: LonLat, to: LonLat): void {
+        if (this._onArrow) return this._onArrow(from, to);
         const regionRings: Ring[] = [];
         for (const selection of this.map.namedSelections) {
             for (const place of selection.places) {

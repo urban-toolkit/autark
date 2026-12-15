@@ -17,6 +17,13 @@ const modules: Record<ModuleId, { label: string; color: string }> = {
 
 const useCases: UseCaseEntry[] = [
     {
+        id: 'taxivis',
+        title: 'TaxiVis — New York City taxi trips',
+        description: 'Compare taxi trips across neighborhoods, drawn regions, routes, and time windows using linked maps and charts.',
+        path: './src/taxivis/main.html',
+        modules: ['autk-map', 'autk-db', 'autk-plot'],
+    },
+    {
         id: 'urbane',
         title: 'Urbane — Urban Development Explorer',
         description: 'Compare proposed building developments in Manhattan using 3D massing, scenario indicators, and linked parallel coordinates.',

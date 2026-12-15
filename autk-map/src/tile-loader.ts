@@ -55,8 +55,10 @@ export function isPermanentStatus(status: number): boolean {
  */
 export async function fetchTileImage(url: string, signal: AbortSignal, options?: ImageBitmapOptions): Promise<ImageBitmap> {
     const response = await fetch(url, { signal, mode: 'cors', credentials: 'omit' });
+    // Tile providers can put API credentials in the query string.
+    const tilePath = url.split(/[?#]/, 1)[0];
     if (!response.ok) {
-        throw new TileLoadError(`Tile request failed with status ${response.status}: ${url}`, {
+        throw new TileLoadError(`Tile request failed with status ${response.status}: ${tilePath}`, {
             status: response.status,
             permanent: isPermanentStatus(response.status),
         });
@@ -65,7 +67,7 @@ export async function fetchTileImage(url: string, signal: AbortSignal, options?:
     try {
         return options ? await createImageBitmap(blob, options) : await createImageBitmap(blob);
     } catch (error) {
-        throw new TileLoadError(`Tile could not be decoded: ${url} (${(error as Error).message})`, { permanent: true });
+        throw new TileLoadError(`Tile could not be decoded: ${tilePath} (${(error as Error).message})`, { permanent: true });
     }
 }
 

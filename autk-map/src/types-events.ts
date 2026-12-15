@@ -12,7 +12,7 @@
  * Event names emitted by the map interaction bus.
  */
 export enum MapEvent {
-  /** Selection after a double-click on the active pick layer. */
+  /** Selection after the configured picking gesture on the active pick layer. */
   CLICK = 'click',
   /** One hovered feature index, or an empty selection when hover clears. */
   HOVER = 'hover',

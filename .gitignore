@@ -69,3 +69,5 @@ __MACOSX/ export-ignore
 ._* export-ignore
 
 .pi
+
+usecases/.cache/taxivis/

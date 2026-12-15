@@ -1,0 +1,22 @@
+{
+ "file": "trips-2013-02-04-week.csv",
+ "source": "trip_data_2.csv",
+ "rate": 1.0,
+ "scale": 1.0,
+ "seed": 42,
+ "start": "2013-02-04",
+ "end": "2013-02-11",
+ "rows": 3185858,
+ "bbox": [
+  -74.306454,
+  40.445692,
+  -73.649827,
+  40.965359
+ ],
+ "dropped": 79681,
+ "raw_rows": 3265539,
+ "pickups_outside_neighborhoods": 31445,
+ "dropoffs_outside_neighborhoods": 64767,
+ "dow": "0 = Sunday",
+ "bytes": 304873910
+}

@@ -9,8 +9,8 @@
  * selection stay aligned with the current map contents.
  */
 
-import { ColorMap, samePlace } from '@urban-toolkit/autk-core';
-import type { ColorRGB, Ring } from '@urban-toolkit/autk-core';
+import { ColorMap } from '@urban-toolkit/autk-core';
+import type { ColorRGB } from '@urban-toolkit/autk-core';
 import type { MapUiConfig } from './api';
 import { AUTARK_CREDIT, createAttributionElement, mergeCredits } from './attribution';
 import type { TileCredit } from './attribution';
@@ -482,32 +482,11 @@ export class AutkMapUi {
             hasBottomBorder: true,
             dataAttr: ['data-selection-action', 'undo'],
             onClick: () => {
-                const target = [...this.map.namedSelections].reverse().find((s) => !s.isEmpty);
-                if (!target) return;
-                const prevRegions = target.places.filter(
-                    (place): place is { kind: 'region'; ring: Ring } => place.kind === 'region',
-                );
-                target.undo();
-                const removedRegions = prevRegions.filter((place) => !target.hasPlace(place));
-                if (removedRegions.length > 0) {
-                    for (const other of [...this.map.namedSelections]) {
-                        if (other === target) continue;
-                        for (const flow of [...other.flows]) {
-                            if (removedRegions.some((r) => samePlace(flow.from, r) || samePlace(flow.to, r))) {
-                                other.removeFlow(flow);
-                            }
-                        }
-                        if (other.isEmpty) {
-                            this.map.removeNamedSelection(other);
-                        }
-                    }
-                }
-                if (target.isEmpty) {
-                    this.map.removeNamedSelection(target);
-                }
-                if (!this.map.namedSelections.some((s) => !s.isEmpty) && (currentTool === 'move' || currentTool === 'delete')) {
-                    this.map.setSelectionTool('none');
-                }
+                const active = this.map.activeNamedSelection;
+                const target = active && !active.isEmpty
+                    ? active
+                    : [...this.map.namedSelections].reverse().find((s) => !s.isEmpty);
+                if (target) this.map.undoNamedSelection(target);
             },
         }));
 

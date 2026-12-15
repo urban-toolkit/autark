@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TILE_SOURCES, expandTileUrl, resolveTileSource, tileSourceId } from '../src/tile-source';
+import { ESRI_OPEN_BASEMAP_STYLES, TILE_SOURCES, esriOpenBasemap, expandTileUrl, resolveTileSource, tileSourceId } from '../src/tile-source';
 import type { TileSource } from '../src/tile-source';
 
 const OSM: TileSource = {
@@ -92,6 +92,14 @@ describe('expandTileUrl', () => {
       .toBe('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/17/63177/66500');
   });
 
+  it('addresses Esri World Light Gray tiles and preserves their provider credit', () => {
+    const source = resolveTileSource(TILE_SOURCES.esriWorldLightGray);
+    expect(source.maxZoom).toBe(16);
+    expect(expandTileUrl(source, { z: 14, x: 4824, y: 6160 }))
+      .toBe('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/14/6160/4824');
+    expect(source.attribution[0].text).toContain('Esri, HERE, Garmin');
+  });
+
   it('counts rows from the south for {reverseY}', () => {
     const source = resolveTileSource({ ...OSM, urlTemplate: 'https://e.org/{z}/{x}/{reverseY}.png' });
     expect(expandTileUrl(source, { z: 3, x: 2, y: 0 })).toBe('https://e.org/3/2/7.png');
@@ -135,6 +143,24 @@ describe('tileSourceId', () => {
 describe('TILE_SOURCES', () => {
   it.each(Object.entries(TILE_SOURCES))('%s is a valid source', (_name, source) => {
     expect(() => resolveTileSource(source as TileSource)).not.toThrow();
+  });
+});
+
+describe('esriOpenBasemap', () => {
+  it.each(ESRI_OPEN_BASEMAP_STYLES)('builds the authenticated %s preset', style => {
+    const source = resolveTileSource(esriOpenBasemap(style, ' test+key&value={x} '));
+    const url = new URL(expandTileUrl(source, { z: 3, x: 5, y: 2 }));
+    expect(url.hostname).toBe('static-map-tiles-api.arcgis.com');
+    expect(url.pathname).toBe(`/arcgis/rest/services/static-basemap-tiles-service/v1/open/${style}/static/tile/3/2/5`);
+    expect([...url.searchParams]).toEqual([['token', 'test+key&value={x}']]);
+    expect(source.tileSize).toBe(512);
+    expect(source.maxZoom).toBe(22);
+    expect(source.attribution.map(credit => credit.text).join(' ')).toContain('Map layer by Esri');
+  });
+
+  it('rejects missing credentials and unknown styles', () => {
+    expect(() => esriOpenBasemap('light-gray', '  ')).toThrow(/token is required/i);
+    expect(() => esriOpenBasemap('unknown' as never, 'test-key')).toThrow(/unsupported/i);
   });
 });
 

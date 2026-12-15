@@ -1,0 +1,32 @@
+[
+ {
+  "id": "jan1",
+  "label": "January 2013, 1% sample (included)",
+  "title": "January 2013 (a 1% sample)",
+  "meta": "trips-2013-01-1pct.meta.json",
+  "window": [
+   "2013-01-08T00:00",
+   "2013-01-09T00:00"
+  ]
+ },
+ {
+  "id": "jan",
+  "label": "January 2013, 10% sample (npm run fetch-data)",
+  "title": "January 2013 (a 10% sample)",
+  "meta": "trips-2013-01-10pct.meta.json",
+  "window": [
+   "2013-01-08T00:00",
+   "2013-01-09T00:00"
+  ]
+ },
+ {
+  "id": "blizzard",
+  "label": "Blizzard week, Feb 4-10 2013, every trip (npm run fetch-data)",
+  "title": "the February 2013 blizzard week (every trip)",
+  "meta": "trips-2013-02-04-week.meta.json",
+  "window": [
+   "2013-02-08T00:00",
+   "2013-02-10T00:00"
+  ]
+ }
+]

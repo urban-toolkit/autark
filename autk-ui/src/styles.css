@@ -644,6 +644,23 @@ button[aria-pressed='true'] .autk-step-badge {
   min-height: 0;
 }
 
+.autk-grid-slot[data-autk-grid-branded] {
+  position: relative;
+}
+
+.autk-grid-brand {
+  --autk-grid-brand-inset: 12px;
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-start: var(--autk-grid-brand-inset);
+  max-inline-size: calc(100% - var(--autk-grid-brand-inset) - 12px);
+  z-index: 21;
+}
+
+.autk-grid-slot:has([data-autk-stage-inset='top-left']) > .autk-grid-brand {
+  --autk-grid-brand-inset: 58px;
+}
+
 .autk-panel {
   display: flex;
   flex-direction: column;

@@ -337,16 +337,24 @@ describe('Layer 3 controls, feedback, and container-scoped layout shells', () =>
     expect(drawerEl.inert).toBe(true);
     expect(drawerChanges).toEqual([true, false]);
 
+    const title = doc.createElement('header') as unknown as HTMLElement;
     const grid = gridLayout({
       columns: ['1.2fr', '1fr'],
       rows: ['1fr', '1fr'],
       areas: ['map scatter', 'map histogram'],
       slots: ['map', 'scatter', 'histogram'] as const,
+      brand: { area: 'map', element: title },
     });
     expect((grid.element as unknown as MockElement).style.getPropertyValue('--autk-grid-columns')).toBe('1.2fr 1fr');
     expect((grid.element as unknown as MockElement).style.getPropertyValue('--autk-grid-rows')).toBe('1fr 1fr');
     expect((grid.slots.map as unknown as MockElement).style.getPropertyValue('grid-area')).toBe('map');
     expect((grid.slots.histogram as unknown as MockElement).style.getPropertyValue('grid-area')).toBe('histogram');
+
+    const mapSlot = grid.slots.map as unknown as MockElement;
+    expect(mapSlot.getAttribute('data-autk-grid-branded')).toBe('');
+    expect(mapSlot.children[0].className).toBe('autk-grid-brand');
+    expect(mapSlot.children[0].children[0]).toBe(title);
+    expect((grid.slots.scatter as unknown as MockElement).children).toHaveLength(0);
 
     const card = panel({ title: 'Color range', subtitle: 'Visual only', floating: true });
     expect((card.element as unknown as MockElement).getAttribute('data-floating')).toBe('true');

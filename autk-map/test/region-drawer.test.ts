@@ -171,7 +171,9 @@ describe('RegionDrawer', () => {
         expect(regions).toHaveLength(0);
 
         // Enter outside inputs finishes the polygon.
-        keyListeners.forEach(fn => fn({ key: 'Enter', target: { tagName: 'BODY' } }));
+        const preventDefault = vi.fn();
+        keyListeners.forEach(fn => fn({ key: 'Enter', target: { tagName: 'BODY' }, preventDefault }));
+        expect(preventDefault).toHaveBeenCalledOnce();
         expect(regions).toHaveLength(1);
 
         // pointercancel clears an in-progress drag cleanly.

@@ -98,6 +98,8 @@ export interface GridLayoutOptions<Area extends string> {
   fullViewport?: boolean;
   /** Optional explicit list of slot names for TypeScript autocomplete. */
   slots?: readonly Area[];
+  /** Compact title or brand bar over the top-left of the named primary pane. */
+  brand?: { area: Area; element: HTMLElement };
 }
 
 /**
@@ -134,6 +136,16 @@ export function gridLayout<const Area extends string = string>(options: GridLayo
     slot.style.setProperty('grid-area', name);
     element.append(slot);
     slots[name as Area] = slot;
+  }
+
+  if (options.brand) {
+    const host = Object.hasOwn(slots, options.brand.area) ? slots[options.brand.area] : undefined;
+    if (!host) throw new RangeError('The grid brand requires a named slot.');
+    host.setAttribute('data-autk-grid-branded', '');
+    const brand = document.createElement('div');
+    brand.className = 'autk-grid-brand';
+    brand.append(options.brand.element);
+    host.append(brand);
   }
 
   return {

@@ -14,6 +14,14 @@ it('serves only datasets used by the examples, with no inactive extracts or mark
         'niteroi_lst_verao_2001_2024.tif', 'shadows_chicago.csv', 'mnt_neighs.geojson',
         ...DATASETS.map(dataset => `${dataset}_manhattan_clean.csv`),
         ...Object.values(PROVENANCE_DATA),
-        'urban-pulse',
+        'urban-pulse', 'taxivis',
     ])].sort());
+});
+
+it('includes the bundled TaxiVis sample and keeps optional CSVs outside public data', async () => {
+    const files = await readdir(new URL('../public/data/taxivis/', import.meta.url));
+    expect(files.filter(file => file.endsWith('.csv'))).toEqual(['trips-2013-01-1pct.csv']);
+    expect(files.filter(file => file.endsWith('.geojson')).sort()).toEqual([
+        'neighborhoods.geojson',
+    ]);
 });

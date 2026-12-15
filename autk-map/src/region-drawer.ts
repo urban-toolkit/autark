@@ -83,10 +83,12 @@ export class RegionDrawer {
     private readonly _unsubscribeCamera: () => void;
     private readonly _unsubscribeDestroy: () => void;
     private readonly _onKey = (event: KeyboardEvent) => {
-        if (this._isDestroyed || this._tool === 'none' || isEditableTarget(event.target)) return;
+        if (this._isDestroyed || this._tool === 'none' || event.defaultPrevented || isEditableTarget(event.target)) return;
         if (event.key === 'Enter' && this._points.length >= 3) {
+            event.preventDefault();
             this.finishPolygon();
         } else if (event.key === 'Escape' && (this._points.length > 0 || this._drag !== null)) {
+            event.preventDefault();
             this.cancel();
         }
     };

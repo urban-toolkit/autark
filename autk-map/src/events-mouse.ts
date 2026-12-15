@@ -63,6 +63,7 @@ export class MouseEvents {
     private hoverPoint: [number, number, number, number] | null = null;
     private readonly onHoverLeave = () => this.endHover();
     private _cameraMovedDuringDrag = false;
+    private _pickPointer: number | null = null;
     private _wheelEndTimer: ReturnType<typeof setTimeout> | null = null;
     private static readonly WHEEL_END_DELAY_MS = 180;
 
@@ -70,8 +71,9 @@ export class MouseEvents {
      * Creates a mouse and pointer interaction controller for a map instance.
      *
      * @param map Map instance whose camera navigation and picking behavior are controlled by pointer input.
+     * @param pickOn Gesture that triggers feature picking.
      */
-    constructor(map: AutkMap) {
+    constructor(map: AutkMap, private readonly pickOn: 'click' | 'double-click' = 'double-click') {
         this._map = map;
         this._lastPoint = [0, 0];
         this._status = MouseStatus.IDLE;
@@ -111,7 +113,7 @@ export class MouseEvents {
 
         canvas.addEventListener('wheel', this._onWheel, { passive: false });
         canvas.addEventListener('contextmenu', this._onContextMenu as any, false);
-        canvas.addEventListener('dblclick', this._onDblClick, false);
+        if (this.pickOn === 'double-click') canvas.addEventListener('dblclick', this._onDblClick, false);
         canvas.addEventListener('pointerleave', this.onHoverLeave);
         document.addEventListener('pointerdown', this._onPointerDown, { capture: true });
         document.addEventListener('pointermove', this._onPointerMove, { capture: true });
@@ -145,6 +147,7 @@ export class MouseEvents {
             this._wheelEndTimer = null;
         }
         this._cameraMovedDuringDrag = false;
+        this._pickPointer = null;
         document.removeEventListener('pointerdown', this._onPointerDown, { capture: true });
         document.removeEventListener('pointermove', this._onPointerMove, { capture: true });
         document.removeEventListener('pointerup',   this._onPointerUp,   { capture: true });
@@ -183,6 +186,9 @@ export class MouseEvents {
         if (this._map.handleSelectionPointerDown?.(event)) return;
 
         if (event.button === 0 || event.button === 1) {
+            const canPick = this.pickOn === 'click' && event.button === 0 && !this._activePointers.size &&
+                this._map.selectionTool === 'none';
+            this._pickPointer = canPick ? event.pointerId : null;
             if (event.pointerType === 'touch') this.endHover();
             event.preventDefault();
             event.stopPropagation();
@@ -293,9 +299,15 @@ export class MouseEvents {
         const consumed = event.type === 'pointercancel'
             ? this._map.handleSelectionPointerCancel?.(event)
             : this._map.handleSelectionPointerUp?.(event);
-        if (consumed) return;
-
         const canvas = this._map.renderer.canvas;
+        if (event.pointerId === this._pickPointer) {
+            this._pickPointer = null;
+            if (!consumed && event.type === 'pointerup' && event.target === canvas && !this._cameraMovedDuringDrag &&
+                this._map.selectionTool === 'none') {
+                this.pickAt(event);
+            }
+        }
+        if (consumed) return;
         const wasTouchPointer = this._activePointers.delete(event.pointerId);
         if (canvas.hasPointerCapture?.(event.pointerId)) {
             canvas.releasePointerCapture(event.pointerId);
@@ -379,8 +391,11 @@ export class MouseEvents {
         event.preventDefault();
         event.stopPropagation();
 
-        const [mouseX, mouseY] = this._getPoint(event);
+        this.pickAt(event);
+    }
 
+    private pickAt(event: MouseEvent) {
+        const [mouseX, mouseY] = this._getPoint(event);
         const activeClickLayer = this._map.activeClickLayer;
         if (activeClickLayer?.layerRenderInfo.isClick) {
             activeClickLayer.layerRenderInfo.pickedComps = [mouseX, mouseY];

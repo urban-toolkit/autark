@@ -1,0 +1,20 @@
+{
+ "file": "trips-2013-01-1pct.csv",
+ "source": "2013_01_merged.csv",
+ "rate": 0.01,
+ "scale": 100.0,
+ "seed": 42,
+ "start": "2013-01-01",
+ "end": "2013-02-01",
+ "rows": 144897,
+ "bbox": [
+  -74.306454,
+  40.445692,
+  -73.649827,
+  40.965359
+ ],
+ "raw_rows": 14776615,
+ "dow": "0 = Sunday",
+ "bytes": 16698630,
+ "derived_from": "trips-2013-01-10pct.csv (a 10% Bernoulli sample of it, seed 42)"
+}

@@ -9,6 +9,7 @@
  * consistently.
  */
 
+import type { LonLat, Ring } from '@urban-toolkit/autk-core';
 import type { TileSource } from './tile-source';
 import type { TerrainTileSource } from './terrain-tile-source';
 import {
@@ -45,12 +46,24 @@ export interface MapUiConfig {
     selectionFlow?: boolean;
 }
 
+/** Optional app handlers for completed gestures from the native selection tools. */
+export interface MapSelectionDrawingOptions {
+    /** Receives a closed WGS84 polygon or rectangle. The app owns validation and selection updates. */
+    onRegion?: (ring: Ring) => void;
+    /** Receives the endpoints of a flow in WGS84. The app owns endpoint lookup and selection updates. */
+    onArrow?: (from: LonLat, to: LonLat) => void;
+}
+
 /** Construction options for a map instance. */
 export interface MapOptions {
     /** Workspace CRS understood by Proj4js; defaults to the same EPSG:3395 CRS as AutkDb. */
     crs?: string;
     /** Fixed color for automatically created selections and drawing previews; omitted uses the selection palette. */
     selectionColor?: string;
+    /** Feature picking gesture. A click or tap can opt in to single-click picking. Defaults to double-click. */
+    pickOn?: 'click' | 'double-click';
+    /** Supply app-specific behavior for drawing gestures while retaining the native toolbar. */
+    selectionDrawing?: MapSelectionDrawingOptions;
     /**
      * Floating UI controls to display.
      * - `true` (default): shows `{ menu: true, legend: true, selection: false }`.

@@ -2,6 +2,7 @@ import { EventEmitter, lonLatToCrs } from '@urban-toolkit/autk-core';
 import type { Ring } from '@urban-toolkit/autk-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { MapSelectionDrawingOptions } from '../src/api';
 import { AutkMap } from '../src/map';
 import { MapCamera } from '../src/map-camera';
 import { StaticHeightSource } from '../src/height-source';
@@ -103,7 +104,8 @@ class FakeNode {
     focus(): void {}
 }
 
-function createFakeMap(showUi?: boolean | { menu?: boolean; legend?: boolean; selection?: boolean }, selectionColor?: string) {
+function createFakeMap(showUi?: boolean | { menu?: boolean; legend?: boolean; selection?: boolean }, selectionColor?: string,
+    selectionDrawing?: MapSelectionDrawingOptions) {
     const parent = new FakeNode('div');
     const canvas = new FakeNode('canvas');
     parent.appendChild(canvas);
@@ -111,7 +113,7 @@ function createFakeMap(showUi?: boolean | { menu?: boolean; legend?: boolean; se
         parentElement: parent,
         dispatchEvent: vi.fn(),
     });
-    const map = new AutkMap(canvas as unknown as HTMLCanvasElement, { crs: 'EPSG:3857', showUi, selectionColor });
+    const map = new AutkMap(canvas as unknown as HTMLCanvasElement, { crs: 'EPSG:3857', showUi, selectionColor, selectionDrawing });
     const camera = map.camera as MapCamera;
     camera.resize(800, 600);
     camera.resetCamera([0, 1, 0], [0, 0, 0], [0, 0, 5000]);
@@ -392,6 +394,26 @@ describe('AutkMap multi-selection lifecycle and SelectionOverlay editing', () =>
         }
         expect(map.namedSelections).toHaveLength(4);
         expect(map.createNamedSelection('Explicit', '#ff0000').color).toBe('#ff0000');
+    });
+
+    it('routes the native drawing tools to app handlers without creating a second selection', () => {
+        const onRegion = vi.fn();
+        const onArrow = vi.fn();
+        const { map } = createFakeMap({ selection: true }, undefined, { onRegion, onArrow });
+        (map as unknown as { _isInitialized: boolean })._isInitialized = true;
+        map.setSelectionTool('rectangle');
+        const { _selectionOverlay: overlay } = map as unknown as {
+            _selectionOverlay: {
+                handleDrawnRegion(ring: Ring): void;
+                handleDrawnArrow(from: [number, number], to: [number, number]): void;
+            };
+        };
+        const ring: Ring = [[-74, 40], [-73, 40], [-73, 41], [-74, 41], [-74, 40]];
+        overlay.handleDrawnRegion(ring);
+        overlay.handleDrawnArrow([-74, 40], [-73, 41]);
+        expect(onRegion).toHaveBeenCalledWith(ring);
+        expect(onArrow).toHaveBeenCalledWith([-74, 40], [-73, 41]);
+        expect(map.namedSelections).toHaveLength(0);
     });
 
     it('creates one selection per drawn polygon, connects arrows across polygons, and supports undo', () => {

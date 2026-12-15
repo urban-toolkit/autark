@@ -312,6 +312,16 @@ describe('fetchTileImage', () => {
     await expect(fetchTileImage('https://e.org/x', signal)).rejects.toMatchObject({ permanent: true, message: expect.stringContaining('bad data') });
   });
 
+  it('excludes tile query parameters from reported failures', async () => {
+    const url = 'https://e.org/1/2/3.png?token=test-key';
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 401 })));
+    await expect(fetchTileImage(url, signal)).rejects.toThrow('Tile request failed with status 401: https://e.org/1/2/3.png');
+    await expect(fetchTileImage(url, signal)).rejects.not.toThrow('test-key');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('not an image')));
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => { throw new Error('bad data'); }));
+    await expect(fetchTileImage(url, signal)).rejects.not.toThrow('test-key');
+  });
+
   it('lets a network error through unchanged, so the loader retries it', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
     await expect(fetchTileImage('https://e.org/x', signal)).rejects.toBeInstanceOf(TypeError);

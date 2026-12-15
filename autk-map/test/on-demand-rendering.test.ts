@@ -641,6 +641,25 @@ describe('render statistics', () => {
 });
 
 describe('continuous rendering and teardown', () => {
+    it('updates the drawable size and camera aspect together after a layout change', async () => {
+        const { map, canvas } = await createMap();
+        const before = map.camera.getProjectionMatrix()[0];
+        const pose = map.camera.saveState();
+
+        canvas.offsetWidth /= 2;
+        map.resize();
+
+        expect(canvas.width).toBe(canvas.offsetWidth);
+        expect(map.camera.getProjectionMatrix()[0]).toBeCloseTo(before * 2);
+        expect(map.camera.saveState()).toEqual(pose);
+
+        canvas.offsetWidth *= 2;
+        map.resize();
+        expect(canvas.width).toBe(canvas.offsetWidth);
+        expect(map.camera.getProjectionMatrix()[0]).toBeCloseTo(before);
+        map.destroy();
+    });
+
     it('adds linked branding even without map controls, tracks resize and cleans up on destroy', async () => {
         const canvas = new FakeCanvas();
         const parent = { appendChild: vi.fn() };
@@ -652,9 +671,10 @@ describe('continuous rendering and teardown', () => {
             createTextNode: (text: string) => ({ textContent: text }) });
         const observe = vi.fn();
         const disconnect = vi.fn();
-        let resized = () => undefined;
+        const resizeCallbacks: Array<() => void> = [];
+        const resizeCanvas = () => resizeCallbacks.forEach(callback => callback());
         vi.stubGlobal('ResizeObserver', class {
-            constructor(callback: () => undefined) { resized = callback; }
+            constructor(callback: () => void) { resizeCallbacks.push(callback); }
             observe = observe;
             disconnect = disconnect;
         });
@@ -674,10 +694,11 @@ describe('continuous rendering and teardown', () => {
         expect(observe).toHaveBeenCalledWith(canvas);
         canvas.offsetWidth = 200;
         canvas.offsetTop = 30;
-        resized();
+        resizeCanvas();
+        expect(canvas.width).toBe(200);
         expect(branding.style).toMatchObject({ width: '200px', top: '30px' });
         canvas.offsetHeight = 0;
-        resized();
+        resizeCanvas();
         expect(branding.style).toMatchObject({ display: 'none' });
 
         map.draw();
@@ -685,7 +706,7 @@ describe('continuous rendering and teardown', () => {
         expect(frames.pending).toBe(0);
         map.destroy();
         expect(branding.remove).toHaveBeenCalledOnce();
-        expect(disconnect).toHaveBeenCalledOnce();
+        expect(disconnect).toHaveBeenCalledTimes(2);
     });
 
     it('uses continuous rendering when fps is provided as an option', async () => {
