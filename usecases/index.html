@@ -30,6 +30,7 @@
                 <button type="button" data-filter="autk-db" aria-pressed="false"><span class="module-dot" style="--module-color:#f59e0b" aria-hidden="true"></span>autk-db</button>
                 <button type="button" data-filter="autk-compute" aria-pressed="false"><span class="module-dot" style="--module-color:#10b981" aria-hidden="true"></span>autk-compute</button>
                 <button type="button" data-filter="autk-plot" aria-pressed="false"><span class="module-dot" style="--module-color:#8b5cf6" aria-hidden="true"></span>autk-plot</button>
+                <button type="button" data-filter="autk-ui" aria-pressed="false"><span class="module-dot" style="--module-color:#ec4899" aria-hidden="true"></span>autk-ui</button>
             </div>
             <div class="search-field">
                 <label for="usecase-search">Search use cases</label>
@@ -37,14 +38,17 @@
             </div>
         </div>
         <p id="result-count" class="result-count" role="status" aria-live="polite"></p>
-        <section id="case-studies" class="example-group" aria-labelledby="case-studies-title">
+        <section id="paper-systems" class="example-group" aria-labelledby="paper-systems-title">
             <div class="section-header">
-                <div>
-                    <h2 id="case-studies-title">Case Studies <span class="group-count">6</span></h2>
-                    <p class="section-description">Full multi-view applications built with Autark.</p>
-                </div>
+                <h2 id="paper-systems-title">Paper Systems <span class="group-count"></span></h2>
             </div>
-            <ul id="usecase-grid" class="example-grid"></ul>
+            <ul class="example-grid"></ul>
+        </section>
+        <section id="other-demos" class="example-group" aria-labelledby="other-demos-title">
+            <div class="section-header">
+                <h2 id="other-demos-title">Other Demos <span class="group-count"></span></h2>
+            </div>
+            <ul class="example-grid"></ul>
         </section>
         <section class="empty-state" hidden>
             <h2>No matching use cases</h2>
@@ -54,6 +58,7 @@
         <noscript>
             <p>Enable JavaScript to browse the interactive cards, or open a use case directly:
                 <a href="./src/urbane/main.html">Urbane</a> ·
+                <a href="./src/taxivis/main.html">TaxiVis</a> ·
                 <a href="./src/shadows/main.html">Shadows</a> ·
                 <a href="./src/niteroi/main.html">Niterói Heat</a> ·
                 <a href="./src/provenance/main.html">Provenance</a> ·
