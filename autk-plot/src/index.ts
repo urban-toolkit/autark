@@ -30,6 +30,7 @@ export type {
 	DensityTransformConfig,
 	RegisteredTransformConfig,
 	PlotConfig,
+	PlotAxisScaleOptions,
 	NumericPlotDomain,
 	PlotScaleDomain,
 	PlotType,
@@ -40,7 +41,7 @@ export type {
 
 /** Supported plot interaction events emitted by plot instances. */
 export { PlotEvent } from './types-events';
-export type { BrushAxisExtent, BrushExtent, BrushPhase, PlotEventData, PlotEventRecord, PlotEventSource, PlotHoverEventData } from './types-events';
+export type { BrushAxisExtent, BrushExtent, BrushPhase, PlotClickEventData, PlotEventData, PlotEventRecord, PlotEventSource, PlotHoverEventData } from './types-events';
 
 /** Shared plot base classes for data/transform and interactive behavior. */
 export { PlotBaseData } from './plot-base-data';

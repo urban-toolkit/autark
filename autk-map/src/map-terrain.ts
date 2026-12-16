@@ -290,6 +290,9 @@ export class TerrainMapRenderPath {
                 layer.renderPass(this.terrainOverlayCamera, overlayPass);
             }
         });
+        for (const layer of [...this.layerManager.layers, ...extraOverlayLayers]) {
+            if (layer instanceof Triangles2DLayer) layer.renderHighlightPass(this.terrainOverlayCamera, overlayPass);
+        }
         overlayPass.end();
 
         activeTerrain.updateOverlay(overlayBounds, overlayUvRect);

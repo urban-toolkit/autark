@@ -47,6 +47,8 @@ export class Triangles2DLayer extends VectorLayer {
      */
     protected _borderSkippedVertices: Float32Array = new Float32Array(0);
 
+    private borderInteraction = new Float32Array(0);
+
     /** Border rendering pipeline, created only when border geometry exists. */
     protected _pipelineBorder!: PipelineTriangleBorder;
 
@@ -90,6 +92,24 @@ export class Triangles2DLayer extends VectorLayer {
     /** Per-border-vertex skip flags, aligned with {@link borderPosition}: `1` hides the vertex. */
     get borderSkippedVertices(): Float32Array {
         return this._borderSkippedVertices;
+    }
+
+    /** Packs hover and selection by border component, which has its own vertex layout. */
+    get borderInteractionVertices(): Float32Array {
+        const count = this._borderPosition.length / 2;
+        if (this.borderInteraction.length !== count) this.borderInteraction = new Float32Array(count);
+        else this.borderInteraction.fill(0);
+        const apply = (ids: Iterable<number>, state: number) => {
+            for (const id of ids) {
+                const component = this._borderComponents[id];
+                if (!component) continue;
+                const start = this._borderComponents[id - 1]?.nPoints ?? 0;
+                this.borderInteraction.fill(state, start, component.nPoints);
+            }
+        };
+        apply(this.hoveredIds, 2);
+        apply(this._highlightedIds, 1);
+        return this.borderInteraction;
     }
 
     /**
@@ -243,7 +263,11 @@ export class Triangles2DLayer extends VectorLayer {
 
     protected override uploadVisibleFeatureState(highlight: boolean, skip: boolean): void {
         super.uploadVisibleFeatureState(highlight, skip);
-        if (skip) this._pipelineBorder?.updateFeatureState(this);
+        if (highlight || skip) this._pipelineBorder?.updateFeatureState(this, highlight, skip);
+    }
+
+    protected override get drawsFill(): boolean {
+        return this._layerRenderInfo.showFill !== false;
     }
 
     /** Draws the fill followed by the border, when enabled. */
@@ -260,6 +284,13 @@ export class Triangles2DLayer extends VectorLayer {
         // Keep hidden border buffers/uniforms synchronized so toggling them back on needs no reload.
         if (this._layerRenderInfo.showBorders !== false) {
             this._pipelineBorder.renderPass(camera, passEncoder);
+        }
+    }
+
+    /** Draws the visible interaction strokes above the ordered map layers. */
+    renderHighlightPass(camera: Camera, passEncoder: GPURenderPassEncoder): void {
+        if (!this._layerRenderInfo.isSkip && this._layerRenderInfo.showBorders !== false) {
+            this._pipelineBorder?.renderHighlightPass(camera, passEncoder);
         }
     }
 

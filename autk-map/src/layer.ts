@@ -135,6 +135,7 @@ export abstract class Layer {
             nextInfo.isClick = false;
             nextInfo.pickedComps = undefined;
         }
+        if ('pickedComps' in nextInfo && !('pickGesture' in nextInfo)) nextInfo.pickGesture = undefined;
 
         this._layerRenderInfo = { ...this._layerRenderInfo, ...nextInfo };
         this.makeLayerRenderInfoDirty();

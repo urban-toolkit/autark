@@ -67,7 +67,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 
 export class RegionDrawer {
     /** The shapes the drawer reports. */
-    readonly events = new EventEmitter<RegionDrawerEvents>();
+    readonly events: EventEmitter<RegionDrawerEvents> = new EventEmitter();
     private _tool: DrawTool = 'none';
     private _isDestroyed = false;
     private readonly _svg: SVGSVGElement;

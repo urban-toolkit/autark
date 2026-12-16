@@ -106,10 +106,10 @@ export type PlotConfig = {
         /** D3 tick formats keyed by field name for parallel coordinates. */
         dimensions?: Record<string, { format?: string }>;
     };
-    /** Optional display domains. Omitted channels keep the plot's automatic scales. */
+    /** Optional display domains and axis scale settings. Omitted channels keep the plot's automatic scales. */
     scales?: {
-        x?: { domain: PlotScaleDomain };
-        y?: { domain: PlotScaleDomain };
+        x?: PlotAxisScaleOptions;
+        y?: PlotAxisScaleOptions;
         /** Numeric domain for bubble sizes. */
         size?: { domain: NumericPlotDomain };
         /** Axis domains keyed by field name for parallel coordinates. */
@@ -150,6 +150,16 @@ export type NumericPlotDomain = readonly [min: number, max: number];
 
 /** Numeric bounds or an ordered list of unique category keys. */
 export type PlotScaleDomain = NumericPlotDomain | readonly string[];
+
+export type PlotAxisScaleOptions = {
+    domain?: PlotScaleDomain;
+    /**
+     * Positive transition constant for a symmetric log scale on a scatter or bubble axis.
+     * Near zero the scale is approximately linear, and it compresses larger magnitudes.
+     * Ticks, tooltips, and brush extents use the original data units.
+     */
+    symlogConstant?: number;
+};
 
 /**
  * A condition on a source feature property, used by `PlotConfig.filter`.

@@ -9,7 +9,7 @@
  * listeners are attached at the document level.
  */
 
-import { MouseStatus } from './types-events';
+import { MouseStatus, type MapPickGesture } from './types-events';
 import { AutkMap } from './map';
 
 /**
@@ -73,7 +73,7 @@ export class MouseEvents {
      * @param map Map instance whose camera navigation and picking behavior are controlled by pointer input.
      * @param pickOn Gesture that triggers feature picking.
      */
-    constructor(map: AutkMap, private readonly pickOn: 'click' | 'double-click' = 'double-click') {
+    constructor(map: AutkMap, private readonly pickOn: MapPickGesture | 'both' = 'double-click') {
         this._map = map;
         this._lastPoint = [0, 0];
         this._status = MouseStatus.IDLE;
@@ -113,7 +113,7 @@ export class MouseEvents {
 
         canvas.addEventListener('wheel', this._onWheel, { passive: false });
         canvas.addEventListener('contextmenu', this._onContextMenu as any, false);
-        if (this.pickOn === 'double-click') canvas.addEventListener('dblclick', this._onDblClick, false);
+        if (this.pickOn !== 'click') canvas.addEventListener('dblclick', this._onDblClick, false);
         canvas.addEventListener('pointerleave', this.onHoverLeave);
         document.addEventListener('pointerdown', this._onPointerDown, { capture: true });
         document.addEventListener('pointermove', this._onPointerMove, { capture: true });
@@ -186,7 +186,7 @@ export class MouseEvents {
         if (this._map.handleSelectionPointerDown?.(event)) return;
 
         if (event.button === 0 || event.button === 1) {
-            const canPick = this.pickOn === 'click' && event.button === 0 && !this._activePointers.size &&
+            const canPick = this.pickOn !== 'double-click' && event.button === 0 && !this._activePointers.size &&
                 this._map.selectionTool === 'none';
             this._pickPointer = canPick ? event.pointerId : null;
             if (event.pointerType === 'touch') this.endHover();
@@ -304,7 +304,7 @@ export class MouseEvents {
             this._pickPointer = null;
             if (!consumed && event.type === 'pointerup' && event.target === canvas && !this._cameraMovedDuringDrag &&
                 this._map.selectionTool === 'none') {
-                this.pickAt(event);
+                this.pickAt(event, 'click');
             }
         }
         if (consumed) return;
@@ -391,14 +391,15 @@ export class MouseEvents {
         event.preventDefault();
         event.stopPropagation();
 
-        this.pickAt(event);
+        this.pickAt(event, 'double-click');
     }
 
-    private pickAt(event: MouseEvent) {
+    private pickAt(event: MouseEvent, gesture: MapPickGesture) {
         const [mouseX, mouseY] = this._getPoint(event);
         const activeClickLayer = this._map.activeClickLayer;
         if (activeClickLayer?.layerRenderInfo.isClick) {
             activeClickLayer.layerRenderInfo.pickedComps = [mouseX, mouseY];
+            if (this.pickOn === 'both') activeClickLayer.layerRenderInfo.pickGesture = gesture;
             this._map.requestPickingFrame();
         }
     }

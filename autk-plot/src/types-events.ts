@@ -57,6 +57,9 @@ export type PlotEventData = SelectionData & {
     source?: PlotEventSource;
 };
 
+/** A click carries the row it hit, including when the click deselects that row. */
+export type PlotClickEventData = PlotEventData & { datum?: AutkDatum };
+
 /** The data interval or ordered keys covered on one axis. */
 export type BrushAxisExtent =
     | { kind: 'numeric'; range: [number, number] }
@@ -80,7 +83,7 @@ export type BrushExtent = {
  * Each plot interaction event resolves to a `PlotEventData` payload.
  */
 export type PlotEventRecord = {
-    [PlotEvent.CLICK]: PlotEventData;
+    [PlotEvent.CLICK]: PlotClickEventData;
     [PlotEvent.HOVER]: PlotHoverEventData;
 } & Record<PlotEvent.BRUSH | PlotEvent.BRUSH_X | PlotEvent.BRUSH_Y, PlotEventData & { extent: BrushExtent | null }>;
 

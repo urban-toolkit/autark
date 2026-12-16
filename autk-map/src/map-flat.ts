@@ -12,6 +12,7 @@ import { Camera } from '@urban-toolkit/autk-core';
 import type { FitBoundsOptions } from './api';
 import { Layer } from './layer';
 import { LayerManager } from './layer-manager';
+import { Triangles2DLayer } from './layer-triangles2D';
 import { Triangles3DLayer } from './layer-triangles3D';
 import { MapPickingController } from './map-picking';
 import { PipelineBuildingSSAO } from './pipeline-triangle-ssao';
@@ -186,6 +187,9 @@ export class FlatMapRenderPath {
         });
         if (visible3DLayers.length > 0) {
             PipelineBuildingSSAO.compositeSharedPass(this.renderer, mainPassEncoder);
+        }
+        for (const layer of [...this.layerManager.layers, ...overlayLayers]) {
+            if (layer instanceof Triangles2DLayer) layer.renderHighlightPass(this.camera, mainPassEncoder);
         }
         mainPassEncoder.end();
     }

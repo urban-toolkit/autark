@@ -58,7 +58,7 @@ export abstract class VectorLayer extends Layer {
 
     /** Per-vertex highlight mask. */
     protected _highlightedVertices!: Float32Array;
-    private hoveredIds: number[] = [];
+    protected hoveredIds: number[] = [];
     private hoverRenderMask: Float32Array | null = null;
 
     /** Component ids currently marked as skipped. */
@@ -340,8 +340,10 @@ export abstract class VectorLayer extends Layer {
         }
 
         this.syncVisibleState();
-        this._pipeline.renderPass(camera, passEncoder);
+        if (this.drawsFill) this._pipeline.renderPass(camera, passEncoder);
     }
+
+    protected get drawsFill(): boolean { return true; }
 
     /**
      * Renders the layer into the picking target.

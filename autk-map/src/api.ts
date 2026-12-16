@@ -60,8 +60,8 @@ export interface MapOptions {
     crs?: string;
     /** Fixed color for automatically created selections and drawing previews; omitted uses the selection palette. */
     selectionColor?: string;
-    /** Feature picking gesture. A click or tap can opt in to single-click picking. Defaults to double-click. */
-    pickOn?: 'click' | 'double-click';
+    /** Feature picking gesture. `'both'` reports the gesture and hit on each pick. Defaults to double-click. */
+    pickOn?: 'click' | 'double-click' | 'both';
     /** Supply app-specific behavior for drawing gestures while retaining the native toolbar. */
     selectionDrawing?: MapSelectionDrawingOptions;
     /**

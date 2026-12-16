@@ -27,6 +27,9 @@ export enum MapEvent {
 /** Lifecycle phase of a camera navigation gesture. */
 export type CameraPhase = 'start' | 'move' | 'end';
 
+/** Pointer gestures that can pick a map feature. */
+export type MapPickGesture = 'click' | 'double-click';
+
 /**
  * Mouse interaction states tracked by map event handlers.
  */
@@ -53,6 +56,14 @@ export interface MapEventData extends SelectionData {
      * Consumers that mirror pointer hover should ignore `api` echoes.
      */
     source?: 'pointer' | 'api';
+}
+
+/** The pick and resulting selection emitted by the active click layer. */
+export interface MapClickEventData extends MapEventData {
+    /** Pointer gesture when the map is configured with `pickOn: 'both'`. */
+    gesture?: MapPickGesture;
+    /** Feature index hit by that gesture. `null` means it hit no feature. */
+    hit?: number | null;
 }
 
 /**
@@ -102,7 +113,7 @@ export interface LayerVisibilityEventData {
  * Typed event-bus payload map for `MapEvent` listeners.
  */
 export interface MapEventRecord extends Record<string, unknown> {
-    [MapEvent.CLICK]: MapEventData;
+    [MapEvent.CLICK]: MapClickEventData;
     [MapEvent.HOVER]: MapEventData;
     [MapEvent.NAMED_SELECTION]: NamedSelectionEventData;
     [MapEvent.CAMERA]: CameraEventData;

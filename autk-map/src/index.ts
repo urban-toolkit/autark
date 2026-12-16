@@ -122,8 +122,10 @@ export type {
     CameraEventData,
     CameraPhase,
     LayerVisibilityEventData,
+    MapClickEventData,
     MapEventData,
     MapEventRecord,
+    MapPickGesture,
     NamedSelectionEventData,
 } from './types-events';
 

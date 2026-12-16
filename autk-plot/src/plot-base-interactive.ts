@@ -707,12 +707,13 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
      * Selection highlight takes precedence over data-driven color encoding.
      *
      * @param d Bound datum for the mark.
+     * @param includeSelection Whether to use the highlight color for selected rows.
      * @returns CSS color string for the mark.
      */
-    protected getMarkColor(d: unknown): string {
+    protected getMarkColor(d: unknown, includeSelection = true): string {
         const datum = d as AutkDatum;
 
-        if (this.isMarkHighlighted(d)) {
+        if (includeSelection && this.isMarkHighlighted(d)) {
             return this.highlightColor;
         }
 
@@ -840,7 +841,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
         this.syncSelectedFeaturesFromMarks();
         this._selectionOrigin = this._selectedFeatureIds.size > 0 ? 'local' : null;
         this.renderSelection();
-        this.events.emit(PlotEvent.CLICK, { ...this.selectionEventData(), source: 'pointer' });
+        this.events.emit(PlotEvent.CLICK, { ...this.selectionEventData(), datum: d as AutkDatum, source: 'pointer' });
     }
 
     /** Whether the plot binds any rectangular brush. */

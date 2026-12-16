@@ -15,7 +15,7 @@ import { SpriteLayer } from './layer-sprite';
 import { VectorLayer } from './layer-vector';
 import { Renderer } from './renderer';
 import { MapEvent } from './types-events';
-import type { MapEventRecord } from './types-events';
+import type { MapClickEventData, MapEventRecord, MapPickGesture } from './types-events';
 
 /** Layer families that can toggle highlighted feature ids after picking. */
 export type PickableLayer = VectorLayer | SpriteLayer;
@@ -34,6 +34,8 @@ export type PendingPick = {
     x: number;
     /** Y coordinate to read from the picking texture. */
     y: number;
+    /** Pointer gesture associated with a click or double-click readback. */
+    gesture?: MapPickGesture;
     /** Hover samples report a hit without touching selection state. */
     onHover?: (id: number | null) => void;
 };
@@ -133,14 +135,16 @@ export class MapPickingController {
 
         if (this.hoverRequest && !this.hoverInFlight) this.requestRender();
         const [x, y] = activeClickLayer.layerRenderInfo.pickedComps;
+        const gesture = activeClickLayer.layerRenderInfo.pickGesture;
         activeClickLayer.layerRenderInfo.pickedComps = undefined;
+        activeClickLayer.layerRenderInfo.pickGesture = undefined;
 
         if (!(activeClickLayer instanceof VectorLayer) && !(activeClickLayer instanceof SpriteLayer)) {
             activeClickLayer.setSelection([]);
             return null;
         }
 
-        return { layer: activeClickLayer, pickableLayer: activeClickLayer, x, y };
+        return { layer: activeClickLayer, pickableLayer: activeClickLayer, x, y, gesture };
     }
 
     /**
@@ -195,7 +199,11 @@ export class MapPickingController {
 
             if (id >= 0) pickableLayer.toggleHighlightedIds([id]);
             else layer.setSelection([]);
-            const payload = { selection: pickableLayer.highlightedIds, layerId: layer.layerInfo.id };
+            const payload: MapClickEventData = { selection: pickableLayer.highlightedIds, layerId: layer.layerInfo.id };
+            if (pendingPick.gesture) {
+                payload.gesture = pendingPick.gesture;
+                payload.hit = id >= 0 ? id : null;
+            }
             this.mapEvents.emit(MapEvent.CLICK, payload);
         }).catch(() => {
             // Readback buffer may be destroyed mid-mapAsync during teardown or resize.

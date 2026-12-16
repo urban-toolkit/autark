@@ -30,13 +30,13 @@ it('temporarily overrides the selection color and emits hover data without chang
     const selectedFill = mark.style.fill;
     mark.dispatchEvent(new MouseEvent('mouseenter'));
     expect(mark.style.fill).toBe('rgb(244, 162, 97)');
-    expect(events).toEqual([{ selection: [0], datum: expect.objectContaining({ x: 1, y: 10 }) }]);
+    expect(events).toEqual([{ selection: [0], datum: expect.objectContaining({ x: 1, y: 10 }), source: 'pointer' }]);
     expect(plot.selection).toEqual([0]);
     plot.setSelection([0, 1]);
     expect(mark.style.fill).toBe('rgb(244, 162, 97)');
     mark.dispatchEvent(new MouseEvent('mouseleave'));
     expect(mark.style.fill).toBe(selectedFill);
-    expect(events.at(-1)).toEqual({ selection: [], datum: null });
+    expect(events.at(-1)).toEqual({ selection: [], datum: null, source: 'pointer' });
     expect(plot.selection).toEqual([0, 1]);
 });
 
@@ -44,9 +44,9 @@ it('reports a rendered bar and all its contributing feature IDs', () => {
     const { div, events, plot } = mount({ type: 'barchart', attributes: { axis: ['category', '@transform'] },
         transform: { preset: 'binning-1d' }, events: [PlotEvent.HOVER] });
     div.querySelector('rect.autkMark')!.dispatchEvent(new MouseEvent('mouseenter'));
-    expect(events.at(-1)).toEqual({ selection: [0, 1], datum: expect.objectContaining({ label: 'a', value: 2 }) });
+    expect(events.at(-1)).toEqual({ selection: [0, 1], datum: expect.objectContaining({ label: 'a', value: 2 }), source: 'pointer' });
     plot.draw();
-    expect(events.at(-1)).toEqual({ selection: [], datum: null });
+    expect(events.at(-1)).toEqual({ selection: [], datum: null, source: 'pointer' });
 });
 
 it('colors a table row and restores its background on leave', () => {

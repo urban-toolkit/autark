@@ -19,6 +19,7 @@ import type {
     LayerGeometry,
     LayerType,
 } from '@urban-toolkit/autk-core';
+import type { MapPickGesture } from './types-events';
 
 /** Default point radius in local planar units. */
 export const DEFAULT_POINT_SIZE = 64;
@@ -56,8 +57,14 @@ export interface LayerRenderInfo {
     color?: ColorRGB;
     /** Optional fixed border/outline color used by layers with a border pass. */
     strokeColor?: ColorRGB;
+    /** Draws polygon interiors unless false. Borders and picking are configured separately. */
+    showFill?: boolean;
     /** Draws available polygon borders unless false. Can be toggled through updateRenderInfo without rebuilding geometry. */
     showBorders?: boolean;
+    /** Uses the border for hover and selection colors on `polygons` layers. Defaults to fill highlighting. */
+    highlightBorder?: boolean;
+    /** Width of hover and selection borders in CSS pixels when highlightBorder is enabled. Defaults to 3. */
+    highlightBorderWidth?: number;
     /** Layer opacity in the range `[0, 1]`. */
     opacity: number;
     /** Enables thematic color interpolation when `true`. */
@@ -72,6 +79,8 @@ export interface LayerRenderInfo {
     colormap: LayerColormap;
     /** Pending canvas-relative pick coordinates `[x, y]` in CSS pixels, if any. */
     pickedComps?: number[];
+    /** Gesture associated with the pending pick when both gestures are enabled. */
+    pickGesture?: MapPickGesture;
 }
 
 /** Render-ready layer payload produced by loaders and triangulation steps. */

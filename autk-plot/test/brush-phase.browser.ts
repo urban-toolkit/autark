@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { linked } from '@urban-toolkit/autk-ui';
 
 import { AutkPlot, PlotEvent } from '../src';
-import type { PlotEventData } from '../src';
+import type { PlotConfig, PlotEventData } from '../src';
 
 const collection: FeatureCollection = {
     type: 'FeatureCollection',
@@ -15,7 +15,7 @@ const collection: FeatureCollection = {
     })),
 };
 
-function createScatter(events: PlotEvent[] = [PlotEvent.BRUSH], width = 360) {
+function createScatter(events: PlotEvent[] = [PlotEvent.BRUSH], width = 360, scales?: PlotConfig['scales']) {
     const div = document.createElement('div');
     document.body.appendChild(div);
     const plot = new AutkPlot(div, {
@@ -23,6 +23,7 @@ function createScatter(events: PlotEvent[] = [PlotEvent.BRUSH], width = 360) {
         collection,
         attributes: { axis: ['x', 'y'] },
         events,
+        scales,
         width,
         height: 340,
         margins: { left: 40, right: 20, top: 40, bottom: 40 },
@@ -58,6 +59,32 @@ function clickOverlayToClear(overlay: SVGRectElement) {
 afterEach(() => document.body.replaceChildren());
 
 describe('Brush phase, source, and linked views', () => {
+    it('brushes a symmetric log scatter axis in data units and retains the zero-valued point', () => {
+        const { div, overlay, plot } = createScatter([PlotEvent.BRUSH], 360, {
+            x: { domain: [0, 99], symlogConstant: 1 },
+            y: { domain: [0, 100] },
+        });
+        const width = Number(overlay.getAttribute('width'));
+        const height = Number(overlay.getAttribute('height'));
+        const marks = div.querySelectorAll('circle.autkMark');
+        expect(Number(marks[0].getAttribute('cx'))).toBe(0);
+        expect(Number(marks[1].getAttribute('cx'))).toBeCloseTo(width * Math.log1p(5) / Math.log1p(99));
+        const committed: PlotEventData[] = [];
+        plot.events.on(PlotEvent.BRUSH, data => { if (data.phase === 'end') committed.push(data); });
+
+        dragBrush(overlay, [0, 0], [width / 2, height]);
+
+        expect(committed).toHaveLength(1);
+        expect(committed[0].selection).toEqual([0, 1]);
+        const x = committed[0].extent?.data?.x;
+        expect(x?.kind).toBe('numeric');
+        if (x?.kind === 'numeric') {
+            expect(x.range[0]).toBe(0);
+            expect(x.range[1]).toBeCloseTo(9, 1);
+        }
+        plot.destroy();
+    });
+
     it('emits start, brush, and end phases with pointer source, firing end once even when released outside the chart', () => {
         const { overlay, plot } = createScatter([PlotEvent.BRUSH]);
         const all: PlotEventData[] = [];

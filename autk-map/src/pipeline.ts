@@ -390,7 +390,9 @@ export abstract class Pipeline {
         this._invalidValueColorData[3] = 1.0;
 
         this._useColorMapData[0] = colors.useColorMap ? 1.0 : 0.0;
-        this._useHighlightData[0] = colors.useHighlight ? 1.0 : 0.0;
+        // The polygon shaders use a negative highlight mode to route interaction colors to the border pass.
+        const highlightBorder = layer.layerInfo.typeLayer === 'polygons' && layer.layerRenderInfo.highlightBorder;
+        this._useHighlightData[0] = highlightBorder ? -1.0 : (colors.useHighlight ? 1.0 : 0.0);
         this._opacityData[0] = colors.opacity;
         this._domainData[0] = min;
         this._domainData[1] = max;

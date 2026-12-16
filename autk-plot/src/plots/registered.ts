@@ -74,6 +74,8 @@ export type PlotDrawContext = {
     style?: PlotConfig['style'];
     /** Resolves a configured display domain and clips marks for explicit numeric axes. */
     scaleDomain?: ResolvePlotDomain;
+    /** Configured symmetric log transition constants for numeric scatter and bubble axes. */
+    symlogConstant?: (side: 'x' | 'y') => number | undefined;
     /** Keeps only the rows in the display domain without changing the transform or its provenance. */
     visibleRows?: (includes: (row: AutkDatum) => boolean) => AutkDatum[];
     /** Optional custom label for a category or bucket on the X axis. */
@@ -92,6 +94,8 @@ export type PlotDrawContext = {
     seriesGroups?: readonly PlotSeriesGroup[];
     /** Current color of a row's mark. */
     color: (row: AutkDatum) => string;
+    /** Data color of a row's mark, independent of selection. */
+    dataColor: (row: AutkDatum) => string;
     /** Inner width and height, without margins. */
     width: number;
     height: number;
@@ -720,11 +724,11 @@ export class RegisteredPlot extends PlotBaseInteractive {
     }
 
     /** Series identity stays visible even when a mark is selected. */
-    protected override getMarkColor(d: unknown): string {
+    protected override getMarkColor(d: unknown, includeSelection = true): string {
         const seriesColor = this._inputSeries?.colorByRow.get(d as AutkDatum);
         if (seriesColor !== undefined) return seriesColor;
-        if (this._baseColor && !this.renderColorAttribute && !this.isMarkHighlighted(d)) return this._baseColor(d as AutkDatum);
-        return super.getMarkColor(d);
+        if (this._baseColor && !this.renderColorAttribute && (!includeSelection || !this.isMarkHighlighted(d))) return this._baseColor(d as AutkDatum);
+        return super.getMarkColor(d, includeSelection);
     }
 
     /**
@@ -830,6 +834,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
             interactive: this._enabledEvents.length > 0,
             style: this._style,
             scaleDomain,
+            symlogConstant: side => this._scales?.[side]?.symlogConstant,
             visibleRows: includes => !hasCategoricalOverride ? this._data : this._data.filter(row => {
                 if (includes(row)) return true;
                 omitted.add(row);
@@ -839,6 +844,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
             setBrushScale: (side, scale, dimension) => this.setBrushScale(side, scale, dimension),
             value: (row, index = 0) => valueAtPath(row, fields[index]),
             color: row => this.getMarkColor(row),
+            dataColor: row => this.getMarkColor(row, false),
             width,
             height,
             axisX: (axis, label) => drawAxis('x', axis, label),
@@ -1008,6 +1014,20 @@ export class RegisteredPlot extends PlotBaseInteractive {
                 const spacing = side === 'x' ? width / 45 : height / 30;
                 const count = Math.min(fallback, Math.max(2, Math.round(spacing)));
                 if (count < fallback) axis.tickArguments([count, ...args.slice(1)]);
+            }
+            if ('constant' in scale && 'invert' in scale && typeof scale.invert === 'function') {
+                const invert = scale.invert;
+                const length = side === 'x' ? width : height;
+                const count = Number(axis.tickArguments()[0] ?? fallback);
+                const domain = scale.domain().map(Number);
+                const lower = Math.min(...domain);
+                const upper = Math.max(...domain);
+                const ticks = d3.ticks(0, 1, count).map(position => {
+                    const value = Number(invert(position * length));
+                    const rounded = Number(value.toPrecision(3));
+                    return rounded >= lower && rounded <= upper ? rounded : value;
+                });
+                axis.tickValues([...new Set(ticks)] as Domain[]);
             }
         }
         g.call(axis);
@@ -1504,6 +1524,8 @@ export class RegisteredPlot extends PlotBaseInteractive {
         const copy = mark.cloneNode(true) as SVGGraphicsElement;
         copy.querySelectorAll('title').forEach(title => title.remove());
         copy.removeAttribute('id');
+        copy.removeAttribute('tabindex');
+        copy.setAttribute('aria-hidden', 'true');
         copy.setAttribute('class', context.className ?? 'autkPartial');
         copy.setAttribute('data-autk-provenance', part.mark);
         copy.setAttribute('data-autk-units', `${part.part.selectedUnits}/${part.part.totalUnits}`);

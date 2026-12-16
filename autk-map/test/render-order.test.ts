@@ -7,6 +7,7 @@ import { PipelineSpritePicking } from '../src/pipeline-sprite-picking';
 import { PipelineTrianglePicking } from '../src/pipeline-triangle-picking';
 import { PipelineBuildingSSAO } from '../src/pipeline-triangle-ssao';
 import { FlatMapRenderPath } from '../src/map-flat';
+import { Triangles2DLayer } from '../src/layer-triangles2D';
 import { Triangles3DLayer } from '../src/layer-triangles3D';
 
 beforeEach(() => {
@@ -65,10 +66,14 @@ describe('map depth policies', () => {
     });
 });
 
-it('draws the sorted 2D stack before compositing buildings, regardless of their position in the list', () => {
+it('draws polygon highlights after the sorted layers and building composite', () => {
     const calls: string[] = [];
     const layer = (id: string) => ({
         layerRenderInfo: {}, prepareRender: vi.fn(), renderPass: () => calls.push(id),
+    });
+    const polygon = Object.assign(Object.create(Triangles2DLayer.prototype), {
+        _layerRenderInfo: {}, prepareRender: vi.fn(), renderPass: () => calls.push('lower'),
+        renderHighlightPass: () => calls.push('polygon highlight'),
     });
     const building = Object.assign(Object.create(Triangles3DLayer.prototype), {
         _layerRenderInfo: {}, prepareRender: vi.fn(),
@@ -81,7 +86,7 @@ it('draws the sorted 2D stack before compositing buildings, regardless of their 
     };
     const picking = { consumePendingPick: () => null, resolvePickingReadback: vi.fn() };
     const path = new FlatMapRenderPath(target as any, {} as any,
-        { layers: [layer('lower'), building, layer('upper')] } as any, picking as any);
+        { layers: [polygon, building, layer('upper')] } as any, picking as any);
     path.renderFrame();
-    expect(calls).toEqual(['building geometry', 'lower', 'upper', 'building composite']);
+    expect(calls).toEqual(['building geometry', 'lower', 'upper', 'building composite', 'polygon highlight']);
 });

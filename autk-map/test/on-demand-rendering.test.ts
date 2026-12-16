@@ -193,9 +193,9 @@ function flushPromises(): Promise<void> {
 }
 
 /** An initialized map with a polygon layer and a raster layer, not yet drawing. */
-async function createMap(): Promise<{ map: AutkMap; canvas: FakeCanvas }> {
+async function createMap(pickOn?: 'both'): Promise<{ map: AutkMap; canvas: FakeCanvas }> {
     const canvas = new FakeCanvas();
-    const map = new AutkMap(canvas as unknown as HTMLCanvasElement, { showUi: false });
+    const map = new AutkMap(canvas as unknown as HTMLCanvasElement, { showUi: false, pickOn });
     await map.init();
     map.loadCollection('parks', { collection: square, type: 'polygons' });
     map.loadCollection('heat', { collection: raster([1, 2, 3, 4]), type: 'raster', property: 'band' });
@@ -426,6 +426,26 @@ describe('on-demand rendering', () => {
         expect(picked).toHaveBeenCalledWith({ selection: [0], layerId: 'parks' });
         expect(renders() - before).toBe(2);
         expect(frames.pending).toBe(0);
+    });
+
+    it('reports the hit separately from the toggled selection for both picking gestures', async () => {
+        const { map, canvas } = await createMap('both');
+        map.updateRenderInfo('parks', { isClick: true });
+        map.draw();
+        frames.run(3);
+        const picked = vi.fn();
+        map.events.on(MapEvent.CLICK, picked);
+
+        pointer('pointerdown', canvas, { buttons: 1, clientX: 50, clientY: 50 });
+        pointer('pointerup', canvas, { clientX: 50, clientY: 50 });
+        frames.run(3);
+        await flushPromises();
+        expect(picked).toHaveBeenLastCalledWith({ selection: [0], layerId: 'parks', hit: 0, gesture: 'click' });
+
+        canvas.fire('dblclick', { clientX: 50, clientY: 50 });
+        frames.run(3);
+        await flushPromises();
+        expect(picked).toHaveBeenLastCalledWith({ selection: [], layerId: 'parks', hit: 0, gesture: 'double-click' });
     });
 
     it('hovers a different layer without mutating click selection or exposing pointer positions', async () => {

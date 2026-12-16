@@ -82,6 +82,7 @@ describe('the border pipeline', () => {
         pipeline.updateVertexBuffers({
             borderPosition: new Float32Array(24), borderIndices: new Uint32Array(0),
             skippedVertices: new Float32Array(3), borderSkippedVertices: border,
+            borderInteractionVertices: new Float32Array(12),
         });
         expect(writes[writes.length - 1]).toHaveLength(12);
     });
@@ -110,6 +111,21 @@ describe('a layer built from a real collection', () => {
         const layer = realLayer();
         expect(layer.borderSkippedVertices).toHaveLength(layer.borderPosition.length / 2);
         expect(layer.borderSkippedVertices.every((flag) => flag === 0)).toBe(true);
+    });
+
+    it('maps hover and selection to the corresponding border vertices', () => {
+        const layer = realLayer();
+        const perSquare = layer.borderPosition.length / 2 / 3;
+        layer.setSelection([1]);
+        layer.setHoveredIds([0, 1]);
+        const states = Array.from(layer.borderInteractionVertices);
+        expect(states).toEqual([
+            ...Array(perSquare).fill(2),
+            ...Array(perSquare).fill(1),
+            ...Array(perSquare).fill(0),
+        ]);
+        layer.setHoveredIds([]);
+        expect(Array.from(layer.borderInteractionVertices.slice(0, perSquare))).toEqual(Array(perSquare).fill(0));
     });
 
     it('hides the border vertices of the skipped square only', () => {

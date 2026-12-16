@@ -75,7 +75,7 @@ export function pointTitle(context: PlotDrawContext, count: number): (row: AutkD
  * @param context Draw context of the plot.
  * @returns The x and y scales.
  */
-export function gridAxes(context: PlotDrawContext): [d3.ScaleLinear<number, number>, d3.ScaleLinear<number, number>] {
+export function gridAxes(context: PlotDrawContext) {
     const { rows, value, width, height, format, axisX, axisY, scaleDomain, setAnnotationObservations } = context;
     if (setAnnotationObservations) {
         const number = (raw: unknown) => typeof raw === 'number' || (typeof raw === 'string' && raw.trim()) ? Number(raw) : undefined;
@@ -93,10 +93,19 @@ export function gridAxes(context: PlotDrawContext): [d3.ScaleLinear<number, numb
             ? [min, max]
             : [0, 1];
     };
-    const x = d3.scaleLinear(scaleDomain?.('x', 'numeric') ?? extent(0), [0, width]);
-    const y = d3.scaleLinear(scaleDomain?.('y', 'numeric') ?? extent(1), [height, 0]);
+    const axisScale = (side: 'x' | 'y', index: number, range: [number, number]) => {
+        const domain = scaleDomain?.(side, 'numeric') ?? extent(index);
+        const constant = context.symlogConstant?.(side);
+        if (constant === undefined) return d3.scaleLinear(domain, range);
+        if (!Number.isFinite(constant) || constant <= 0) {
+            throw new Error(`scales.${side}.symlogConstant must be a finite positive number.`);
+        }
+        return d3.scaleSymlog(domain, range).constant(constant);
+    };
+    const x = axisScale('x', 0, [0, width]);
+    const y = axisScale('y', 1, [height, 0]);
 
     axisX(d3.axisBottom(x).tickSizeInner(-height).tickFormat(format(0)));
     axisY(d3.axisLeft(y).tickSizeInner(-width).tickFormat(format(1)));
-    return [x, y];
+    return [x, y] as const;
 }

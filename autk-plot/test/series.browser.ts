@@ -82,7 +82,12 @@ describe('Plot series', () => {
         let clicked: PlotEventData | undefined;
         plot.events.on(PlotEvent.CLICK, event => { clicked = event; });
         second.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-        expect(clicked).toEqual({ selection: [1], shares: { 1: { series: [{ id: '2026' }] } } });
+        expect(clicked).toEqual({
+            selection: [1],
+            shares: { 1: { series: [{ id: '2026' }] } },
+            datum: d3.select(second).datum(),
+            source: 'pointer',
+        });
         const filtered = draw({ ...config, filter: { attribute: 'group', op: '==', value: '2026' } }).host;
         expect(filtered.querySelector('rect.autkMark')?.getAttribute('x')).toBe(second.getAttribute('x'));
         const windowed = draw({ ...config, scales: { x: { domain: ['South'] } } }).host;

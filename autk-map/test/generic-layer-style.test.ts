@@ -96,6 +96,13 @@ describe('subdued generic layer defaults', () => {
     layer.renderPass({} as any, {} as any);
     expect(pipeline.renderPass).toHaveBeenCalledTimes(2);
     expect(fill).toHaveBeenCalledTimes(3);
+    map.updateRenderInfo('tag_polygons', { showFill: false });
+    layer.renderPass({} as any, {} as any);
+    expect(pipeline.renderPass).toHaveBeenCalledTimes(3);
+    expect(fill).toHaveBeenCalledTimes(3);
+    map.updateRenderInfo('tag_polygons', { showFill: true });
+    layer.renderPass({} as any, {} as any);
+    expect(fill).toHaveBeenCalledTimes(4);
     expect(border).toHaveBeenCalledOnce();
     expect(map.createLayer).toHaveBeenCalledOnce();
     map.loadCollection('parks', { collection, type: 'parks' });

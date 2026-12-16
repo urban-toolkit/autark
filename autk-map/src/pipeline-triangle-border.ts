@@ -42,6 +42,14 @@ export class PipelineTriangleBorder extends Pipeline {
     /** GPU vertex buffer containing per-vertex skipped flags. */
     protected _skippedBuffer!: GPUBuffer;
 
+    private _interactionBuffer!: GPUBuffer;
+    private _highlightPipeline?: GPURenderPipeline;
+    private _highlightBindGroup?: GPUBindGroup;
+    private _strokeBuffer?: GPUBuffer;
+    private readonly _strokeData = new Float32Array(4);
+    private _strokeWidth = 0;
+    private _hasInteraction = false;
+
     /** Compiled vertex shader module for border rendering. */
     protected _vertModule!: GPUShaderModule;
 
@@ -56,6 +64,7 @@ export class PipelineTriangleBorder extends Pipeline {
     /** Reused CPU-side upload buffer for border indices. */
     private _indicesData: Uint32Array<ArrayBuffer> | null = null;
     /** Reused CPU-side upload buffer for skipped flags. */
+    private _interactionData: Float32Array<ArrayBuffer> | null = null;
     private _skippedData: Float32Array<ArrayBuffer> | null = null;
 
     /**
@@ -92,6 +101,8 @@ export class PipelineTriangleBorder extends Pipeline {
         this._positionBuffer?.destroy();
         this._borderIndicesBuffer?.destroy();
         this._skippedBuffer?.destroy();
+        this._interactionBuffer?.destroy();
+        this._strokeBuffer?.destroy();
         super.destroy();
     }
 
@@ -156,21 +167,27 @@ export class PipelineTriangleBorder extends Pipeline {
         this._positionBuffer = this._renderer.device.createBuffer({
             label: 'Position buffer',
             size: borders.borderPosition.length * 4,
-            usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+            usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST | GPUBufferUsage.STORAGE,
         });
 
         // vertex data
         this._borderIndicesBuffer = this._renderer.device.createBuffer({
             label: 'Primitive indices buffer',
             size: borders.borderIndices.length * 4,
-            usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST,
+            usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST | GPUBufferUsage.STORAGE,
+        });
+
+        this._interactionBuffer = this._renderer.device.createBuffer({
+            label: 'Border interaction buffer',
+            size: borders.borderSkippedVertices.length * 4,
+            usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST | GPUBufferUsage.STORAGE,
         });
 
         // vertex data
         this._skippedBuffer = this._renderer.device.createBuffer({
             label: 'Skipped data buffer',
             size: borders.borderSkippedVertices.length * 4,
-            usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+            usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST | GPUBufferUsage.STORAGE,
         });
     }
 
@@ -190,13 +207,20 @@ export class PipelineTriangleBorder extends Pipeline {
         this._indicesData = this._syncUintData(this._indicesData, borders.borderIndices);
         this._renderer.device.queue.writeBuffer(this._positionBuffer, 0, this._positionData);
         this._renderer.device.queue.writeBuffer(this._borderIndicesBuffer, 0, this._indicesData);
-        this.updateFeatureState(borders);
+        this.updateFeatureState(borders, true, true);
     }
 
-    /** Hides borders without reuploading their geometry. */
-    updateFeatureState(borders: Triangles2DLayer): void {
-        this._skippedData = this._syncFloatData(this._skippedData, borders.borderSkippedVertices);
-        this._renderer.device.queue.writeBuffer(this._skippedBuffer, 0, this._skippedData);
+    /** Updates interaction and visibility without reuploading border geometry. */
+    updateFeatureState(borders: Triangles2DLayer, highlight: boolean, skip: boolean): void {
+        if (highlight) {
+            this._interactionData = this._syncFloatData(this._interactionData, borders.borderInteractionVertices);
+            this._hasInteraction = this._interactionData.some(state => state > 0);
+            this._renderer.device.queue.writeBuffer(this._interactionBuffer, 0, this._interactionData);
+        }
+        if (skip) {
+            this._skippedData = this._syncFloatData(this._skippedData, borders.borderSkippedVertices);
+            this._renderer.device.queue.writeBuffer(this._skippedBuffer, 0, this._skippedData);
+        }
     }
 
     /**
@@ -299,6 +323,47 @@ export class PipelineTriangleBorder extends Pipeline {
         this._pipeline = this._renderer.device.createRenderPipeline(pipelineDesc);
     }
 
+    override updateColorUniforms(layer: Triangles2DLayer): void {
+        super.updateColorUniforms(layer);
+        const width = layer.layerRenderInfo.highlightBorderWidth;
+        this._strokeWidth = layer.layerInfo.typeLayer === 'polygons' && layer.layerRenderInfo.highlightBorder
+            ? (width !== undefined && Number.isFinite(width) ? Math.max(1, width) : 3)
+            : 0;
+    }
+
+    private createHighlightPipeline(): void {
+        const { device } = this._renderer;
+        this._strokeBuffer = device.createBuffer({
+            label: 'Polygon highlight stroke dimensions',
+            size: this._strokeData.byteLength,
+            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+        });
+        const strokeLayout = device.createBindGroupLayout({
+            entries: [
+                { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: {} },
+                ...[1, 2, 3, 4].map(binding => ({
+                    binding, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' as const },
+                })),
+            ],
+        });
+        this._highlightBindGroup = device.createBindGroup({
+            layout: strokeLayout,
+            entries: [this._strokeBuffer, this._positionBuffer, this._borderIndicesBuffer, this._skippedBuffer, this._interactionBuffer]
+                .map((buffer, binding) => ({ binding, resource: { buffer } })),
+        });
+        this._highlightPipeline = device.createRenderPipeline({
+            label: 'Pipeline polygon highlight stroke',
+            layout: device.createPipelineLayout({
+                bindGroupLayouts: [this._renderInfoBindGroupLayout, this._cameraBindGroupLayout, strokeLayout],
+            }),
+            vertex: { module: this._vertModule, entryPoint: 'thickBorder' },
+            fragment: { module: this._fragModule, entryPoint: 'main', targets: [{ format: this._renderer.canvasFormat }] },
+            primitive: { topology: 'triangle-strip' },
+            multisample: { count: this._renderer.sampleCount },
+            depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'always' },
+        });
+    }
+
     /**
      * Encodes a render pass for the current triangle borders.
      *
@@ -333,7 +398,26 @@ export class PipelineTriangleBorder extends Pipeline {
         passEncoder.setBindGroup(1, this._cameraBindGroup);
 
         const indexCount = this._borderIndicesBuffer.size / Uint32Array.BYTES_PER_ELEMENT;
-        if (indexCount > 0) { passEncoder.drawIndexed(indexCount); }
+        if (!indexCount) return;
+        passEncoder.drawIndexed(indexCount);
+    }
+
+    /** Draws interaction strokes after the scene so later layers cannot obscure them. */
+    renderHighlightPass(camera: Camera, passEncoder: GPURenderPassEncoder): void {
+        if (!this._strokeWidth || !this._hasInteraction) return;
+        const indexCount = this._borderIndicesBuffer.size / Uint32Array.BYTES_PER_ELEMENT;
+        if (!indexCount) return;
+        if (!this._highlightPipeline) this.createHighlightPipeline();
+        this._strokeData[0] = Math.max(1, this._renderer.cssWidth);
+        this._strokeData[1] = Math.max(1, this._renderer.cssHeight);
+        this._strokeData[2] = this._strokeWidth;
+        this._renderer.device.queue.writeBuffer(this._strokeBuffer!, 0, this._strokeData);
+        this.updateCameraUniforms(camera);
+        passEncoder.setPipeline(this._highlightPipeline!);
+        passEncoder.setBindGroup(0, this._renderInfoBindGroup);
+        passEncoder.setBindGroup(1, this._cameraBindGroup);
+        passEncoder.setBindGroup(2, this._highlightBindGroup!);
+        passEncoder.draw(4, indexCount / 2);
     }
 
 }

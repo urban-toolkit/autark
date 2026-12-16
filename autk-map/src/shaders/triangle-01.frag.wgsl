@@ -33,7 +33,7 @@ fn main(@location(0) inThematic: f32, @location(1) inHighlighted: f32, @location
 
     // A highlighted feature is drawn opaque: at the layer's opacity it would fade with the layer, and could vanish.
     var drawOpacity = opacity;
-    if(inHighlighted > 1.5 || (showHighlight > 0 && inHighlighted > 0)) {
+    if (showHighlight >= 0.0 && (inHighlighted > 1.5 || (showHighlight > 0.0 && inHighlighted > 0.0))) {
         let interaction = interactionColors[select(0, 1, inHighlighted > 1.5)];
         color = vec4f(interaction.rgb / 255.0, interaction.a);
         drawOpacity = 1.0;
