@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Urban Chronicles · Autark</title>
+    <link rel="icon" type="image/svg+xml" href="../provenance/img/favicon.svg" />
+  </head>
+  <body>
+    <main id="app">
+      <header class="autk-bar chronicles-brand" data-brand="true">
+        <a class="autk-brand-badge" href="../../" aria-label="Back to Autark case studies" title="Autark case studies">
+          <img src="../shared/autark-logo.svg" alt="" width="22" height="22" />
+        </a>
+        <h1 class="autk-brand-title">Urban Chronicles</h1>
+      </header>
+      <section id="map-frame" aria-label="New York City land use map">
+        <canvas id="map" aria-label="Map of neighborhood, block, and lot changes"></canvas>
+        <div id="map-legends" hidden>
+          <section id="legend" class="autk-bar" aria-label="Map color scale"></section>
+          <section id="missing-legend" class="autk-bar" aria-label="Missing map data">
+            <p class="legend-missing">No value</p>
+          </section>
+        </div>
+        <p id="map-status" role="status" hidden></p>
+      </section>
+      <section id="analysis" aria-label="MapPLUTO analysis">
+        <div id="controls"></div>
+        <div id="lot-filters"></div>
+        <span id="history-loading" role="status"></span>
+        <p id="status" role="status" hidden></p>
+        <section id="results" aria-label="Analysis results" hidden>
+          <section id="trend" aria-labelledby="trend-heading">
+            <h3 id="trend-heading" tabindex="-1">Annual trend</h3>
+            <div id="chart"></div>
+            <ul id="chart-legend" aria-label="Displayed trends"></ul>
+          </section>
+          <section id="detail" aria-label="Heat matrix"></section>
+          <p id="detail-note" class="description" hidden></p>
+        </section>
+      </section>
+      <footer id="history-footer" hidden>
+        <nav id="history-breadcrumb" aria-label="Geographic path">
+          <ol role="list"></ol>
+        </nav>
+      </footer>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

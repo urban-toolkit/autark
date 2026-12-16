@@ -20,6 +20,14 @@ const modules: Record<ModuleId, { label: string; color: string }> = {
 
 const useCases: UseCaseEntry[] = [
     {
+        id: 'urban-chronicles',
+        group: 'paper-systems',
+        title: 'Urban Chronicles — NYC tax lot history',
+        description: 'Explore changes in New York City land use and assessed values across annual MapPLUTO releases, from neighborhoods to individual tax lots.',
+        path: './src/urban-chronicles/main.html',
+        modules: ['autk-map', 'autk-db', 'autk-plot', 'autk-ui'],
+    },
+    {
         id: 'taxivis',
         group: 'paper-systems',
         title: 'TaxiVis — New York City taxi trips',

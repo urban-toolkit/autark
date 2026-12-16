@@ -1,0 +1,114 @@
+{
+  "boundary": {
+    "file": "nta2010-nyc.geojson",
+    "url": "https://a841-dotweb01.nyc.gov/arcgis/rest/services/GAZETTEER/Neighborhood_Tabulation_Areas/MapServer/0/query?where=1%3D1&outFields=BoroCode%2CNTACode%2CNTAName&outSR=4326&f=geojson",
+    "sha256": "0b383c8d884038dcf4cf836c80477347b9f8d129eeab29ff667e11475d65d49b"
+  },
+  "releases": [
+    {
+      "year": 2011,
+      "edition": "11v2",
+      "archive": "mappluto_11v2.zip",
+      "rows": 858968,
+      "sha256": "512c5c51a4f6ce9f5a5e2a23834a39b5f7a7b9dc3f9b4ceca4749d472d698947"
+    },
+    {
+      "year": 2012,
+      "edition": "12v2",
+      "archive": "mappluto_12v2.zip",
+      "rows": 857964,
+      "sha256": "3bdba0bc14547690db05e508bf105ac6ae1785049de7679df2508ce9d919d21d"
+    },
+    {
+      "year": 2013,
+      "edition": "13v2",
+      "archive": "mappluto_13v2.zip",
+      "rows": 857991,
+      "sha256": "638f28381133583dfe4f5728d582c4a3c53fdeb0dfcdeb80b9f7c473924dc8c6"
+    },
+    {
+      "year": 2014,
+      "edition": "14v2",
+      "archive": "mappluto_14v2.zip",
+      "rows": 857513,
+      "sha256": "3622590df070c19a07fce1b9ce5934b109ca9743e5b51d460676ae3b7ea4cc01"
+    },
+    {
+      "year": 2015,
+      "edition": "15v1",
+      "archive": "mappluto_15v1.zip",
+      "rows": 857458,
+      "sha256": "c99c354a6c421a456ecc3c9c3d7dc66f7c050ac4c0a9ff12feb591f582edad43"
+    },
+    {
+      "year": 2016,
+      "edition": "16v2",
+      "archive": "mappluto_16v2.zip",
+      "rows": 857237,
+      "sha256": "29788216de977617cbdf3feca858bc9f4a3acb4138ab4d286c3c54e1dedb5246"
+    },
+    {
+      "year": 2017,
+      "edition": "17v1.1",
+      "archive": "mappluto_17v1_1.zip",
+      "rows": 857271,
+      "sha256": "b82a24a45a9215ca8d9fb2a23bcdf01b9e2b8b429ae1a13def1d671ed5182644"
+    },
+    {
+      "year": 2018,
+      "edition": "18v2.1",
+      "archive": "nyc_mappluto_18v2_1_arc_shp.zip",
+      "rows": 857374,
+      "sha256": "8061daa84e8001f9cf46574967cbdbb80bea3a05047ff4fce6276842bcca552b"
+    },
+    {
+      "year": 2019,
+      "edition": "19v2",
+      "archive": "nyc_mappluto_19v2_arc_shp.zip",
+      "rows": 857298,
+      "sha256": "998cff383d2eb431749cea3286258caa154c9a55d05a2b099000cd0aa1caf178"
+    },
+    {
+      "year": 2020,
+      "edition": "20v8",
+      "archive": "nyc_mappluto_20v8_arc_shp.zip",
+      "rows": 857211,
+      "sha256": "80b2e4a32133536466838c6bc552083c9f7bbbcca29c366f1acc331dcbaaeb1d"
+    },
+    {
+      "year": 2021,
+      "edition": "21v3",
+      "archive": "nyc_mappluto_21v3_arc_shp.zip",
+      "rows": 857229,
+      "sha256": "8ea278260c6a0ca5caae4fe01edec5be5c0aee2460ffa9c379184cbfa10d7d20"
+    },
+    {
+      "year": 2022,
+      "edition": "22v3",
+      "archive": "nyc_mappluto_22v3_arc_shp.zip",
+      "rows": 856997,
+      "sha256": "96f9109dda4bf3911ee22a5df82615dde4ab39d9f95a546156fe7316bc2ffa0b"
+    },
+    {
+      "year": 2023,
+      "edition": "23v3.1",
+      "archive": "nyc_mappluto_23v3_1_arc_shp.zip",
+      "rows": 856826,
+      "sha256": "be30304f951e542fa28c6757b458d84987418fdcbcc0479d6d8f75cc93b864e2"
+    },
+    {
+      "year": 2024,
+      "edition": "24v4.1",
+      "archive": "nyc_mappluto_24v4_1_arc_shp.zip",
+      "rows": 856809,
+      "sha256": "3f7bbc90b42fc4b2a53568d37e0691810b3e15684d4f4f2f122a3f74fe874f4e"
+    },
+    {
+      "year": 2025,
+      "edition": "25v4",
+      "archive": "nyc_mappluto_25v4_arc_shp.zip",
+      "rows": 856670,
+      "sha256": "fa7d68620039838e62771e96c30727d0b03e2988ecdb2b7110a62e1beada0c99"
+    }
+  ]
+}
