@@ -1,6 +1,7 @@
 import type { FeatureCollection, MultiPolygon, Polygon } from 'geojson';
 import { Opening } from '@urban-toolkit/autk-ui';
-import type { AutkDb } from '@urban-toolkit/autk-db';
+import { AutkDb } from '@urban-toolkit/autk-db';
+import { initializeUseCaseDb } from '../shared/duckdb';
 import type { Footprint, ParcelLink } from './parcel-history';
 import {
   plotFilterPredicate,
@@ -140,13 +141,12 @@ export function queryLotScatter(
   );
 }
 
-function openDatabase() {
+export function initializeDatabase() {
   return database.open(
     async () => {
-      const { AutkDb } = await import('@urban-toolkit/autk-db');
       const db = new AutkDb();
       try {
-        await db.init(import.meta.env.DEV ? {} : { assetBaseUrl: new URL('assets/taxivis-db/', base).href });
+        await initializeUseCaseDb(db);
         return db;
       } catch (error) {
         await db.destroy();
@@ -167,7 +167,7 @@ async function query<T>(scope: LotScope, sql: (relation: string) => string, sign
   });
   const relation =
     scope.kind === 'borough' ? `read_parquet([${files.join(', ')}], filename=true)` : `read_parquet(${files[0]})`;
-  const db = await openDatabase();
+  const db = await initializeDatabase();
   signal.throwIfAborted();
   if (!db) throw new Error('The browser database could not start.');
   const rows = await db.rawQuery<T[]>({ query: sql(relation), output: { type: 'RETURN_OBJECT' } });
@@ -250,7 +250,7 @@ export async function queryParcelLinks(
   years: readonly number[],
   signal: AbortSignal,
 ) {
-  const db = await openDatabase();
+  const db = await initializeDatabase();
   signal.throwIfAborted();
   if (!db || !footprints.length || years.length < 2) return [];
   const literal = (value: string) => `'${value.replace(/'/g, "''")}'`;

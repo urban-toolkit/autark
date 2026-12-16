@@ -8,7 +8,14 @@
   <link rel="stylesheet" href="./main.css">
 </head>
 <body>
-  <main>
+  <div id="startup-loading" class="autk-loading-overlay" data-full-viewport="true" role="status" aria-live="polite">
+    <div class="autk-loading-box">
+      <div class="autk-loading-spinner" aria-hidden="true"></div>
+      <h2 class="autk-loading-title">Preparing TaxiVis</h2>
+      <p class="autk-loading-text">Reading the dataset catalog…</p>
+    </div>
+  </div>
+  <main inert>
     <section class="map-frame" aria-label="Trip map">
       <header class="autk-bar app-brand" data-brand="true">
         <a class="autk-brand-badge" href="../../" aria-label="Back to Autark case studies" title="Autark case studies">

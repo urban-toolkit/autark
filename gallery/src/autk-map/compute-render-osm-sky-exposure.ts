@@ -2,6 +2,7 @@ import { onExampleDispose, runExample } from '../example';
 import { ComputeRender } from '@urban-toolkit/autk-compute';
 import { ColorMapDomainStrategy } from '@urban-toolkit/autk-core';
 import { AutkDb, isVectorFeatureCollection } from '@urban-toolkit/autk-db';
+import { duckdbBundles } from 'virtual:autark-db-assets';
 import { AutkMap } from '@urban-toolkit/autk-map';
 import { FeatureCollection, GeoJsonProperties, Geometry } from 'geojson';
 
@@ -15,7 +16,7 @@ export class ComputeRenderOsmSkyExposure {
         const db = new AutkDb();
         this.db = db;
         onExampleDispose(() => { void db.destroy(); });
-        await this.db.init();
+        await this.db.init({ duckdbBundles });
 
         await this.db.loadOsm({
             pbfFileUrl: `${(import.meta as any).env.BASE_URL}data/lower_mnt.osm.pbf`,

@@ -1,5 +1,6 @@
+import { autarkDbAssets } from '@urban-toolkit/autk-db/vite';
 import { createReadStream } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { type ViteDevServer, defineConfig } from 'vite';
 
@@ -95,18 +96,7 @@ export default defineConfig({
   plugins: [
     { name: 'urban-chronicles-local-data', configureServer: urbanChroniclesLocalData, configurePreviewServer: urbanChroniclesLocalData },
     { name: 'taxivis-local-datasets', configureServer: taxiVisLocalDatasets, configurePreviewServer: taxiVisLocalDatasets },
-    {
-      name: 'taxivis-duckdb-assets',
-      apply: 'build',
-      async generateBundle() {
-        const dbModule = new URL(import.meta.resolve('@urban-toolkit/autk-db'));
-        for (const variant of ['mvp', 'eh']) {
-          for (const name of [`duckdb-${variant}.wasm`, `duckdb-browser-${variant}.worker.js`]) {
-            this.emitFile({ type: 'asset', fileName: `assets/taxivis-db/${name}`, source: await readFile(new URL(name, dbModule)) });
-          }
-        }
-      },
-    },
+    autarkDbAssets(),
     pluginWatchNodeModules([
       '@urban-toolkit/autk-core',
       '@urban-toolkit/autk-map',

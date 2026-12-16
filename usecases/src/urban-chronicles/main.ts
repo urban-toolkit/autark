@@ -1,6 +1,3 @@
-import '@urban-toolkit/autk-ui/styles.css';
-import './main.css';
-
 import { extent, hsl } from 'd3';
 import { ColorMapDomainStrategy, type ColorHEX, type ColorMapConfig } from '@urban-toolkit/autk-core';
 import type { MapPickGesture } from '@urban-toolkit/autk-map';
@@ -19,6 +16,7 @@ import {
 } from '@urban-toolkit/autk-ui/dom';
 import {
   database,
+  initializeDatabase,
   json,
   loadLotShapes,
   loadManifest,
@@ -195,8 +193,9 @@ const trendsStack = document.createElement('div');
 trendsStack.className = 'trends-stack';
 trendsStack.append(historyDrawer.element, geometryPanel.element);
 layout.element.append(trendsStack, filterDrawer.element);
-root.append(layout.element, loading.element);
+root.append(layout.element);
 loading.setState('Loading the Brooklyn MapPLUTO history…');
+element('startup-loading').replaceWith(loading.element);
 
 const measures = {
   ...metrics,
@@ -376,7 +375,12 @@ function renderLegend(host: HTMLElement, titleText: string, metric: Measure, sca
 }
 
 async function start() {
-  const [manifest, neighborhoods] = await Promise.all([loadManifest(), json<Neighborhoods>('neighborhoods.json.gz')]);
+  const [manifest, neighborhoods, db] = await Promise.all([
+    loadManifest(),
+    json<Neighborhoods>('neighborhoods.json.gz'),
+    initializeDatabase(),
+  ]);
+  if (!db) throw new Error('The browser database could not start.');
   const years = manifest.releaseDetails.map((release) => release.year);
   const yearLabels = years.map(String);
   const boroughs = new Map(manifest.boroughs.map(({ id, name }) => [id, name]));
@@ -1503,6 +1507,7 @@ async function start() {
     void refresh(options.source === 'url' || options.source === 'block-crumb', centering);
   });
   await refresh(true);
+  root.inert = false;
   loading.hide();
   window.addEventListener('pagehide', (event) => {
     if (event.persisted) return;
@@ -1527,11 +1532,15 @@ async function start() {
     window.removeEventListener('hashchange', normalizeShareUrl);
     plot?.destroy();
     map?.destroy();
-    database.close();
   });
 }
 
+window.addEventListener('pagehide', (event) => {
+  if (!event.persisted) database.close();
+});
+
 void start().catch((error: unknown) => {
+  database.close();
   console.error(error);
   loading.showError(error instanceof Error ? error.message : 'Could not open the New York City study.');
 });

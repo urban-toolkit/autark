@@ -1,5 +1,6 @@
 import type { FeatureCollection } from 'geojson';
 import { AutkDb } from '@urban-toolkit/autk-db';
+import { initializeUseCaseDb } from '../shared/duckdb';
 import { RESOLUTION_BIN_COUNT } from './config';
 import type { PulseResolution } from './config';
 import { boundsToExtentFeatureCollection, parseEventsCsv } from './data';
@@ -107,7 +108,7 @@ export class UrbanPulseHeatmapEngine {
 
     public async init(): Promise<void> {
         if (this.initialized) return;
-        await this.db.init();
+        await initializeUseCaseDb(this.db);
         this.initialized = true;
     }
 

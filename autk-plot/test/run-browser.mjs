@@ -1,3 +1,4 @@
+import { autarkDbAssets } from '@urban-toolkit/autk-db/vite';
 import { spawn } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -37,7 +38,7 @@ const vitestApi = {
 };
 // Disable HMR: late dependency discovery or watched HTML must never reload an active test.
 // A private cache also prevents concurrent browser/GPU runners from invalidating each other's modules.
-const server = await createServer({ root, cacheDir: resolve(profile, 'vite'), configFile: false, logLevel: 'error', plugins: [vitestApi],
+const server = await createServer({ root, cacheDir: resolve(profile, 'vite'), configFile: false, logLevel: 'error', plugins: [vitestApi, autarkDbAssets()],
     // Sources of both packages: the use case modules some tests import use the package name.
     resolve: { alias: {
         '@urban-toolkit/autk-core': resolve(root, 'autk-core/src/index.ts'),

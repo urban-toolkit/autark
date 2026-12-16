@@ -46,11 +46,11 @@
   <img class="fig" src="data/db/autk-db.png" width="400" alt="Autark DB overview diagram">
 
   <h3>1.1 Initializing a database</h3>
-  <p>Take the <code>AutkDb</code> class, create an instance and call <code>await db.init()</code>, which prepares DuckDB and loads the spatial extension. The cell runner imports <code>@urban-toolkit/autk</code> from this repository's workspace through Vite and supplies it as <code>autk</code> to every cell. The database is kept in <code>ctx.db</code> so later cells can reuse it.</p>
+  <p>Take the <code>AutkDb</code> class, create an instance and call <code>await db.init({ duckdbBundles })</code>, which prepares DuckDB and loads the spatial extension. The cell runner imports <code>@urban-toolkit/autk</code> from this repository's workspace through Vite and supplies it as <code>autk</code> to every cell. The runner supplies the self-hosted <code>duckdbBundles</code> URLs from the Autark Vite plugin. The database is kept in <code>ctx.db</code> so later cells can reuse it.</p>
   <figure class="example" data-title="1.1 · Create the database">
   <script type="text/plain">
     const db = new autk.db.AutkDb();
-    await db.init();
+    await db.init({ duckdbBundles });
     ctx.autk = autk;
     ctx.db = db;
 

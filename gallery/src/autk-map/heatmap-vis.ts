@@ -1,5 +1,6 @@
 import { runExample, exampleVariant, onExampleDispose } from '../example';
 import { AutkDb } from '@urban-toolkit/autk-db';
+import { duckdbBundles } from 'virtual:autark-db-assets';
 import { AutkMap } from '@urban-toolkit/autk-map';
 
 const BASE_URL = (import.meta as any).env.BASE_URL;
@@ -10,7 +11,7 @@ async function main(): Promise<void> {
 
     const db = new AutkDb();
     onExampleDispose(() => { void db.destroy(); });
-    await db.init();
+    await db.init({ duckdbBundles });
     await db.loadOsm({
         pbfFileUrl: `${BASE_URL}data/lower_mnt.osm.pbf`,
         queryArea: { bbox: [-74.019, 40.700, -74.003, 40.714] },

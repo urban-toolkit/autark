@@ -47,10 +47,12 @@ map.draw();`;
                 ? `await db.loadGeojson({ geojsonFileUrl: '/data/${file}', outputTableName: '${table}' });`
                 : `const collection = await fetch('/data/${file}').then(response => response.json());\nawait db.loadGeojson({ geojsonObject: collection, outputTableName: '${table}' });`;
             return `import { AutkDb } from '@urban-toolkit/autk-db';
+// In vite.config.ts, add autarkDbAssets() from '@urban-toolkit/autk-db/vite' to plugins.
+import { duckdbBundles } from 'virtual:autark-db-assets';
 import { AutkMap } from '@urban-toolkit/autk-map';
 
 const db = new AutkDb();
-await db.init();
+await db.init({ duckdbBundles });
 
 // One workspace per city; switching workspaces swaps the visible dataset.
 await db.setWorkspace('${workspace}');
@@ -132,11 +134,13 @@ map.events.on(MapEvent.CLICK, ({ selection }) => {
 // map.setSkipped('table_osm_buildings', []) restores every hidden building.
 map.draw();`;
         case 'I03': return `import { AutkDb } from '@urban-toolkit/autk-db';
+// In vite.config.ts, add autarkDbAssets() from '@urban-toolkit/autk-db/vite' to plugins.
+import { duckdbBundles } from 'virtual:autark-db-assets';
 import { AutkMap } from '@urban-toolkit/autk-map';
 import { computeOrigin, lonLatToCrs } from '@urban-toolkit/autk-core';
 
 const db = new AutkDb();
-await db.init();
+await db.init({ duckdbBundles });
 await db.loadOsm({
   pbfFileUrl: '/data/lower_mnt.osm.pbf',
   queryArea: { bbox: [-74.019, 40.700, -74.003, 40.714] },
@@ -184,10 +188,12 @@ map.updateRenderInfo('ortsteile', { isColorMap: true });
 map.fitBounds();
 map.draw();`;
         case 'S03': return `import { AutkDb } from '@urban-toolkit/autk-db';
+// In vite.config.ts, add autarkDbAssets() from '@urban-toolkit/autk-db/vite' to plugins.
+import { duckdbBundles } from 'virtual:autark-db-assets';
 import { AutkMap } from '@urban-toolkit/autk-map';
 
 const db = new AutkDb();
-await db.init();
+await db.init({ duckdbBundles });
 await db.loadOsm({
   pbfFileUrl: '/data/venice.osm.pbf',
   queryArea: { bbox: [12.300, 45.420, 12.360, 45.450] },
@@ -582,12 +588,14 @@ map.draw();`;
         case 'A09': return `import { NamedSelection, SelectionEvent, pointInRing } from '@urban-toolkit/autk-core';
 import type { Ring } from '@urban-toolkit/autk-core';
 import { AutkDb, selectionSql } from '@urban-toolkit/autk-db';
+// In vite.config.ts, add autarkDbAssets() from '@urban-toolkit/autk-db/vite' to plugins.
+import { duckdbBundles } from 'virtual:autark-db-assets';
 import type { TableLayout } from '@urban-toolkit/autk-db';
 import { AutkMap, RegionDrawer, RegionDrawerEvent } from '@urban-toolkit/autk-map';
 import { AutkPlot } from '@urban-toolkit/autk-plot';
 
 const db = new AutkDb();
-await db.init();
+await db.init({ duckdbBundles });
 await db.loadCsv({ csvFileUrl: '/data/manhattan-taxi-trips.csv', outputTableName: 'trips' });
 const trips: TableLayout = {
   pickup: { location: ['pickup_lon', 'pickup_lat'] },
@@ -625,10 +633,12 @@ selection.events.on(SelectionEvent.CHANGE, async () => {
 }
 
 const DB_MAP = `import { AutkDb } from '@urban-toolkit/autk-db';
+// In vite.config.ts, add autarkDbAssets() from '@urban-toolkit/autk-db/vite' to plugins.
+import { duckdbBundles } from 'virtual:autark-db-assets';
 import { AutkMap } from '@urban-toolkit/autk-map';
 
 const db = new AutkDb();
-await db.init();
+await db.init({ duckdbBundles });
 
 const map = new AutkMap(document.querySelector('canvas')!);
 await map.init();
@@ -649,30 +659,36 @@ await map.init();
 `;
 
 const DB_TILES = `import { AutkDb } from '@urban-toolkit/autk-db';
+// In vite.config.ts, add autarkDbAssets() from '@urban-toolkit/autk-db/vite' to plugins.
+import { duckdbBundles } from 'virtual:autark-db-assets';
 import { AutkMap, TILE_SOURCES } from '@urban-toolkit/autk-map';
 
 const db = new AutkDb();
-await db.init();
+await db.init({ duckdbBundles });
 
 const map = new AutkMap(document.querySelector('canvas')!);
 await map.init();
 `;
 
 const DB_TERRAIN_ONLY = `import { AutkDb } from '@urban-toolkit/autk-db';
+// In vite.config.ts, add autarkDbAssets() from '@urban-toolkit/autk-db/vite' to plugins.
+import { duckdbBundles } from 'virtual:autark-db-assets';
 import { AutkMap, TERRAIN_TILE_SOURCES } from '@urban-toolkit/autk-map';
 
 const db = new AutkDb();
-await db.init();
+await db.init({ duckdbBundles });
 
 const map = new AutkMap(document.querySelector('canvas')!);
 await map.init();
 `;
 
 const DB_TERRAIN = `import { AutkDb } from '@urban-toolkit/autk-db';
+// In vite.config.ts, add autarkDbAssets() from '@urban-toolkit/autk-db/vite' to plugins.
+import { duckdbBundles } from 'virtual:autark-db-assets';
 import { AutkMap, TILE_SOURCES, TERRAIN_TILE_SOURCES } from '@urban-toolkit/autk-map';
 
 const db = new AutkDb();
-await db.init();
+await db.init({ duckdbBundles });
 
 const map = new AutkMap(document.querySelector('canvas')!);
 await map.init();

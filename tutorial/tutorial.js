@@ -8,11 +8,12 @@
 //   withFallback  withFallback(fn) runs fn; requests to the Overpass server that fail are answered from the
 //          recordings in data/osm/ (see overpass-fallback.js), so cells that load OpenStreetMap still work
 //   xmlView  xmlView(xmlDocument) renders an XML document as a collapsible tree
-//   d3, autk, GeoTIFF  workspace dependencies imported by Vite (cell source is not bundled)
+//   d3, autk, GeoTIFF, duckdbBundles  workspace dependencies imported by Vite (cell source is not bundled)
 // Cells that depend on earlier cells say so; "Run all above" runs them in order.
 import "./shell.js";
 import * as d3 from "d3";
 import * as autk from "@urban-toolkit/autk";
+import { duckdbBundles } from "virtual:autark-db-assets";
 import * as GeoTIFF from "geotiff";
 import {createEditor, highlightStatic} from "./vendor/codemirror.js";
 import {withFallback as withOverpassFallback} from "./overpass-fallback.js";
@@ -159,8 +160,8 @@ function setup(figure, index) {
     const show = v => { const n = render(v); if (n) outEl.append(n); };
     const t0 = performance.now();
     try {
-      const fn = new AsyncFunction("ctx", "out", "show", "table", "xmlView", "withFallback", "d3", "autk", "GeoTIFF", editor.get());
-      const result = await fn(ctx, outEl, show, rows => outEl.append(table(rows)), xmlView, fn => withOverpassFallback(fn, {note: m => outEl.append(note(m))}), d3, autk, GeoTIFF);
+      const fn = new AsyncFunction("ctx", "out", "show", "table", "xmlView", "withFallback", "d3", "autk", "GeoTIFF", "duckdbBundles", editor.get());
+      const result = await fn(ctx, outEl, show, rows => outEl.append(table(rows)), xmlView, fn => withOverpassFallback(fn, {note: m => outEl.append(note(m))}), d3, autk, GeoTIFF, duckdbBundles);
       show(result);
       state.className = "state ok"; state.textContent = `done in ${((performance.now() - t0) / 1000).toFixed(1)} s`;
       return true;

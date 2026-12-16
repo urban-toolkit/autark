@@ -1,4 +1,5 @@
 import { AutkDb } from '@urban-toolkit/autk-db';
+import { initializeUseCaseDb } from '../shared/duckdb';
 import { BAND_COUNT, NITEROI_AREA, NITEROI_PBF, ROADS_LAYER } from './config';
 
 export class NiteroiData {
@@ -6,7 +7,7 @@ export class NiteroiData {
 
     public async load(onProgress: (message: string, note?: string) => void): Promise<void> {
         onProgress('Initializing spatial database...');
-        await this.db.init();
+        await initializeUseCaseDb(this.db);
         onProgress('Loading local OSM PBF...', 'Reading Niterói with Rio de Janeiro coastline coverage.');
         await this.db.loadOsm({
             pbfFileUrl: `${import.meta.env.BASE_URL}data/${NITEROI_PBF}`,

@@ -1,5 +1,6 @@
 import { runExample, exampleVariant, onExampleDispose } from '../example';
 import { AutkDb } from '@urban-toolkit/autk-db';
+import { duckdbBundles } from 'virtual:autark-db-assets';
 import { ComputeGpgpu } from '@urban-toolkit/autk-compute';
 import { AutkMap } from '@urban-toolkit/autk-map';
 import { ROAD_LENGTH_WGSL } from './road-length';
@@ -10,7 +11,7 @@ async function main(): Promise<void> {
     const input = exampleVariant('Input', { polygons: 'Neighborhood compactness', roads: 'Road lengths' });
     const db = new AutkDb();
     onExampleDispose(() => { void db.destroy(); });
-    await db.init();
+    await db.init({ duckdbBundles });
 
     let collection, layer;
     if (input === 'roads') {

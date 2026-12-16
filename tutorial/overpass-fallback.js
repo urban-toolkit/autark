@@ -21,7 +21,8 @@ const PROBE_TIMEOUT_MS = 4000;
 const CACHE_NAME = "autark-tutorial-overpass-v1";
 const CACHE_TTL_MS = 7 * 24 * 3600 * 1000;
 // Use a file as the base: Vite normalizes directory asset URLs and drops their trailing slash.
-const RECORDINGS = new URL("./data/osm/manifest.json", import.meta.url);
+// The recordings and their manifest are kept together in the tutorial data directory.
+const RECORDINGS = new URL("./data/osm/manifest.json", typeof document === "undefined" ? import.meta.url : document.baseURI);
 
 // The query text a request carries: autk-db sends "data=<urlencoded query>", a plain fetch may send either.
 export function queryOf(body) {

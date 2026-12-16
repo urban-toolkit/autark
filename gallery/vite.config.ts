@@ -1,3 +1,4 @@
+import { autarkDbAssets } from '@urban-toolkit/autk-db/vite';
 import { readdirSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { ViteDevServer, defineConfig } from 'vite';
@@ -34,6 +35,7 @@ export function pluginWatchNodeModules(modules: string[]) {
 
 export default defineConfig({
   plugins: [
+    autarkDbAssets(),
     pluginWatchNodeModules([
       '@urban-toolkit/autk-core',
       '@urban-toolkit/autk-map',

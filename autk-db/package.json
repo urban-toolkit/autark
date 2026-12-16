@@ -14,6 +14,9 @@
   "type": "module",
   "files": [
     "dist",
+    "vite.mjs",
+    "vite.d.mts",
+    "vite-client.d.ts",
     "README.md"
   ],
   "main": "./dist/node.cjs",
@@ -53,6 +56,13 @@
         "default": "./dist/browser.cjs"
       },
       "default": "./dist/browser.js"
+    },
+    "./vite": {
+      "types": "./vite.d.mts",
+      "default": "./vite.mjs"
+    },
+    "./vite/client": {
+      "types": "./vite-client.d.ts"
     },
     "./umd": "./dist/autk-db.umd.cjs"
   },

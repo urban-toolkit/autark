@@ -1,5 +1,6 @@
 import { AutkMap } from '@urban-toolkit/autk-map';
 import { AutkDb } from '@urban-toolkit/autk-db';
+import { duckdbBundles } from 'virtual:autark-db-assets';
 import { onExampleDispose } from '../example';
 
 const BASE_URL = (import.meta as any).env.BASE_URL;
@@ -14,7 +15,7 @@ export class OsmLayersApi {
 
     public async run(canvas: HTMLCanvasElement): Promise<void> {
         this.db = cityDatabase;
-        if (!databaseReady) { await this.db.init(); databaseReady = true; }
+        if (!databaseReady) { await this.db.init({ duckdbBundles }); databaseReady = true; }
         const clipped = new URLSearchParams(location.search).get('extent') === 'clipped';
         await this.db.setWorkspace(clipped ? 'city_clipped' : 'city_full');
         if (!this.db.getLayersMetadata().length) await this.db.loadOsm({

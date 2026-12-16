@@ -197,7 +197,7 @@
   <script type="text/plain">
     const {db: dbm} = autk;
     const skyDb = new dbm.AutkDb();
-    await skyDb.init();
+    await skyDb.init({ duckdbBundles });
     // withFallback() tries the public Overpass server and, if it fails, uses the copy in data/osm/.
     const status = document.createElement("p");
     status.className = "status";

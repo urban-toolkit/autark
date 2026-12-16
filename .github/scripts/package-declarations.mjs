@@ -11,8 +11,9 @@ export function writePackageDeclarations(emittedFiles) {
     writeFileSync(file.replace(/\.d\.ts$/, '.d.cts'), text);
   }
   const manifest = JSON.parse(readFileSync(resolve('package.json'), 'utf8'));
-  for (const entry of Object.keys(manifest.exports)) {
+  for (const [entry, target] of Object.entries(manifest.exports)) {
     if (entry === './umd' || entry.endsWith('.css')) continue;
+    if (target.types && !target.types.startsWith('./dist/')) continue;
     const name = entry === '.' ? 'index' : entry.slice(2);
     writeFileSync(resolve('dist', `${name}.d.ts`), `export * from './${name}.cjs';\n`);
   }

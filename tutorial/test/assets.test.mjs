@@ -17,7 +17,7 @@ test('all pages, cell sources, and referenced local assets are self-contained', 
     assert.doesNotMatch(html, /type="importmap"|vendor\/(?:autk|d3|geotiff|duckdb)|(?:gallery|usecases)\//);
     for (const [, source] of html.matchAll(/<script type="text\/plain">([\s\S]*?)<\/script>/g)) {
       assert.doesNotMatch(source, /import\(/, `${page}: cell dependencies must be supplied by the runner`);
-      assert.doesNotThrow(() => new AsyncFunction('ctx', 'out', 'show', 'table', 'xmlView', 'withFallback', 'd3', 'autk', 'GeoTIFF', source));
+      assert.doesNotThrow(() => new AsyncFunction('ctx', 'out', 'show', 'table', 'xmlView', 'withFallback', 'd3', 'autk', 'GeoTIFF', 'duckdbBundles', source));
       cells++;
     }
     const references = [...html.matchAll(/(?:src|href)="([^"#]+)"/g)].map(match => match[1]);

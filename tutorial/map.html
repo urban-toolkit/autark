@@ -182,7 +182,7 @@
   <script type="text/plain">
     const {db: dbm, map: mapm} = autk;
     const db = new dbm.AutkDb();
-    await db.init();
+    await db.init({ duckdbBundles });
 
     const status = document.createElement("p");
     status.className = "status";
@@ -223,7 +223,7 @@
     const {AutkDb} = autk.db, {AutkMap} = autk.map, {ColorMapDomainStrategy} = autk.core;
 
     const db = new AutkDb();
-    await db.init();
+    await db.init({ duckdbBundles });
     await db.loadGeojson({geojsonFileUrl: new URL("data/shared/mnt_neighs.geojson", location.href).href, outputTableName: "neighborhood"});
     await db.loadCsv({
       csvFileUrl: new URL("data/map/mnt_noise.csv", location.href).href,

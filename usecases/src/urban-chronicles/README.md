@@ -47,7 +47,7 @@ For separate static hosting, build the app with `VITE_URBAN_CHRONICLES_DATA_URL`
 - The Geometry panel uses the existing parcel data for the active block. DuckDB links footprints in consecutive releases when their intersection covers at least 25% of the smaller footprint. Branches show inferred spatial continuity. The links do not establish a legal subdivision or merger, and the search is limited to the active tax block.
 - Assessment values are nominal and follow the selected MapPLUTO snapshots. A year-over-year change describes the records in those editions.
 
-The citywide build has **12,860,816 observations** and **887,468 geometry versions** across **195 neighborhood areas**. The bundled data totals **172.66 MB**. The start screen requests **685 kB** of study data for the manifest and citywide neighborhood boundaries. It loads parcel data and geometry on demand. The largest individual Parquet file is 1.10 MB, and the largest parcel geometry shard is 1.02 MB.
+The citywide build has **12,860,816 observations** and **887,468 geometry versions** across **195 neighborhood areas**. The bundled data totals **172.66 MB**. The start screen initializes DuckDB while requesting **685 kB** of study data for the manifest and citywide neighborhood boundaries. It loads parcel data and geometry on demand. The largest individual Parquet file is 1.10 MB, and the largest parcel geometry shard is 1.02 MB.
 
 | Borough       | Annual observations | Detail data |
 | ------------- | ------------------: | ----------: |

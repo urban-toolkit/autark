@@ -1,3 +1,5 @@
+@import '@urban-toolkit/autk-ui/styles.css';
+
 .taxivis {
   --surface: #fff;
   --line: #d9e1ec;

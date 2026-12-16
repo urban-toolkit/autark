@@ -1,4 +1,5 @@
 import { AutkDb, isVectorFeatureCollection } from '@urban-toolkit/autk-db';
+import { initializeUseCaseDb } from '../shared/duckdb';
 import { MANHATTAN_AREA, MANHATTAN_PBF } from './config';
 
 export const ROADS_LAYER = 'table_osm_roads';
@@ -9,7 +10,7 @@ export class ShadowsData {
 
     public async load(onProgress: (message: string, note?: string) => void) {
         onProgress('Initializing spatial database…');
-        await this.db.init();
+        await initializeUseCaseDb(this.db);
         onProgress('Loading Manhattan data…', 'Buildings, roads, parks, and water.');
         await this.db.loadOsm({
             pbfFileUrl: `${import.meta.env.BASE_URL}data/${MANHATTAN_PBF}`,

@@ -1,6 +1,7 @@
 import { onExampleDispose, runExample } from '../example';
 import type { LonLat, NamedSelection, Ring } from '@urban-toolkit/autk-core';
 import { AutkDb, selectionSql } from '@urban-toolkit/autk-db';
+import { duckdbBundles } from 'virtual:autark-db-assets';
 import type { TableLayout } from '@urban-toolkit/autk-db';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
 import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
@@ -128,7 +129,7 @@ async function main(): Promise<void> {
 
     const [neighborhoods] = await Promise.all([
         fetch(`${BASE_URL}data/mnt_neighs.geojson`).then((r) => r.json()) as Promise<FeatureCollection>,
-        db.init(),
+        db.init({ duckdbBundles }),
     ]);
     await db.loadCsv({
         csvFileUrl: `${BASE_URL}data/manhattan-taxi-trips.csv`,

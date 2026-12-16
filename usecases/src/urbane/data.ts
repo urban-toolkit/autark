@@ -1,6 +1,7 @@
 import type { FeatureCollection, Geometry } from 'geojson';
 
 import { AutkDb, isVectorFeatureCollection } from '@urban-toolkit/autk-db';
+import { initializeUseCaseDb } from '../shared/duckdb';
 import { MANHATTAN_AREA, MANHATTAN_PBF } from './config';
 import { csvFeatureIdentity } from './csv-indicators';
 import type { CsvAggregation, CsvIndicator, CsvJoinReport } from './csv-indicators';
@@ -12,7 +13,7 @@ export class UrbaneData {
 
     public async init(): Promise<void> {
         this.db = new AutkDb();
-        await this.db.init();
+        await initializeUseCaseDb(this.db);
     }
 
     public async loadBaseData(datasets: string[]): Promise<void> {

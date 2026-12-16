@@ -14,6 +14,7 @@ import {
 } from '@urban-toolkit/autk-map';
 
 import { AutkDb, isVectorFeatureCollection } from '@urban-toolkit/autk-db';
+import { duckdbBundles } from 'virtual:autark-db-assets';
 
 import type { LayerThematic } from '@urban-toolkit/autk-map';
 
@@ -33,7 +34,7 @@ export class ComputeRenderOsmViewScore {
         const db = new AutkDb();
         this.db = db;
         onExampleDispose(() => { void db.destroy(); });
-        await this.db.init();
+        await this.db.init({ duckdbBundles });
 
         await this.db.loadOsm({
             pbfFileUrl: `${(import.meta as any).env.BASE_URL}data/lower_mnt.osm.pbf`,

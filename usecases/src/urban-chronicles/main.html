@@ -5,9 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Urban Chronicles · Autark</title>
     <link rel="icon" type="image/svg+xml" href="../provenance/img/favicon.svg" />
+    <link rel="stylesheet" href="./main.css" />
   </head>
   <body>
-    <main id="app">
+    <div id="startup-loading" class="autk-loading-overlay" data-full-viewport="true" role="status" aria-live="polite">
+      <div class="autk-loading-box">
+        <div class="autk-loading-spinner" aria-hidden="true"></div>
+        <h2 class="autk-loading-title">Preparing Urban Chronicles</h2>
+        <p class="autk-loading-text">Loading the Brooklyn MapPLUTO history…</p>
+      </div>
+    </div>
+    <main inert id="app">
       <header class="autk-bar chronicles-brand" data-brand="true">
         <a class="autk-brand-badge" href="../../" aria-label="Back to Autark case studies" title="Autark case studies">
           <img src="../shared/autark-logo.svg" alt="" width="22" height="22" />

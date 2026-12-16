@@ -1,4 +1,5 @@
 import { AutkDb } from '@urban-toolkit/autk-db';
+import { duckdbBundles } from 'virtual:autark-db-assets';
 import { AutkMap } from '@urban-toolkit/autk-map';
 import { exampleVariant, onExampleDispose, runExample } from '../example';
 
@@ -23,7 +24,7 @@ async function main(): Promise<void> {
     const { file, table, label, input } = CITIES[city]!;
     document.querySelector('#map-title')!.textContent = label;
 
-    if (!databaseReady) { await db.init(); databaseReady = true; }
+    if (!databaseReady) { await db.init({ duckdbBundles }); databaseReady = true; }
     await db.setWorkspace(city);
 
     // Each workspace keeps its own tables; revisiting a city skips the import.

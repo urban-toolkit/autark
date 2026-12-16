@@ -1,4 +1,5 @@
 import { AutkDb } from '@urban-toolkit/autk-db';
+import { duckdbBundles } from 'virtual:autark-db-assets';
 import { AutkMap } from '@urban-toolkit/autk-map';
 import { exampleVariant, onExampleDispose, runExample } from '../example';
 
@@ -11,7 +12,7 @@ let databaseReady = false;
 /** Queries Monaco by bounding box, named boundary, or custom tags from a bundled extract. */
 async function main(): Promise<void> {
     const mode = exampleVariant('PBF query', { bbox: 'Bounding box', place: 'Named place', tags: 'Custom tag filters' });
-    if (!databaseReady) { await db.init(); databaseReady = true; }
+    if (!databaseReady) { await db.init({ duckdbBundles }); databaseReady = true; }
     await db.setWorkspace(`monaco_${mode}`);
     if (!db.getLayersMetadata().length) {
         await db.loadOsm({

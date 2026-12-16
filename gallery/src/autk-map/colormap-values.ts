@@ -1,4 +1,5 @@
 import { AutkDb } from '@urban-toolkit/autk-db';
+import { duckdbBundles } from 'virtual:autark-db-assets';
 import { AutkMap } from '@urban-toolkit/autk-map';
 import { ColorMapDomainStrategy, ColorMapInterpolator } from '@urban-toolkit/autk-core';
 import { exampleVariant, onExampleDispose, runExample } from '../example';
@@ -33,7 +34,7 @@ const VARIANT_LAYER_IDS: Record<string, string> = {
 async function main(): Promise<void> {
     const db = new AutkDb();
     onExampleDispose(() => { void db.destroy(); });
-    await db.init();
+    await db.init({ duckdbBundles });
     await db.loadGeojson({ geojsonFileUrl: `${BASE_URL}data/berlin-ortsteile.geojson`, outputTableName: 'ortsteile' });
 
     const map = new AutkMap(document.querySelector<HTMLCanvasElement>('canvas')!, { showUi: { legend: true } });

@@ -21,7 +21,7 @@ npm project and needs no additional install, dependency manifest, or lockfile.
 
 Read `index.html`, `formats.html`, `db.html`, `map.html`, `plot.html`, and
 `compute.html` in order. Cells share `ctx`; use **Run** or **Run all above**.
-The runner supplies `autk`, `d3`, and `GeoTIFF` from Vite-resolved package imports
+The runner supplies `autk`, `d3`, `GeoTIFF`, and `duckdbBundles` from Vite-resolved imports
 because executable cell strings are not processed by Vite. Edits persist in
 `localStorage`; **Reset** restores the original cell.
 
@@ -33,6 +33,8 @@ Maps, compute examples, and `urbane.html` require a WebGPU-enabled browser and G
 adapter. Urbane parses its local OSM extract and can take a minute or more to load;
 its sky-exposure results are cached in `localStorage`. Use `urbane.html?fresh` to
 recompute them.
+
+Build all chapters for static hosting with `npm exec -- vite build --config tutorial/vite.config.mjs`. The output in `tutorial/dist/` includes the local datasets and the worker and WASM assets emitted by the [Autark Vite plugin](../autk-db/README.md#self-host-duckdb-assets-with-vite).
 
 ## Appearance
 

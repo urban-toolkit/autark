@@ -13,7 +13,10 @@ function createFixture(root: HTMLElement) {
 async function addTaxiVisMarkup() {
     const response = await fetch('/usecases/src/taxivis/main.html');
     const page = new DOMParser().parseFromString(await response.text(), 'text/html');
-    return document.body.appendChild(page.querySelector('main')!);
+    const main = page.querySelector('main')!;
+    // The fixture starts after loading, when TaxiVis makes the workspace interactive.
+    main.inert = false;
+    return document.body.appendChild(main);
 }
 
 it('restores saved comparisons without a Compare maps button in the Plots drawer', async () => {

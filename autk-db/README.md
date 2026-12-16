@@ -67,6 +67,37 @@ const buildings = await db.getLayer('table_osm_buildings');
 console.log(buildings.features.length);
 ```
 
+## Self-host DuckDB assets with Vite
+
+Register the optional plugin in your Vite config.
+
+```ts
+import { defineConfig } from 'vite';
+import { autarkDbAssets } from '@urban-toolkit/autk-db/vite';
+
+export default defineConfig({
+  plugins: [autarkDbAssets()],
+});
+```
+
+Import the generated bundle URLs in the browser entry point and pass them to the existing initializer.
+
+```ts
+import { AutkDb } from '@urban-toolkit/autk-db';
+import { duckdbBundles } from 'virtual:autark-db-assets';
+
+const db = new AutkDb();
+await db.init({ duckdbBundles });
+```
+
+For TypeScript, add this reference to your Vite environment declaration file.
+
+```ts
+/// <reference types="@urban-toolkit/autk-db/vite/client" />
+```
+
+The plugin uses the worker and WASM files shipped with the installed `autk-db` version. Vite serves them in development and emits them as separate assets in production. The generated bundle URLs follow Vite's configured deployment base. Existing configurations using the default lookup, `assetBaseUrl`, custom `duckdbBundles`, or `useCdn` can stay in place. Node.js initialization uses the installed DuckDB runtime as before.
+
 ## Documentation
 
 - [User Guide (`autk-db`)](https://autarkjs.org/autk-db/)

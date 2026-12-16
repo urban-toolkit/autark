@@ -125,6 +125,7 @@
 // Adapted from the standalone tutorial; Autark is resolved from this repository's workspace.
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 import {db as dbm, compute, map as mapm, plot as plotm, core} from "@urban-toolkit/autk";
+import { duckdbBundles } from "virtual:autark-db-assets";
 const {AutkDb} = dbm, {ComputeGpgpu, ComputeRender} = compute;
 const {AutkMap, MapEvent} = mapm, {AutkPlot, PlotEvent} = plotm, {ColorMapDomainStrategy} = core;
 
@@ -343,7 +344,7 @@ function initUi() {
 // ---------- main ----------
 try {
   if (!navigator.gpu) throw new Error("WebGPU is not available in this browser.");
-  await step("Starting the in-browser database…", "new AutkDb().init()", () => db.init());
+  await step("Starting the in-browser database…", "db.init({ duckdbBundles })", () => db.init({ duckdbBundles }));
   await step("Loading Manhattan (OSM), neighborhoods and 7 urban datasets…", "db.loadOsm · loadGeojson · loadCsv · spatialQuery", loadBaseData);
 
   const buildings = await db.getLayer("table_osm_buildings"), roads = await db.getLayer("table_osm_roads");

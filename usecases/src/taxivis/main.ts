@@ -1,7 +1,7 @@
-import '@urban-toolkit/autk-ui/styles.css';
 import { bindUrl, choices, custom } from '@urban-toolkit/autk-ui';
 import { bar, button, iconButton, loadingOverlay } from '@urban-toolkit/autk-ui/dom';
 import { AutkDb } from '@urban-toolkit/autk-db';
+import { initializeUseCaseDb } from '../shared/duckdb';
 import type { CameraEventData } from '@urban-toolkit/autk-map';
 import type { FeatureCollection, Geometry } from 'geojson';
 import { applyCameraPose, cameraParam, readCameraPose } from '../shared/camera-param';
@@ -71,7 +71,7 @@ async function loadData({ S, setStatus, hoodFeature, hoodId }: WorkspaceState) {
   startup.setState('Starting the in-browser database…');
   setStatus('Starting the database…');
   S.db = new AutkDb();
-  await S.db.init(import.meta.env.DEV ? {} : { assetBaseUrl: new URL(import.meta.env.BASE_URL + 'assets/taxivis-db/', location.href).href });
+  await initializeUseCaseDb(S.db);
   await S.db.loadGeojson({ geojsonFileUrl: assetUrl('neighborhoods.geojson'), outputTableName: 'neighborhoods' });
   // A dataset that is listed but not downloaded: say how to get it, instead of failing inside the database.
   const head = await fetch(assetUrl(S.meta.file), { method: 'HEAD' });
@@ -137,8 +137,7 @@ async function main() {
   const stage = document.createElement('div');
   stage.className = 'taxivis-workspaces';
   startup.setState('Reading the dataset catalog…');
-  document.body.append(startup.element);
-  main.inert = true;
+  document.getElementById('startup-loading')!.replaceWith(startup.element);
   if (!navigator.gpu) throw new Error('TaxiVis requires WebGPU. Open it in a WebGPU-enabled browser.');
 
   const analyses: Analysis[] = [];

@@ -1,4 +1,5 @@
 import { AutkDb } from '@urban-toolkit/autk-db';
+import { duckdbBundles } from 'virtual:autark-db-assets';
 import { AutkMap } from '@urban-toolkit/autk-map';
 import { ColorMapDomainStrategy, ColorMapInterpolator } from '@urban-toolkit/autk-core';
 import { onExampleDispose, runExample } from '../example';
@@ -14,7 +15,7 @@ let databaseReady = false;
  * import is clipped to, which keeps all layers on the same ground.
  */
 async function load(): Promise<void> {
-    if (!databaseReady) { await db.init(); databaseReady = true; }
+    if (!databaseReady) { await db.init({ duckdbBundles }); databaseReady = true; }
     await db.setWorkspace('london');
 
     const loaded = new Set(db.getTablesMetadata().map(table => table.name));

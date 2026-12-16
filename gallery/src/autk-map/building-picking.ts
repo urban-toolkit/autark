@@ -1,5 +1,6 @@
 import { onExampleDispose, runExample } from '../example';
 import { AutkDb } from '@urban-toolkit/autk-db';
+import { duckdbBundles } from 'virtual:autark-db-assets';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
 
@@ -62,7 +63,7 @@ function summarize(buildings: FeatureCollection<Geometry | null>, ids: number[])
 async function main(): Promise<void> {
     const db = new AutkDb();
     onExampleDispose(() => { void db.destroy(); });
-    await db.init();
+    await db.init({ duckdbBundles });
     await db.loadOsm({
         pbfFileUrl: `${BASE_URL}data/lower_mnt.osm.pbf`,
         queryArea: { bbox: [-74.019, 40.700, -74.003, 40.714] },

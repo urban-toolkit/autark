@@ -1,5 +1,6 @@
 import { ColorMapDomainStrategy, ColorMapInterpolator } from '@urban-toolkit/autk-core';
 import { AutkDb } from '@urban-toolkit/autk-db';
+import { duckdbBundles } from 'virtual:autark-db-assets';
 import { AutkMap } from '@urban-toolkit/autk-map';
 import { exampleVariant, onExampleDispose, runExample } from '../example';
 import { CORINE_PALETTE } from './corine-palette';
@@ -24,7 +25,7 @@ async function main(): Promise<void> {
 
     const db = new AutkDb();
     onExampleDispose(() => { void db.destroy(); });
-    await db.init();
+    await db.init({ duckdbBundles });
     await db.loadOsm({
         pbfFileUrl: `${BASE_URL}data/lisbon.osm.pbf`,
         queryArea: { bbox: BBOX },

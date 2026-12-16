@@ -1,5 +1,6 @@
 import { exampleVariant, onExampleDispose, runExample } from '../example';
 import { AutkDb } from '@urban-toolkit/autk-db';
+import { duckdbBundles } from 'virtual:autark-db-assets';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
 import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
 
@@ -13,7 +14,7 @@ async function main(): Promise<void> {
     const layer = exampleVariant('Group noise reports by', { neighborhoods: 'Neighborhoods', roads: 'Roads' });
     const roads = layer === 'roads';
     if (!noiseLoaded) {
-        await db.init();
+        await db.init({ duckdbBundles });
         await db.loadCsv({ csvFileUrl: `${BASE_URL}data/noise_manhattan_clean.csv`, outputTableName: 'noise',
             geometryColumns: { latColumnName: 'latitude', longColumnName: 'longitude' }, sourceCrs: 'EPSG:4326' });
         noiseLoaded = true;
