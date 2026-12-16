@@ -429,7 +429,7 @@ it('keeps publication opt-in and never grants CI npm credentials', () => {
     expect(stage).not.toContain('npm publish');
     const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
     expect(ci).toContain('npm ci');
-    expect(ci).toContain('npm run test:packages');
+    expect(ci).toContain('npm run test:packages -- --vite-browser');
     expect(ci).not.toContain('id-token: write');
     expect(ci).not.toContain('NPM_TOKEN');
     const finalize = readFileSync('.github/workflows/finalize-release.yml', 'utf8');

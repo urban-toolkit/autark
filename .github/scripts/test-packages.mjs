@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { build } from 'vite';
 import { testPackageIsolation } from './test-package-isolation.mjs';
 import { testBrowserPackages } from './test-package-browser.mjs';
+import { testPackageViteBrowser } from './test-package-vite-browser.mjs';
 
 const root = process.cwd();
 const artifacts = resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? '.cache/npm-release');
@@ -163,6 +164,7 @@ try {
             }
         }
     }
+    if (process.argv.includes('--vite-browser')) await testPackageViteBrowser(consumer);
     if (process.argv.includes('--browser')) await testBrowserPackages(root, consumer, manifest);
     console.log('Isolated ESM/CommonJS types, shared runtime, DB startup, and browser bundle passed.');
 } finally {

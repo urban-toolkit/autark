@@ -45,8 +45,8 @@ jobs:
       - name: Pack packages
         run: npm run pack:packages
 
-      - name: Test isolated npm consumers
-        run: npm run test:packages
+      - name: Test isolated npm consumers and browser deployment
+        run: npm run test:packages -- --vite-browser
 
       - name: Setup minimum consumer Node
         uses: actions/setup-node@v4

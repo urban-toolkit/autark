@@ -14,7 +14,7 @@ See the [classification definitions](AUTARK-TAKEAWAYS.md#how-to-read-the-classif
 | --- | --- | --- |
 | Urbane, Pulse and Shadows failed to start DuckDB in the original production preview | Application implementation issue · observed deployment failure | The original build emitted assets under `assets/taxivis-db/`, while three callers relied on the documented sibling-file default. The examples now use the Vite plugin and pass the generated URLs through `duckdbBundles`. |
 | Consumers have to coordinate asset emission with loader configuration | Library usability gap | The package now includes an opt-in Vite plugin and a deployment recipe. Other builds can specify the asset directory or URLs explicitly. |
-| Direct and umbrella imports need comparable published-package checks | Library verification work | The isolated package suite already checks types and runtime identity. A side-by-side browser comparison could quantify the startup and bundle impact of each import style. |
+| Direct and umbrella imports need comparable published-package checks | Library verification work | CI checks type and runtime identity, then compares query results, initial JS size, and load timings for the three import styles in Chrome. |
 
 ## What the five applications tell us
 
@@ -81,8 +81,25 @@ The plugin uses assets shipped with the installed package and follows Vite's dep
 | --- | --- | --- |
 | Complete | Standardize asset loading in gallery, tutorial and use cases | Chrome exercised each example site under a nested base. All six DB-backed use cases opened. The packed plugin also initialized DuckDB in development and in builds with nested and relative bases. |
 | Complete | Protect package compatibility and emitted assets | The build test verifies one worker and WASM pair per supported variant and checks the generated URLs. The isolated npm and pnpm consumer suites verify published outputs and direct and umbrella runtime identity. |
-| Follow-up | Automate a built-page database smoke test in CI | Start a production preview from a clean build under a non-root path. Open a small fixture that uses the packed plugin and verify a real query, plus successful requests for the worker and WASM. Add a root-path case if it covers a distinct regression. |
-| Follow-up | Compare direct, subpath and umbrella browser imports | Run the same small query through `@urban-toolkit/autk-db`, `@urban-toolkit/autk/db` and the root `db` namespace. Compare browser output, initial gzipped JS and whether import timing changes. Existing checks establish API identity. [Isolated consumer checks](../../.github/scripts/test-packages.mjs) |
-| Conditional | Support another bundler | Revisit a build-tool-neutral asset utility once a second build tool needs it. The explicit URL and bundle options already support manual hosting. |
+| Implemented | Automate a built-page database smoke test in CI | GitHub CI builds a fixture from the packed artifacts under `/autark-ci/`. Chrome runs `SELECT 42 AS answer` and the test verifies successful requests for the emitted worker and WASM. [Workflow](../../.github/workflows/ci.yml) |
+| Implemented | Compare direct, subpath and umbrella browser imports | CI builds each import style independently in eager and deferred modes. The test checks query results and whether DuckDB is in the initial static JS. It reports gzipped initial JS, page load time and first query time for each case. [Browser fixture](../../.github/scripts/test-package-vite-browser.mjs) |
 
-Keep the Chronicles overview test separate from parcel queries. DuckDB starts with the overview, and parcel partitions load as needed.
+## Optional regression coverage
+
+The deployment work is complete. These checks would provide additional coverage for the examples and shared APIs.
+
+- Assert that the Chronicles overview starts DuckDB before fetching any parcel Parquet partitions, then verify that opening a block triggers its query.
+- Add a build assertion that Urban Pulse's initial JavaScript excludes `autk-compute`. The current build measurements report package membership, and the packed browser check asserts the DuckDB import boundary.
+- If the package boundary needs its own regression fixture, pass a public `NamedSelection` from packed core into packed DB's `selectionSql` and compare returned IDs. The existing selection SQL tests already cover query correctness, and the isolated consumer checks cover package identity and Node imports.
+
+Run the packed browser comparison locally with installed Chrome.
+
+```sh
+make build
+npm run pack:packages
+npm run test:packages -- --vite-browser
+```
+
+Initial JS size sums the gzip size of each statically imported chunk once. It excludes WASM, worker assets and dynamic chunks. Page load and query timings are diagnostic observations from one run and can vary between runners.
+
+A local Chrome run measured approximately 200 KB of eager initial JS for both the direct and subpath imports, and 245 KB for the root umbrella import. In deferred mode, all three entry points shipped about 2 KB of initial JS. The DuckDB code and assets load for the first query in deferred mode. All six fixtures returned the same result.
