@@ -4,6 +4,7 @@ import type { Camera } from '@urban-toolkit/autk-core';
 import { TriangulatorPolylines } from '@urban-toolkit/autk-core';
 import { DEFAULT_LINE_WIDTH } from './types-layers';
 import { Pipeline } from './pipeline';
+import { encodePickingColor } from './picking-color';
 import type { PolylineLayer } from './layer-polyline';
 import type { Renderer } from './renderer';
 import expansionSource from './shaders/polyline-expansion.wgsl';
@@ -131,11 +132,11 @@ export class PipelinePolyline extends Pipeline {
         for (let component = 0; component < layer.components.length; component++) {
             const start = component === 0 ? 0 : layer.components[component - 1].nPoints;
             const end = layer.components[component].nPoints;
-            const id = component + 1;
+            const color = this.picking ? encodePickingColor(component) : undefined;
             for (let i = start; i < end; i++) {
-                this._stateData[i * 4] = this.picking ? (id & 0xff) / 255 : layer.thematic[i];
-                this._stateData[i * 4 + 1] = highlights === undefined ? ((id >> 8) & 0xff) / 255 : highlights[i];
-                this._stateData[i * 4 + 2] = this.picking ? ((id >> 16) & 0xff) / 255 : layer.thematicValidity[i];
+                this._stateData[i * 4] = color?.[0] ?? layer.thematic[i];
+                this._stateData[i * 4 + 1] = color?.[1] ?? highlights![i];
+                this._stateData[i * 4 + 2] = color?.[2] ?? layer.thematicValidity[i];
                 this._stateData[i * 4 + 3] = layer.skippedVertices[i];
             }
         }

@@ -12,6 +12,7 @@
 /// <reference types="@webgpu/types" />
 
 import { MapStyle } from './map-style';
+import { decodePickingColor } from './picking-color';
 
 /**
  * WebGPU renderer responsible for canvas setup, render-target management, and
@@ -942,7 +943,7 @@ export class Renderer {
             const ids: number[] = [];
             for (let index = 0; index < pickCount; index++) {
                 const offset = index * Renderer.PICK_READBACK_BYTES_PER_ROW;
-                ids.push(this._decodeColorToId(data[offset], data[offset + 1], data[offset + 2]));
+                ids.push(decodePickingColor(data[offset], data[offset + 1], data[offset + 2]));
             }
             return ids;
         } finally {
@@ -1000,12 +1001,6 @@ export class Renderer {
     private _beginEmptyRenderPass(renderPassDesc: GPURenderPassDescriptor): void {
         const passEncoder = this.commandEncoder.beginRenderPass(renderPassDesc);
         passEncoder.end();
-    }
-
-    /** Decodes an RGB picking color into the original object id. */
-    private _decodeColorToId(r: number, g: number, b: number): number {
-        const id = (r & 0xff) | ((g & 0xff) << 8) | ((b & 0xff) << 16);
-        return id - 1;
     }
 
     /**

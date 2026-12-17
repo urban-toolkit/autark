@@ -36,7 +36,7 @@ export abstract class Layer {
     protected _dataIsDirty = false;
     private _pickingRevision = 0;
 
-    /** Changes when geometry or per-feature visibility changes picking pixels. */
+    /** Changes when geometry, visibility, or picking configuration changes. */
     get pickingRevision(): number { return this._pickingRevision; }
 
     protected invalidatePicking(): void { this._pickingRevision++; }
@@ -137,7 +137,19 @@ export abstract class Layer {
         }
         if ('pickedComps' in nextInfo && !('pickGesture' in nextInfo)) nextInfo.pickGesture = undefined;
 
-        this._layerRenderInfo = { ...this._layerRenderInfo, ...nextInfo };
+        const previous = this._layerRenderInfo;
+        if (nextInfo.isSkip !== undefined && nextInfo.isSkip !== previous.isSkip) {
+            nextInfo.pickedComps = undefined;
+            nextInfo.pickGesture = undefined;
+        }
+        const updated = { ...previous, ...nextInfo };
+        this._layerRenderInfo = updated;
+        if (previous.isSkip !== updated.isSkip || previous.isClick !== updated.isClick
+            || previous.isHover !== updated.isHover || previous.pointSize !== updated.pointSize
+            || previous.polylinesWidth !== updated.polylinesWidth
+            || previous.polylinesWidthByComponent !== updated.polylinesWidthByComponent) {
+            this.invalidatePicking();
+        }
         this.makeLayerRenderInfoDirty();
     }
 

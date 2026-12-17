@@ -1397,7 +1397,18 @@ describe('programmatic hover', () => {
         expect(layer.highlightedIds).toEqual([]);
         const features = collection.features.map((feature, value) => ({ ...feature, properties: { value } })).reverse();
         map.updateThematic('sparse', { collection: { ...collection, features }, property: 'properties.value' });
-        expect(Array.from(layer.thematic)).toContain(2);
+        expect(Array.from(layer.thematic)).toEqual([0, 2]);
+        map.setSelection('sparse', [last]);
+        const update = (rows: typeof features) => map.updateThematic('sparse', {
+            collection: { ...collection, features: rows }, property: 'properties.value',
+        });
+        expect(() => update([features[0], { ...features[0] }])).toThrow(/duplicate/i);
+        expect(() => update(features.slice(1))).toThrow(/missing thematic/i);
+        expect(() => update([features[0], { type: 'Feature', geometry: null, properties: { value: 7 } }])).toThrow(/every row/);
+        expect(() => map.loadCollection('sparse', { collection, type: 'points' })).toThrow(/already exists/);
+        expect(map.getFeatureIndex('sparse')).toBe(index);
+        expect(Array.from(layer.thematic)).toEqual([0, 2]);
+        expect(layer.highlightedIds).toEqual([1]);
         map.destroy();
     });
 

@@ -1,4 +1,7 @@
 import { AutkMap } from '../src/map';
+import { AutkPlot, PlotEvent } from '../../autk-plot/src';
+import type { SpriteLayer } from '../src/layer-sprite';
+import type { MapClickEventData, MapEventData } from '../src/types-events';
 import { MapEvent } from '../src/types-events';
 import { StaticHeightSource } from '../src/height-source';
 import { Camera, heightfieldFromRaster } from '@urban-toolkit/autk-core';
@@ -310,6 +313,70 @@ export async function runWebGpuCases() {
             map.updateRenderInfo('buildings', { isClick: false, isHover: false });
         }
         checks.push('flat hover and click share the picking texture without redrawing the map');
+
+        // Map source A/B/C, GPU components A/C, plot input C/A.
+        const abc: FeatureCollection<Geometry | null> = {
+            type: 'FeatureCollection',
+            features: ['A', 'B', 'C'].map((name, i) => ({
+                type: 'Feature', autkId: 41 + i, properties: { name },
+                geometry: i === 1 ? null : { type: 'Point', coordinates: [i === 0 ? -3 : 0, 0] },
+            })),
+        };
+        map.loadCollection('abc', { collection: abc, type: 'points' });
+        map.updateRenderInfo('abc', { isClick: true, isHover: true, pointSize: 1 });
+        const sprites = layer('abc') as SpriteLayer;
+        const index = map.getFeatureIndex('abc');
+        const plotHost = document.body.appendChild(document.createElement('div'));
+        const plot = new AutkPlot(plotHost, {
+            type: 'table', attributes: { axis: ['name'] }, events: [PlotEvent.CLICK],
+            collection: { ...abc, features: [abc.features[2], abc.features[0]] },
+        });
+        const link = ({ selection }: MapClickEventData) => plot.setSelection(selection);
+        map.events.on(MapEvent.CLICK, link);
+        plot.events.on(PlotEvent.CLICK, ({ selection }) => map.setSelection('abc', selection));
+        const pickCenter = () => new Promise<MapClickEventData>(resolve => {
+            const picked = (event: MapClickEventData) => {
+                map.events.off(MapEvent.CLICK, picked);
+                resolve(event);
+            };
+            map.events.on(MapEvent.CLICK, picked);
+            sprites.layerRenderInfo.pickedComps = [64, 64];
+            sprites.layerRenderInfo.pickGesture = 'click';
+            flat.renderFrame(true);
+        });
+        try {
+            map.setTooltip('abc', id => String(id));
+            const hover = await new Promise<MapEventData>(resolve => {
+                const hovered = (event: MapEventData) => {
+                    map.events.off(MapEvent.HOVER, hovered);
+                    resolve(event);
+                };
+                map.events.on(MapEvent.HOVER, hovered);
+                map.queueHover(64, 64, 64, 64);
+                flat.renderFrame(true);
+            });
+            assert(hover.selection.join() === '43' && document.querySelector('[role="tooltip"]')?.textContent === '43',
+                'Hover and tooltip must identify C');
+            const hit = await pickCenter();
+            assert(hit.hit === 43 && hit.selection.join() === '43' && plot.getFeatureIndex().positionsOf(plot.selection).join() === '0',
+                'Component 1 must select C in the reordered plot');
+            map.setSkipped('abc', plot.selection);
+            assert(!document.querySelector('[role="tooltip"]') && sprites.skippedVertices.join() === '0,1', 'Hide only C and clear hover');
+            assert((await pickCenter()).hit === null && !plot.selection.length, 'Hidden C must miss and clear the plot');
+            map.setSkipped('abc', []);
+            plotHost.querySelector('tr.autkMark')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            assert(sprites.highlightedIds.join() === '1', 'Plot row zero must highlight component 1');
+            const toggle = await pickCenter();
+            assert(toggle.hit === 43 && !toggle.selection.length, 'Restored C must toggle off');
+            map.setSelection('abc', index.idsAt([1]));
+            assert(!sprites.highlightedIds.length, 'B must produce no highlight');
+            checks.push('A/B/C picking, tooltip, hidden masks and bidirectional selection with a reordered plot');
+        } finally {
+            map.events.off(MapEvent.CLICK, link);
+            map.removeLayer('abc');
+            plot.destroy();
+            plotHost.remove();
+        }
 
         const ui = map.ui as unknown as { makeLayerRow(layer: Layer): HTMLDivElement };
         const labels: string[] = [];

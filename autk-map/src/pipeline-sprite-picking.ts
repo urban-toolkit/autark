@@ -7,6 +7,7 @@ import { Pipeline } from './pipeline';
 import { Renderer } from './renderer';
 import { Camera } from '@urban-toolkit/autk-core';
 import { SpriteLayer } from './layer-sprite';
+import { encodePickingColor } from './picking-color';
 
 export class PipelineSpritePicking extends Pipeline {
     private _quadBuffer!: GPUBuffer;
@@ -94,7 +95,7 @@ export class PipelineSpritePicking extends Pipeline {
 
         const skipped = layer.skippedVertices;
         for (let compId = 0; compId < layer.components.length; compId++) {
-            const color = this._encodeIdToRGB(compId);
+            const color = encodePickingColor(compId);
             const start = compId > 0 ? layer.components[compId - 1].nPoints : 0;
             const end = layer.components[compId].nPoints;
             for (let instanceId = start; instanceId < end; instanceId++) {
@@ -107,15 +108,6 @@ export class PipelineSpritePicking extends Pipeline {
         }
 
         this._renderer.device.queue.writeBuffer(this._objectIdsBuffer, 0, this._objectIdsData);
-    }
-
-    private _encodeIdToRGB(id: number): [number, number, number] {
-        const shifted = id + 1;
-        return [
-            (shifted & 0xff) / 255,
-            ((shifted >> 8) & 0xff) / 255,
-            ((shifted >> 16) & 0xff) / 255,
-        ];
     }
 
     createPointUniformBindGroup(): void {

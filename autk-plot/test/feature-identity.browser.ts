@@ -3,6 +3,52 @@ import type { FeatureCollection } from 'geojson';
 import { AutkPlot, PlotEvent, checkTransform, registeredTransform } from '../src';
 
 describe('public plot feature identities', () => {
+    it('restores a saved selection on sorted marks and rolls back failed replacements', () => {
+        const collection: FeatureCollection<null> = {
+            type: 'FeatureCollection',
+            features: [43, 41].map(autkId => ({
+                type: 'Feature', autkId, geometry: null, properties: { x: autkId, y: autkId },
+            })),
+        };
+        const host = document.body.appendChild(document.createElement('div'));
+        const plot = new AutkPlot(host, {
+            type: 'scatterplot', collection, attributes: { axis: ['x', 'y'] },
+            transform: { preset: 'sort' }, events: [PlotEvent.BRUSH, PlotEvent.HOVER],
+        });
+        try {
+            const index = plot.getFeatureIndex();
+            const marks = () => host.querySelectorAll<SVGCircleElement>('circle.autkMark');
+            const brush = () => host.querySelector<SVGRectElement>('.autkBrush .selection')!;
+            const hovers: number[][] = [];
+            plot.events.on(PlotEvent.HOVER, event => hovers.push(event.selection));
+            plot.setBrushExtent({ pixels: { x: [10, 80], y: [20, 70] } }, { selection: index.idsAt([0]) });
+            expect(plot.selection).toEqual([43]);
+            expect(brush().getAttribute('width')).toBe('70');
+            marks()[0].dispatchEvent(new MouseEvent('mouseenter'));
+            expect(hovers).toEqual([[41]]);
+            const hoveredFill = marks()[0].style.fill;
+            const selectedFill = marks()[1].style.fill;
+            expect(() => plot.updateCollection({ ...collection, features: [
+                { ...collection.features[0], properties: {} },
+            ] })).toThrow();
+            expect(plot.getFeatureIndex()).toBe(index);
+            expect(plot.selection).toEqual([43]);
+            expect(brush().getAttribute('width')).toBe('70');
+            expect(marks()[0].style.fill).toBe(hoveredFill);
+            expect(marks()[1].style.fill).toBe(selectedFill);
+            expect(hovers).toEqual([[41]]);
+            plot.updateCollection({ ...collection, features: [...collection.features].reverse() });
+            expect(plot.selection).toEqual([43]);
+            expect(brush().style.display).toBe('none');
+            expect(marks()[0].style.fill).not.toBe(hoveredFill);
+            plot.setBrushExtent(null);
+            expect(plot.selection).toEqual([]);
+        } finally {
+            plot.destroy();
+            host.remove();
+        }
+    });
+
     it('emits a shared ID and resolves it in another plot with a different source order', () => {
         const collection: FeatureCollection<null> = {
             type: 'FeatureCollection',

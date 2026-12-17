@@ -17,6 +17,7 @@ import pickingFragmentSource from './shaders/picking.frag.wgsl';
 import picking3dTerrainVertexSource from './shaders/picking-3d-terrain.vert.wgsl';
 
 import { Camera } from '@urban-toolkit/autk-core';
+import { encodePickingColor } from './picking-color';
 import { Renderer } from './renderer';
 import { Pipeline } from './pipeline';
 import { VectorLayer } from './layer-vector';
@@ -298,7 +299,7 @@ export class PipelineTrianglePicking extends Pipeline {
         this._objectIdsData.fill(0);
 
         for (let compId = 0; compId < layer.components.length; compId++) {
-            const color = this._encodeIdToRGB(compId);
+            const color = encodePickingColor(compId);
             const comp = layer.components[compId];
 
             const sTri = compId > 0 ? layer.components[compId - 1].nTriangles : 0;
@@ -316,23 +317,6 @@ export class PipelineTrianglePicking extends Pipeline {
         }
 
         this._renderer.device.queue.writeBuffer(this._objectIdsBuffer, 0, this._objectIdsData);
-    }
-
-    /**
-     * Encodes a component id as a normalized RGB picking color.
-     *
-     * The encoded value is offset by one so the all-zero color remains reserved
-     * for pixels where no geometry was hit.
-     *
-     * @param id Zero-based component identifier.
-     * @returns Three normalized color channels representing the encoded id.
-     */
-    private _encodeIdToRGB(id: number): [number, number, number] {
-        const shifted = id + 1; // reserve 0 for "no hit"
-        const r = (shifted & 0xff) / 255;
-        const g = ((shifted >> 8) & 0xff) / 255;
-        const b = ((shifted >> 16) & 0xff) / 255;
-        return [r, g, b];
     }
 
     /**

@@ -13,8 +13,8 @@ const collection: FeatureCollection = {
         { scenario: 'Proposal', keep: 1, values: [20, 22, 24] },
         { scenario: 'Baseline', keep: 1, values: [14, 16, 18] },
         { scenario: 'Proposal', keep: 1, values: [24, 26, 28] },
-    ].map(({ scenario, keep, values }) => ({
-        type: 'Feature', geometry: { type: 'Point', coordinates: [0, 0] },
+    ].map(({ scenario, keep, values }, autkId) => ({
+        type: 'Feature', autkId, geometry: { type: 'Point', coordinates: [0, 0] },
         properties: { scenario, keep, monthly: values.map((value, i) => ({ timestamp: months[i], value })) },
     })),
 };
@@ -48,6 +48,32 @@ function point(host: HTMLElement, contributors: number[], bucket: string) {
 afterEach(() => document.body.replaceChildren());
 
 describe('Grouped line charts', () => {
+    it('links sparse IDs and shares across reordered groups and drops removed contributors', () => {
+        const features = collection.features.map((feature, i) => ({ ...feature, autkId: [41, 42, 43, 95, 301][i] }));
+        const source = draw({ collection: { ...collection, features } });
+        const target = draw({ collection: { ...collection, features: [...features].reverse() } });
+        const selectedSeries = () => Array.from(target.host.querySelectorAll('.autkPartialSeries'),
+            path => path.parentElement?.getAttribute('data-series'));
+        let shares;
+        source.plot.events.on(PlotEvent.CLICK, event => {
+            shares = event.shares;
+            target.plot.setSelection(event.selection, event.shares);
+        });
+        point(source.host, [43, 301], months[1]).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        const entry = { feature: { selectedUnits: 1, totalUnits: 3 },
+            series: [{ id: 'Proposal', selectedUnits: 1, totalUnits: 3 }] };
+        expect(shares).toEqual({ 43: entry, 301: entry });
+        expect(target.plot.selection).toEqual([43, 301]);
+        expect(selectedSeries()).toEqual(['Proposal']);
+        target.plot.updateCollection({ ...collection, features: features.slice(0, 4) });
+        expect(target.plot.selection).toEqual([43]);
+        expect(selectedSeries()).toEqual(['Proposal']);
+        target.plot.setSelection([]);
+        expect(selectedSeries()).toEqual([]);
+        source.plot.destroy();
+        target.plot.destroy();
+    });
+
     it('keeps click, brush, and linked highlights within the correct series for a shared bucket', () => {
         const { host, plot } = draw();
         const baseline = point(host, [0, 3], months[1]);

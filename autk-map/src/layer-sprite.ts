@@ -4,6 +4,7 @@ import { Layer } from './layer';
 import { Renderer } from './renderer';
 import { PipelineSprite } from './pipeline-sprite';
 import { PipelineSpritePicking } from './pipeline-sprite-picking';
+import { validatePickingComponentCount } from './picking-color';
 
 export class SpriteLayer extends Layer {
     protected _pointInstances: Float32Array = new Float32Array(0);
@@ -82,8 +83,8 @@ export class SpriteLayer extends Layer {
     }
 
     loadLayerData(layerData: LayerData): void {
-        this._pointInstances = layerData.pointInstances ?? new Float32Array(0);
         this.loadComponent(layerData.components);
+        this._pointInstances = layerData.pointInstances ?? new Float32Array(0);
         this._resetInteractionState();
 
         if (layerData.thematic && layerData.thematic.length) {
@@ -96,6 +97,7 @@ export class SpriteLayer extends Layer {
     }
 
     loadComponent(layerComponents: LayerComponent[]): void {
+        validatePickingComponentCount(layerComponents.length);
         const accum = { nPoints: 0, nTriangles: 0 };
         this._components = layerComponents.map((comp) => {
             accum.nPoints += comp.nPoints;
@@ -106,6 +108,7 @@ export class SpriteLayer extends Layer {
                 nTriangles: accum.nTriangles,
             };
         });
+        this.invalidatePicking();
     }
 
     loadThematic(layerThematic: LayerThematic[]): boolean {

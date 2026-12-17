@@ -18,6 +18,7 @@ import {
 } from './types-layers';
 
 import { Layer } from './layer';
+import { validatePickingComponentCount } from './picking-color';
 
 import { Renderer } from './renderer';
 
@@ -177,8 +178,8 @@ export abstract class VectorLayer extends Layer {
      * @returns Updates the layer's in-memory buffers and interaction masks.
      */
     loadLayerData(layerData: LayerData): void {
-        this.loadGeometry(layerData.geometry);
         this.loadComponent(layerData.components);
+        this.loadGeometry(layerData.geometry);
         this._resetInteractionState();
 
         if (layerData.thematic && layerData.thematic.length) {
@@ -243,6 +244,7 @@ export abstract class VectorLayer extends Layer {
      * @returns Replaces the component table used for thematic aggregation and interaction updates.
      */
     loadComponent(layerComponents: LayerComponent[]): void {
+        validatePickingComponentCount(layerComponents.length);
         this._components = [];
 
         const accum = { nPoints: 0, nTriangles: 0 };
@@ -259,6 +261,7 @@ export abstract class VectorLayer extends Layer {
                 featureId: comp.featureId,
             });
         }
+        this.invalidatePicking();
     }
 
     /**

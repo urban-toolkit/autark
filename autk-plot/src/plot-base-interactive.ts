@@ -249,14 +249,22 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
         const prevSelectedFeatureIds = new Set(this._selectedFeatureIds);
         const prevSelectionOrigin = this._selectionOrigin;
         const prevSelectionShares = this._selectionShares;
+        const retainedShares = this._selectionOrigin === 'local' ? this.selectionEventData().shares : prevSelectionShares;
         const prevHasSelectionCoverage = this._hasSelectionCoverage;
         const prevExternalIdsBySeries = new Map(
             Array.from(this._externalIdsBySeries, ([seriesKey, ids]) => [seriesKey, new Set(ids)]),
         );
         const prevLocalGroupedRowIds = new Set(this._localGroupedRowIds);
-        const prevHoveredMark = this._hoveredMark;
+        const hoveredId = this._hoveredMark?.getAttribute('data-autk-provenance');
         const prevHoverFeatureIds = new Set(this._hoverFeatureIds);
-        const prevHoverPainted = new Set(this._hoverPainted);
+        const prevBrushes = new Map(this._activeBrushes);
+        // Parallel axes store hit rectangles in mark coordinates and D3 selections in axis coordinates.
+        const brushSelections = new Map<string, d3.BrushSelection>();
+        this._div.querySelectorAll<SVGGElement>('.autkBrush').forEach((node, i) => {
+            const key = node.getAttribute('autkBrushId') || String(i);
+            const selection = d3.brushSelection(node);
+            if (selection) brushSelections.set(key, selection);
+        });
 
         this._featureIndex = new FeatureIndex(collection);
         this._sourceFeatures = collection.features.slice();
@@ -276,7 +284,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
 
         try {
             this.draw();
-            if (prevSelectedFeatureIds.size) this.setSelection([...prevSelectedFeatureIds], prevSelectionShares);
+            if (prevSelectedFeatureIds.size) this.setSelection([...prevSelectedFeatureIds], retainedShares);
         } catch (error) {
             this._featureIndex = prevIndex;
             this._sourceFeatures = prevSourceFeatures;
@@ -287,10 +295,25 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
             this._hasSelectionCoverage = prevHasSelectionCoverage;
             this._externalIdsBySeries = prevExternalIdsBySeries;
             this._localGroupedRowIds = prevLocalGroupedRowIds;
-            this._hoveredMark = prevHoveredMark;
             this._hoverFeatureIds = prevHoverFeatureIds;
-            this._hoverPainted = prevHoverPainted;
+            this._brushBehaviors.clear();
             this.draw();
+            if (hoveredId) {
+                this._hoveredMark = this._div.querySelector<HTMLElement | SVGElement>(
+                    `.autkMark[data-autk-provenance="${CSS.escape(hoveredId)}"]`,
+                );
+            }
+            this._activeBrushes = prevBrushes;
+            this._suppressBrushEvents = true;
+            try {
+                this._div.querySelectorAll<SVGGElement>('.autkBrush').forEach((node, i) => {
+                    const key = node.getAttribute('autkBrushId') || String(i);
+                    const selection = brushSelections.get(key);
+                    if (selection) this._brushBehaviors.get(key)?.move(d3.select<SVGGElement, unknown>(node), selection);
+                });
+            } finally {
+                this._suppressBrushEvents = false;
+            }
             this.syncSelectedMarksFromFeatures();
             this.renderSelection();
             this.paintHover();
@@ -307,7 +330,13 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
     setSelection(selection: readonly AutkId[], shares?: SelectionShares): void {
         if (Array.isArray(shares)) throw new TypeError('Plot shares must be keyed by source feature ID.');
         this._selectedFeatureIds = new Set(selection.filter(id => this._featureIndex.indexOf(id) !== undefined));
-        this._selectionShares = shares && { ...shares };
+        this._selectionShares = undefined;
+        if (shares) {
+            this._selectionShares = {};
+            for (const id of this._selectedFeatureIds) {
+                if (shares[id]) this._selectionShares[id] = shares[id];
+            }
+        }
         this._externalIdsBySeries.clear();
         this._hasSelectionCoverage = this.selection.some(id => {
             const entry = this._selectionShares?.[id];
