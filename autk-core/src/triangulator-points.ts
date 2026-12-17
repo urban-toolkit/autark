@@ -8,10 +8,11 @@
  * Coordinates are always shifted into local space using the shared origin.
  */
 
+import pointShader from './shaders/point-expansion.wgsl?raw';
+import { GeometryDiagnostics } from './utils-layer';
 import {
     FeatureCollection,
-    Feature,
-    GeometryCollection
+    Geometry
 } from 'geojson';
 
 import { LayerComponent } from './types-mesh';
@@ -29,6 +30,11 @@ export interface PointInstancesData {
  * skipping unsupported features with a warning.
  */
 export class TriangulatorPoints {
+    /** Unit quad shared by display and picking. Scale in workspace units in the vertex shader. */
+    static readonly quad = new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1]);
+    static readonly indices = new Uint32Array([0, 1, 2, 0, 2, 3]);
+    static readonly expansionWGSL: string = pointShader;
+
     /**
      * Builds point-instance data for a feature collection.
      *
@@ -37,32 +43,20 @@ export class TriangulatorPoints {
      * @returns Packed instance centers and per-feature component metadata.
      * @throws Never throws. Unsupported features are skipped with a console warning.
      */
-    static buildInstances(geojson: FeatureCollection, origin: number[]): PointInstancesData {
+    static buildInstances(geojson: FeatureCollection<Geometry | null>, origin: number[], layerId = 'points'): PointInstancesData {
         const instances: number[] = [];
         const components: LayerComponent[] = [];
 
-        const collection: Feature[] = geojson.features;
-        for (let fId = 0; fId < collection.length; fId++) {
-            const feature = collection[fId];
-            if (!feature.geometry) {
-                TriangulatorPoints.warnSkippedFeature(fId, null);
-                continue;
-            }
-
+        const diagnostics = new GeometryDiagnostics(layerId);
+        for (const [fId, feature] of geojson.features.entries()) {
             const before = instances.length / 2;
-            if (feature.geometry.type === 'Point') {
-                TriangulatorPoints.pushPointInstance(instances, feature.geometry.coordinates, origin);
-            } else if (feature.geometry.type === 'MultiPoint') {
-                for (const coordinates of feature.geometry.coordinates) {
-                    TriangulatorPoints.pushPointInstance(instances, coordinates, origin);
+            for (const geom of diagnostics.leaves(feature.geometry, fId, 'points')) {
+                if (geom.type === 'Point') {
+                    this.pushPointInstance(instances, geom.coordinates, origin);
+                } else if (geom.type === 'MultiPoint') {
+                    for (const coordinates of geom.coordinates) this.pushPointInstance(instances, coordinates, origin);
                 }
-            } else if (feature.geometry.type === 'GeometryCollection') {
-                TriangulatorPoints.pushGeometryCollectionInstances(instances, feature, origin, fId);
-            } else {
-                TriangulatorPoints.warnSkippedFeature(fId, feature.geometry.type);
-                continue;
             }
-
             const instanceCount = instances.length / 2 - before;
             if (instanceCount === 0) {
                 continue;
@@ -76,30 +70,13 @@ export class TriangulatorPoints {
             });
         }
 
+        diagnostics.report();
         return {
             instances: new Float32Array(instances),
             components,
         };
     }
 
-
-    /**
-     * Appends supported children of a `GeometryCollection` to the packed instance centers.
-     */
-    private static pushGeometryCollectionInstances(instances: number[], feature: Feature, origin: number[], featureIndex: number): void {
-        const { geometries } = <GeometryCollection>feature.geometry;
-        for (const geom of geometries) {
-            if (geom.type === 'Point') {
-                TriangulatorPoints.pushPointInstance(instances, geom.coordinates, origin);
-            } else if (geom.type === 'MultiPoint') {
-                for (const coordinates of geom.coordinates) {
-                    TriangulatorPoints.pushPointInstance(instances, coordinates, origin);
-                }
-            } else {
-                TriangulatorPoints.warnSkippedGeometryCollectionChild(featureIndex, geom.type);
-            }
-        }
-    }
 
     /** Appends one point instance center in local coordinates. */
     private static pushPointInstance(instances: number[], coordinates: number[], origin: number[]): void {
@@ -108,32 +85,4 @@ export class TriangulatorPoints {
         }
         instances.push(coordinates[0] - origin[0], coordinates[1] - origin[1]);
     }
-
-
-    /**
-     * Emits a warning when a feature does not contain a supported point geometry.
-     *
-     * @param featureIndex - Index of the skipped feature in the source collection.
-     * @param geometryType - Encountered geometry type, or `null` when geometry is missing.
-     * @returns Nothing. A warning is written to the console.
-     */
-    private static warnSkippedFeature(featureIndex: number, geometryType: string | null): void {
-        console.warn(
-            `[autk-core] TriangulatorPoints skipped feature ${featureIndex}: expected Point or MultiPoint geometry, got ${geometryType ?? 'null'}.`
-        );
-    }
-
-    /**
-     * Emits a warning when a `GeometryCollection` child is not a supported point geometry.
-     *
-     * @param featureIndex - Index of the parent feature in the source collection.
-     * @param geometryType - Encountered unsupported child geometry type.
-     * @returns Nothing. A warning is written to the console.
-     */
-    private static warnSkippedGeometryCollectionChild(featureIndex: number, geometryType: string): void {
-        console.warn(
-            `[autk-core] TriangulatorPoints skipped GeometryCollection child in feature ${featureIndex}: expected Point or MultiPoint geometry, got ${geometryType}.`
-        );
-    }
-
 }

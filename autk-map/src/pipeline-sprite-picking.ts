@@ -5,7 +5,7 @@ import pickingFragmentSource from './shaders/sprite-picking.frag.wgsl';
 
 import { Pipeline } from './pipeline';
 import { Renderer } from './renderer';
-import { Camera } from '@urban-toolkit/autk-core';
+import { Camera, TriangulatorPoints } from '@urban-toolkit/autk-core';
 import { SpriteLayer } from './layer-sprite';
 import { encodePickingColor } from './picking-color';
 
@@ -21,21 +21,15 @@ export class PipelineSpritePicking extends Pipeline {
     private _fragModule!: GPUShaderModule;
     private _pipeline!: GPURenderPipeline;
 
-    private _quadData: Float32Array<ArrayBuffer> | null = null;
-    private _instanceData: Float32Array<ArrayBuffer> | null = null;
     private _objectIdsData: Float32Array<ArrayBuffer> | null = null;
-    private _indicesData: Uint32Array<ArrayBuffer> | null = null;
     private _pointSizeData: Float32Array<ArrayBuffer> = new Float32Array(new ArrayBuffer(4));
 
-    constructor(renderer: Renderer) {
+    constructor(renderer: Renderer, private readonly geometry: { quad: GPUBuffer; instance: GPUBuffer; indices: GPUBuffer }) {
         super(renderer);
     }
 
     override destroy(): void {
-        this._quadBuffer?.destroy();
-        this._instanceBuffer?.destroy();
         this._objectIdsBuffer?.destroy();
-        this._indicesBuffer?.destroy();
         this._pointSizeBuffer?.destroy();
         super.destroy();
     }
@@ -51,40 +45,22 @@ export class PipelineSpritePicking extends Pipeline {
     }
 
     createShaders(): void {
-        this._vertModule = this._renderer.device.createShaderModule({ code: pickingVertexSource });
+        this._vertModule = this._renderer.device.createShaderModule({ code: TriangulatorPoints.expansionWGSL + pickingVertexSource });
         this._fragModule = this._renderer.device.createShaderModule({ code: pickingFragmentSource });
     }
 
     createVertexBuffers(layer: SpriteLayer): void {
-        this._quadBuffer = this._renderer.device.createBuffer({
-            label: 'Point picking quad buffer',
-            size: 4 * 2 * Float32Array.BYTES_PER_ELEMENT,
-            usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
-        });
-        this._instanceBuffer = this._renderer.device.createBuffer({
-            label: 'Point picking center buffer',
-            size: layer.pointInstances.length * Float32Array.BYTES_PER_ELEMENT,
-            usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
-        });
+        this._quadBuffer = this.geometry.quad;
+        this._instanceBuffer = this.geometry.instance;
         this._objectIdsBuffer = this._renderer.device.createBuffer({
             label: 'Point picking ids buffer',
             size: layer.instanceCount * 3 * Float32Array.BYTES_PER_ELEMENT,
             usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
         });
-        this._indicesBuffer = this._renderer.device.createBuffer({
-            label: 'Point picking quad indices buffer',
-            size: 6 * Uint32Array.BYTES_PER_ELEMENT,
-            usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST,
-        });
+        this._indicesBuffer = this.geometry.indices;
     }
 
     updateVertexBuffers(layer: SpriteLayer): void {
-        this._quadData = this._syncFloatData(this._quadData, [-1, -1, 1, -1, 1, 1, -1, 1]);
-        this._instanceData = this._syncFloatData(this._instanceData, layer.pointInstances);
-        this._indicesData = this._syncUintData(this._indicesData, [0, 1, 2, 0, 2, 3]);
-        this._renderer.device.queue.writeBuffer(this._quadBuffer, 0, this._quadData);
-        this._renderer.device.queue.writeBuffer(this._instanceBuffer, 0, this._instanceData);
-        this._renderer.device.queue.writeBuffer(this._indicesBuffer, 0, this._indicesData);
         this.updateFeatureState(layer);
     }
 

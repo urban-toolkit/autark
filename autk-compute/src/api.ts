@@ -19,11 +19,20 @@ export interface RenderLayer {
     /** Unique layer identifier used to scope aggregation results. */
     id: string;
 
-    /** GeoJSON collection triangulated for this layer. */
-    collection: FeatureCollection;
+    /** GeoJSON collection in the same workspace coordinates as the viewpoints. */
+    collection: FeatureCollection<Geometry | null>;
 
-    /** Layer type used for triangulation and aggregation buckets. */
-    type: LayerType;
+    /**
+     * Omit to infer polylines or polygons. Specify semantic roles such as roads
+     * and buildings explicitly. Mixed collections require a type or splitting.
+     * Points, tiles and raster layers cannot be rendered as scene geometry.
+     */
+    type?: LayerType;
+
+    /** Optional uniform full width for roads or polylines, in workspace units. */
+    polylinesWidth?: number;
+    /** Positive model Z multiplier for buildings, including bases and roofs. Defaults to 1. */
+    buildingHeightScale?: number;
 
     /** Object key override. Missing or null values use the source feature’s session autkId. */
     objectIdProperty?: string;

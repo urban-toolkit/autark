@@ -1,3 +1,4 @@
+import { validateGeometry } from '@urban-toolkit/autk-core';
 import type { Feature, Geometry, Position } from 'geojson';
 
 /** Pack the feature count, one root index per feature, then preorder nodes (kind, point start, point end, subtree end). */
@@ -40,6 +41,7 @@ export function packGeometry(features: readonly Feature<Geometry | null>[]) {
     }
 
     for (const feature of features) {
+        validateGeometry(feature.geometry, roots.length);
         roots.push(nodes.length / 4);
         visit(feature.geometry);
     }

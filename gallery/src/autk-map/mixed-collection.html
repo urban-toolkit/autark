@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Autark — Render a mixed collection</title>
+    <link rel="stylesheet" href="../../example.css" />
+</head>
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-map/">Map guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Data loading</p>
+            <h1 id="example-title">Render a mixed collection</h1>
+            <p class="description">Switch layer types to see how a single dataset becomes roads, buildings and points.</p>
+        </section>
+        <div class="workspace">
+            <section class="map-panel" aria-labelledby="map-title">
+                <div class="panel-header">
+                    <h2 id="map-title">Market district</h2>
+                    <p id="map-status" class="map-status" role="status" data-example-status>Loading map…</p>
+                </div>
+                <div class="map-stage" aria-busy="true">
+                    <canvas aria-label="Interactive map of Market district buildings" aria-describedby="map-help"></canvas>
+                </div>
+                <div class="panel-footer" id="map-help"><span>Hover to identify a source row · Shift-drag to tilt · Scroll to zoom</span></div>
+            </section>
+            <aside class="details-panel" aria-labelledby="details-title">
+                <div class="panel-header">
+                    <h2 id="details-title">Stored features</h2>
+                </div>
+                <div class="details-body">
+                    <p class="selection-label">One GeoJSON table</p>
+                    <h3 id="row-count" aria-live="polite">Reading rows…</h3>
+                    <p class="selection-help">Hover over the map to match a feature to its row. The record without a location stays in the database.</p>
+                    <dl class="metric-list" id="rows"></dl>
+                </div>
+                <p class="data-note data-note-centered" id="role"></p>
+            </aside>
+        </div>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./mixed-collection.ts"></script>
+</body>
+</html>

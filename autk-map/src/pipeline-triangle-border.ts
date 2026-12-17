@@ -59,14 +59,6 @@ export class PipelineTriangleBorder extends Pipeline {
     /** WebGPU render pipeline used for indexed border draw calls. */
     protected _pipeline!: GPURenderPipeline;
 
-    /** Reused CPU-side upload buffer for border positions. */
-    private _positionData: Float32Array<ArrayBuffer> | null = null;
-    /** Reused CPU-side upload buffer for border indices. */
-    private _indicesData: Uint32Array<ArrayBuffer> | null = null;
-    /** Reused CPU-side upload buffer for skipped flags. */
-    private _interactionData: Float32Array<ArrayBuffer> | null = null;
-    private _skippedData: Float32Array<ArrayBuffer> | null = null;
-
     /**
      * Creates a triangle-border pipeline bound to a renderer.
      *
@@ -203,24 +195,19 @@ export class PipelineTriangleBorder extends Pipeline {
      * @returns Updates the GPU-side buffer contents used by rendering.
      */
     updateVertexBuffers(borders: Triangles2DLayer): void {
-        this._positionData = this._syncFloatData(this._positionData, borders.borderPosition);
-        this._indicesData = this._syncUintData(this._indicesData, borders.borderIndices);
-        this._renderer.device.queue.writeBuffer(this._positionBuffer, 0, this._positionData);
-        this._renderer.device.queue.writeBuffer(this._borderIndicesBuffer, 0, this._indicesData);
+        this.uploadView(this._positionBuffer, borders.borderPosition);
+        this.uploadView(this._borderIndicesBuffer, borders.borderIndices);
         this.updateFeatureState(borders, true, true);
     }
 
     /** Updates interaction and visibility without reuploading border geometry. */
     updateFeatureState(borders: Triangles2DLayer, highlight: boolean, skip: boolean): void {
         if (highlight) {
-            this._interactionData = this._syncFloatData(this._interactionData, borders.borderInteractionVertices);
-            this._hasInteraction = this._interactionData.some(state => state > 0);
-            this._renderer.device.queue.writeBuffer(this._interactionBuffer, 0, this._interactionData);
+            const interactions = borders.borderInteractionVertices;
+            this._hasInteraction = interactions.some(state => state > 0);
+            this.uploadView(this._interactionBuffer, interactions);
         }
-        if (skip) {
-            this._skippedData = this._syncFloatData(this._skippedData, borders.borderSkippedVertices);
-            this._renderer.device.queue.writeBuffer(this._skippedBuffer, 0, this._skippedData);
-        }
+        if (skip) this.uploadView(this._skippedBuffer, borders.borderSkippedVertices);
     }
 
     /**

@@ -870,7 +870,7 @@ export class AutkDb {
 
         const layerTable = this.getTablesMetadata().find((t) => t.name === layerTableName);
         if (!layerTable) throw new Error(`Table ${layerTableName} not found.`);
-        if (!isRenderableTable(layerTable)) throw new Error(`Table ${layerTableName} is not a renderable layer.`);
+        if (!isRenderableTable(layerTable) && !isVectorTable(layerTable)) throw new Error(`Table ${layerTableName} is not a renderable layer.`);
 
         if (layerTable.type === 'raster' && !this.tableHasGeometry(layerTable)) {
             // A GeoTIFF table already has the bbox of its own extent from getRaster(). The workspace
@@ -953,7 +953,7 @@ export class AutkDb {
      */
     getLayersMetadata(): Array<Table & { type: Exclude<LayerType, 'raster'> }> {
         return this.getTablesMetadata().filter((table): table is Table & { type: Exclude<LayerType, 'raster'> } => {
-            return isVectorTable(table) && !this.getCurrentWorkspaceData().internalLayerNames?.includes(table.name);
+            return isRenderableTable(table) && isVectorTable(table) && !this.getCurrentWorkspaceData().internalLayerNames?.includes(table.name);
         });
     }
 
@@ -1011,7 +1011,7 @@ export class AutkDb {
 
         if (params.strategy === 'update') await this.getLayerUseCase.ensureTableIds(table, this.currentWorkspace);
         const workspaceData = this.getCurrentWorkspaceData();
-        const previousTables = workspaceData.tables.map(item => ({ ...item }));
+        const previous = this.snapshotWorkspaceData(workspaceData);
         await this.conn.query('BEGIN TRANSACTION');
         try {
             const result = await this.updateTableUseCase.exec(
@@ -1026,12 +1026,12 @@ export class AutkDb {
                     SET ${OSM_ELEMENT_METADATA_COLUMN} = NULL`);
             }
             await this.normalizeGeometryPrecision(result.table);
-            const updated = await this.refreshStoredBoundingBox(params.tableName);
+            const updated = await this.initializeSpatialMetadata(result.table);
             await this.conn.query('COMMIT');
             return updated;
         } catch (error) {
             await this.conn.query('ROLLBACK');
-            workspaceData.tables = previousTables;
+            Object.assign(workspaceData, previous);
             throw error;
         }
     }
@@ -1229,10 +1229,12 @@ export class AutkDb {
         const qualifiedTable = qualifySqlTable(this.currentWorkspace, table.name);
         // Reducing a whole collection could dissolve overlapping parts or remove indices.
         const reduced = table.type === 'buildings'
-            ? `ST_GeomFromGeoJSON(json_object('type', 'GeometryCollection', 'geometries',
+            ? `CASE WHEN geometry IS NULL THEN NULL
+                WHEN ST_GeometryType(geometry) IN ('POINT', 'MULTIPOINT') THEN ST_ReducePrecision(geometry, ${grid})
+                ELSE ST_GeomFromGeoJSON(json_object('type', 'GeometryCollection', 'geometries',
                 to_json(list_transform(CAST(CASE WHEN ST_GeometryType(geometry) = 'GEOMETRYCOLLECTION'
                     THEN ST_AsGeoJSON(geometry)->'geometries' ELSE json_array(CAST(ST_AsGeoJSON(geometry) AS JSON)) END AS JSON[]),
-                    part -> CAST(ST_AsGeoJSON(ST_ReducePrecision(ST_GeomFromGeoJSON(part), ${grid})) AS JSON)))))`
+                    part -> CAST(ST_AsGeoJSON(ST_ReducePrecision(ST_GeomFromGeoJSON(part), ${grid})) AS JSON))))) END`
             : `ST_ReducePrecision(geometry, ${grid})`;
         const invalid = await this.conn!.query(table.type === 'buildings'
             ? `SELECT 1 FROM ${qualifiedTable},
@@ -1360,6 +1362,11 @@ export class AutkDb {
 
         const tableWithBoundingBox = await this.refreshStoredBoundingBox(table.name) as T;
         const workspaceData = this.getCurrentWorkspaceData();
+        // A replaced crop table must not turn into an empty mask for subsequent imports.
+        if (workspaceData.workspaceCropLayer === table.name &&
+            (!tableWithBoundingBox.boundingBox || !this.isPolygonalTable(tableWithBoundingBox))) {
+            workspaceData.workspaceCropLayer = null;
+        }
         if (!workspaceData.workspaceBoundingBox && tableWithBoundingBox.boundingBox) {
             workspaceData.workspaceBoundingBox = tableWithBoundingBox.boundingBox;
             if (this.isPolygonalTable(tableWithBoundingBox)) {
@@ -1426,7 +1433,15 @@ export class AutkDb {
         const grid = sqlNumber(workspaceData.precisionGrid);
         const table = workspaceData.tables.find(item => item.name === layerTableName);
         const intersection = 'ST_Intersection(ST_MakeValid(l.geometry), crop.geom)';
-        const clipped = table && this.isPolygonalTable(table) ? `ST_CollectionExtract(${intersection}, 3)` : intersection;
+        // A GeoJSON table can include points and lines even under an explicit polygon role.
+        const polygonIntersection = `ST_CollectionExtract(${intersection}, 3)`;
+        let clipped = intersection;
+        if (table?.source === 'geojson') {
+            clipped = `CASE WHEN ST_GeometryType(l.geometry) IN ('POLYGON', 'MULTIPOLYGON')
+                THEN ${polygonIntersection} ELSE ${intersection} END`;
+        } else if (table && this.isPolygonalTable(table)) {
+            clipped = polygonIntersection;
+        }
 
         if (!cropGeometry && table?.type === 'buildings' && table.source === 'osm') {
             // Only expand buildings that need filtering. Expanding every collection
@@ -1473,7 +1488,7 @@ export class AutkDb {
         if (!cropGeometry) {
             await this.conn!.query(`
       DELETE FROM ${qualifiedLayer} AS l
-      WHERE NOT EXISTS (
+      WHERE l.geometry IS NOT NULL AND NOT EXISTS (
         SELECT 1
         FROM ${qualifiedCropLayer} crop
         WHERE ST_Intersects(l.geometry, ST_MakeValid(crop.geometry))
@@ -1486,7 +1501,7 @@ export class AutkDb {
         try {
             await this.conn!.query(`
       DELETE FROM ${qualifiedLayer} AS l
-      WHERE NOT EXISTS (
+      WHERE l.geometry IS NOT NULL AND NOT EXISTS (
         SELECT 1
         FROM ${qualifiedCropLayer} crop
         WHERE ST_Intersects(l.geometry, ST_MakeValid(crop.geometry))

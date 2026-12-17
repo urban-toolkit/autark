@@ -19,9 +19,11 @@ struct VSOut {
 fn main(@location(0) inPosition: vec3f, @location(1) inNormal: vec3f, @location(2) inThematic: f32, @location(3) inHighlighted: f32, @location(4) inThematicValid: f32, @location(5) inSkipped: f32) -> VSOut {
     var vsOut: VSOut;
 
+    let scaled = scaleBuildingPosition(inPosition, terrainHeights.header.z);
     let terrainZ = terrainHeight(inPosition.xy);
-    vsOut.outPosition = projection * modelView * vec4f(inPosition.x, inPosition.y, inPosition.z + terrainZ, 1);
-    vsOut.outNormal = inNormal;
+    vsOut.outPosition = projection * modelView * vec4f(scaled.xy, scaled.z + terrainZ, 1);
+    // Inverse transpose up to a positive factor. The fragment shader normalizes.
+    vsOut.outNormal = vec3f(inNormal.xy * terrainHeights.header.z, inNormal.z);
     vsOut.outThematic = inThematic;
     vsOut.outHighlighted = inHighlighted;
     vsOut.outThematicValid = inThematicValid;

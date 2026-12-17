@@ -33,6 +33,11 @@ const COLORMAP_HEIGHT = 1;
  * and draw-pass hooks.
  */
 export abstract class Pipeline {
+    /** Upload just the view, including subarrays of overallocated Core buffers. */
+    protected uploadView(buffer: GPUBuffer, data: Float32Array | Uint32Array): void {
+        this._renderer.device.queue.writeBuffer(buffer, 0, data.buffer, data.byteOffset, data.byteLength);
+    }
+
     /** WebGPU renderer used to allocate and update GPU resources. */
     protected _renderer: Renderer;
 
@@ -433,30 +438,6 @@ export abstract class Pipeline {
         this._opacity?.destroy();
         this._domainBuffer?.destroy();
         this._cMapTexture?.destroy();
-    }
-
-    /** Returns a float32 cache sized to the source and copies the values into it. */
-    protected _syncFloatData(
-        cache: Float32Array<ArrayBuffer> | null,
-        source: ArrayLike<number>,
-    ): Float32Array<ArrayBuffer> {
-        if (!cache || cache.length !== source.length) {
-            cache = new Float32Array(new ArrayBuffer(source.length * Float32Array.BYTES_PER_ELEMENT));
-        }
-        cache.set(source);
-        return cache;
-    }
-
-    /** Returns a uint32 cache sized to the source and copies the values into it. */
-    protected _syncUintData(
-        cache: Uint32Array<ArrayBuffer> | null,
-        source: ArrayLike<number>,
-    ): Uint32Array<ArrayBuffer> {
-        if (!cache || cache.length !== source.length) {
-            cache = new Uint32Array(new ArrayBuffer(source.length * Uint32Array.BYTES_PER_ELEMENT));
-        }
-        cache.set(source);
-        return cache;
     }
 
     /** Returns a uint8 cache sized to the source and copies the values into it. */

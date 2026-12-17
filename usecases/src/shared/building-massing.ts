@@ -1,6 +1,6 @@
 import type { Feature, GeometryCollection, Polygon, Position } from 'geojson';
 import { intersection, union } from 'polyclip-ts';
-import { computeBoundingBox, normalizeBuildingFeature } from '@urban-toolkit/autk-core';
+import { computeBoundingBox, resolveBuildingParts } from '@urban-toolkit/autk-core';
 
 export type MassingBlock = {
     /** Block height in meters (1–500). */
@@ -37,15 +37,8 @@ export function ringToFootprintFeature(ring: readonly [number, number][], id?: s
 }
 
 function extractGroundGeometries(source: Feature): GeometryCollection['geometries'] {
-    const normalized = normalizeBuildingFeature(source);
     const ground: GeometryCollection['geometries'] = [];
-    for (let i = 0; i < normalized.geometry.geometries.length; i++) {
-        const geometry = normalized.geometry.geometries[i];
-        const attrs = normalized.properties?.parts.find((part: { geometryIndex: number }) => part.geometryIndex === i) ?? {};
-        const props = normalized.properties ?? {};
-        const baseKeys = ['min_height', 'min_level', 'building:min_level'];
-        const baseKey = baseKeys.find(key => key in attrs) ?? baseKeys.find(key => key in props);
-        const base = baseKey === undefined ? 0 : (Number.parseFloat(String(attrs[baseKey] ?? props[baseKey])) || 0) * (baseKey.endsWith('level') ? 3.4 : 1);
+    for (const { geometry, baseMeters: base } of resolveBuildingParts(source)) {
         const bounds = computeBoundingBox(geometry);
         const area = bounds ? (bounds.maxLon - bounds.minLon) * (bounds.maxLat - bounds.minLat) : 0;
         if (base === 0 && area > 0) ground.push(geometry);

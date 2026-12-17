@@ -1,4 +1,4 @@
-import { FeatureCollection } from 'geojson';
+import type { FeatureCollection, Geometry } from 'geojson';
 import { Table, Column } from '../../interfaces';
 import { quoteJsonPathKey, quoteSqlIdentifier, quoteSqlLiteral } from '../../utils';
 
@@ -27,7 +27,7 @@ export interface UpdateTableParams {
   /** Name of the table to update. */
   tableName: string;
   /** GeoJSON FeatureCollection for layer tables, or a plain object array for CSV/JSON tables. */
-  data: FeatureCollection | Record<string, unknown>[];
+  data: FeatureCollection<Geometry | null> | Record<string, unknown>[];
   /**
    * Strategy for updating the table:
    * - `'replace'`: Drop and recreate the entire table with the new data.

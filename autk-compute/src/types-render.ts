@@ -7,7 +7,7 @@
 
 /// <reference types="@webgpu/types" />
 
-import type { LayerGeometry } from '@urban-toolkit/autk-core';
+import type { LayerGeometry, PolylineData, LayerComponent } from '@urban-toolkit/autk-core';
 
 import type { RenderLayer } from './api';
 
@@ -23,6 +23,8 @@ export interface GpuFeatureDraw {
 
     /** Number of indices issued for the indexed draw call. */
     indexCount: number;
+    /** Offset into a layer-wide index buffer. */
+    firstIndex?: number;
 
     /** Uniform buffer carrying encoded layer and object ids. */
     idBuf: GPUBuffer;
@@ -32,9 +34,13 @@ export interface GpuFeatureDraw {
 export interface LayerMeshData {
     /** Triangulated geometry chunks uploaded for the layer. */
     geometries: LayerGeometry[];
+    /** Centerline expansion inputs, in the same order as geometries. */
+    lines?: PolylineData;
+    /** Per-feature ranges for a contiguous indexed mesh. */
+    components?: LayerComponent[];
 
     /** Layer configuration associated with the geometry. */
-    layer: RenderLayer;
+    layer: RenderLayer & { type: NonNullable<RenderLayer['type']> };
 
     /** Zero-based layer index in the render request. */
     layerIndex: number;

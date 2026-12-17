@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildTerrainSurface } from '../src/terrain-surface';
-import type { TerrainSurfaceGeometry } from '../src/terrain-surface';
+import { buildTerrainSurface } from '@urban-toolkit/autk-core';
+import type { TerrainSurfaceGeometry } from '@urban-toolkit/autk-core';
 
 const source = (position: number[], indices: number[]): TerrainSurfaceGeometry => ({
     position: new Float32Array(position), indices: new Uint32Array(indices), skippedVertices: new Float32Array(position.length / 2),

@@ -58,7 +58,6 @@
   },
   "dependencies": {
     "@types/geojson": "^7946.0.16",
-    "@kninnug/constrainautor": "^4.1.0",
     "@urban-toolkit/autk-core": "5.0.0",
     "d3": "^7.9.0"
   }

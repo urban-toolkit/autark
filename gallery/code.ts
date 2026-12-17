@@ -37,6 +37,14 @@ await db.loadJson({ jsonFileUrl: '/data/london-tube-lines.json',
 await db.loadCsv({ csvFileUrl: '/data/london-tube-entrances.csv',
   outputTableName: 'tube_entrances',
   geometryColumns: { latColumnName: 'lat', longColumnName: 'lon' } });`;
+        case 'D07': {
+            const roles = ['roads', 'buildings', 'points'].filter(type => !variant || variant === 'all' || variant === type);
+            return `const collection = await db.getLayer('district');
+for (const type of ${JSON.stringify(roles)} as const) {
+  map.loadCollection(type, { collection, type });
+${roles.includes('points') ? "  if (type === 'points') map.updateRenderInfo(type, { pointSize: 4 });" : ''}
+}`;
+        }
         case 'D06': return `await db.loadOsm({
   pbfFileUrl: '/data/monaco.osm.pbf',
   queryArea: ${variant === 'place' || variant === 'tags' ? "{ geocodeArea: 'Monaco', areas: ['Monaco'] }" : '{ bbox: [7.405, 43.720, 7.445, 43.7525] }'},${variant === 'tags' ? "\n  tagSets: [{ name: 'cafes', type: 'points', tags: [{ key: 'amenity', value: 'cafe' }] }]," : ''}

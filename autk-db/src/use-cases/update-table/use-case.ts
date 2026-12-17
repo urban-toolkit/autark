@@ -1,11 +1,11 @@
 import { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
-import { FeatureCollection } from 'geojson';
-import { ensureAutkIds, validateSuppliedAutkIds, isFeatureCollection, normalizeBuildingFeature } from '@urban-toolkit/autk-core';
+import type { FeatureCollection, Geometry } from 'geojson';
+import { ensureAutkIds, validateSuppliedAutkIds, validateGeometry, isFeatureCollection, normalizeBuildingFeature, isBuildingCandidate } from '@urban-toolkit/autk-core';
 
 import { isVectorTable, Table } from '../../interfaces';
 import { AUTK_ID_COLUMN, DEFAULT_WORKSPACE_NAME } from '../../consts';
 import { UpdateTableParams, UpdateTableResult, parseIdColumn } from './interfaces';
-import { getColumnsFromDuckDbTableDescribe } from '../../utils';
+import { getColumnsFromDuckDbTableDescribe, qualifySqlTable } from '../../utils';
 import { FIND_INVALID_BUILDING_GEOMETRY_QUERY } from '../load-geojson/queries';
 import {
   REPLACE_LAYER_TABLE_QUERY,
@@ -75,6 +75,7 @@ export class UpdateTableUseCase {
       const ids = new Set<string>();
       const suppliedIds = new Set(params.data.features.filter(feature => feature.id != null).map(feature => JSON.stringify(feature.id)));
       const features = params.data.features.map((feature, index) => {
+        validateGeometry(feature.geometry, index);
         if (strategy === 'update' && (params.idColumn === 'geojson_id' || params.idColumn === 'id') && feature.id == null) {
           throw new Error(`Feature ID is required for an update by ${params.idColumn} at index ${index}`);
         }
@@ -89,16 +90,25 @@ export class UpdateTableUseCase {
         if (ids.has(key)) throw new Error(`Duplicate GeoJSON feature ID: ${key}`);
         ids.add(key);
         const identified = { ...feature, id };
-        return existingTable.type === 'buildings' ? normalizeBuildingFeature(identified) : identified;
+        return existingTable.type === 'buildings' && isBuildingCandidate(identified) ? normalizeBuildingFeature(identified) : identified;
       });
       params = { ...params, data: { ...params.data, features } };
     }
 
-    if (strategy === 'replace') {
-      return this.executeReplaceStrategy(params, existingTable, isLayer, workspace);
-    } else {
-      return this.executeUpdateStrategy(params, existingTable, isLayer, workspace);
+    const result = strategy === 'replace'
+      ? await this.executeReplaceStrategy(params, existingTable, isLayer, workspace)
+      : await this.executeUpdateStrategy(params, existingTable, isLayer, workspace);
+    if (result.table.source === 'geojson' && !result.table.explicitLayerType) {
+      // A patch can introduce or remove the last member of a family. Inspect the stored rows.
+      const families = await this.conn.query(`
+        SELECT DISTINCT CASE ST_GeometryType(part.geom)
+          WHEN 'POINT' THEN 'points' WHEN 'LINESTRING' THEN 'polylines' WHEN 'POLYGON' THEN 'polygons'
+        END AS family
+        FROM (SELECT UNNEST(ST_Dump(geometry)) AS part FROM ${qualifySqlTable(workspace, params.tableName)})
+      `);
+      result.table.type = families.numRows === 1 ? families.toArray()[0].family ?? undefined : undefined;
     }
+    return result;
   }
 
   // ─── Private helpers ────────────────────────────────────────────────────
@@ -110,7 +120,7 @@ export class UpdateTableUseCase {
    * @param isLayer - whether the target table stores geometry.
    * @throws {Error} If a layer table receives non-GeoJSON data, or a non-layer table receives a FeatureCollection.
    */
-  private validateDataFormat(data: FeatureCollection | Record<string, unknown>[], isLayer: boolean): void {
+  private validateDataFormat(data: FeatureCollection<Geometry | null> | Record<string, unknown>[], isLayer: boolean): void {
     if (isLayer) {
       if (!isFeatureCollection(data)) {
         throw new Error('Layer tables require a GeoJSON FeatureCollection as input data');
@@ -129,7 +139,7 @@ export class UpdateTableUseCase {
    * @returns the virtual file path registered in DuckDB.
    * @throws {Error} If DuckDB file registration fails.
    */
-  private async createTempFile(data: FeatureCollection | Record<string, unknown>[]): Promise<string> {
+  private async createTempFile(data: FeatureCollection<Geometry | null> | Record<string, unknown>[]): Promise<string> {
     const fileName = `temp_update_${Date.now()}_${Math.random().toString(36).substr(2, 9)}.json`;
     await this.db.registerFileText(fileName, JSON.stringify(data));
     return fileName;

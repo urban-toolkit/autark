@@ -1,4 +1,4 @@
-import { FeatureCollection } from 'geojson';
+import type { FeatureCollection, Geometry } from 'geojson';
 import type { BoundingBox, LayerType } from '@urban-toolkit/autk-core';
 
 /**
@@ -7,8 +7,8 @@ import type { BoundingBox, LayerType } from '@urban-toolkit/autk-core';
 export interface LoadGeojsonParams {
   /** URL pointing to a GeoJSON FeatureCollection file. */
   geojsonFileUrl?: string;
-  /** In-memory GeoJSON FeatureCollection object. */
-  geojsonObject?: FeatureCollection;
+  /** In-memory GeoJSON. Empty collections and rows with null geometry are stored. */
+  geojsonObject?: FeatureCollection<Geometry | null>;
   /** Desired output table name to create in DuckDB. */
   outputTableName: string;
   /** CRS of the input GeoJSON data. Defaults to EPSG:4326. */
@@ -18,7 +18,7 @@ export interface LoadGeojsonParams {
   /** Optional workspace (schema) name. Defaults to `autk` when omitted. */
   workspace?: string;
   /**
-   * Explicitly set the layer type. If omitted, the type is auto-detected from the first feature's geometry.
+   * Explicitly set the layer type. If omitted, the type is auto-detected across all geometries and left undefined for mixed or geometry-less collections.
    */
   layerType?: LayerType;
 }

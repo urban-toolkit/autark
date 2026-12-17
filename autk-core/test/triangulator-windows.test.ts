@@ -1,5 +1,6 @@
 import type { FeatureCollection } from 'geojson';
 import { describe, expect, it } from 'vitest';
+import { resolveBuildingParts } from '../src/building-feature';
 import { TriangulatorBuildingWithWindows } from '../src/triangulator-windows';
 
 const input: FeatureCollection = {
@@ -46,11 +47,24 @@ describe('windows and roofs use original building parts', () => {
     expect(area).toBeCloseTo(184);
   });
 
-  it('keeps the missing-height fallback but respects an explicit zero height', () => {
+  it('preserves numeric prefixes and diagnoses invalid wall ranges before fallback', () => {
+    const feature = input.features[0];
+    const resolve = (properties: Record<string, unknown>) => resolveBuildingParts({ ...feature, properties })[0].wall;
+    expect(resolve({ height: '12 m', min_level: -1 })).toEqual({
+      status: 'valid', baseMeters: 0, topMeters: 12, baseTag: null, topTag: 'height',
+    });
+    expect(resolve({}).status).toBe('missing');
+    for (const height of ['bad', Infinity, 0, 3]) {
+      expect(resolve({ height, min_height: 3 }).status).toBe('invalid');
+    }
+  });
+
+  it('skips missing and explicit zero heights', () => {
     const zero = structuredClone(input);
     zero.features[0].properties = { height: 0 };
     expect(TriangulatorBuildingWithWindows.buildWindowLayout(zero, 2).windows).toEqual([]);
     zero.features[0].properties = {};
-    expect(TriangulatorBuildingWithWindows.resolveHeight(zero.features[0])).toBe(20);
+    expect(TriangulatorBuildingWithWindows.resolveHeight(zero.features[0])).toBe(0);
+    expect(TriangulatorBuildingWithWindows.buildWindowLayout(zero, 2).windows).toEqual([]);
   });
 });

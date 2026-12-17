@@ -13,9 +13,12 @@ export class PolylineLayer extends VectorLayer {
 
     get polylineAttributes(): Float32Array { return this._polylineAttributes; }
 
+    /** Number of vec4 records per five-vertex node, including optional road trims. */
+    get nodeStride(): number { return this._polylineAttributes.length / 4 / (this.position.length / 10); }
+
     override loadLayerData(data: LayerData): void {
         const vertexCount = data.geometry.reduce((count, geometry) => count + geometry.position.length / 2, 0);
-        if (!data.polylineAttributes || vertexCount % 5 !== 0 || data.polylineAttributes.length !== vertexCount / 5 * 4) {
+        if (!data.polylineAttributes || vertexCount % 5 !== 0 || ![4, 8].includes(data.polylineAttributes.length / (vertexCount / 5))) {
             throw new Error('PolylineLayer requires width-independent adjacency attributes for every centerline node.');
         }
         this._polylineAttributes = data.polylineAttributes;
@@ -25,7 +28,7 @@ export class PolylineLayer extends VectorLayer {
     override createPipeline(renderer: Renderer): void {
         this._pipeline = new PipelinePolyline(renderer);
         this._pipeline.build(this);
-        this._pipelinePicking = new PipelinePolyline(renderer, true);
+        this._pipelinePicking = new PipelinePolyline(renderer, true, this._pipeline);
         this._pipelinePicking.build(this);
     }
 

@@ -82,6 +82,14 @@ describe('AutkMap mutation error contracts and state preservation (R10)', () => 
             .toThrow(/mixed geometry families/i);
         expect(layerManager.hasOrigin).toBe(false);
 
+        const collapsed: FeatureCollection = { type: 'FeatureCollection', features: [{
+            type: 'Feature', properties: {},
+            geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [2, 0], [0, 0]]] },
+        }] };
+        expect(() => map.loadCollection('collapsed', { collection: collapsed })).toThrow(/empty polygons mesh/);
+        expect(layerManager.hasOrigin).toBe(false);
+        expect(layerManager.layers).toHaveLength(0);
+
         expect(() => map.loadCollection('tiles-id', { collection: square, type: 'tiles' }))
             .toThrow(/loadTiles\(\)/);
         expect(() => map.loadCollection('unknown-type', { collection: square, type: 'invalid' as any }))

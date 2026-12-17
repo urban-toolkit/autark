@@ -41,7 +41,6 @@ import {
     TriangulatorPoints,
     PolylineBuilder,
     TriangulatorPolygons,
-    TriangulatorPolylines,
     TriangulatorBuildings,
     TriangulatorRaster,
     heightfieldFromRaster,
@@ -54,7 +53,7 @@ import {
     valueAtPath,
     LayerType,
     ResolvedDomain,
-    mapGeometryTypeToLayerType,
+    resolveRenderLayerType,
 } from '@urban-toolkit/autk-core';
 
 import type { ColorRGB, ElevationValidationStats, LonLat } from '@urban-toolkit/autk-core';
@@ -674,7 +673,7 @@ export class AutkMap {
                             geometry: { type: 'Polygon', coordinates: [projected] },
                         }],
                     };
-                    const mesh = TriangulatorPolygons.buildMesh(polygonGeoJson, origin);
+                    const mesh = TriangulatorPolygons.buildMesh(polygonGeoJson, origin, 'polygons', true);
                     if (mesh[0].length > 0 && mesh[1].length > 0) {
                         const fillLayer = new Triangles2DLayer(
                             { id: `__autk_selection_fill_${regionIndex}`, typeLayer: 'polygons' },
@@ -688,6 +687,7 @@ export class AutkMap {
                                 isSkip: false,
                             },
                             {
+                                packed: true,
                                 geometry: mesh[0],
                                 components: mesh[1],
                                 border: [],
@@ -707,7 +707,7 @@ export class AutkMap {
                             geometry: { type: 'LineString', coordinates: projected },
                         }],
                     };
-                    const lines = PolylineBuilder.build(lineGeoJson, origin);
+                    const lines = PolylineBuilder.build(lineGeoJson, origin, 'polylines', 'polylines', true);
                     if (lines.geometry.length > 0 && lines.components.length > 0) {
                         const outlineLayer = new PolylineLayer(
                             { id: `__autk_selection_outline_${regionIndex}`, typeLayer: 'polylines' },
@@ -721,6 +721,7 @@ export class AutkMap {
                                 isSkip: false,
                             },
                             {
+                                packed: true,
                                 geometry: lines.geometry,
                                 components: lines.components,
                                 polylineAttributes: lines.attributes,
@@ -885,16 +886,12 @@ export class AutkMap {
      * @throws If the layer type cannot be inferred or is invalid, the layer id already exists, reprojection or coordinates are invalid, geometry construction fails, or initial thematic/raster loading fails.
      */
     loadCollection(id: string, { collection, sourceCrs, type = null, property, loadConfig }: LoadCollectionParams): void {
-        const sType = type ?? this.inferCollectionLayerType(collection, id);
+        const sType = type === 'tiles' || type === 'raster' ? type : resolveRenderLayerType(collection, id, 'map', type);
         if (sType === 'raster' && typeof property !== 'string' && !isRgbBands(property)) {
             throw new Error(`Layer "${id}": a band path string, or three band paths for RGB, is required for raster layers.`);
         }
         if (sType === 'tiles') {
             throw new Error(`Layer "${id}": tile layers are loaded with loadTiles(), not loadCollection().`);
-        }
-        const validTypes = new Set(['surface', 'water', 'parks', 'polygons', 'roads', 'polylines', 'points', 'buildings', 'raster']);
-        if (!validTypes.has(sType)) {
-            throw new Error(`Collection of layer ${id} has an unknown layer type: ${sType}.`);
         }
         const index = sType === 'raster' ? undefined : new FeatureIndex(collection);
         if (sourceCrs !== undefined) {
@@ -2264,53 +2261,6 @@ export class AutkMap {
     }
 
     /**
-     * Infers a layer type from a homogeneous collection of vector geometries.
-     *
-     * Throws when the collection is empty, contains only null geometries,
-     * or mixes multiple geometry families that require an explicit layer type.
-     *
-     * @param collection Source feature collection to inspect.
-     * @param layerId Layer identifier used in diagnostics.
-     * @returns Inferred layer family.
-     * @throws If the collection is empty, geometry-less, or mixes multiple geometry families.
-     */
-    private inferCollectionLayerType(collection: FeatureCollection<Geometry | null>, layerId: string): LayerType {
-        const families = new Set<Extract<LayerType, 'points' | 'polygons' | 'polylines'>>();
-        const visitGeometry = (geometry: Geometry | null, featureIndex: number): void => {
-            if (!geometry) {
-                console.warn(`Layer "${layerId}": feature ${featureIndex} has null geometry and will be ignored during type inference.`);
-                return;
-            }
-
-            if (geometry.type === 'GeometryCollection') {
-                for (const child of geometry.geometries) {
-                    visitGeometry(child, featureIndex);
-                }
-                return;
-            }
-
-            families.add(mapGeometryTypeToLayerType(geometry.type));
-        };
-
-        for (let index = 0; index < collection.features.length; index++) {
-            const feature = collection.features[index];
-            visitGeometry(feature.geometry, index);
-            if (families.size > 1) {
-                throw new Error(
-                    `Layer "${layerId}": cannot infer layer type from mixed geometry families. Pass an explicit type or split the collection.`
-                );
-            }
-        }
-
-        const [family] = families;
-        if (family) {
-            return family;
-        }
-
-        throw new Error(`Layer "${layerId}": cannot infer layer type from an empty or geometry-less collection.`);
-    }
-
-    /**
      * Executes one render frame, including normal and picking passes.
      *
      * @returns Nothing. Rendering commands are recorded and submitted to the GPU.
@@ -2393,8 +2343,8 @@ export class AutkMap {
             isSkip: false,
         };
 
-        const layerMesh = TriangulatorPolygons.buildMesh(geojson, this.layerManager.origin);
-        if (layerMesh[0].length === 0 || layerMesh[1].length === 0) {
+        const layerMesh = TriangulatorPolygons.buildMesh(geojson, this.layerManager.origin, layerName, true);
+        if (!layerMesh[0].some(chunk => (chunk.indices?.length ?? 0) >= 3) || layerMesh[1].length === 0) {
             throw new Error(
                 `Layer "${layerName}" was not created: its ${geojson.features.length} feature(s) gave an empty ${typeLayer} mesh. ` +
                 'Check that the collection has features with polygon or line geometry. A table loaded after the first one ' +
@@ -2404,7 +2354,7 @@ export class AutkMap {
 
         let layerBorder: [LayerData['border'], LayerData['borderComponents']];
         if (typeLayer === 'polygons') {
-            layerBorder = TriangulatorPolygons.buildBorder(geojson, this.layerManager.origin);
+            layerBorder = TriangulatorPolygons.buildBorder(geojson, this.layerManager.origin, true);
             if (!layerBorder[0] || !layerBorder[1] || layerBorder[0].length === 0 || layerBorder[1].length === 0) {
                 throw new Error(`Layer "${layerName}" was not created: its ${geojson.features.length} feature(s) gave an empty border mesh.`);
             }
@@ -2413,6 +2363,7 @@ export class AutkMap {
         }
 
         const layerData = {
+            packed: true,
             geometry: layerMesh[0],
             components: layerMesh[1],
             border: layerBorder[0],
@@ -2446,7 +2397,7 @@ export class AutkMap {
      * @param property Optional value extractor used to initialize thematic data.
      * @returns Nothing. The layer is created when valid centerline data is available.
       */
-    private createPolylinesLayer(layerName: string, geojson: FeatureCollection, typeLayer: LayerType, property?: string) {
+    private createPolylinesLayer(layerName: string, geojson: FeatureCollection, typeLayer: 'roads' | 'polylines', property?: string) {
         const layerInfo: LayerInfo = {
             id: `${layerName}`,
             typeLayer: typeLayer,
@@ -2460,19 +2411,18 @@ export class AutkMap {
             isSkip: false,
         };
 
-        const lines = PolylineBuilder.build(geojson, this.layerManager.origin);
+        const lines = PolylineBuilder.build(geojson, this.layerManager.origin, layerName, typeLayer, true);
         if (lines.geometry.length === 0 || lines.components.length === 0) {
             throw new Error(`Layer "${layerName}" was not created: its ${geojson.features.length} feature(s) gave an empty ${typeLayer} mesh.`);
         }
         if (typeLayer === 'roads') {
-            layerRenderInfo.polylinesWidthByComponent = new Float32Array(lines.components.map(component =>
-                TriangulatorPolylines.resolveRoadHalfWidth(geojson.features[component.featureIndex]) * 2,
-            ));
+            layerRenderInfo.polylinesWidthByComponent = lines.widths;
         } else {
             layerRenderInfo.polylinesWidth = DEFAULT_LINE_WIDTH;
         }
 
         const layerData = {
+            packed: true,
             geometry: lines.geometry,
             components: lines.components,
             polylineAttributes: lines.attributes,
@@ -2519,7 +2469,7 @@ export class AutkMap {
             isSkip: false,
         };
 
-        const pointInstances = TriangulatorPoints.buildInstances(geojson, this.layerManager.origin);
+        const pointInstances = TriangulatorPoints.buildInstances(geojson, this.layerManager.origin, layerName);
         if (pointInstances.instances.length === 0 || pointInstances.components.length === 0) {
             throw new Error(`Layer "${layerName}" was not created: its ${geojson.features.length} feature(s) gave an empty points layer.`);
         }
@@ -2571,15 +2521,16 @@ export class AutkMap {
             isSkip: false,
         };
 
-        const layerMesh = TriangulatorBuildings.buildMesh(geojson, this.layerManager.origin, buildingsZeroHeight);
-        if (layerMesh[0].length === 0 || layerMesh[1].length === 0) {
+        const layerMesh = TriangulatorBuildings.buildPackedMesh(geojson, this.layerManager.origin, buildingsZeroHeight, layerName);
+        if (layerMesh.geometry.indices.length < 3 || layerMesh.components.length === 0) {
             throw new Error(`Layer "${layerName}" was not created: its ${geojson.features.length} feature(s) gave an empty buildings mesh.`);
         }
 
         const layerData = {
-            geometry: layerMesh[0],
-            components: layerMesh[1],
-            thematic: layerMesh[1].map(() => {
+            geometry: [layerMesh.geometry],
+            packed: true,
+            components: layerMesh.components,
+            thematic: layerMesh.components.map(() => {
                 return {
                     value: 0,
                     valid: 1,

@@ -10,7 +10,7 @@ export const FIND_INVALID_BUILDING_GEOMETRY_QUERY = (fileName: string) => `
   SELECT feature->>'id' AS id
   FROM read_json(${quoteSqlLiteral(fileName)}, columns = {type: 'VARCHAR', features: 'JSON[]'}, maximum_object_size=${GEOJSON_MAXIMUM_OBJECT_SIZE}),
     UNNEST(features) AS t(feature)
-  WHERE NOT ST_IsValid(ST_GeomFromGeoJSON(feature->'geometry'))
+  WHERE NOT ST_IsValid(ST_GeomFromGeoJSON(feature->>'geometry'))
   LIMIT 1;
 `;
 
@@ -61,7 +61,7 @@ export const LOAD_LAYER_FROM_FEATURE_COLLECTION_QUERY = (
   const qualifiedOutputTableName = qualifySqlTable(workspace, outputTableName);
 
   const geometryTransform = `ST_Transform(
-    ST_GeomFromGeoJSON(feature->'geometry'),
+    ST_GeomFromGeoJSON(feature->>'geometry'),
     ${quoteSqlLiteral(sourceCrs)},
     ${quoteSqlLiteral(targetCrs)},
     always_xy := true
@@ -86,7 +86,7 @@ export const LOAD_LAYER_FROM_FEATURE_COLLECTION_QUERY = (
       SELECT UNNEST(features) AS feature
       FROM ${qualifiedFeatureCollectionTableName}
     )
-    ${boundingBox ? `WHERE ST_Intersects(${geometryTransform}, ${sqlEnvelope(boundingBox)})` : ''};
+    ${boundingBox ? `WHERE (feature->>'geometry') IS NULL OR ST_Intersects(${geometryTransform}, ${sqlEnvelope(boundingBox)})` : ''};
 
     DROP TABLE ${qualifiedFeatureCollectionTableName};
 

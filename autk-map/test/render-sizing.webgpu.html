@@ -84,7 +84,7 @@ window.renderSizingResult = (async () => {
         }
 
         // Execute the same expansion function numerically on the GPU, not a CPU approximation.
-        const expansion = await fetch('../src/shaders/polyline-expansion.wgsl').then(response => response.text());
+        const { polylineExpansionWGSL: expansion } = await import('../../autk-core/dist/autk-core.js');
         const module = device.createShaderModule({ code: `${expansion}
             @group(0) @binding(0) var<storage, read_write> result: array<vec2f>;
             @compute @workgroup_size(1) fn main() {

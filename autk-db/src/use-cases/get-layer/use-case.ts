@@ -1,10 +1,10 @@
 import { allocateFeatureId, ensureAutkIds, reserveAutkIds, type AutkId } from '@urban-toolkit/autk-core';
 import { AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
-import { FeatureCollection } from 'geojson';
+import type { FeatureCollection, Geometry } from 'geojson';
 
 import { GET_LAYER_AS_GEOJSON_QUERY, GET_LAYER_OSM_ELEMENTS_QUERY } from './queries';
 import type { GetLayerOptions } from './interfaces';
-import { Table } from '../../interfaces';
+import type { ExportableTable, Table } from '../../interfaces';
 import type { LayerType } from '@urban-toolkit/autk-core';
 import { AUTK_ID_COLUMN, DEFAULT_WORKSPACE_NAME, OSM_ELEMENT_METADATA_COLUMN } from '../../consts';
 import { quoteSqlIdentifier } from '../../utils';
@@ -77,7 +77,7 @@ export class GetLayerUseCase {
    * @returns A GeoJSON FeatureCollection representing the layer data.
    * @throws If the DuckDB query fails or the response cannot be parsed as GeoJSON.
    */
-  async exec(table: Table & { type: LayerType }, workspace: string = DEFAULT_WORKSPACE_NAME, options: GetLayerOptions = {}): Promise<FeatureCollection> {
+  async exec(table: ExportableTable, workspace: string = DEFAULT_WORKSPACE_NAME, options: GetLayerOptions = {}): Promise<FeatureCollection<Geometry | null>> {
     let osmElements = Boolean(options.osmElements && table.source === 'osm' && table.type !== 'surface' && table.type !== 'raster'
       && table.columns.some(column => column.name === OSM_ELEMENT_METADATA_COLUMN && column.type === 'JSON')
       && (table.type !== 'buildings' || table.columns.some(column => column.name === 'building_id')));
@@ -91,7 +91,7 @@ export class GetLayerUseCase {
 
     const raw: string = response.toArray()[0]?.geojson ?? '{"type":"FeatureCollection","features":[]}';
     // Source tags are strings: do not rewrite a legitimate tag containing "NaN".
-    const featureCollection = JSON.parse(osmElements ? raw : raw.replace(/\bNaN\b/g, 'null')) as FeatureCollection & { __autk_layer?: LayerType };
+    const featureCollection = JSON.parse(osmElements ? raw : raw.replace(/\bNaN\b/g, 'null')) as FeatureCollection<Geometry | null> & { __autk_layer?: LayerType };
 
     featureCollection.__autk_layer = table.type;
     if (osmElements) {

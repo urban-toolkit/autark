@@ -1,5 +1,4 @@
-import { Table } from '../../interfaces';
-import type { LayerType } from '@urban-toolkit/autk-core';
+import type { ExportableTable } from '../../interfaces';
 import { AUTK_ID_COLUMN, OSM_ELEMENT_METADATA_COLUMN } from '../../consts';
 import { quoteSqlIdentifier } from '../../utils';
 
@@ -7,7 +6,7 @@ import { quoteSqlIdentifier } from '../../utils';
  * Exports one GeoJSON feature per stored row, including multipart buildings.
  * Raster layers remain a single feature with raster metadata.
  */
-export const GET_LAYER_AS_GEOJSON_QUERY = (layerTable: Table & { type: LayerType }, workspace: string) => {
+export const GET_LAYER_AS_GEOJSON_QUERY = (layerTable: ExportableTable, workspace: string) => {
   const qualifiedTableName = `${quoteSqlIdentifier(workspace)}.${quoteSqlIdentifier(layerTable.name)}`;
   const propertiesExpression = buildPropertiesExpression(layerTable);
   const idColumn = layerTable.columns?.find(c => c.name === 'geojson_id')
@@ -48,12 +47,13 @@ export const GET_LAYER_AS_GEOJSON_QUERY = (layerTable: Table & { type: LayerType
         'properties', ${propertiesExpression}
       ) AS feature
       FROM ${qualifiedTableName}
+      ${layerTable.source === 'geojson' && layerTable.columns.some(c => c.name === 'id') ? 'ORDER BY id' : ''}
     ) sub;
   `;
 };
 
 /** Exports preserved OSM source records against their current, normalized component geometries. */
-export const GET_LAYER_OSM_ELEMENTS_QUERY = (table: Table & { type: LayerType }, workspace: string) => {
+export const GET_LAYER_OSM_ELEMENTS_QUERY = (table: ExportableTable, workspace: string) => {
   const qualifiedTable = `${quoteSqlIdentifier(workspace)}.${quoteSqlIdentifier(table.name)}`;
   const buildings = table.type === 'buildings';
   const geometry = buildings
@@ -77,7 +77,7 @@ export const GET_LAYER_OSM_ELEMENTS_QUERY = (table: Table & { type: LayerType },
 };
 
 /** Uses stored feature attributes, or constructs attributes for column-based tables. */
-function buildPropertiesExpression(layerTable: Table & { type: LayerType }): string {
+function buildPropertiesExpression(layerTable: ExportableTable): string {
   if (layerTable.columns.some(column => column.name === 'properties')) {
     return `COALESCE(CAST(properties AS JSON), '{}'::JSON)`;
   }

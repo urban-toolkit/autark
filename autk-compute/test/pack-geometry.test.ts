@@ -35,3 +35,12 @@ it.each(cases)('packs %s without losing boundaries', (_name, geometry, nodes, po
         ([x, y, z]) => [x, y, z ?? 0, z === undefined ? 2 : 3],
     )) : new Float32Array(4));
 });
+
+it('rejects an unknown nested geometry before creating an invalid root offset', () => {
+    expect(() => packGeometry([
+        { type: 'Feature', geometry: null, properties: {} },
+        { type: 'Feature', geometry: { type: 'GeometryCollection', geometries: [
+            { type: 'Unknown' } as unknown as Geometry,
+        ] }, properties: {} },
+    ])).toThrow(/feature 1.*Unknown/);
+});

@@ -60,12 +60,6 @@ export class PipelineTriangleRaster extends Pipeline {
     /** Bind group layout for raster texture sampling resources. */
     protected _rasterBindGroupLayout!: GPUBindGroupLayout;
 
-    /** Reused CPU-side upload buffer for vertex positions. */
-    private _positionData: Float32Array<ArrayBuffer> | null = null;
-    /** Reused CPU-side upload buffer for texture coordinates. */
-    private _texCoordData: Float32Array<ArrayBuffer> | null = null;
-    /** Reused CPU-side upload buffer for triangle indices. */
-    private _indicesData: Uint32Array<ArrayBuffer> | null = null;
     /** Reused CPU-side upload payload for RGBA raster texture data. */
     private _rasterTextureData: Uint8Array<ArrayBuffer> | null = null;
 
@@ -192,13 +186,9 @@ export class PipelineTriangleRaster extends Pipeline {
      * @returns Nothing. The GPU geometry buffers are overwritten in place.
      */
     override updateVertexBuffers(mesh: RasterLayer): void {
-        this._positionData = this._syncFloatData(this._positionData, mesh.position);
-        this._texCoordData = this._syncFloatData(this._texCoordData, mesh.texCoord);
-        this._indicesData = this._syncUintData(this._indicesData, mesh.indices);
-
-        this._renderer.device.queue.writeBuffer(this._positionBuffer, 0, this._positionData);
-        this._renderer.device.queue.writeBuffer(this._texCoordBuffer, 0, this._texCoordData);
-        this._renderer.device.queue.writeBuffer(this._indicesBuffer, 0, this._indicesData);
+        this.uploadView(this._positionBuffer, mesh.position);
+        this.uploadView(this._texCoordBuffer, mesh.texCoord);
+        this.uploadView(this._indicesBuffer, mesh.indices);
     }
 
     /**

@@ -172,8 +172,18 @@ describe('shader-expanded polyline GPU boundary', () => {
 
         layer.makeLayerDataDirty();
         draw();
-        expect(uploads.filter(upload => upload.label === 'Polyline centers')).toHaveLength(2);
+        expect(uploads.filter(upload => upload.label === 'Polyline centers')).toHaveLength(1);
         expect(state()).toHaveLength(2);
+    });
+
+    it('allocates and releases geometry once across both layer passes', () => {
+        const { layer, renderer, device } = fixture();
+        layer.createPipeline(renderer);
+        for (const label of ['Polyline centers', 'Polyline adjacency', 'Polyline topology']) {
+            expect(device.createBuffer.mock.calls.filter(([descriptor]) => descriptor.label === label)).toHaveLength(1);
+        }
+        layer.destroy();
+        for (const result of device.createBuffer.mock.results) expect(result.value.destroy).toHaveBeenCalledOnce();
     });
 
     it('draws centerline topology and releases all owned buffers', () => {

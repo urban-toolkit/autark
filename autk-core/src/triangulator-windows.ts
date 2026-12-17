@@ -5,13 +5,11 @@
 import { Feature, FeatureCollection, GeoJsonProperties, Geometry, Point } from 'geojson';
 import { LayerComponent, LayerGeometry } from './types-mesh';
 import { computeRingArea, normalizeRing } from './utils-geometry';
-import { getBuildingParts } from './building-feature';
+import { buildingPolygons, resolveBuildingParts } from './building-feature';
 import { allocateFeatureId, FeatureIndex, type AutkId } from './feature-identity';
 import { flatRoof } from './triangulator-roofs';
 
 const BUILDING_WINDOW_TARGET_SPACING = 6;
-const DEFAULT_BUILDING_HEIGHT = 20;
-const DEFAULT_FLOOR_HEIGHT = 3.4;
 
 /** Metadata for one facade window, associated with its original building component. */
 export interface BuildingWindowLayoutEntry {
@@ -44,7 +42,7 @@ export class TriangulatorBuildingWithWindows {
      * Triangulates flat roofs (including holes) and facade windows on original parts.
      * @throws If building geometry or part metadata is ambiguous or unsupported.
      */
-    static buildMesh(geojson: FeatureCollection, origin: number[], floors: number): [LayerGeometry[], LayerComponent[]] {
+    static buildMesh(geojson: FeatureCollection<Geometry | null>, origin: number[], floors: number): [LayerGeometry[], LayerComponent[]] {
         const geometry: LayerGeometry[] = [];
         const components: LayerComponent[] = [];
         for (let featureIndex = 0; featureIndex < geojson.features.length; featureIndex++) {
@@ -80,7 +78,7 @@ export class TriangulatorBuildingWithWindows {
      * IDs include component/ring indices, avoiding collisions between parts.
      * @throws If building geometry or part metadata is ambiguous or unsupported.
      */
-    static buildWindowLayout(source: FeatureCollection, floors: number): BuildingWindowLayoutResult {
+    static buildWindowLayout(source: FeatureCollection<Geometry | null>, floors: number): BuildingWindowLayoutResult {
         if (!Number.isFinite(floors)) throw new Error('Window floors must be finite');
         const safeFloors = Math.max(1, Math.floor(floors));
         const parents = new FeatureIndex(source);
@@ -127,23 +125,14 @@ export class TriangulatorBuildingWithWindows {
         return { collection: { type: 'FeatureCollection', features }, windows };
     }
 
-    /** Returns the maximum effective part height, with the existing missing-height fallback. */
+    /** Maximum valid wall top in meters, or zero when there are no walls. */
     static resolveHeight(feature: Feature<Geometry | null, GeoJsonProperties>): number {
-        const heights = getBuildingParts(feature).map(part => {
-            const props = part.properties;
-            const rawHeight = props.height ?? props['building:height'];
-            if (rawHeight !== undefined) {
-                const height = Number.parseFloat(String(rawHeight));
-                return Number.isFinite(height) ? Math.max(0, height) : DEFAULT_BUILDING_HEIGHT;
-            }
-            const levels = Number.parseFloat(String(props.levels ?? props['building:levels'] ?? ''));
-            return Number.isFinite(levels) ? Math.max(0, levels * DEFAULT_FLOOR_HEIGHT) : DEFAULT_BUILDING_HEIGHT;
-        });
-        return heights.length ? Math.max(...heights) : DEFAULT_BUILDING_HEIGHT;
+        return resolveBuildingParts(feature).reduce((top, { wall }) =>
+            wall.status === 'valid' ? Math.max(top, wall.topMeters) : top, 0);
     }
 
     /** Resolves polygon/ring components and effective heights without constructing new footprints. */
-    private static footprints(feature: Feature): Array<{
+    private static footprints(feature: Feature<Geometry | null>): Array<{
         rings: number[][][];
         geometryIndex: number;
         polygonIndex: number;
@@ -151,18 +140,10 @@ export class TriangulatorBuildingWithWindows {
         base: number;
     }> {
         const result: Array<{ rings: number[][][]; geometryIndex: number; polygonIndex: number; height: number; base: number }> = [];
-        for (const part of getBuildingParts(feature)) {
-            const geometry = part.geometry;
-            const polygons = geometry.type === 'Polygon' ? [geometry.coordinates]
-                : geometry.type === 'MultiPolygon' ? geometry.coordinates
-                : geometry.type === 'LineString' ? [[geometry.coordinates]]
-                : geometry.type === 'MultiLineString' ? geometry.coordinates.map(ring => [ring]) : [];
-            const height = this.resolveHeight({ type: 'Feature', geometry, properties: part.properties });
-            const props = part.properties;
-            const base = Math.max(0, props.min_height !== undefined ? Number.parseFloat(String(props.min_height)) || 0
-                : (Number.parseFloat(String(props.min_level ?? props['building:min_level'] ?? '0')) || 0) * DEFAULT_FLOOR_HEIGHT);
-            if (height <= base) continue;
-            polygons.forEach((rings, polygonIndex) => {
+        for (const part of resolveBuildingParts(feature)) {
+            if (part.wall.status !== 'valid') continue;
+            const { topMeters: height, baseMeters: base } = part.wall;
+            buildingPolygons(part.geometry).forEach((rings, polygonIndex) => {
                 if (rings[0]?.length >= 3) result.push({ rings, geometryIndex: part.geometryIndex, polygonIndex, height, base });
             });
         }

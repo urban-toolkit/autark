@@ -4,7 +4,7 @@ import { ComputeRender } from '../src/compute-render';
 import type { LayerMeshData } from '../src/types-render';
 
 beforeEach(() => {
-    vi.stubGlobal('GPUBufferUsage', { VERTEX: 1, INDEX: 2, UNIFORM: 4, COPY_DST: 8 });
+    vi.stubGlobal('GPUBufferUsage', { VERTEX: 1, INDEX: 2, UNIFORM: 4, COPY_DST: 8, STORAGE: 16 });
 });
 afterEach(() => {
     vi.restoreAllMocks();
@@ -37,6 +37,58 @@ describe('render mesh uploads', () => {
             expect(upload.mock.calls[1][3]).toEqual(objectIndices);
         });
     }
+
+    it('expands large line layers in aligned slices and releases temporary buffers', () => {
+        const render = new ComputeRender();
+        const buffers: { destroy: ReturnType<typeof vi.fn> }[] = [];
+        vi.spyOn(render as any, 'createBuffer').mockImplementation(() => {
+            const buffer = { destroy: vi.fn() };
+            buffers.push(buffer);
+            return buffer;
+        });
+        const mesh = render['triangulateLayer']({ id: 'long', type: 'polylines', collection: {
+            type: 'FeatureCollection', features: [{ type: 'Feature', properties: {},
+                geometry: { type: 'LineString', coordinates: Array.from({ length: 515 }, (_, i) => [i, i]) } }],
+        } }, [0, 0], 0);
+        const pass = { setPipeline: vi.fn(), setBindGroup: vi.fn(), dispatchWorkgroups: vi.fn(), end: vi.fn() };
+        const group = vi.fn();
+        const device = {
+            limits: { minStorageBufferOffsetAlignment: 256, maxStorageBufferBindingSize: 256 * 60,
+                maxComputeWorkgroupsPerDimension: 65535, maxBufferSize: 100000 },
+            createComputePipeline: () => ({ getBindGroupLayout: vi.fn() }),
+            createShaderModule: vi.fn(), createBindGroup: group,
+            createCommandEncoder: () => ({ beginComputePass: () => pass, finish: vi.fn() }),
+            queue: { submit: vi.fn() },
+        } as unknown as GPUDevice;
+        const created: GPUBuffer[] = [];
+        const draws = render['uploadMergedLayerToGpu'](device, mesh, 0, created);
+        expect(draws).toHaveLength(1);
+        expect(pass.dispatchWorkgroups.mock.calls).toEqual([[4], [4], [1]]);
+        expect(group.mock.calls[2][0].entries[2].resource).toMatchObject({ offset: 512 * 60, size: 3 * 60 });
+        expect(buffers[1].destroy).toHaveBeenCalledOnce();
+        expect(buffers[2].destroy).toHaveBeenCalledOnce();
+        expect(created).toEqual([buffers[0], buffers[3], buffers[4]]);
+    });
+
+    it('uploads one packed building mesh and preserves ranges across missing heights', () => {
+        const render = new ComputeRender();
+        const upload = vi.spyOn(render as any, 'createBuffer').mockImplementation(() => ({}));
+        const mesh = render['triangulateLayer']({ id: 'blocks', type: 'buildings', collection: {
+            type: 'FeatureCollection', features: [10, undefined, 15].map((height, i) => ({
+                type: 'Feature', properties: { height }, geometry: { type: 'Polygon',
+                    coordinates: [[[i, 0], [i + 1, 0], [i + 1, 1], [i, 1], [i, 0]]] },
+            })),
+        } }, [0, 0], 0);
+        const meta = [0, 1, 2].map(objectIndex => ({ layerTypeIndex: 0, objectIndex }));
+        const encode = vi.spyOn(render as any, 'encodeIds');
+        const draws = render['uploadLayerToGpu']({} as GPUDevice, mesh, meta, []);
+        expect(upload.mock.calls[0][3]).toBe(mesh.geometries[0].position);
+        expect(upload.mock.calls[1][3]).toBe(mesh.geometries[0].indices);
+        expect(draws[0].vBuf).toBe(draws[1].vBuf);
+        expect(draws[0].iBuf).toBe(draws[1].iBuf);
+        expect(draws.map(d => [d.firstIndex, d.indexCount])).toEqual([[0, 30], [30, 30]]);
+        expect(encode.mock.calls.map(call => call[1])).toEqual([0, 2]);
+    });
 
     it('preserves building XYZ positions and rebases indices by three coordinates per vertex', () => {
         const render = new ComputeRender();

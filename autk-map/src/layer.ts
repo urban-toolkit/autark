@@ -54,6 +54,7 @@ export abstract class Layer {
         this._layerInfo = layerInfo;
         this._layerRenderInfo = { ...layerRenderInfo };
         delete this._layerRenderInfo.pointSize;
+        delete this._layerRenderInfo.buildingHeightScale;
         delete this._layerRenderInfo.polylinesWidth;
         if (layerInfo.typeLayer === 'points') { this._layerRenderInfo.pointSize = DEFAULT_POINT_SIZE; }
         if (layerInfo.typeLayer === 'polylines') { this._layerRenderInfo.polylinesWidth = DEFAULT_LINE_WIDTH; }
@@ -121,7 +122,7 @@ export abstract class Layer {
         const nextInfo: Partial<LayerRenderInfo> = { ...info };
         if (!this.supportsColorMap) nextInfo.isColorMap = false;
 
-        for (const key of ['pointSize', 'polylinesWidth'] as const) {
+        for (const key of ['pointSize', 'polylinesWidth', 'buildingHeightScale'] as const) {
             if (!(key in nextInfo)) { continue; }
             const value = nextInfo[key];
             if (typeof value !== 'number' || !Number.isFinite(Math.fround(value)) || Math.fround(value) <= 0) {
@@ -146,11 +147,13 @@ export abstract class Layer {
         this._layerRenderInfo = updated;
         if (previous.isSkip !== updated.isSkip || previous.isClick !== updated.isClick
             || previous.isHover !== updated.isHover || previous.pointSize !== updated.pointSize
+            || previous.buildingHeightScale !== updated.buildingHeightScale
             || previous.polylinesWidth !== updated.polylinesWidth
             || previous.polylinesWidthByComponent !== updated.polylinesWidthByComponent) {
             this.invalidatePicking();
         }
-        this.makeLayerRenderInfoDirty();
+        if (Object.keys(nextInfo).every(key => key === 'buildingHeightScale')) this.notifyChange();
+        else this.makeLayerRenderInfoDirty();
     }
 
     /**

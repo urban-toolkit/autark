@@ -33,19 +33,19 @@ import { PipelineTriangleBorder } from './pipeline-triangle-border';
  */
 export class Triangles2DLayer extends VectorLayer {
     /** Packed 2D border vertex positions. */
-    protected _borderPosition: Float32Array = new Float32Array(0);
+    declare protected _borderPosition: Float32Array;
 
     /** Packed border index buffer. */
-    protected _borderIndices: Uint32Array = new Uint32Array(0);
+    declare protected _borderIndices: Uint32Array;
 
     /** Cumulative border component ranges aligned with rendered features. */
-    protected _borderComponents: LayerBorderComponent[] = [];
+    declare protected _borderComponents: LayerBorderComponent[];
 
     /**
      * Per-border-vertex skip flags: `1` for the vertices of the borders of skipped features. Border vertices are
      * laid out differently from the fill's, so the fill's flags cannot be used for them.
      */
-    protected _borderSkippedVertices: Float32Array = new Float32Array(0);
+    declare protected _borderSkippedVertices: Float32Array;
 
     private borderInteraction = new Float32Array(0);
 
@@ -55,10 +55,6 @@ export class Triangles2DLayer extends VectorLayer {
     /**
      * Creates a 2D triangles layer.
      *
-     * Border geometry is reloaded after the base `VectorLayer` constructor runs
-     * because field initializers reset the border arrays after the polymorphic
-     * `loadLayerData` call made by the parent class.
-     *
      * @param layerInfo Static layer metadata such as id and type.
      * @param layerRenderInfo Mutable rendering configuration for visibility,
      * color mapping, opacity, and picking.
@@ -67,11 +63,6 @@ export class Triangles2DLayer extends VectorLayer {
      */
     constructor(layerInfo: LayerInfo, layerRenderInfo: LayerRenderInfo, layerData: LayerData) {
         super(layerInfo, layerRenderInfo, layerData, 2);
-        // Field initializers run after super() and overwrite data set during the
-        // polymorphic loadLayerData call inside VectorLayer.constructor.
-        // Re-load border data explicitly so it is available for createPipeline.
-        this.loadBorderGeometry(layerData.border ?? []);
-        this.loadBorderComponent(layerData.borderComponents ?? []);
     }
 
     /** Packed 2D border vertex positions. */
@@ -127,7 +118,7 @@ export class Triangles2DLayer extends VectorLayer {
     override loadLayerData(layerData: LayerData): void {
         super.loadLayerData(layerData);
 
-        this.loadBorderGeometry(layerData.border ?? []);
+        this.loadBorderGeometry(layerData.border ?? [], layerData.packed);
         this.loadBorderComponent(layerData.borderComponents ?? []);
     }
 
@@ -142,7 +133,12 @@ export class Triangles2DLayer extends VectorLayer {
      * @returns Nothing. Existing packed border position and index buffers are
      * replaced.
      */
-    loadBorderGeometry(border: LayerBorder[]): void {
+    loadBorderGeometry(border: LayerBorder[], packed = false): void {
+        if (packed && border.length === 1) {
+            this._borderPosition = border[0].position;
+            this._borderIndices = border[0].indices;
+            return;
+        }
         let totalVerts = 0;
         let totalIndices = 0;
         for (const b of border) {
@@ -219,8 +215,6 @@ export class Triangles2DLayer extends VectorLayer {
      * to its own cumulative `nPoints`.
      */
     private _syncBorderSkipped(): void {
-        // While a base-class constructor loads the first data, this class's fields do not exist yet: the constructor
-        // loads the border again once they do, and that call sets the flags up.
         const vertexCount = this._borderPosition.length / 2;
         if (!this._borderSkippedVertices || this._borderSkippedVertices.length !== vertexCount) {
             this._borderSkippedVertices = new Float32Array(vertexCount);

@@ -15,7 +15,7 @@ fn main(
     @location(2) objectId: vec3<f32>,
 ) -> VSOut {
     var vsOut: VSOut;
-    let worldPosition = inCenter + inLocal * pointSize;
+    let worldPosition = expandPoint(inCenter, inLocal, pointSize);
     vsOut.position = projection * modelView * vec4f(worldPosition.x, worldPosition.y, 0.0, 1.0);
     vsOut.color = objectId;
     vsOut.local = inLocal;

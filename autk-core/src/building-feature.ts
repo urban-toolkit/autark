@@ -1,4 +1,12 @@
 import type { Feature, Geometry, GeometryCollection } from 'geojson';
+import { acceptsGeometry } from './utils-layer';
+
+/** An independent point or null row has no footprint. Indexed parts must still validate. */
+export function isBuildingCandidate(feature: Feature<Geometry | null>): boolean {
+    const parts = feature.properties?.parts;
+    if (parts != null && (!Array.isArray(parts) || parts.length)) return true;
+    return !!feature.geometry && acceptsGeometry('buildings', feature.geometry);
+}
 
 /** Attributes of one building part; coordinates exist only in the feature geometry. */
 export interface BuildingPartProperties {
@@ -77,4 +85,49 @@ export function getBuildingParts(feature: Feature<Geometry | null>): Array<{
         }
         return { geometry, geometryIndex, properties };
     });
+}
+
+/** Effective wall elevations before roof generation or visualization fallbacks. */
+export type BuildingWall =
+    | { status: 'valid'; baseMeters: number; topMeters: number; topTag: string; baseTag: string | null }
+    | { status: 'missing' | 'invalid'; reason: string };
+
+const FLOOR_METERS = 3.4;
+
+function tagMeters(properties: Record<string, unknown>, key: string): number {
+    const value = Number.parseFloat(String(properties[key]));
+    return key.includes('level') ? value * FLOOR_METERS : value;
+}
+
+/** Resolve inherited part attributes, retaining invalid and untagged parts for diagnostics. */
+export function resolveBuildingParts(feature: Feature<Geometry | null>) {
+    if (!isBuildingCandidate(feature)) return [];
+    return getBuildingParts(feature).map(part => {
+        const { properties } = part;
+        const topTag = ['height', 'building:height', 'levels', 'building:levels'].find(key => key in properties);
+        const baseTag = ['min_height', 'min_level', 'building:min_level'].find(key =>
+            key in properties && !(key === 'min_level' && tagMeters(properties, key) < 0)) ?? null;
+        const baseMeters = baseTag ? tagMeters(properties, baseTag) : 0;
+        const topMeters = topTag ? tagMeters(properties, topTag) : NaN;
+        let wall: BuildingWall;
+        if (!Number.isFinite(baseMeters)) wall = { status: 'invalid', reason: 'Invalid wall base' };
+        else if (!topTag) wall = { status: 'missing', reason: 'No height or levels tag' };
+        else if (!Number.isFinite(topMeters) || topMeters <= baseMeters) {
+            wall = { status: 'invalid', reason: 'Wall top must be finite and above the base' };
+        } else {
+            wall = { status: 'valid', baseMeters, topMeters, topTag, baseTag };
+        }
+        return { ...part, baseMeters, wall };
+    });
+}
+
+/** Retain original polygon offsets for multipart buildings and ring-based footprints. */
+export function buildingPolygons(geometry: Geometry) {
+    switch (geometry.type) {
+        case 'Polygon': return [geometry.coordinates];
+        case 'MultiPolygon': return geometry.coordinates;
+        case 'LineString': return [[geometry.coordinates]];
+        case 'MultiLineString': return geometry.coordinates.map(ring => [ring]);
+        default: throw new Error(`Unsupported building geometry: ${geometry.type}`);
+    }
 }

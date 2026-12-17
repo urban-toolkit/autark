@@ -25,7 +25,7 @@ import type { MapPickGesture } from './types-events';
 export const DEFAULT_POINT_SIZE = 64;
 
 /** Default full width of generic polylines in local planar units. */
-export const DEFAULT_LINE_WIDTH = 12;
+export { DEFAULT_LINE_WIDTH } from '@urban-toolkit/autk-core';
 
 /** Static metadata used to identify and order a layer in the map stack. */
 export interface LayerInfo {
@@ -51,6 +51,8 @@ export interface LayerRenderInfo {
     pointSize?: number;
     /** Full polyline/road width in local planar units. Defaults to DEFAULT_LINE_WIDTH (12) for polylines; overrides road category widths when set. */
     polylinesWidth?: number;
+    /** Positive model Z multiplier for buildings, including bases and roofs. Defaults to 1. */
+    buildingHeightScale?: number;
     /** Default full widths per component, used for OSM road styling when polylinesWidth is omitted. */
     polylinesWidthByComponent?: Float32Array;
     /** Optional fixed layer color used when thematic color mapping is disabled. */
@@ -87,6 +89,8 @@ export interface LayerRenderInfo {
 export interface LayerData {
     /** Geometry buffers for the layer primitives. */
     geometry: LayerGeometry[];
+    /** Transfer a single, already merged and rebased geometry buffer pair to the layer. */
+    packed?: boolean;
     /** Per-primitive component metadata aligned with `geometry`. */
     components: LayerComponent[];
     /** Optional border geometry for outlined 2D triangle layers. */
@@ -97,7 +101,7 @@ export interface LayerData {
     pointInstances?: Float32Array;
     /** Number of point instances stored in `pointInstances`. */
     pointInstanceCount?: number;
-    /** Width-independent polyline adjacency: previous XY and next XY per node (five topology vertices per node). */
+    /** Width-independent polyline adjacency: previous and next XY per node, plus four trim factors for roads. */
     polylineAttributes?: Float32Array;
     /** Raster grid width in cells, for raster layers only. */
     rasterResX?: number;

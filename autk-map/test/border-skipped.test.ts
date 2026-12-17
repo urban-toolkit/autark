@@ -76,15 +76,19 @@ describe('the border pipeline', () => {
     it('uploads the border skip flags, not the fill flags', () => {
         const writes: Float32Array[] = [];
         const pipeline = Object.create(PipelineTriangleBorder.prototype) as any;
-        pipeline._renderer = { device: { queue: { writeBuffer: (_b: unknown, _o: number, data: Float32Array) => writes.push(data) } } };
+        pipeline._renderer = { device: { queue: {
+            writeBuffer: (_b: unknown, _o: number, data: ArrayBuffer, offset: number, size: number) =>
+                writes.push(new Float32Array(data, offset, size / Float32Array.BYTES_PER_ELEMENT)),
+        } } };
         pipeline._positionBuffer = {}; pipeline._borderIndicesBuffer = {}; pipeline._skippedBuffer = {};
-        const border = new Float32Array(12).fill(1);
+        const border = new Float32Array(16).subarray(2, 14).fill(1);
         pipeline.updateVertexBuffers({
             borderPosition: new Float32Array(24), borderIndices: new Uint32Array(0),
             skippedVertices: new Float32Array(3), borderSkippedVertices: border,
             borderInteractionVertices: new Float32Array(12),
         });
-        expect(writes[writes.length - 1]).toHaveLength(12);
+        expect(writes[writes.length - 1]).toEqual(border);
+        expect(writes[writes.length - 1].buffer).toBe(border.buffer);
     });
 });
 

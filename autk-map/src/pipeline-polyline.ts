@@ -1,13 +1,12 @@
 /// <reference types="@webgpu/types" />
 
 import type { Camera } from '@urban-toolkit/autk-core';
-import { TriangulatorPolylines } from '@urban-toolkit/autk-core';
+import { TriangulatorPolylines, polylineExpansionWGSL as expansionSource } from '@urban-toolkit/autk-core';
 import { DEFAULT_LINE_WIDTH } from './types-layers';
 import { Pipeline } from './pipeline';
 import { encodePickingColor } from './picking-color';
 import type { PolylineLayer } from './layer-polyline';
 import type { Renderer } from './renderer';
-import expansionSource from './shaders/polyline-expansion.wgsl';
 import vertexSource from './shaders/polyline.vert.wgsl';
 import pickingVertexSource from './shaders/polyline-picking.vert.wgsl';
 import fragmentSource from './shaders/triangle-01.frag.wgsl';
@@ -27,13 +26,10 @@ export class PipelinePolyline extends Pipeline {
     private _indexCount = 0;
     private _widthData = new Float32Array(1);
     private _stateData: Float32Array<ArrayBuffer> | null = null;
-    private _positionData: Float32Array<ArrayBuffer> | null = null;
-    private _attributesData: Float32Array<ArrayBuffer> | null = null;
-    private _indicesData: Uint32Array<ArrayBuffer> | null = null;
     private _widthsData: Float32Array<ArrayBuffer> | null = null;
     private _defaultWidths?: Float32Array;
 
-    constructor(renderer: Renderer, private readonly picking = false) {
+    constructor(renderer: Renderer, private readonly picking = false, private readonly visible?: PipelinePolyline) {
         super(renderer);
     }
 
@@ -75,6 +71,7 @@ export class PipelinePolyline extends Pipeline {
             vertex: {
                 module: device.createShaderModule({ code: `${expansionSource}\n${this.picking ? pickingVertexSource : vertexSource}` }),
                 entryPoint: 'main',
+                constants: { nodeStride: layer.nodeStride },
                 buffers: [
                     { arrayStride: 8, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }] },
                     { arrayStride: 4, attributes: [{ shaderLocation: 4, offset: 0, format: 'float32' }] },
@@ -101,22 +98,20 @@ export class PipelinePolyline extends Pipeline {
     createVertexBuffers(layer: PolylineLayer): void {
         const device = this._renderer.device;
         const vertexCount = layer.position.length / 2;
-        this._positionBuffer = device.createBuffer({ label: 'Polyline centers', size: layer.position.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
-        this._attributesBuffer = device.createBuffer({ label: 'Polyline adjacency', size: layer.polylineAttributes.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+        this._positionBuffer = this.visible?._positionBuffer ?? device.createBuffer({ label: 'Polyline centers', size: layer.position.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+        this._attributesBuffer = this.visible?._attributesBuffer ?? device.createBuffer({ label: 'Polyline adjacency', size: layer.polylineAttributes.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
         this._widthsBuffer = device.createBuffer({ label: 'Polyline default widths', size: vertexCount * 4, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
         this._stateBuffer = device.createBuffer({ label: 'Polyline feature state', size: vertexCount * 16, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
-        this._indicesBuffer = device.createBuffer({ label: 'Polyline topology', size: layer.indices.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
+        this._indicesBuffer = this.visible?._indicesBuffer ?? device.createBuffer({ label: 'Polyline topology', size: layer.indices.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
     }
 
     updateVertexBuffers(layer: PolylineLayer): void {
-        this._positionData = this._syncFloatData(this._positionData, layer.position);
-        this._attributesData = this._syncFloatData(this._attributesData, layer.polylineAttributes);
-        this._indicesData = this._syncUintData(this._indicesData, layer.indices);
         this._indexCount = layer.indices.length;
-        const queue = this._renderer.device.queue;
-        queue.writeBuffer(this._positionBuffer, 0, this._positionData);
-        queue.writeBuffer(this._attributesBuffer, 0, this._attributesData);
-        queue.writeBuffer(this._indicesBuffer, 0, this._indicesData);
+        if (!this.visible) {
+            this.uploadView(this._positionBuffer, layer.position);
+            this.uploadView(this._attributesBuffer, layer.polylineAttributes);
+            this.uploadView(this._indicesBuffer, layer.indices);
+        }
         this.updateFeatureState(layer);
         // Geometry replacement can change component ranges even when styles stay the same.
         this._widthsData = null;
@@ -192,11 +187,11 @@ export class PipelinePolyline extends Pipeline {
     }
 
     override destroy(): void {
-        this._positionBuffer?.destroy();
-        this._attributesBuffer?.destroy();
+        if (!this.visible) this._positionBuffer?.destroy();
+        if (!this.visible) this._attributesBuffer?.destroy();
         this._widthsBuffer?.destroy();
         this._stateBuffer?.destroy();
-        this._indicesBuffer?.destroy();
+        if (!this.visible) this._indicesBuffer?.destroy();
         this._widthBuffer?.destroy();
         super.destroy();
     }

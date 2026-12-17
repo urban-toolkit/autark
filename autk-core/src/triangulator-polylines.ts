@@ -1,9 +1,52 @@
-import { FeatureCollection, Feature, LineString, MultiLineString, GeometryCollection } from 'geojson';
+import { DEFAULT_LINE_WIDTH, GeometryDiagnostics } from './utils-layer';
+import { Geometry, FeatureCollection, Feature, LineString, MultiLineString } from 'geojson';
 
 import { LayerGeometry, LayerComponent } from './types-mesh';
 
-import { offsetPolyline } from './utils-geometry';
+import { localLinePath, offsetPolyline } from './utils-geometry';
+import { lineGroups, type LinePath } from './line-paths';
 import earcut from 'earcut';
+
+function bufferPath({ points, joins, startTrim, endTrim }: LinePath, offset: number) {
+    const polygon = offsetPolyline(points, offset);
+    if (polygon.length < 4) return [];
+    const caps: number[][] = [];
+    for (const start of [true, false]) {
+        const trim = start ? startTrim : endTrim;
+        if (!trim) continue;
+        const node = start ? 0 : points.length - 1;
+        const [x, y] = points[node];
+        const [nx, ny] = points[start ? 1 : node - 1];
+        const length = Math.hypot(nx - x, ny - y);
+        const right = 2 * points.length - 1 - node;
+        for (const [side, edge] of [node, right].entries()) {
+            // Two junctions may share a short segment. Never invert its quad.
+            const fraction = Math.min(0.5, trim[side] * offset / length);
+            polygon[edge][0] += (nx - x) * fraction;
+            polygon[edge][1] += (ny - y) * fraction;
+        }
+        caps.push([x, y, node, right]);
+    }
+    // offsetPolyline closes the ring with a copy of its first vertex.
+    if (startTrim) polygon[polygon.length - 1] = polygon[0];
+    const flatCoords = polygon.flat();
+    const flatIds = earcut(flatCoords);
+    for (const [x, y, left, right] of caps) {
+        flatIds.push(flatCoords.length / 2, left, right);
+        flatCoords.push(x, y);
+    }
+    // The buffer runs forward along the left side, then back along the right.
+    for (const { start, left, direction } of joins ?? []) {
+        const node = start ? 0 : points.length - 1;
+        const edge = left ? node : 2 * points.length - 1 - node;
+        const [x, y] = points[node];
+        const center = flatCoords.length / 2;
+        flatCoords.push(x, y, x + direction[0] * offset, y + direction[1] * offset);
+        flatIds.push(center, edge, center + 1);
+    }
+    return [{ flatCoords, flatIds }];
+}
+
 
 /**
  * @module triangulator-polylines
@@ -16,7 +59,7 @@ import earcut from 'earcut';
  */
 export class TriangulatorPolylines {
     /** Default half-width, in local planar units, used when buffering source polylines. */
-    static offset: number = 5;
+    static offset: number = DEFAULT_LINE_WIDTH / 2;
 
     /** OSM road half-widths, in local planar units, keyed by normalized `highway` tag value. */
     static readonly ROAD_HALF_WIDTH_BY_HIGHWAY: Record<string, number> = {
@@ -51,49 +94,35 @@ export class TriangulatorPolylines {
      * @param geojson Source feature collection containing polyline geometries.
      * @param origin World-space origin subtracted before converting to local planar space.
      * @param resolveOffset Optional per-feature half-width resolver.
+     * @param layerId Name used in skipped geometry warnings.
+     * @param role The roads role joins open paths at shared endpoints within the layer.
      * @returns A tuple of triangulated geometry chunks and per-feature component metadata.
      * @throws Never throws. Unsupported or degenerate features are skipped.
      * @example
      * const [meshes, comps] = TriangulatorPolylines.buildMesh(lineFC, origin);
      */
     static buildMesh(
-        geojson: FeatureCollection,
+        geojson: FeatureCollection<Geometry | null>,
         origin: number[],
         resolveOffset: (feature: Feature, featureIndex: number) => number = TriangulatorPolylines.defaultOffsetResolver,
+        layerId = 'polylines',
+        role: 'polylines' | 'roads' = 'polylines',
     ): [LayerGeometry[], LayerComponent[]] {
+        const diagnostics = new GeometryDiagnostics(layerId);
         const mesh: LayerGeometry[] = [];
         const comps: LayerComponent[] = [];
 
-        const collection: Feature[] = geojson['features'];
-
-        let meshes: { flatCoords: number[], flatIds: number[] }[];
-        for (let fId = 0; fId < collection.length; fId++) {
-            const feature = collection[fId];
-            if (!feature.geometry) {
-                TriangulatorPolylines.warnSkippedFeature(fId, null);
-                continue;
-            }
-
-            const resolvedOffset = resolveOffset(feature, fId);
-            const offset = Number.isFinite(resolvedOffset) && resolvedOffset > 0
-                ? resolvedOffset
-                : TriangulatorPolylines.offset;
-
-            if (feature.geometry.type === 'LineString') {
-                meshes = TriangulatorPolylines.lineStringToPolyline(feature, origin, offset);
-            } else if (feature.geometry.type === 'MultiLineString') {
-                meshes = TriangulatorPolylines.multiLineStringToPolyline(feature, origin, offset);
-            } else if (feature.geometry.type === 'GeometryCollection') {
-                meshes = TriangulatorPolylines.geometryCollectionToPolyline(feature, origin, offset, fId);
-            } else {
-                TriangulatorPolylines.warnSkippedFeature(fId, feature.geometry.type);
-                continue;
-            }
-
+        const resolveWidth = (feature: Feature, index: number) => {
+            const width = resolveOffset(feature, index);
+            return Number.isFinite(width) && width > 0 ? width : TriangulatorPolylines.offset;
+        };
+        for (const { feature, featureIndex: fId, paths, width: offset } of lineGroups(geojson, origin, diagnostics, role, resolveWidth)) {
+            const meshes = paths.flatMap(path => bufferPath(path, offset));
             let nPoints = 0;
             let nTriangles = 0;
 
             for (const triangulation of meshes) {
+                if (!triangulation.flatIds.length) diagnostics.skip(fId, 'degenerate geometry');
                 mesh.push({ 
                     position: new Float32Array(triangulation.flatCoords), 
                     indices: new Uint32Array(triangulation.flatIds),
@@ -104,6 +133,7 @@ export class TriangulatorPolylines {
             }
             comps.push({ nPoints, nTriangles, featureIndex: fId, featureId: feature.id });
         }
+        diagnostics.report();
         return [mesh, comps];
     }
 
@@ -120,16 +150,7 @@ export class TriangulatorPolylines {
      */
     static lineStringToPolyline(feature: Feature, origin: number[], offset: number): { flatCoords: number[], flatIds: number[] }[] {
         const base = <LineString>feature.geometry;
-        const localCoords = base.coordinates.map((coord: number[]) => [coord[0] - origin[0], coord[1] - origin[1]]);
-        const polygon = offsetPolyline(localCoords, offset);
-        if (polygon.length < 4) {
-            return [];
-        }
-
-        const flatIds = earcut(polygon.flat());
-        const flatCoords = polygon.map((coord: number[]) => [coord[0], coord[1]]).flat();
-
-        return [{ flatCoords, flatIds }];
+        return bufferPath({ points: localLinePath(base.coordinates, origin) }, offset);
     }
 
     /**
@@ -146,21 +167,7 @@ export class TriangulatorPolylines {
     static multiLineStringToPolyline(feature: Feature, origin: number[], offset: number): { flatCoords: number[], flatIds: number[] }[] {
         const { coordinates } = <MultiLineString>feature.geometry;
 
-        const meshes = [];
-        for (const ls of coordinates) {
-            const localCoords = ls.map((coord: number[]) => [coord[0] - origin[0], coord[1] - origin[1]]);
-            const polygon = offsetPolyline(localCoords, offset);
-            if (polygon.length < 4) {
-                continue;
-            }
-
-            const flatIds = earcut(polygon.flat());
-            const flatCoords = polygon.map((coord: number[]) => [coord[0], coord[1]]).flat();
-
-            meshes.push({ flatCoords, flatIds });
-        }
-
-        return meshes;
+        return coordinates.flatMap(line => bufferPath({ points: localLinePath(line, origin) }, offset));
     }
 
     /**
@@ -175,17 +182,14 @@ export class TriangulatorPolylines {
      * @example
      * const meshes = TriangulatorPolylines.geometryCollectionToPolyline(feature, origin, 5, 0);
      */
-    static geometryCollectionToPolyline(feature: Feature, origin: number[], offset: number, featureIndex: number): { flatCoords: number[], flatIds: number[] }[] {
-        const { geometries } = <GeometryCollection>feature.geometry;
+    static geometryCollectionToPolyline(feature: Feature, origin: number[], offset: number, featureIndex: number, diagnostics = new GeometryDiagnostics('polylines')): { flatCoords: number[], flatIds: number[] }[] {
         const meshes = [];
-        for (const geom of geometries) {
+        for (const geom of diagnostics.leaves(feature.geometry, featureIndex, 'polylines')) {
             const syntheticFeature = { ...feature, geometry: geom } as Feature;
             if (geom.type === 'LineString') {
                 meshes.push(...TriangulatorPolylines.lineStringToPolyline(syntheticFeature, origin, offset));
             } else if (geom.type === 'MultiLineString') {
                 meshes.push(...TriangulatorPolylines.multiLineStringToPolyline(syntheticFeature, origin, offset));
-            } else {
-                TriangulatorPolylines.warnSkippedGeometryCollectionChild(featureIndex, geom.type);
             }
         }
         return meshes;
@@ -239,29 +243,4 @@ export class TriangulatorPolylines {
         return null;
     }
 
-    /**
-     * Emits a warning when a feature does not contain a supported polyline geometry.
-     *
-     * @param featureIndex Index of the skipped feature in the source collection.
-     * @param geometryType Encountered geometry type, or `null` when geometry is missing.
-     * @returns Nothing. A warning is written to the console.
-     */
-    private static warnSkippedFeature(featureIndex: number, geometryType: string | null): void {
-        console.warn(
-            `[autk-core] TriangulatorPolylines skipped feature ${featureIndex}: expected LineString or MultiLineString geometry, got ${geometryType ?? 'null'}.`
-        );
-    }
-
-    /**
-     * Emits a warning when a `GeometryCollection` child is not a supported polyline geometry.
-     *
-     * @param featureIndex Index of the parent feature in the source collection.
-     * @param geometryType Encountered unsupported child geometry type.
-     * @returns Nothing. A warning is written to the console.
-     */
-    private static warnSkippedGeometryCollectionChild(featureIndex: number, geometryType: string): void {
-        console.warn(
-            `[autk-core] TriangulatorPolylines skipped GeometryCollection child in feature ${featureIndex}: expected LineString or MultiLineString geometry, got ${geometryType}.`
-        );
-    }
 }

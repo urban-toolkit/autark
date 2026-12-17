@@ -2,6 +2,18 @@
 
 [Coordination index](../02-COORDINATION.md)
 
+## Implementation
+
+Core's `inferGeometryFamily` scans nested geometry leaves. DB keeps mixed GeoJSON available through `getTablesMetadata()` and `getLayer()`. Its `GeojsonTable.type` is now optional, so consumers should check it before rendering. `getLayersMetadata()` lists only layers with a render type. Map requires an explicit role or separate collections for mixed families. DB preserves null feature geometries. Direct rendering skips them. See the [FeatureCollection contract](FEATURE-COLLECTION-CONTRACT.md).
+
+[Regression tests](../../../autk-db/test/vector-loading.test.ts) compare projected direct input with DB output in workspace coordinates. Pass `sourceCrs` for geographic input to Map and omit it for DB output in the same workspace. Compute expects workspace coordinates for both layers and viewpoints.
+
+Map and ComputeRender share `inferCollectionLayerType`. Omit the type for homogeneous polygons and lines. Pass semantic roles such as `roads`, `buildings`, `water`, `parks` and `surface` explicitly. For mixed data, use a compatible explicit type to select supported geometries or split the collection. Building parts retain their stricter geometry and index checks.
+
+ComputeRender rejects unsupported scene types (including points, raster and tiles) and layers that produce no triangles before requesting a GPU device. This also applies when there are no viewpoint samples. Class aggregation uses the resolved type. Object aggregation retains the source identities of the participating features. ComputeGpgpu continues to process individual rows independently of rendering.
+
+## Original investigation
+
 **Goal.** Passing a DB layer’s reported type to map should reproduce the intended geometry family. Make source coordinates, validation and workspace transformations explicit.
 
 ## Reproduced differences

@@ -57,18 +57,10 @@ export class PipelineTriangleFlat extends Pipeline {
     /** WebGPU render pipeline used for indexed triangle draws. */
     protected _pipeline!: GPURenderPipeline;
 
-    /** Reused CPU-side upload buffer for positions. */
-    private _positionData: Float32Array<ArrayBuffer> | null = null;
-    /** Reused CPU-side upload buffer for thematic values. */
-    private _thematicData: Float32Array<ArrayBuffer> | null = null;
-    /** Reused CPU-side upload buffer for thematic validity flags. */
-    private _thematicValidityData: Float32Array<ArrayBuffer> | null = null;
-    /** Reused CPU-side upload buffer for highlighted flags. */
-    private _highlightedData: Float32Array<ArrayBuffer> | null = null;
-    /** Reused CPU-side upload buffer for skipped flags. */
-    private _skippedData: Float32Array<ArrayBuffer> | null = null;
-    /** Reused CPU-side upload buffer for triangle indices. */
-    private _indicesData: Uint32Array<ArrayBuffer> | null = null;
+    /** The visible pass owns these buffers. Picking borrows them until layer disposal. */
+    get geometryBuffers() {
+        return { position: this._positionBuffer, indices: this._indicesBuffer };
+    }
 
     /**
      * Creates a flat-triangle pipeline bound to a renderer.
@@ -215,28 +207,21 @@ export class PipelineTriangleFlat extends Pipeline {
      * @returns Updates the GPU buffer contents in place.
      */
     updateVertexBuffers(mesh: VectorLayer): void {
-        this._positionData = this._syncFloatData(this._positionData, mesh.position);
-        this._thematicData = this._syncFloatData(this._thematicData, mesh.thematic);
-        this._thematicValidityData = this._syncFloatData(this._thematicValidityData, mesh.thematicValidity);
-        this._indicesData = this._syncUintData(this._indicesData, mesh.indices);
 
-        this._renderer.device.queue.writeBuffer(this._positionBuffer, 0, this._positionData);
-        this._renderer.device.queue.writeBuffer(this._thematicBuffer, 0, this._thematicData);
-        this._renderer.device.queue.writeBuffer(this._thematicValidityBuffer, 0, this._thematicValidityData);
-        this._renderer.device.queue.writeBuffer(this._indicesBuffer, 0, this._indicesData);
+        this.uploadView(this._positionBuffer, mesh.position);
+        this.uploadView(this._thematicBuffer, mesh.thematic);
+        this.uploadView(this._thematicValidityBuffer, mesh.thematicValidity);
+        this.uploadView(this._indicesBuffer, mesh.indices);
         this.updateFeatureState(mesh, true, true);
     }
 
     /** Refreshes only the interaction masks that changed. */
     updateFeatureState(mesh: VectorLayer, highlight: boolean, skip: boolean): void {
-        const queue = this._renderer.device.queue;
         if (highlight) {
-            this._highlightedData = this._syncFloatData(this._highlightedData, mesh.highlightedVertices);
-            queue.writeBuffer(this._highlightedBuffer, 0, this._highlightedData);
+            this.uploadView(this._highlightedBuffer, mesh.highlightedVertices);
         }
         if (skip) {
-            this._skippedData = this._syncFloatData(this._skippedData, mesh.skippedVertices);
-            queue.writeBuffer(this._skippedBuffer, 0, this._skippedData);
+            this.uploadView(this._skippedBuffer, mesh.skippedVertices);
         }
     }
 

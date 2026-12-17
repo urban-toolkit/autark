@@ -382,3 +382,20 @@ function intersectLines(
 function cross(a: [number, number], b: [number, number], c: [number, number]): number {
     return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 }
+
+/** Match GPU precision before deciding whether a local centerline can be drawn. */
+export function localLinePath(path: number[][], origin: number[]): number[][] {
+    const points: number[][] = [];
+    for (const coordinate of path) {
+        const x = Math.fround(coordinate[0] - origin[0]);
+        const y = Math.fround(coordinate[1] - origin[1]);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) {
+            return [];
+        }
+        const last = points[points.length - 1];
+        if (!last || last[0] !== x || last[1] !== y) {
+            points.push([x, y]);
+        }
+    }
+    return points;
+}

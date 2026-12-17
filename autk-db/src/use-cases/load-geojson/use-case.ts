@@ -4,9 +4,9 @@ import { LoadGeojsonParams } from './interfaces';
 import { DEFAULT_WORKSPACE_NAME, DEFAULT_SOURCE_CRS, DEFAULT_WORKSPACE_CRS } from '../../consts';
 import { FIND_INVALID_BUILDING_GEOMETRY_QUERY, LOAD_FEATURE_COLLECTION_QUERY, LOAD_LAYER_FROM_FEATURE_COLLECTION_QUERY } from './queries';
 import { getColumnsFromDuckDbTableDescribe, qualifySqlTable } from '../../utils';
-import { FeatureCollection } from 'geojson';
+import type { FeatureCollection, Geometry } from 'geojson';
 import type { BoundingBox } from '@urban-toolkit/autk-core';
-import { ensureAutkIds, mapGeometryTypeToLayerType, normalizeBuildingFeature } from '@urban-toolkit/autk-core';
+import { assertVectorLayerType, ensureAutkIds, inferGeometryFamily, normalizeBuildingFeature, isBuildingCandidate } from '@urban-toolkit/autk-core';
 
 /**
  * Loads a GeoJSON FeatureCollection as a spatial layer table.
@@ -56,7 +56,7 @@ export class LoadGeojsonUseCase {
       throw new Error('Cannot provide both geojsonFileUrl and geojsonObject. Please provide only one.');
     }
 
-    let geojson: FeatureCollection;
+    let geojson: FeatureCollection<Geometry | null>;
 
     if (geojsonFileUrl) {
       const response = await fetch(geojsonFileUrl);
@@ -72,16 +72,10 @@ export class LoadGeojsonUseCase {
       throw new Error(`Invalid GeoJSON type! Just accepting FeatureCollection for now!`);
     }
 
-    if (!geojson.features || geojson.features.length === 0) {
-      throw new Error('FeatureCollection is empty - no features found');
-    }
-
-    const firstFeature = geojson.features[0];
-    if (!firstFeature.geometry || !firstFeature.geometry.type) {
-      throw new Error('First feature has no geometry or geometry type');
-    }
-
-    const geometryType = layerType ?? mapGeometryTypeToLayerType(firstFeature.geometry.type);
+    if (!Array.isArray(geojson.features)) throw new Error('Expected a GeoJSON features array');
+    if (layerType !== undefined) assertVectorLayerType(layerType, outputTableName);
+    const family = inferGeometryFamily(geojson);
+    const geometryType = layerType ?? (family === 'mixed' ? undefined : family);
     ensureAutkIds(geojson);
     const ids = new Set<string>();
     const suppliedIds = new Set(geojson.features.filter(feature => feature.id != null).map(feature => JSON.stringify(feature.id)));
@@ -97,7 +91,7 @@ export class LoadGeojsonUseCase {
       if (ids.has(key)) throw new Error(`Duplicate GeoJSON feature ID: ${key}`);
       ids.add(key);
       const identified = { ...feature, id };
-      return geometryType === 'buildings' ? normalizeBuildingFeature(identified) : identified;
+      return geometryType === 'buildings' && isBuildingCandidate(identified) ? normalizeBuildingFeature(identified) : identified;
     });
     geojson = { ...geojson, features };
 
@@ -114,6 +108,7 @@ export class LoadGeojsonUseCase {
     return {
       source: 'geojson',
       type: geometryType,
+      ...(layerType !== undefined && { explicitLayerType: true }),
       columns: getColumnsFromDuckDbTableDescribe(describeTableResponse.toArray()),
       name: outputTableName,
     };
@@ -134,7 +129,7 @@ export class LoadGeojsonUseCase {
    * @private
    */
   private async createTableFromFeatureCollection(
-    geojson: FeatureCollection,
+    geojson: FeatureCollection<Geometry | null>,
     outputTableName: string,
     sourceCrs: string,
     targetCrs: string,

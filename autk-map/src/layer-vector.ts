@@ -179,7 +179,7 @@ export abstract class VectorLayer extends Layer {
      */
     loadLayerData(layerData: LayerData): void {
         this.loadComponent(layerData.components);
-        this.loadGeometry(layerData.geometry);
+        this.loadGeometry(layerData.geometry, layerData.packed);
         this._resetInteractionState();
 
         if (layerData.thematic && layerData.thematic.length) {
@@ -197,7 +197,13 @@ export abstract class VectorLayer extends Layer {
      * @param layerGeometry Geometry records to merge into contiguous buffers.
      * @returns Updates {@link position} and {@link indices} in place for subsequent rendering.
      */
-    loadGeometry(layerGeometry: LayerGeometry[]): void {
+    loadGeometry(layerGeometry: LayerGeometry[], packed = false): void {
+        if (packed) {
+            if (layerGeometry.length !== 1 || !layerGeometry[0].indices) throw new Error('Expected one packed indexed mesh.');
+            this._position = layerGeometry[0].position;
+            this._indices = layerGeometry[0].indices;
+            return;
+        }
         let totalVerts = 0;
         let totalIndices = 0;
         for (const g of layerGeometry) {
@@ -318,10 +324,11 @@ export abstract class VectorLayer extends Layer {
      * @returns Initializes GPU pipelines required for normal rendering and picking.
      */
     createPipeline(renderer: Renderer): void {
-        this._pipeline = new PipelineTriangleFlat(renderer);
-        this._pipeline.build(this);
+        const visible = new PipelineTriangleFlat(renderer);
+        this._pipeline = visible;
+        visible.build(this);
 
-        this._pipelinePicking = new PipelineTrianglePicking(renderer, this._dimension);
+        this._pipelinePicking = new PipelineTrianglePicking(renderer, this._dimension, visible.geometryBuffers);
         this._pipelinePicking.build(this);
     }
 

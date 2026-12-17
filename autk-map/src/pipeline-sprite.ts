@@ -5,7 +5,7 @@ import spriteFragmentSource from './shaders/sprite.frag.wgsl';
 
 import { Pipeline } from './pipeline';
 import { Renderer } from './renderer';
-import { Camera } from '@urban-toolkit/autk-core';
+import { Camera, TriangulatorPoints } from '@urban-toolkit/autk-core';
 import { SpriteLayer } from './layer-sprite';
 
 export class PipelineSprite extends Pipeline {
@@ -23,14 +23,11 @@ export class PipelineSprite extends Pipeline {
     protected _fragModule!: GPUShaderModule;
     protected _pipeline!: GPURenderPipeline;
 
-    private _quadData: Float32Array<ArrayBuffer> | null = null;
-    private _instanceData: Float32Array<ArrayBuffer> | null = null;
-    private _thematicData: Float32Array<ArrayBuffer> | null = null;
-    private _highlightedData: Float32Array<ArrayBuffer> | null = null;
-    private _thematicValidityData: Float32Array<ArrayBuffer> | null = null;
-    private _skippedData: Float32Array<ArrayBuffer> | null = null;
-    private _indicesData: Uint32Array<ArrayBuffer> | null = null;
     private _pointSizeData: Float32Array<ArrayBuffer> = new Float32Array(new ArrayBuffer(4));
+
+    get geometryBuffers() {
+        return { quad: this._quadBuffer, instance: this._instanceBuffer, indices: this._indicesBuffer };
+    }
 
     constructor(renderer: Renderer) {
         super(renderer);
@@ -61,7 +58,7 @@ export class PipelineSprite extends Pipeline {
     }
 
     createShaders(): void {
-        this._vertModule = this._renderer.device.createShaderModule({ code: spriteVertexSource });
+        this._vertModule = this._renderer.device.createShaderModule({ code: TriangulatorPoints.expansionWGSL + spriteVertexSource });
         this._fragModule = this._renderer.device.createShaderModule({ code: spriteFragmentSource });
     }
 
@@ -104,31 +101,18 @@ export class PipelineSprite extends Pipeline {
     }
 
     updateVertexBuffers(layer: SpriteLayer): void {
-        this._quadData = this._syncFloatData(this._quadData, [-1, -1, 1, -1, 1, 1, -1, 1]);
-        this._instanceData = this._syncFloatData(this._instanceData, layer.pointInstances);
-        this._thematicData = this._syncFloatData(this._thematicData, layer.thematic);
-        this._thematicValidityData = this._syncFloatData(this._thematicValidityData, layer.thematicValidity);
-        this._indicesData = this._syncUintData(this._indicesData, [0, 1, 2, 0, 2, 3]);
-
-        this._renderer.device.queue.writeBuffer(this._quadBuffer, 0, this._quadData);
-        this._renderer.device.queue.writeBuffer(this._instanceBuffer, 0, this._instanceData);
-        this._renderer.device.queue.writeBuffer(this._thematicBuffer, 0, this._thematicData);
-        this._renderer.device.queue.writeBuffer(this._thematicValidityBuffer, 0, this._thematicValidityData);
-        this._renderer.device.queue.writeBuffer(this._indicesBuffer, 0, this._indicesData);
+        this.uploadView(this._quadBuffer, TriangulatorPoints.quad);
+        this.uploadView(this._instanceBuffer, layer.pointInstances);
+        this.uploadView(this._thematicBuffer, layer.thematic);
+        this.uploadView(this._thematicValidityBuffer, layer.thematicValidity);
+        this.uploadView(this._indicesBuffer, TriangulatorPoints.indices);
         this.updateFeatureState(layer, true, true);
     }
 
     /** Refreshes only the interaction masks that changed. */
     updateFeatureState(layer: SpriteLayer, highlight: boolean, skip: boolean): void {
-        const queue = this._renderer.device.queue;
-        if (highlight) {
-            this._highlightedData = this._syncFloatData(this._highlightedData, layer.highlightedVertices);
-            queue.writeBuffer(this._highlightedBuffer, 0, this._highlightedData);
-        }
-        if (skip) {
-            this._skippedData = this._syncFloatData(this._skippedData, layer.skippedVertices);
-            queue.writeBuffer(this._skippedBuffer, 0, this._skippedData);
-        }
+        if (highlight) this.uploadView(this._highlightedBuffer, layer.highlightedVertices);
+        if (skip) this.uploadView(this._skippedBuffer, layer.skippedVertices);
     }
 
     createPointUniformBindGroup(): void {

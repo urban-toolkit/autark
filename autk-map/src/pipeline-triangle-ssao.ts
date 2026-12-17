@@ -24,7 +24,8 @@ import { Renderer } from './renderer';
 
 import { Pipeline } from './pipeline';
 import { Triangles3DLayer } from './layer-triangles3D';
-import { HEIGHT_UNIFORM_BYTES, HEIGHT_UNIFORM_FLOATS, packHeightUniform } from './height-source';
+import { buildingExpansionWGSL } from '@urban-toolkit/autk-core';
+import { HEIGHT_UNIFORM_BYTES, BuildingHeightUniform } from './height-source';
 import type { HeightSource } from './height-source';
 
 type SharedSsaoState = {
@@ -83,20 +84,11 @@ export class PipelineBuildingSSAO extends Pipeline {
     /** Render pipeline used for the geometry pass. */
     protected _pipeline01!: GPURenderPipeline;
 
-    /** Reused CPU-side upload buffer for positions. */
-    private _positionData: Float32Array<ArrayBuffer> | null = null;
-    /** Reused CPU-side upload buffer for normals. */
-    private _normalData: Float32Array<ArrayBuffer> | null = null;
-    /** Reused CPU-side upload buffer for thematic values. */
-    private _thematicData: Float32Array<ArrayBuffer> | null = null;
-    /** Reused CPU-side upload buffer for thematic validity flags. */
-    private _thematicValidityData: Float32Array<ArrayBuffer> | null = null;
-    /** Reused CPU-side upload buffer for highlight flags. */
-    private _highlightedData: Float32Array<ArrayBuffer> | null = null;
-    /** Reused CPU-side upload buffer for skip flags. */
-    private _skippedData: Float32Array<ArrayBuffer> | null = null;
-    /** Reused CPU-side upload buffer for triangle indices. */
-    private _indicesData: Uint32Array<ArrayBuffer> | null = null;
+    /** The visible pass owns these buffers. Picking borrows them until layer disposal. */
+    get geometryBuffers() {
+        return { position: this._positionBuffer, indices: this._indicesBuffer };
+    }
+
     /** Uniform buffer describing the active terrain heightfield for buildings. */
     private _terrainUniformBuffer!: GPUBuffer;
     /** Bind group layout for building terrain height uniforms and texture sampling. */
@@ -106,7 +98,11 @@ export class PipelineBuildingSSAO extends Pipeline {
     /** Fallback height texture used when terrain mode is disabled. */
     private _dummyTerrainTexture!: GPUTexture;
     /** Reused CPU-side terrain uniform upload buffer. */
-    private _terrainUniformData = new Float32Array(HEIGHT_UNIFORM_FLOATS);
+    private readonly heights = new BuildingHeightUniform();
+
+    updateBuildingHeightScale(scale: number): void {
+        this.heights.updateScale(this._renderer.device.queue, this._terrainUniformBuffer, scale);
+    }
 
     /**
      * Creates a building SSAO pipeline bound to a renderer.
@@ -272,7 +268,7 @@ export class PipelineBuildingSSAO extends Pipeline {
     createShaders(): void {
         this._vertModule01 = this._renderer.device.createShaderModule({
             label: 'Buildings ssao: vertex shader pass 01',
-            code: buildingsVS01,
+            code: buildingExpansionWGSL + buildingsVS01,
         });
         this._fragModule01 = this._renderer.device.createShaderModule({
             label: 'Buildings ssao: fragment shader pass 01',
@@ -377,8 +373,7 @@ export class PipelineBuildingSSAO extends Pipeline {
      * pipeline.setTerrainHeightSource(heightfield, terrainHeightTextureView);
      */
     setTerrainHeightSource(source: HeightSource, heightTextureView: GPUTextureView): void {
-        packHeightUniform(source, this._terrainUniformData);
-        this._renderer.device.queue.writeBuffer(this._terrainUniformBuffer, 0, this._terrainUniformData);
+        this._renderer.device.queue.writeBuffer(this._terrainUniformBuffer, 0, this.heights.pack(source));
         this._terrainBindGroup = this._renderer.device.createBindGroup({
             label: 'Building terrain height bind group',
             layout: this._terrainBindGroupLayout,
@@ -398,8 +393,7 @@ export class PipelineBuildingSSAO extends Pipeline {
      * pipeline.clearTerrainHeightSource();
      */
     clearTerrainHeightSource(): void {
-        packHeightUniform(null, this._terrainUniformData);
-        this._renderer.device.queue.writeBuffer(this._terrainUniformBuffer, 0, this._terrainUniformData);
+        this._renderer.device.queue.writeBuffer(this._terrainUniformBuffer, 0, this.heights.pack(null));
         this._terrainBindGroup = this._renderer.device.createBindGroup({
             label: 'Building terrain height bind group',
             layout: this._terrainBindGroupLayout,
@@ -421,30 +415,22 @@ export class PipelineBuildingSSAO extends Pipeline {
      * @returns Updates the GPU buffer contents in place.
      */
     updateVertexBuffers(mesh: Triangles3DLayer): void {
-        this._normalData = this._syncFloatData(this._normalData, mesh.normal);
-        this._thematicData = this._syncFloatData(this._thematicData, mesh.thematic);
-        this._thematicValidityData = this._syncFloatData(this._thematicValidityData, mesh.thematicValidity);
-        this._positionData = this._syncFloatData(this._positionData, mesh.position);
-        this._indicesData = this._syncUintData(this._indicesData, mesh.indices);
 
-        this._renderer.device.queue.writeBuffer(this._normalBuffer, 0, this._normalData);
-        this._renderer.device.queue.writeBuffer(this._thematicBuffer, 0, this._thematicData);
-        this._renderer.device.queue.writeBuffer(this._thematicValidityBuffer, 0, this._thematicValidityData);
-        this._renderer.device.queue.writeBuffer(this._positionBuffer, 0, this._positionData);
-        this._renderer.device.queue.writeBuffer(this._indicesBuffer, 0, this._indicesData);
+        this.uploadView(this._normalBuffer, mesh.normal);
+        this.uploadView(this._thematicBuffer, mesh.thematic);
+        this.uploadView(this._thematicValidityBuffer, mesh.thematicValidity);
+        this.uploadView(this._positionBuffer, mesh.position);
+        this.uploadView(this._indicesBuffer, mesh.indices);
         this.updateFeatureState(mesh, true, true);
     }
 
     /** Refreshes only the interaction masks that changed. */
     updateFeatureState(mesh: Triangles3DLayer, highlight: boolean, skip: boolean): void {
-        const queue = this._renderer.device.queue;
         if (highlight) {
-            this._highlightedData = this._syncFloatData(this._highlightedData, mesh.highlightedVertices);
-            queue.writeBuffer(this._highlightedBuffer, 0, this._highlightedData);
+            this.uploadView(this._highlightedBuffer, mesh.highlightedVertices);
         }
         if (skip) {
-            this._skippedData = this._syncFloatData(this._skippedData, mesh.skippedVertices);
-            queue.writeBuffer(this._skippedBuffer, 0, this._skippedData);
+            this.uploadView(this._skippedBuffer, mesh.skippedVertices);
         }
     }
 

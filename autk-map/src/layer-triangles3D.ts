@@ -94,8 +94,8 @@ export class Triangles3DLayer extends VectorLayer {
      * @param {LayerGeometry[]} layerGeometry Geometry chunks to load into the layer.
      * @returns {void} The layer geometry is replaced and normals are marked dirty.
      */
-    override loadGeometry(layerGeometry: LayerGeometry[]): void {
-        super.loadGeometry(layerGeometry);
+    override loadGeometry(layerGeometry: LayerGeometry[], packed = false): void {
+        super.loadGeometry(layerGeometry, packed);
         this._normalsAreDirty = true;
     }
 
@@ -110,10 +110,11 @@ export class Triangles3DLayer extends VectorLayer {
      * @returns {void} The layer pipelines are created and built against the current layer state.
      */
     override createPipeline(renderer: Renderer): void {
-        this._pipeline = new PipelineBuildingSSAO(renderer);
-        this._pipeline.build(this);
+        const visible = new PipelineBuildingSSAO(renderer);
+        this._pipeline = visible;
+        visible.build(this);
 
-        this._pipelinePicking = new PipelineTrianglePicking(renderer, this._dimension);
+        this._pipelinePicking = new PipelineTrianglePicking(renderer, this._dimension, visible.geometryBuffers);
         this._pipelinePicking.build(this);
     }
 
@@ -137,6 +138,9 @@ export class Triangles3DLayer extends VectorLayer {
 
     protected override syncGeometry(): void {
         if (this._dataIsDirty && this._normalsAreDirty) this.computeNormals();
+        const scale = this._layerRenderInfo.buildingHeightScale ?? 1;
+        (this._pipeline as PipelineBuildingSSAO).updateBuildingHeightScale(scale);
+        this._pipelinePicking.updateBuildingHeightScale(scale);
         super.syncGeometry();
     }
 

@@ -1,7 +1,7 @@
 @group(1) @binding(0) var<uniform> modelView: mat4x4f;
 @group(1) @binding(1) var<uniform> projection: mat4x4f;
 @group(2) @binding(0) var<uniform> widthOverride: f32;
-@group(2) @binding(1) var<storage, read> adjacency: array<PolylineAdjacency>;
+@group(2) @binding(1) var<storage, read> adjacency: array<vec4f>;
 
 struct VSOut {
     @builtin(position) outPosition: vec4f,
@@ -21,9 +21,9 @@ fn main(
     @location(7) thematicValid: f32,
     @location(8) skipped: f32,
 ) -> VSOut {
-    let width = select(defaultWidth, widthOverride, widthOverride > 0.0);
-    let node = adjacency[vertexIndex / 5u];
-    let position = expandPolyline(center, node.previous, node.next, polylineSideRole(vertexIndex), width);
+    let index = (vertexIndex / 5u) * nodeStride;
+    let position = expandLineVertex(vertexIndex, center, adjacency[index],
+        adjacency[index + nodeStride - 1u], defaultWidth, widthOverride);
     var out: VSOut;
     out.outPosition = projection * modelView * vec4f(position, 0.0, 1.0);
     out.outThematic = thematic;

@@ -1,4 +1,5 @@
 import type { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
+import { resolveBuildingParts, TriangulatorBuildings, TriangulatorBuildingWithWindows } from '@urban-toolkit/autk-core';
 import type { FeatureCollection } from 'geojson';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadDb } from '../src/duckdb-node';
@@ -38,6 +39,35 @@ async function load(geojsonObject: FeatureCollection, name = 'buildings') {
 }
 
 describe('building feature round-trip', () => {
+  it('keeps wall and window elevations aligned for inherited, overridden and invalid parts', async () => {
+    const input = structuredClone(collection);
+    const first = input.features[0];
+    first.geometry = { type: 'GeometryCollection', geometries: [input.features[1].geometry, input.features[1].geometry] };
+    first.properties = { height: 30, min_level: 2, parts: [
+      { geometryIndex: 0, height: 0 }, { geometryIndex: 1, levels: 4 },
+    ] };
+    input.features[1].properties = {};
+    const table = await load(input, 'wall_ranges');
+    const output = await new GetLayerUseCase(conn).exec(table);
+    for (const source of [input, output]) {
+      const parts = resolveBuildingParts(source.features[0]);
+      expect(parts[0].wall.status).toBe('invalid');
+      expect(parts[1].wall).toMatchObject({ status: 'valid', baseMeters: 6.8, topMeters: 13.6, topTag: 'levels' });
+      expect(resolveBuildingParts(source.features[1])[0].wall.status).toBe('missing');
+      const [meshes] = TriangulatorBuildings.buildMesh(source, [0, 0]);
+      const zs = meshes.flatMap(mesh => Array.from(mesh.position).filter((_, i) => i % 3 === 2));
+      expect(Math.min(...zs)).toBeCloseTo(6.8);
+      expect(Math.max(...zs)).toBeCloseTo(13.6);
+      const { windows } = TriangulatorBuildingWithWindows.buildWindowLayout(source, 1);
+      expect(windows.length).toBeGreaterThan(0);
+      for (const window of windows) {
+        expect(window.sourceFeatureIndex).toBe(0);
+        expect(window.geometryIndex).toBe(1);
+        expect(window.center[2]).toBeCloseTo(10.2);
+      }
+    }
+  });
+
   it('preserves the same autkId through export and matched updates', async () => {
     const input = structuredClone(collection);
     const table = await load(input, 'session_buildings');

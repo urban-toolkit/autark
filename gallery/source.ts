@@ -1,3 +1,4 @@
+import { exampleCode } from './code';
 import { uiExampleSource } from './src/autk-ui/example-source';
 import { ROAD_LENGTH_WGSL } from './src/autk-map/road-length';
 import referenceDataSource from './src/autk-plot/reference-data.ts?raw';
@@ -79,6 +80,14 @@ await db.loadCsv({ csvFileUrl: '/data/london-tube-entrances.csv',
 for (const { name, type } of db.getLayersMetadata()) {
   map.loadCollection(name, { collection: await db.getLayer(name), type });
 }
+map.fitBounds();
+map.draw();`;
+        case 'D07': return `${DB_MAP}
+await db.loadGeojson({
+  geojsonFileUrl: '/data/market-district.geojson',
+  outputTableName: 'district', sourceCrs: 'EPSG:3395',
+});
+${exampleCode(id, state)}
 map.fitBounds();
 map.draw();`;
         case 'D06': return `${DB_MAP}

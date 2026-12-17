@@ -1,0 +1,12 @@
+{"type":"FeatureCollection","features":[
+  {"type": "Feature", "properties": {"name": "Survey pending"}, "geometry": null},
+  {"type": "Feature", "properties": {"name": "Market Street", "highway": "primary"}, "geometry": {"type": "LineString", "coordinates": [[0, 55], [204, 55]]}},
+  {"type": "Feature", "properties": {"name": "Oak Avenue", "highway": "secondary"}, "geometry": {"type": "LineString", "coordinates": [[97, 0], [97, 121]]}},
+  {"type": "Feature", "properties": {"name": "Tram stops"}, "geometry": {"type": "MultiPoint", "coordinates": [[42, 55], [148, 55], [97, 22], [97, 95]]}},
+  {"type": "Feature", "properties": {"name": "Library", "height": 16}, "geometry": {"type": "Polygon", "coordinates": [[[14, 68], [56, 68], [56, 105], [14, 105], [14, 68]]]}},
+  {"type": "Feature", "properties": {"name": "Arcade", "height": 10}, "geometry": {"type": "Polygon", "coordinates": [[[64, 68], [84, 68], [84, 105], [64, 105], [64, 68]]]}},
+  {"type": "Feature", "properties": {"name": "Market hall", "height": 14}, "geometry": {"type": "Polygon", "coordinates": [[[111, 68], [184, 68], [184, 103], [111, 103], [111, 68]]]}},
+  {"type": "Feature", "properties": {"name": "Workshops", "height": 12}, "geometry": {"type": "Polygon", "coordinates": [[[14, 11], [84, 11], [84, 41], [14, 41], [14, 11]]]}},
+  {"type": "Feature", "properties": {"name": "Offices", "height": 27}, "geometry": {"type": "Polygon", "coordinates": [[[111, 11], [141, 11], [141, 41], [111, 41], [111, 11]]]}},
+  {"type": "Feature", "properties": {"name": "Cafe", "height": 8}, "geometry": {"type": "Polygon", "coordinates": [[[150, 11], [184, 11], [184, 41], [150, 41], [150, 11]]]}}
+]}

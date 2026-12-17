@@ -124,15 +124,15 @@ export interface OsmLayerTable extends BaseTable {
 }
 
 /**
- * GeoJSON import with a known layer type inferred during loading.
- *
- * Allows downstream code to treat loaded GeoJSON as a renderable layer immediately.
+ * GeoJSON imports retain spatial data even when no single render family applies.
  */
 export interface GeojsonTable extends BaseTable {
   /** Marks the table as originating from the GeoJSON loader. */
   source: 'geojson';
-  /** Geometry category inferred from the imported GeoJSON features. */
-  type: LayerType;
+  /** Caller-supplied roles survive replacement and partial updates. */
+  explicitLayerType?: boolean;
+  /** Explicit or inferred render family. Mixed collections have no inferred type. */
+  type?: LayerType;
 }
 
 /**
@@ -190,6 +190,9 @@ export interface UserTable extends BaseTable {
  */
 export type Table = OsmTable | OsmLayerTable | CsvTable | JsonTable | GeojsonTable | GeotiffTable | UserTable;
 
+/** Mixed GeoJSON remains exportable without a default render type. */
+export type ExportableTable = GeojsonTable | (Table & { type: LayerType });
+
 /** Paired target CRS and coordinate precision for a workspace's vector geometries. */
 export interface WorkspaceConfiguration {
   /** Target coordinate reference system used for stored geometries. */
@@ -232,7 +235,7 @@ export function isRenderableTable(table: Table): table is Table & { type: LayerT
  * Excludes raw OSM tables, plain tabular imports, and raster tables.
  *
  * @param table - Table metadata to inspect.
- * @returns `true` when the table has a non-raster layer `type`.
+ * @returns `true` for vector tables, including mixed GeoJSON with no default render type.
  * @throws Never throws.
  * @example
  * const vectorTables = tables.filter(isVectorTable);
@@ -241,7 +244,7 @@ export function isRenderableTable(table: Table): table is Table & { type: LayerT
 export function isVectorTable(
   table: Table,
 ): table is OsmLayerTable | GeojsonTable | (CsvTable & { type: Exclude<LayerType, 'raster'> }) | (UserTable & { type: Exclude<LayerType, 'raster'> }) {
-  return table.type !== undefined && table.type !== 'raster';
+  return table.type !== 'raster' && (table.source === 'geojson' || table.type !== undefined);
 }
 
 /**

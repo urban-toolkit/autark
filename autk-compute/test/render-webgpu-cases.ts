@@ -1,3 +1,4 @@
+import { forkSamples, roadForks } from '../../autk-core/test/road-forks';
 import type { Geometry } from 'geojson';
 import { ComputeRender } from '../src/compute-render';
 import { getSharedGpuDevice } from '../src/device-manager';
@@ -8,23 +9,27 @@ export async function runWebGpuCases() {
     const device = await getSharedGpuDevice();
     const uncaptured: string[] = [];
     device.addEventListener('uncapturederror', event => uncaptured.push(event.error.message));
-    const cases: { name: string; type: RenderLayer['type']; geometry: Geometry }[] = [
+    const cases: { name: string; type: NonNullable<RenderLayer['type']>; infer?: boolean; geometry: Geometry }[] = [
         { name: 'polygon-fill-3-vertices', type: 'polygons', geometry: { type: 'LineString', coordinates: [[-20, -20], [20, -20], [0, 20]] } },
-        { name: 'polyline-9-buffered-vertices', type: 'polylines', geometry: { type: 'LineString', coordinates: [[-15, -5], [-5, 5], [5, -5], [15, 5]] } },
+        { name: 'polyline-centerline', type: 'polylines', geometry: { type: 'LineString', coordinates: [[-15, -5], [-5, 5], [5, -5], [15, 5]] } },
     ];
+    cases.push({
+        name: 'nested-polyline', type: 'polylines', infer: true,
+        geometry: { type: 'GeometryCollection', geometries: [{ type: 'GeometryCollection', geometries: [cases[1].geometry] }] },
+    });
     for (const count of [6, 9]) {
         const ring = Array.from({ length: count - 1 }, (_, i) => {
             const angle = 2 * Math.PI * i / (count - 1);
             return [20 * Math.cos(angle), 20 * Math.sin(angle)];
         });
         ring.push([...ring[0]]);
-        cases.push({ name: `polygon-${count}-vertices`, type: 'polygons', geometry: { type: 'Polygon', coordinates: [ring] } });
+        cases.push({ name: `polygon-${count}-vertices`, infer: count === 6, type: 'polygons', geometry: { type: 'Polygon', coordinates: [ring] } });
     }
     cases.push({ name: 'building-xyz', type: 'buildings', geometry: { type: 'Polygon', coordinates: [[[-10, -10], [10, -10], [10, 10], [-10, 10], [-10, -10]]] } });
     const passed: string[] = [];
     for (const fixture of cases) {
         const params: RenderPipelineParams = {
-            layers: [{ id: 'mesh', type: fixture.type, collection: { type: 'FeatureCollection', features: [
+            layers: [{ id: 'mesh', ...(fixture.infer ? {} : { type: fixture.type }), collection: { type: 'FeatureCollection', features: [
                 { type: 'Feature', properties: { height: 10 }, geometry: fixture.geometry },
             ] } }],
             viewpoints: {
@@ -35,6 +40,11 @@ export async function runWebGpuCases() {
         };
         const objectId = 2 ** 40 + 17;
         Object.assign(params.layers[0].collection.features[0], { autkId: objectId });
+        if (fixture.name === 'polyline-centerline') {
+            params.layers[0].collection.features.unshift({
+                type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [0, 0] },
+            });
+        }
         Object.assign(params.viewpoints.collection.features[0], { autkId: 73 });
         device.pushErrorScope('validation');
         let validationError: GPUError | null;
@@ -48,6 +58,17 @@ export async function runWebGpuCases() {
             if (metrics.length !== 1 || !metrics[0].visible || metrics[0].sampleRatio !== 1) {
                 throw new Error(`${fixture.name}: expected one visible object, got ${JSON.stringify(metrics)}`);
             }
+            if (fixture.type === 'buildings') {
+                for (const scale of [0.25, 6]) {
+                    const scaled = await new ComputeRender().run({
+                        // Keep the walls outside the view when the scaled roof is above the camera.
+                        ...params, camera: { fov: 5 }, layers: [{ ...params.layers[0], buildingHeightScale: scale }],
+                    });
+                    const visible = scaled.features[0].properties!.compute.render.objects[`mesh:${objectId}`]?.visible;
+                    if (!!visible !== (scale < 1)) throw new Error(`Unexpected roof visibility at scale ${scale}`);
+                }
+                passed.push('building-height-scale');
+            }
             const classes = await new ComputeRender().run({ ...params, aggregation: { type: 'classes' } });
             if (!(classes.features[0].properties!.compute.render.classes[fixture.type] > 0)) {
                 throw new Error(`${fixture.name}: class aggregation did not see the mesh`);
@@ -58,6 +79,48 @@ export async function runWebGpuCases() {
         if (validationError) throw new Error(`${fixture.name}: GPU validation: ${validationError.message}`);
         passed.push(fixture.name);
     }
+    // A narrow downward camera sees only the previously empty side of the bend.
+    const corners = await new ComputeRender().run({
+        layers: [{ id: 'bend', type: 'roads', objectIdProperty: 'name', collection: { type: 'FeatureCollection', features: [
+            { type: 'Feature', properties: { name: 'west' }, geometry: { type: 'LineString', coordinates: [[-15, 0], [0, 0]] } },
+            { type: 'Feature', properties: { name: 'north' }, geometry: { type: 'LineString', coordinates: [[0, 0], [0, 15]] } },
+        ] } }],
+        viewpoints: { collection: { type: 'FeatureCollection', features: [
+            { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [0.6, -2, 3] } },
+            { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [2, -0.6, 3] } },
+        ] }, sampling: { directions: 1, pitchDeg: -90 } },
+        aggregation: { type: 'objects' }, camera: { fov: 5 }, coordinateOrigin: [0, 0], tileSize: 32,
+    });
+    const owners = corners.features.map(f => Object.keys(f.properties!.compute.render.objects).join(','));
+    if (owners.join('/') !== 'bend:west/bend:north') throw new Error(`Unexpected corner ownership: ${owners}`);
+    passed.push('road-join-object-ownership');
+
+    const forks = await new ComputeRender().run({
+        layers: [{ id: 'forks', type: 'roads', collection: roadForks }],
+        viewpoints: { collection: { type: 'FeatureCollection', features: forkSamples.map(([x, y]) => ({
+            type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [x, y, 3] },
+        })) }, sampling: { directions: 1, pitchDeg: -90 } },
+        aggregation: { type: 'objects' }, camera: { fov: 3 }, coordinateOrigin: [0, 0], tileSize: 32,
+    });
+    for (const feature of forks.features) {
+        if (!Object.keys(feature.properties!.compute.render.objects).length) throw new Error('Gap at unequal-width fork');
+    }
+    passed.push('unequal-width-road-forks');
+
+    // A uniform override moves the road boundary from 10 to 1 on either side.
+    const thin = await new ComputeRender().run({
+        layers: [{ id: 'thin', type: 'roads', polylinesWidth: 2, collection: { type: 'FeatureCollection', features: [
+            { type: 'Feature', properties: { highway: 'motorway' }, geometry: { type: 'LineString', coordinates: [[-20, 0], [20, 0]] } },
+        ] } }],
+        viewpoints: { collection: { type: 'FeatureCollection', features: [0.8, 1.2].map(y => ({
+            type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [0, y, 3] },
+        })) }, sampling: { directions: 1, pitchDeg: -90 } },
+        aggregation: { type: 'objects' }, camera: { fov: 3 }, coordinateOrigin: [0, 0], tileSize: 32,
+    });
+    const counts = thin.features.map(f => Object.keys(f.properties!.compute.render.objects).length);
+    if (counts.join() !== '1,0') throw new Error(`Unexpected road coverage: ${counts}`);
+    passed.push('road-width-override');
+
     const failureParams: RenderPipelineParams = {
         layers: [{ id: 'mesh', type: 'polygons', collection: { type: 'FeatureCollection', features: [
             { type: 'Feature', properties: {}, geometry: cases[0].geometry },

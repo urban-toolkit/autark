@@ -10,14 +10,16 @@
  * line geometries are emitted as per-vertex border index pairs.
  */
 
+import { PlanarMeshWriter } from './planar-mesh-writer';
+import { GeometryDiagnostics } from './utils-layer';
 import { 
+    Geometry,
     FeatureCollection,
     Feature,
     LineString,
     MultiLineString,
     MultiPolygon,
-    Polygon,
-    GeometryCollection
+    Polygon
 } from "geojson";
 
 import { 
@@ -46,24 +48,24 @@ export class TriangulatorPolygons {
      *
      * @param geojson Source feature collection.
      * @param origin World-space origin used to derive local XY coordinates.
+     * @param packed Emit one indexed buffer pair with per-feature counts.
      * @returns A tuple of mesh chunks and per-feature component counts.
      * @throws Never throws. Unsupported features are skipped with a console warning.
      * @example
      * const [meshes, comps] = TriangulatorPolygons.buildMesh(polyFC, origin);
      */
-    static buildMesh(geojson: FeatureCollection, origin: number[]): [LayerGeometry[], LayerComponent[]] {
+    static buildMesh(geojson: FeatureCollection<Geometry | null>, origin: number[], layerId = 'polygons', packed = false): [LayerGeometry[], LayerComponent[]] {
+        const diagnostics = new GeometryDiagnostics(layerId);
+        const writer = packed ? new PlanarMeshWriter(geojson.features.length * 10, geojson.features.length * 6) : undefined;
         const mesh: LayerGeometry[] = [];
         const comps: LayerComponent[] = [];
 
-        const collection: Feature[] = geojson['features'];
+        const collection = geojson.features;
 
         let meshes: { flatCoords: number[], flatIds: number[] }[];
         for (let fId=0; fId<collection.length; fId++) {
             const feature = collection[fId];
-            if (!feature.geometry) {
-                TriangulatorPolygons.warnSkippedFeature(fId, null);
-                continue;
-            }
+            if (!diagnostics.accepts(feature, fId, 'polygons')) continue;
 
             if (feature.geometry.type === 'LineString') {
                 meshes = TriangulatorPolygons.lineStringToMesh(feature, origin);
@@ -74,17 +76,16 @@ export class TriangulatorPolygons {
             } else if (feature.geometry.type === 'MultiPolygon') {
                 meshes = TriangulatorPolygons.multiPolygonToMesh(feature, origin);
             } else if (feature.geometry.type === 'GeometryCollection') {
-                meshes = TriangulatorPolygons.geometryCollectionToMesh(feature, origin, fId);
-            } else {
-                TriangulatorPolygons.warnSkippedFeature(fId, feature.geometry.type);
-                continue;
-            }
+                meshes = TriangulatorPolygons.geometryCollectionToMesh(feature, origin, fId, diagnostics);
+            } else continue;
 
             let nPoints = 0;
             let nTriangles = 0;
 
             for (const triangulation of meshes) {
-                mesh.push({ 
+                if (!triangulation.flatIds.length) diagnostics.skip(fId, 'degenerate geometry');
+                if (writer) writer.append(triangulation);
+                else mesh.push({
                     position: new Float32Array(triangulation.flatCoords), 
                     indices: new Uint32Array(triangulation.flatIds),
                     featureIndex: fId,
@@ -96,6 +97,8 @@ export class TriangulatorPolygons {
             comps.push({ nPoints, nTriangles, featureIndex: fId, featureId: feature.id });
         }
 
+        diagnostics.report();
+        if (writer?.coordinateCount) mesh.push(writer.finish());
         return [mesh, comps];
     }
 
@@ -104,12 +107,16 @@ export class TriangulatorPolygons {
      *
      * @param geojson Source feature collection.
      * @param origin World-space origin used to derive local XY coordinates.
+     * @param packed Emit one indexed buffer pair with per-feature counts.
      * @returns A tuple of border chunks and per-feature border counts.
      * @throws Never throws. Unsupported features are skipped with a console warning.
      * @example
      * const [borders, borderComps] = TriangulatorPolygons.buildBorder(polyFC, origin);
      */
-    static buildBorder(geojson: FeatureCollection, origin: number[]): [LayerBorder[], LayerBorderComponent[]] {
+    static buildBorder(geojson: FeatureCollection, origin: number[], packed = false): [LayerBorder[], LayerBorderComponent[]] {
+        // Map reports skipped rows once, during the fill pass.
+        const diagnostics = new GeometryDiagnostics('polygon borders');
+        const writer = packed ? new PlanarMeshWriter(geojson.features.length * 10, geojson.features.length * 10) : undefined;
         const border: LayerBorder[] = [];
         const comps: LayerBorderComponent[] = [];
 
@@ -119,10 +126,7 @@ export class TriangulatorPolygons {
 
         for (let fId=0; fId<collection.length; fId++) {
             const feature = collection[fId];
-            if (!feature.geometry) {
-                TriangulatorPolygons.warnSkippedFeature(fId, null);
-                continue;
-            }
+            if (!diagnostics.accepts(feature, fId, 'polygons')) continue;
 
             if (feature.geometry.type === 'LineString') {
                 borders = TriangulatorPolygons.lineStringToBorderMesh(feature, origin);
@@ -133,17 +137,15 @@ export class TriangulatorPolygons {
             } else if (feature.geometry.type === 'MultiPolygon') {
                 borders = TriangulatorPolygons.multiPolygonToBorderMesh(feature, origin);
             } else if (feature.geometry.type === 'GeometryCollection') {
-                borders = TriangulatorPolygons.geometryCollectionToBorderMesh(feature, origin, fId);
-            } else {
-                TriangulatorPolygons.warnSkippedFeature(fId, feature.geometry.type);
-                continue;
-            }
+                borders = TriangulatorPolygons.geometryCollectionToBorderMesh(feature, origin, fId, diagnostics);
+            } else continue;
 
             let nPoints = 0;
             let nLines = 0;
 
             for (const polyline of borders) {
-                border.push({ 
+                if (writer) writer.append(polyline);
+                else border.push({
                     position: new Float32Array(polyline.flatCoords), 
                     indices: new Uint32Array(polyline.flatIds) 
                 });
@@ -154,6 +156,7 @@ export class TriangulatorPolygons {
             comps.push({nPoints, nLines});
         }
 
+        if (writer?.coordinateCount) border.push(writer.finish());
         return [border, comps];
     }
 
@@ -245,6 +248,7 @@ export class TriangulatorPolygons {
      */
     static polygonToMesh(feature: Feature, origin: number[]): { flatCoords: number[], flatIds: number[] }[] {
         const { coordinates } = <Polygon>feature.geometry;
+        if (!coordinates[0]?.length) return [];
         const coords = coordinates[0].map((cord: number[]) => cord);
         const holes: number[] = [];
         for (let i = 1; i < coordinates.length; i++) {
@@ -290,6 +294,7 @@ export class TriangulatorPolygons {
         const meshes = [];
         const { coordinates } = <MultiPolygon>feature.geometry;
         for (const polygon of coordinates) {
+            if (!polygon[0]?.length) continue;
             const coords = polygon[0].map((cord: number[]) => cord);
             const holes: number[] = [];
             for (let i = 1; i < polygon.length; i++) {
@@ -338,16 +343,14 @@ export class TriangulatorPolygons {
      * @example
      * const meshes = TriangulatorPolygons.geometryCollectionToMesh(gcFeature, origin, 0);
      */
-    static geometryCollectionToMesh(feature: Feature, origin: number[], featureIndex: number): { flatCoords: number[], flatIds: number[] }[] {
-        const { geometries } = <GeometryCollection>feature.geometry;
+    static geometryCollectionToMesh(feature: Feature, origin: number[], featureIndex: number, diagnostics = new GeometryDiagnostics('polygons')): { flatCoords: number[], flatIds: number[] }[] {
         const meshes = [];
-        for (const geom of geometries) {
+        for (const geom of diagnostics.leaves(feature.geometry, featureIndex, 'polygons')) {
             const syntheticFeature = { ...feature, geometry: geom } as Feature;
             if (geom.type === 'LineString') meshes.push(...TriangulatorPolygons.lineStringToMesh(syntheticFeature, origin));
             else if (geom.type === 'MultiLineString') meshes.push(...TriangulatorPolygons.multiLineStringToMesh(syntheticFeature, origin));
             else if (geom.type === 'Polygon') meshes.push(...TriangulatorPolygons.polygonToMesh(syntheticFeature, origin));
             else if (geom.type === 'MultiPolygon') meshes.push(...TriangulatorPolygons.multiPolygonToMesh(syntheticFeature, origin));
-            else TriangulatorPolygons.warnSkippedGeometryCollectionChild(featureIndex, geom.type);
         }
         return meshes;
     }
@@ -363,44 +366,16 @@ export class TriangulatorPolygons {
      * @example
      * const borders = TriangulatorPolygons.geometryCollectionToBorderMesh(gcFeature, origin, 0);
      */
-    static geometryCollectionToBorderMesh(feature: Feature, origin: number[], featureIndex: number): { flatCoords: number[], flatIds: number[] }[] {
-        const { geometries } = <GeometryCollection>feature.geometry;
+    static geometryCollectionToBorderMesh(feature: Feature, origin: number[], featureIndex: number, diagnostics = new GeometryDiagnostics('polygons')): { flatCoords: number[], flatIds: number[] }[] {
         const borders = [];
-        for (const geom of geometries) {
+        for (const geom of diagnostics.leaves(feature.geometry, featureIndex, 'polygons')) {
             const syntheticFeature = { ...feature, geometry: geom } as Feature;
             if (geom.type === 'LineString') borders.push(...TriangulatorPolygons.lineStringToBorderMesh(syntheticFeature, origin));
             else if (geom.type === 'MultiLineString') borders.push(...TriangulatorPolygons.multiLineStringToBorderMesh(syntheticFeature, origin));
             else if (geom.type === 'Polygon') borders.push(...TriangulatorPolygons.polygonToBorderMesh(syntheticFeature, origin));
             else if (geom.type === 'MultiPolygon') borders.push(...TriangulatorPolygons.multiPolygonToBorderMesh(syntheticFeature, origin));
-            else TriangulatorPolygons.warnSkippedGeometryCollectionChild(featureIndex, geom.type);
         }
         return borders;
-    }
-
-    /**
-     * Emits a warning when a feature does not contain a supported geometry type.
-     *
-     * @param featureIndex Index of the skipped feature in the source collection.
-     * @param geometryType Encountered geometry type, or `null` when geometry is missing.
-     * @returns Nothing. A warning is written to the console.
-     */
-    private static warnSkippedFeature(featureIndex: number, geometryType: string | null): void {
-        console.warn(
-            `[autk-core] TriangulatorPolygons skipped feature ${featureIndex}: expected LineString, MultiLineString, Polygon, or MultiPolygon geometry, got ${geometryType ?? 'null'}.`
-        );
-    }
-
-    /**
-     * Emits a warning when a `GeometryCollection` child is not a supported geometry type.
-     *
-     * @param featureIndex Index of the parent feature in the source collection.
-     * @param geometryType Encountered unsupported child geometry type.
-     * @returns Nothing. A warning is written to the console.
-     */
-    private static warnSkippedGeometryCollectionChild(featureIndex: number, geometryType: string): void {
-        console.warn(
-            `[autk-core] TriangulatorPolygons skipped GeometryCollection child in feature ${featureIndex}: expected LineString, MultiLineString, Polygon, or MultiPolygon geometry, got ${geometryType}.`
-        );
     }
 
     /**

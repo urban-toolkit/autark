@@ -2,6 +2,14 @@
 
 [Coordination index](../02-COORDINATION.md)
 
+## Implementation
+
+Core's `resolveBuildingParts(feature)` exposes the original geometry index, inherited properties, base elevation and wall status for each part. Valid walls include the source tags and elevations in meters. Levels use 3.4 meters. Numeric prefixes are preserved. Missing or invalid walls produce no default mesh or windows. `TriangulatorBuildingWithWindows.resolveHeight` returns zero when there is no valid wall.
+
+For analysis with estimated heights, set the same explicit height on the source part before building meshes and viewpoints. Map's opt-in random fallback is for display only. [DB round-trip tests](../../../autk-db/test/building-roundtrip.test.ts) compare wall and window elevations after export.
+
+## Original investigation
+
 ## Reproduced difference
 
 The local check at `039baff1` compared the core building mesh and window layout in Node 26.13.1. With `height: 12` and `min_height: 3`, the same footprint produced walls from 3 to 12 meters and 36 windows. Removing the height tags exposed the mismatch below.

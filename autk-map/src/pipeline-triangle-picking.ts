@@ -21,7 +21,8 @@ import { encodePickingColor } from './picking-color';
 import { Renderer } from './renderer';
 import { Pipeline } from './pipeline';
 import { VectorLayer } from './layer-vector';
-import { HEIGHT_UNIFORM_BYTES, HEIGHT_UNIFORM_FLOATS, packHeightUniform } from './height-source';
+import { buildingExpansionWGSL } from '@urban-toolkit/autk-core';
+import { HEIGHT_UNIFORM_BYTES, BuildingHeightUniform } from './height-source';
 import type { HeightSource } from './height-source';
 
 /**
@@ -63,12 +64,13 @@ export class PipelineTrianglePicking extends Pipeline {
     /** Fallback height texture used when terrain mode is disabled. */
     private _dummyTerrainTexture?: GPUTexture;
     /** Reused CPU-side terrain uniform upload buffer. */
-    private _terrainUniformData = new Float32Array(HEIGHT_UNIFORM_FLOATS);
+    private readonly heights = new BuildingHeightUniform();
 
-    /** Reused CPU-side upload buffer for positions. */
-    private _positionData: Float32Array<ArrayBuffer> | null = null;
-    /** Reused CPU-side upload buffer for indices. */
-    private _indicesData: Uint32Array<ArrayBuffer> | null = null;
+    updateBuildingHeightScale(scale: number): void {
+        if (!this._terrainUniformBuffer) return;
+        this.heights.updateScale(this._renderer.device.queue, this._terrainUniformBuffer, scale);
+    }
+
     /** Reused CPU-side upload buffer for encoded component-id colors. */
     private _objectIdsData: Float32Array<ArrayBuffer> | null = null;
 
@@ -82,7 +84,8 @@ export class PipelineTrianglePicking extends Pipeline {
      * @param dimension Vertex component count. Use `2` for planar triangle
      * layers and `3` for 3D triangle geometry.
      */
-    constructor(renderer: Renderer, dimension: number = 2) {
+    constructor(renderer: Renderer, dimension: number = 2,
+        private readonly shared?: { position: GPUBuffer; indices: GPUBuffer }) {
         super(renderer);
         this._dimension = dimension;
     }
@@ -94,9 +97,9 @@ export class PipelineTrianglePicking extends Pipeline {
      * to the base pipeline cleanup.
      */
     override destroy(): void {
-        this._positionBuffer?.destroy();
+        if (!this.shared) this._positionBuffer?.destroy();
         this._objectIdsBuffer?.destroy();
-        this._indicesBuffer?.destroy();
+        if (!this.shared) this._indicesBuffer?.destroy();
         this._terrainUniformBuffer?.destroy();
         this._dummyTerrainTexture?.destroy();
         super.destroy();
@@ -137,7 +140,7 @@ export class PipelineTrianglePicking extends Pipeline {
     createShaders(): void {
         // Vertex shader
         const vsmDesc = {
-            code: this._dimension === 3 ? picking3dTerrainVertexSource : pickingVertexSource,
+            code: this._dimension === 3 ? buildingExpansionWGSL + picking3dTerrainVertexSource : pickingVertexSource,
         };
         this._vertModule = this._renderer.device.createShaderModule(vsmDesc);
 
@@ -159,7 +162,7 @@ export class PipelineTrianglePicking extends Pipeline {
      * @returns Creates empty GPU buffers ready to receive uploaded mesh data.
      */
     createVertexBuffers(mesh: VectorLayer): void {
-        this._positionBuffer = this._renderer.device.createBuffer({
+        this._positionBuffer = this.shared?.position ?? this._renderer.device.createBuffer({
             label: 'Position buffer',
             size: mesh.position.length * 4,
             usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
@@ -171,7 +174,7 @@ export class PipelineTrianglePicking extends Pipeline {
             usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
         });
 
-        this._indicesBuffer = this._renderer.device.createBuffer({
+        this._indicesBuffer = this.shared?.indices ?? this._renderer.device.createBuffer({
             label: 'Primitive indices buffer',
             size: mesh.indices.length * 4,
             usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST,
@@ -231,8 +234,7 @@ export class PipelineTrianglePicking extends Pipeline {
             return;
         }
 
-        packHeightUniform(source, this._terrainUniformData);
-        this._renderer.device.queue.writeBuffer(this._terrainUniformBuffer, 0, this._terrainUniformData);
+        this._renderer.device.queue.writeBuffer(this._terrainUniformBuffer, 0, this.heights.pack(source));
         this._terrainBindGroup = this._renderer.device.createBindGroup({
             label: 'Picking terrain height bind group',
             layout: this._terrainBindGroupLayout,
@@ -256,8 +258,7 @@ export class PipelineTrianglePicking extends Pipeline {
             return;
         }
 
-        packHeightUniform(null, this._terrainUniformData);
-        this._renderer.device.queue.writeBuffer(this._terrainUniformBuffer, 0, this._terrainUniformData);
+        this._renderer.device.queue.writeBuffer(this._terrainUniformBuffer, 0, this.heights.pack(null));
         this._terrainBindGroup = this._renderer.device.createBindGroup({
             label: 'Picking terrain height bind group',
             layout: this._terrainBindGroupLayout,
@@ -283,11 +284,10 @@ export class PipelineTrianglePicking extends Pipeline {
      * @returns Updates the pipeline's GPU buffers in place for the current layer state.
      */
     updateVertexBuffers(layer: VectorLayer): void {
-        this._positionData = this._syncFloatData(this._positionData, layer.position);
-        this._indicesData = this._syncUintData(this._indicesData, layer.indices);
-
-        this._renderer.device.queue.writeBuffer(this._positionBuffer, 0, this._positionData);
-        this._renderer.device.queue.writeBuffer(this._indicesBuffer, 0, this._indicesData);
+        if (!this.shared) {
+            this.uploadView(this._positionBuffer, layer.position);
+            this.uploadView(this._indicesBuffer, layer.indices);
+        }
         this.updateFeatureState(layer);
     }
 

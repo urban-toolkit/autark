@@ -9,6 +9,9 @@
  * helpers.
  */
 
+import buildingShader from './shaders/building-expansion.wgsl?raw';
+import lineShader from './shaders/polyline-expansion.wgsl?raw';
+
 /** Default projected coordinate system shared by database workspaces and map layers. */
 export { DEFAULT_WORKSPACE_CRS } from './defaults';
 
@@ -104,8 +107,14 @@ export type {
 /** Feature triangulators for points, lines, polygons, buildings, and raster grids. */
 // ─── Triangulators ───────────────────────────────────────────────────────────
 
-/** Triangulates point features into renderable marker geometry. */
+/** Triangulate sampled terrain while preserving the surface boundary and holes. */
+export { buildTerrainSurface } from './terrain-surface';
+export type { TerrainSurfaceGeometry, TerrainSurfaceMesh } from './terrain-surface';
 export { TriangulatorPoints }    from './triangulator-points';
+/** Model-space building elevation transform shared by display, picking and visibility. */
+export const buildingExpansionWGSL: string = buildingShader;
+/** Canonical line expansion for all GPU consumers. */
+export const polylineExpansionWGSL: string = lineShader;
 export { PolylineBuilder } from './polyline-builder';
 export type { PolylineData } from './polyline-builder';
 export type { PointInstancesData } from './triangulator-points';
@@ -116,8 +125,8 @@ export { TriangulatorPolygons }  from './triangulator-polygons';
 /** Triangulates OSM-style building features into extruded 3D meshes. */
 export { TriangulatorBuildings } from './triangulator-buildings';
 /** Normalizes building parts without changing their original geometries. */
-export { normalizeBuildingFeature } from './building-feature';
-export type { BuildingPartProperties } from './building-feature';
+export { isBuildingCandidate, normalizeBuildingFeature, resolveBuildingParts } from './building-feature';
+export type { BuildingPartProperties, BuildingWall } from './building-feature';
 /** Triangulates simplified building shells and emits procedural window layouts. */
 export { TriangulatorBuildingWithWindows } from './triangulator-windows';
 
@@ -208,9 +217,10 @@ export { resolveCollectionBounds } from './utils-geojson';
 /** Type guard that checks whether a value is a GeoJSON FeatureCollection. */
 export { isFeatureCollection } from './utils-geojson';
 /** Returns true when a string matches a shared layer type. */
+export type { VectorLayerType } from './utils-layer';
 export { isLayerType } from './utils-layer';
 /** Maps a GeoJSON geometry type to the shared layer taxonomy. */
-export { mapGeometryTypeToLayerType } from './utils-layer';
+export { DEFAULT_LINE_WIDTH, assertVectorLayerType, validateGeometry, resolveRenderLayerType, inferCollectionLayerType, inferGeometryFamily, mapGeometryTypeToLayerType } from './utils-layer';
 /** Builds a closed planar offset polygon from a local-space polyline. */
 export { offsetPolyline } from './utils-geometry';
 

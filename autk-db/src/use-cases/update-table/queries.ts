@@ -7,7 +7,7 @@ export const REPLACE_LAYER_TABLE_QUERY = (tempFileName: string, tableName: strin
   CREATE OR REPLACE TABLE ${qualifySqlTable(workspace, tableName)} AS
   SELECT row_number() OVER () AS id, feature->'id' AS geojson_id,
     CAST(feature->>'autkId' AS BIGINT) AS ${AUTK_ID_COLUMN},
-    ST_GeomFromGeoJSON(feature->'geometry') AS geometry, feature->'properties' AS properties
+    ST_GeomFromGeoJSON(feature->>'geometry') AS geometry, feature->'properties' AS properties
   FROM (SELECT UNNEST(features) AS feature
     FROM read_json(${quoteSqlLiteral(tempFileName)}, columns = {type: 'VARCHAR', features: 'JSON[]'}));
   DESCRIBE ${qualifySqlTable(workspace, tableName)};
@@ -25,7 +25,7 @@ export const CREATE_LAYER_STAGING_TABLE_QUERY = (tempFileName: string, stagingTa
   CREATE OR REPLACE TEMP TABLE ${quoteSqlIdentifier(stagingTableName)} AS
   SELECT TRY_CAST(feature->>'id' AS BIGINT) AS id, feature->'id' AS geojson_id,
     CAST(feature->>'autkId' AS BIGINT) AS ${AUTK_ID_COLUMN},
-    ST_GeomFromGeoJSON(feature->'geometry') AS geometry, feature->'properties' AS properties
+    ST_GeomFromGeoJSON(feature->>'geometry') AS geometry, feature->'properties' AS properties
   FROM (SELECT UNNEST(features) AS feature
     FROM read_json(${quoteSqlLiteral(tempFileName)}, columns = {type: 'VARCHAR', features: 'JSON[]'}));
 `;

@@ -1,3 +1,4 @@
+import { forkSamples, roadForks } from '../../autk-core/test/road-forks';
 import { AutkMap } from '../src/map';
 import { AutkPlot, PlotEvent } from '../../autk-plot/src';
 import type { SpriteLayer } from '../src/layer-sprite';
@@ -126,6 +127,73 @@ export async function runWebGpuCases() {
         identical(tilted, await pixels([layer('upper')], layer('upper'), [], pitched), 'Layer order changed pitched geometry');
         checks.push('visible/picking invariance under order changes and pitch');
 
+        // West and north branches leave the southeast quadrant uncovered with flat caps.
+        map.loadCollection('bend', { type: 'roads', collection: { type: 'FeatureCollection', features: [
+            { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[-4, 0], [0, 0]] } },
+            { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[0, 0], [0, 4]] } },
+        ] } });
+        const bend = layer('bend');
+        map.updateRenderInfo('bend', { color: { r: 0, g: 255, b: 0, alpha: 1 }, polylinesWidth: 2 });
+        const joined = await pixels([bend]);
+        const owners = await pixels([], bend);
+        for (let x = 65; x < 70; x++) {
+            for (let y = 65; y < 70; y++) {
+                near(rgba(joined, x, y), [0, 255, 0, 255], 'Road join gap');
+                const owner = owners[(y * 128 + x) * 4];
+                assert(owner === 1 || owner === 2, 'Road join missed picking');
+                if (x !== y) assert(owner === (x < y ? 1 : 2), 'Road join picked the wrong branch');
+            }
+        }
+        map.setSkipped('bend', map.getFeatureIndex('bend').idsAt([0]));
+        const hidden = await pixels([], bend);
+        assert(hidden[(69 * 128 + 65) * 4] === 0 && hidden[(65 * 128 + 69) * 4] === 2, 'Join ignored the branch mask');
+        map.updateRenderInfo('bend', { polylinesWidth: 0.2 });
+        assert((await pixels([], bend))[(65 * 128 + 69) * 4] === 0, 'Road join failed to resize');
+        map.removeLayer('bend');
+        checks.push('shared road corners preserve picking, visibility masks and width changes');
+
+        for (const reverse of [false, true]) {
+            const streets: Geometry[] = [
+                { type: 'LineString', coordinates: [[-10, 0], [0, 0], [10, 0]] },
+                { type: 'LineString', coordinates: [[0, -10], [0, 0], [0, 10]] },
+            ];
+            if (reverse) streets.reverse();
+            map.loadCollection('crossing', { type: 'roads', collection: { type: 'FeatureCollection',
+                features: streets.map(geometry => ({ type: 'Feature', properties: {}, geometry })),
+            } });
+            map.updateRenderInfo('crossing', { polylinesWidth: 2 });
+            const ids = await pixels([], layer('crossing'));
+            for (let y = 58; y < 70; y++) {
+                for (let x = 58; x < 70; x++) {
+                    const dx = Math.abs(x - 63.5);
+                    const dy = Math.abs(y - 63.5);
+                    const owner = ids[(y * 128 + x) * 4];
+                    assert(owner === 1 || owner === 2, 'Gap at shared crossing');
+                    if (dx !== dy) assert(owner === ((dx > dy) !== reverse ? 1 : 2), 'Order-dependent crossing');
+                }
+            }
+            map.removeLayer('crossing');
+        }
+        checks.push('crossing ownership is independent of road order');
+
+        map.loadCollection('forks', { type: 'roads', collection: roadForks });
+        const forks = layer('forks');
+        for (const [x, y] of forkSamples) {
+            const view = new Camera();
+            view.resetCamera([0, 1, 0], [x, y, 0], [x, y, 3]);
+            view.resize(128, 128);
+            const visible = await pixels([forks], undefined, [], view);
+            const ids = await pixels([], forks, [], view);
+            for (let i = 60; i < 68; i++) {
+                for (let j = 60; j < 68; j++) {
+                    assert(rgba(visible, i, j)[3] > 0, 'Visible gap at unequal-width fork');
+                    assert(ids[(j * 128 + i) * 4] > 0, 'Picking gap at unequal-width fork');
+                }
+            }
+        }
+        map.removeLayer('forks');
+        checks.push('shallow forks retain pavement around narrower roads');
+
         const primitives: Array<[string, Geometry]> = [
             ['line', { type: 'LineString', coordinates: [[-3, 0], [3, 0]] }],
             ['point', { type: 'Point', coordinates: [0, 0] }],
@@ -133,7 +201,9 @@ export async function runWebGpuCases() {
         for (const [id, geometry] of primitives) {
             map.loadCollection(id, { collection: { type: 'FeatureCollection', features: [
                 ...(id === 'point' ? [{ type: 'Feature' as const, properties: {}, geometry: null }] : []),
-                { type: 'Feature', properties: {}, geometry },
+                { type: 'Feature', properties: {}, geometry: {
+                    type: 'GeometryCollection', geometries: [{ type: 'GeometryCollection', geometries: [geometry] }],
+                } },
             ] } });
             map.updateRenderInfo(id, { color: { r: 0, g: 255, b: 0, alpha: 1 }, pointSize: 1, polylinesWidth: 1 });
             const target = layer(id);
@@ -218,6 +288,16 @@ export async function runWebGpuCases() {
         const composite = await pixels([layer('upper')], undefined, [building]);
         const center = rgba(composite, 64, 64);
         assert(center[1] > 80 && center[2] < 5, 'Building composite did not cover the 2D stack');
+        const revision = building.pickingRevision;
+        map.updateRenderInfo('buildings', { buildingHeightScale: 2 });
+        assert(building.pickingRevision !== revision, 'Height change left cached picking valid');
+        const scaledPick = await stateUploads(() => pixels([], building, [building]),
+            ['Building terrain height uniform', 'Picking terrain height uniform']);
+        const scaledScene = await pixels([layer('upper')], undefined, [building]);
+        assert(scaledPick.some((v, i) => v !== roofs[i]), 'Height scale did not move picking');
+        assert(scaledScene.some((v, i) => v !== composite[i]), 'Height scale did not move the visible roof');
+        map.updateRenderInfo('buildings', { buildingHeightScale: 1 });
+        checks.push('dynamic building scale affects display and picking');
         map.setLayerOrder(['buildings', 'upper']);
         identical(roofs, await pixels([], building, [building]), 'Building picking adds artificial height');
         identical(composite, await pixels([layer('upper')], undefined, [building]), 'Building geometry adds artificial height');

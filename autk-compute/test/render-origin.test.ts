@@ -25,7 +25,10 @@ it.each([0, -8, -16, 7, 8.5, NaN, Infinity, -Infinity])('rejects invalid tile si
 it('accepts a fixed origin without altering the empty-viewpoint result', async () => {
     const result = await new ComputeRender().run({
         coordinateOrigin: [-8230000, 4940000],
-        layers: [{ id: 'buildings', type: 'buildings', collection: { type: 'FeatureCollection', features: [] } }],
+        layers: [{ id: 'buildings', type: 'buildings', collection: { type: 'FeatureCollection', features: [{
+            type: 'Feature', properties: { height: 10 },
+            geometry: { type: 'Polygon', coordinates: [[[-8230000, 4940000], [-8229990, 4940000], [-8230000, 4940010], [-8230000, 4940000]]] },
+        }] } }],
         viewpoints: { collection: { type: 'FeatureCollection', features: [] } }, aggregation: { type: 'classes' },
     });
     expect(result.features).toEqual([]);

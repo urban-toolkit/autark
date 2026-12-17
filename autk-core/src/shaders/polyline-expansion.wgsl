@@ -1,8 +1,6 @@
-// Shared by visible and picking passes. Expansion is in local XY, before camera transforms.
-struct PolylineAdjacency {
-    previous: vec2f,
-    next: vec2f,
-};
+// Shared by Map display, picking and ComputeRender. Expansion is in local XY, before camera transforms.
+// Each road node adds a second vec4 of trim factors after its two neighbors.
+override nodeStride: u32 = 1u;
 
 // Each node owns incoming left/right, outgoing left/right, then a join-center vertex.
 fn polylineSideRole(vertexIndex: u32) -> vec2f {
@@ -41,4 +39,26 @@ fn expandPolyline(center: vec2f, previous: vec2f, next: vec2f, sideRole: vec2f, 
     }
     let normal = select(incomingNormal, outgoingNormal, role > 0.0);
     return center + normal * (side * width * 0.5);
+}
+
+fn expandRoad(center: vec2f, node: vec4f, sideRole: vec2f, width: f32, trim: vec4f, uniformWidth: bool) -> vec2f {
+    var position = expandPolyline(center, node.xy, node.zw, sideRole, width);
+    if (sideRole.x != 0.0) {
+        let factors = select(trim.xy, trim.zw, uniformWidth);
+        let factor = select(factors.y, factors.x, sideRole.x > 0.0);
+        let tangent = select(node.xy, node.zw, sideRole.y > 0.0) - center;
+        position += tangent * min(0.5, factor * width * 0.5 / max(length(tangent), 1e-20));
+    }
+    return position;
+}
+
+// Each consumer supplies the same node and optional trim record.
+fn expandLineVertex(vertexIndex: u32, center: vec2f, node: vec4f, trim: vec4f,
+                    defaultWidth: f32, overrideWidth: f32) -> vec2f {
+    let width = select(defaultWidth, overrideWidth, overrideWidth > 0.0);
+    let sideRole = polylineSideRole(vertexIndex);
+    if (nodeStride == 2u) {
+        return expandRoad(center, node, sideRole, width, trim, overrideWidth > 0.0);
+    }
+    return expandPolyline(center, node.xy, node.zw, sideRole, width);
 }

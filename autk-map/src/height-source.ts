@@ -15,7 +15,7 @@ import { bilerp, clamp } from '@urban-toolkit/autk-core';
 /** Most levels a height source may have; the WGSL uniform table holds this many. */
 export const MAX_HEIGHT_LEVELS = 8;
 
-/** Floats in the uniform header (level count, enabled flag, two spares). */
+/** Floats in the uniform header (level count, enabled flag, building height scale, spare). */
 const HEADER_FLOATS = 4;
 /** Floats per level in the uniform table (two `vec4`s). */
 const LEVEL_FLOATS = 8;
@@ -254,4 +254,22 @@ export function finestCellOver(source: HeightSource, minX: number, minY: number,
     }
     const last = levels[levels.length - 1]!;
     return Math.min(last.cellSizeX, last.cellSizeY);
+}
+
+/** Both building passes use the third terrain header float for model elevation scale. */
+export class BuildingHeightUniform {
+    private readonly data = new Float32Array(HEIGHT_UNIFORM_FLOATS);
+
+    pack(source: HeightSource | null) {
+        const scale = this.data[2] || 1;
+        packHeightUniform(source, this.data);
+        this.data[2] = scale;
+        return this.data;
+    }
+
+    updateScale(queue: GPUQueue, buffer: GPUBuffer, scale: number): void {
+        if (this.data[2] === Math.fround(scale)) return;
+        this.data[2] = scale;
+        queue.writeBuffer(buffer, 8, this.data, 2, 1);
+    }
 }

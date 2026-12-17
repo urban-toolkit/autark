@@ -21,7 +21,7 @@ fn main(
     @location(5) inSkipped: f32,
 ) -> VSOut {
     var vsOut: VSOut;
-    let worldPosition = inCenter + inLocal * pointSize;
+    let worldPosition = expandPoint(inCenter, inLocal, pointSize);
 
     vsOut.outPosition = projection * modelView * vec4f(worldPosition.x, worldPosition.y, 0.0, 1.0);
     vsOut.outLocal = inLocal;

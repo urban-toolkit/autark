@@ -1,8 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import type { FeatureCollection } from 'geojson';
+import type { FeatureCollection, Geometry } from 'geojson';
 import { AutkPlot, PlotEvent, checkTransform, registeredTransform } from '../src';
 
 describe('public plot feature identities', () => {
+    it('uses properties and source IDs across mixed, null and empty collections', () => {
+        const geometries: (Geometry | null)[] = [null, { type: 'Point', coordinates: [0, 0] },
+            { type: 'LineString', coordinates: [[0, 0], [1, 1]] }];
+        const collection: FeatureCollection<Geometry | null> = {
+            type: 'FeatureCollection', features: geometries.map((geometry, i) => ({
+                type: 'Feature', geometry, autkId: 31 + i, properties: { x: i, y: i + 2 },
+            })),
+        };
+        const host = document.body.appendChild(document.createElement('div'));
+        const plot = new AutkPlot(host, { type: 'scatterplot', collection, attributes: { axis: ['x', 'y'] } });
+        try {
+            const marks = () => host.querySelectorAll('circle.autkMark');
+            expect(marks()).toHaveLength(3);
+            expect(plot.getFeatureIndex().idsAt([0, 1, 2])).toEqual([31, 32, 33]);
+            plot.updateCollection({ type: 'FeatureCollection', features: [] });
+            expect(marks()).toHaveLength(0);
+        } finally {
+            plot.destroy();
+            host.remove();
+        }
+    });
+
     it('restores a saved selection on sorted marks and rolls back failed replacements', () => {
         const collection: FeatureCollection<null> = {
             type: 'FeatureCollection',

@@ -14,8 +14,9 @@ struct VSOut {
 @vertex
 fn main(@location(0) inPosition: vec3f, @location(1) objectId: vec3<f32>) -> VSOut {
     var vsOut: VSOut;
+    let scaled = scaleBuildingPosition(inPosition, terrainHeights.header.z);
     let terrainZ = terrainHeight(inPosition.xy);
-    vsOut.position = projection * modelView * vec4f(inPosition.x, inPosition.y, inPosition.z + terrainZ, 1);
+    vsOut.position = projection * modelView * vec4f(scaled.xy, scaled.z + terrainZ, 1);
     vsOut.color = objectId;
 
     return vsOut;

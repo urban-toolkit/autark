@@ -148,7 +148,7 @@ export class SpriteLayer extends Layer {
         this._pipeline = new PipelineSprite(renderer);
         this._pipeline.build(this);
 
-        this._pipelinePicking = new PipelineSpritePicking(renderer);
+        this._pipelinePicking = new PipelineSpritePicking(renderer, this._pipeline.geometryBuffers);
         this._pipelinePicking.build(this);
     }
 

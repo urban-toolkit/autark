@@ -51,7 +51,10 @@ describe('multipart building mesh integration', () => {
     expect(data.components).toHaveLength(1);
     expect(data.components[0].featureId).toBe('building-a');
     expect(data.thematic).toHaveLength(1);
-    expect(data.geometry.every(mesh => mesh.featureIndex === 0)).toBe(true);
+    expect(data.packed).toBe(true);
+    expect(data.geometry).toHaveLength(1);
+    expect(data.components[0]).toMatchObject({ featureIndex: 0, nPoints: 40, nTriangles: 20 });
+    expect(data.geometry[0].indices).toHaveLength(60);
     expect(map.updateThematic).toHaveBeenCalledWith('buildings', { collection, property: 'properties.sjoin.count.points' });
   });
 });

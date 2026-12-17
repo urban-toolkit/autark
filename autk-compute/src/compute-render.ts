@@ -11,6 +11,7 @@
 
 /// <reference types="@webgpu/types" />
 
+import LINE_SHADER from './shaders/render-lines.wgsl?raw';
 import COUNT_SHADER from './shaders/render-count.wgsl?raw';
 import FRAG_SHADER from './shaders/render-frag.wgsl?raw';
 import VERT_SHADER from './shaders/render-vert.wgsl?raw';
@@ -18,11 +19,14 @@ import VERT_SHADER from './shaders/render-vert.wgsl?raw';
 import { FeatureCollection } from 'geojson';
 
 import {
+    PolylineBuilder,
+    polylineExpansionWGSL,
+    buildingExpansionWGSL,
     LayerGeometry,
     TriangulatorBuildings,
     TriangulatorPolygons,
-    TriangulatorPolylines,
     computeOrigin,
+    resolveRenderLayerType,
     ensureAutkIds,
     FeatureIndex,
 } from '@urban-toolkit/autk-core';
@@ -57,8 +61,7 @@ const MAX_ENCODED_OBJECT_ID_COUNT = (1 << (ENCODED_OBJECT_ID_BYTE_COUNT * 8)) - 
 const ENCODED_BYTE_MASK = 0xff;
 const OBJECT_VISIBILITY_COUNT_BYTES_PER_ENTRY = Uint32Array.BYTES_PER_ELEMENT;
 const MAX_CPU_OBJECT_VISIBILITY_ACCUMULATION_BYTES = 256 * 1024 * 1024;
-// Half of autk-map's default 12-unit polyline width; guarded by cross-module parity tests.
-const DEFAULT_POLYLINE_HALF_WIDTH = 6;
+
 
 /**
  * Computes render-derived metrics for a feature collection.
@@ -69,6 +72,7 @@ const DEFAULT_POLYLINE_HALF_WIDTH = 6;
  * and object aggregation.
  */
 export class ComputeRender extends GpuPipeline {
+    private linePipelines = new WeakMap<GPUDevice, Map<number, GPUComputePipeline>>();
     /** Cached render pipeline per GPU device. */
     private renderPipelineCache = new WeakMap<GPUDevice, CachedRenderPipeline>();
     /** Cached count pipeline per GPU device. */
@@ -79,7 +83,7 @@ export class ComputeRender extends GpuPipeline {
      *
      * @param params Render pipeline parameters.
      * @returns A copied collection with per-feature render metrics at `feature.properties.compute.render`.
-     * @throws If no layers are provided, `coordinateOrigin` is invalid, `tileSize` is not a positive integer multiple of 8, or layer/object limits are exceeded.
+     * @throws If a layer is missing, ambiguous, unsupported or produces no triangles, `coordinateOrigin` is invalid, `tileSize` is not a positive integer multiple of 8, or layer/object limits are exceeded.
      * @throws If the GPU rejects setup or a render/count pass; the message includes the GPU error type and message.
      * @example
      * const render = new ComputeRender();
@@ -111,7 +115,6 @@ export class ComputeRender extends GpuPipeline {
             throw new Error('ComputeRender: tileSize must be a positive integer multiple of 8.');
         }
 
-        const metadata = this.buildRenderMetadata(layers, aggregation);
         if (viewpoints.strategy?.type !== 'building-windows') ensureAutkIds(viewpoints.collection);
         const resolvedViewpoints = resolveRenderViewpoints({
             ...viewpoints, collection: { ...viewpoints.collection, features: [...viewpoints.collection.features] },
@@ -120,14 +123,13 @@ export class ComputeRender extends GpuPipeline {
         const samples = resolvedViewpoints.samples;
         const sampleCount = samples.length;
 
+        const origin = params.coordinateOrigin ?? computeOrigin(resolvedCollection);
+        const layerMeshes = layers.map((layer, index) => this.triangulateLayer(layer, origin, index));
+        const metadata = this.buildRenderMetadata(layerMeshes.map(mesh => mesh.layer), aggregation);
         if (sampleCount === 0) {
             return this.applyAggregation(resolvedCollection, samples, metadata, new Uint32Array(0), new Uint32Array(0), tileSize);
         }
 
-        const origin = params.coordinateOrigin ?? computeOrigin(resolvedCollection);
-        const layerMeshes = layers
-            .map((layer, layerIndex) => this.triangulateLayer(layer, origin, layerIndex))
-            .filter((entry): entry is LayerMeshData => entry !== null);
         const cameras = buildCameraMatrices(samples, origin, fov, near, far);
 
         const device = await this.getDevice();
@@ -263,6 +265,7 @@ export class ComputeRender extends GpuPipeline {
             return this.applyAggregation(resolvedCollection, samples, metadata, rawClasses, objectVisibleCounts, tileSize);
         } catch (error) {
             // A rejected pipeline must not poison later runs on the shared device.
+            this.linePipelines.delete(device);
             this.renderPipelineCache.delete(device);
             this.countPipelineCache.delete(device);
             throw error;
@@ -351,7 +354,7 @@ export class ComputeRender extends GpuPipeline {
      * visibility is requested, and encodes the flags consumed by the GPU
      * count pass.
      */
-    private buildRenderMetadata(layers: RenderLayer[], aggregation: RenderAggregation): RenderMetadata {
+    private buildRenderMetadata(layers: LayerMeshData['layer'][], aggregation: RenderAggregation): RenderMetadata {
         const layerTypes: string[] = [];
         const layerTypeIndexById = new Map<string, number>();
         const layerTypeIndexByLayer: number[] = [];
@@ -451,235 +454,208 @@ export class ComputeRender extends GpuPipeline {
     /**
      * Triangulates a render layer into mesh data relative to the shared origin.
      *
-     * Unsupported layer types are skipped so they do not participate in the
-     * render pass.
+     * Resolve the type once so draws and aggregation use the same class.
      */
-    private triangulateLayer(layer: RenderLayer, origin: [number, number], layerIndex: number): LayerMeshData | null {
-        let geometries;
-        switch (layer.type) {
-            case 'buildings':
-                [geometries] = TriangulatorBuildings.buildMesh(layer.collection, origin);
+    private triangulateLayer(input: RenderLayer, origin: [number, number], layerIndex: number): LayerMeshData {
+        const type = resolveRenderLayerType(input.collection, input.id, 'compute', input.type);
+        const layer = { ...input, type };
+        let geometries: LayerGeometry[];
+        let lines: LayerMeshData['lines'];
+        let components: LayerMeshData['components'];
+        switch (type) {
+            case 'buildings': {
+                const scale = Math.fround(layer.buildingHeightScale ?? 1);
+                if (!Number.isFinite(scale) || scale <= 0) {
+                    throw new Error(`ComputeRender: layer "${layer.id}" requires a positive finite buildingHeightScale.`);
+                }
+                const packed = TriangulatorBuildings.buildPackedMesh(layer.collection, origin, false, layer.id);
+                geometries = [packed.geometry];
+                components = packed.components;
                 break;
+            }
             case 'polygons':
             case 'surface':
             case 'water':
             case 'parks':
-                [geometries] = TriangulatorPolygons.buildMesh(layer.collection, origin);
+                [geometries, components] = TriangulatorPolygons.buildMesh(layer.collection, origin, layer.id, true);
                 break;
             case 'roads':
-                [geometries] = TriangulatorPolylines.buildMesh(layer.collection, origin, TriangulatorPolylines.resolveRoadHalfWidth);
-                break;
             case 'polylines':
-                [geometries] = TriangulatorPolylines.buildMesh(layer.collection, origin, () => DEFAULT_POLYLINE_HALF_WIDTH);
+                if (layer.polylinesWidth !== undefined && (!Number.isFinite(layer.polylinesWidth) || layer.polylinesWidth <= 0)) {
+                    throw new Error(`ComputeRender: layer "${layer.id}" requires a positive finite polylinesWidth.`);
+                }
+                lines = PolylineBuilder.build(layer.collection, origin, layer.id, type, true);
+                components = lines.components;
+                geometries = lines.geometry;
                 break;
             default:
-                console.warn(`ComputeRender: unsupported layer type "${layer.type}", skipping.`);
-                return null;
+                throw new Error(`ComputeRender: layer "${layer.id}" has unsupported layer type "${type}". ` +
+                    'Use polygons, polylines, buildings, roads, parks, water or surface.');
         }
 
-        return { geometries, layer, layerIndex };
+        if (!geometries.some(chunk => (chunk.indices?.length ?? 0) >= 3)) {
+            throw new Error(`ComputeRender: layer "${layer.id}" produced an empty ${type} mesh from ` +
+                `${layer.collection.features.length} feature(s). Check the geometry and layer type` +
+                (type === 'buildings' ? ' and supply valid building heights.' : '.'));
+        }
+        return { geometries, layer, layerIndex, lines, components };
     }
 
-    /**
-     * Uploads per-feature geometry for object aggregation.
-     *
-     * Geometries are grouped by source feature, flattened into shared GPU
-     * buffers, and tagged with encoded layer and object identifiers so the
-     * fragment shader can write visibility counts back into the correct slots.
-     */
-    private uploadLayerToGpu(
-        device: GPUDevice,
-        layerMesh: LayerMeshData,
-        featureMeta: LayerFeatureMeta[],
-        createdBuffers: GPUBuffer[],
-    ): GpuFeatureDraw[] {
-        const dimension = layerMesh.layer.type === 'buildings' ? 3 : 2;
-        const grouped = new Map<number, LayerGeometry[]>();
-        for (const [chunk, geometry] of layerMesh.geometries.entries()) {
-            if (!geometry.indices?.length) continue;
-            const featureIndex = geometry.featureIndex;
-            if (featureIndex === undefined || !Number.isInteger(featureIndex) || !featureMeta[featureIndex]) {
-                throw new Error(`ComputeRender: invalid mesh feature index in layer "${layerMesh.layer.id}", chunk ${chunk}.`);
+    /** Expand once per layer, then reuse the same XYZ buffer across all sampled views. */
+    private expandLines(device: GPUDevice, mesh: LayerMeshData, created: GPUBuffer[]): GPUBuffer {
+        const lines = mesh.lines!;
+        const count = lines.components.reduce((sum, c) => sum + c.nPoints, 0) / 5;
+        const stride = lines.attributes.length / (4 * count);
+        const nodes = new Float32Array(count * 4);
+        let offset = 0;
+        const xy = lines.geometry[0].position;
+        let cursor = 0;
+        for (const [component, range] of lines.components.entries()) {
+            const end = cursor + range.nPoints * 2;
+            for (; cursor < end; cursor += 10) {
+                nodes[offset++] = xy[cursor];
+                nodes[offset++] = xy[cursor + 1];
+                nodes[offset++] = lines.widths[component];
+                nodes[offset++] = mesh.layer.polylinesWidth ?? 0;
             }
-            if (!grouped.has(featureIndex)) grouped.set(featureIndex, []);
-            grouped.get(featureIndex)!.push(geometry);
         }
-
-        const draws: GpuFeatureDraw[] = [];
-        for (const [featureIndex, geometries] of grouped.entries()) {
-            const meta = featureMeta[featureIndex];
-
-            let totalVerts = 0;
-            let totalIndices = 0;
-            for (const g of geometries) {
-                if (g.position.length % dimension !== 0) {
-                    throw new Error(`ComputeRender: layer '${layerMesh.layer.id}' has invalid position data for ${dimension}D geometry.`);
-                }
-                totalVerts += (g.position.length / dimension) * 3;
-                totalIndices += g.indices?.length ?? 0;
-            }
-
-            const positions = new Float32Array(totalVerts);
-            const indices = new Uint32Array(totalIndices);
-            let vOffset = 0;
-            let iOffset = 0;
-            let vertexCount = 0;
-
-            for (const g of geometries) {
-                if (dimension === 2) {
-                    for (let i = 0, j = 0; i < g.position.length; i += 2, j += 3) {
-                        positions[vOffset + j] = g.position[i];
-                        positions[vOffset + j + 1] = g.position[i + 1];
-                    }
-                } else {
-                    positions.set(g.position, vOffset);
-                }
-
-                if (g.indices) {
-                    for (let i = 0; i < g.indices.length; i++) {
-                        indices[iOffset + i] = g.indices[i] + vertexCount;
-                    }
-                    iOffset += g.indices.length;
-                }
-
-                const vertsAdded = g.position.length / dimension;
-                vOffset += vertsAdded * 3;
-                vertexCount += vertsAdded;
-            }
-
-            const vBuf = this.createBuffer(
-                device,
-                positions.byteLength,
-                GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
-                positions
-            );
-            createdBuffers.push(vBuf);
-            const iBuf = this.createBuffer(
-                device,
-                indices.byteLength,
-                GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST,
-                indices
-            );
-            createdBuffers.push(iBuf);
-            const idBuf = this.createBuffer(
-                device,
-                16,
-                GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-                this.encodeIds(meta.layerTypeIndex, meta.objectIndex)
-            );
-            createdBuffers.push(idBuf);
-
-            draws.push({
-                vBuf,
-                iBuf,
-                indexCount: indices.length,
-                idBuf,
+        let cache = this.linePipelines.get(device);
+        if (!cache) this.linePipelines.set(device, cache = new Map());
+        let pipeline = cache.get(stride);
+        if (!pipeline) {
+            pipeline = device.createComputePipeline({
+                layout: 'auto',
+                compute: {
+                    module: device.createShaderModule({ code: polylineExpansionWGSL + '\n' + LINE_SHADER }),
+                    entryPoint: 'expandLines', constants: { nodeStride: stride },
+                },
             });
+            cache.set(stride, pipeline);
         }
-
-        return draws;
+        // Bind aligned slices so a layer can exceed the storage binding limit.
+        // The largest record is five tightly packed XYZ vertices per node.
+        const sizes = [16, stride * 16, 5 * 12];
+        const limits = device.limits;
+        const alignment = limits.minStorageBufferOffsetAlignment;
+        const capacity = Math.min(Math.floor(limits.maxStorageBufferBindingSize / sizes[2]),
+            limits.maxComputeWorkgroupsPerDimension * 64);
+        const batch = Math.floor(capacity / alignment) * alignment;
+        if (batch === 0 || count * sizes[2] > limits.maxBufferSize) {
+            throw new Error(`ComputeRender: line geometry for layer "${mesh.layer.id}" exceeds WebGPU buffer limits.`);
+        }
+        const output = this.createBuffer(device, count * sizes[2], GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX);
+        created.push(output);
+        const inputs: GPUBuffer[] = [];
+        try {
+            for (const data of [nodes, lines.attributes]) {
+                inputs.push(this.createBuffer(device, data.byteLength, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST, data));
+            }
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginComputePass();
+            pass.setPipeline(pipeline);
+            for (let first = 0; first < count; first += batch) {
+                const length = Math.min(batch, count - first);
+                const entries = [...inputs, output].map((buffer, binding) => ({
+                    binding, resource: { buffer, offset: first * sizes[binding], size: length * sizes[binding] },
+                }));
+                pass.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries }));
+                pass.dispatchWorkgroups(Math.ceil(length / 64));
+            }
+            pass.end();
+            device.queue.submit([encoder.finish()]);
+        } finally {
+            for (const input of inputs) input.destroy();
+        }
+        return output;
     }
 
-    /**
-     * Uploads a layer as a single draw for class aggregation.
-     *
-     * This path merges all geometry in the layer into one GPU draw and encodes
-     * only the layer type, which is sufficient when object-level visibility is
-     * not requested.
-     */
-    private uploadMergedLayerToGpu(
-        device: GPUDevice,
-        layerMesh: LayerMeshData,
-        layerTypeIndex: number,
-        createdBuffers: GPUBuffer[],
-    ): GpuFeatureDraw[] {
-        const dimension = layerMesh.layer.type === 'buildings' ? 3 : 2;
+    private uploadLayerToGpu(device: GPUDevice, mesh: LayerMeshData, meta: LayerFeatureMeta[], created: GPUBuffer[]) {
+        return this.uploadGeometry(device, mesh, created, meta);
+    }
 
-        let totalVerts = 0;
-        let totalIndices = 0;
-        for (const geometry of layerMesh.geometries) {
-            if (!geometry.indices?.length) continue;
-            if (geometry.position.length % dimension !== 0) {
-                throw new Error(
-                        `ComputeRender: layer '${layerMesh.layer.id}' has invalid position data for ${dimension}D geometry.`
-                    );
-                }
+    private uploadMergedLayerToGpu(device: GPUDevice, mesh: LayerMeshData, layerType: number, created: GPUBuffer[]) {
+        return this.uploadGeometry(device, mesh, created, undefined, layerType);
+    }
 
-            totalVerts += (geometry.position.length / dimension) * 3;
-            totalIndices += geometry.indices?.length ?? 0;
-        }
-
-        const positions = new Float32Array(totalVerts);
-        const indices = new Uint32Array(totalIndices);
-
-        let vOffset = 0;
-        let iOffset = 0;
-        let vertexCount = 0;
-
-        for (const geometry of layerMesh.geometries) {
-            if (!geometry.indices?.length) continue;
-            const vertsAdded = geometry.position.length / dimension;
-
-            if (dimension === 2) {
-                for (let i = 0, j = 0; i < geometry.position.length; i += 2, j += 3) {
-                    positions[vOffset + j] = geometry.position[i];
-                    positions[vOffset + j + 1] = geometry.position[i + 1];
-                    positions[vOffset + j + 2] = 0;
-                }
-            } else {
-                positions.set(geometry.position, vOffset);
+    /** Class and object aggregation share geometry. Object draws select contiguous index ranges. */
+    private uploadGeometry(device: GPUDevice, mesh: LayerMeshData, created: GPUBuffer[],
+        meta?: LayerFeatureMeta[], layerType = 0): GpuFeatureDraw[] {
+        const ranges: { featureIndex: number; firstIndex: number; indexCount: number }[] = [];
+        let total = 0;
+        const append = (featureIndex: number | undefined, count: number, chunk: number) => {
+            if (!count) return;
+            if (meta && (featureIndex === undefined || !Number.isInteger(featureIndex) || !meta[featureIndex])) {
+                throw new Error(`ComputeRender: invalid mesh feature index in layer "${mesh.layer.id}", chunk ${chunk}.`);
             }
-
-            if (geometry.indices) {
-                for (let i = 0; i < geometry.indices.length; i++) {
-                    indices[iOffset + i] = geometry.indices[i] + vertexCount;
+            const owner = meta ? featureIndex! : 0;
+            const last = ranges[ranges.length - 1];
+            if (last?.featureIndex === owner) last.indexCount += count;
+            else ranges.push({ featureIndex: owner, firstIndex: total, indexCount: count });
+            total += count;
+        };
+        let positions: Float32Array | undefined;
+        let indices: Uint32Array;
+        if (mesh.components) {
+            const source = mesh.geometries[0].position;
+            if (mesh.layer.type === 'buildings') positions = source;
+            else if (!mesh.lines) {
+                positions = new Float32Array(source.length / 2 * 3);
+                for (let i = 0, j = 0; i < source.length; i += 2, j += 3) {
+                    positions[j] = source[i];
+                    positions[j + 1] = source[i + 1];
                 }
-                iOffset += geometry.indices.length;
             }
-
-            vOffset += vertsAdded * 3;
-            vertexCount += vertsAdded;
+            indices = mesh.geometries[0].indices!;
+            mesh.components.forEach((c, i) => append(c.featureIndex, c.nTriangles * 3, i));
+            if (total !== indices.length) throw new Error(`Invalid component ranges for layer "${mesh.layer.id}".`);
+        } else {
+            const dimension = mesh.layer.type === 'buildings' ? 3 : 2;
+            let vertices = 0;
+            for (const [chunk, g] of mesh.geometries.entries()) {
+                if (!g.indices?.length) continue;
+                if (g.position.length % dimension !== 0) {
+                    throw new Error(`ComputeRender: layer '${mesh.layer.id}' has invalid position data for ${dimension}D geometry.`);
+                }
+                append(g.featureIndex, g.indices.length, chunk);
+                vertices += g.position.length / dimension;
+            }
+            if (!mesh.lines) positions = new Float32Array(vertices * 3);
+            indices = new Uint32Array(total);
+            let vertex = 0;
+            let index = 0;
+            for (const g of mesh.geometries) {
+                if (!g.indices?.length) continue;
+                if (positions && dimension === 3) positions.set(g.position, vertex * 3);
+                else if (positions) {
+                    for (let i = 0, j = vertex * 3; i < g.position.length; i += 2, j += 3) {
+                        positions[j] = g.position[i];
+                        positions[j + 1] = g.position[i + 1];
+                    }
+                }
+                for (let i = 0; i < g.indices.length; i++) indices[index++] = g.indices[i] + vertex;
+                vertex += g.position.length / dimension;
+            }
         }
-
-        const mesh = { positions, indices };
-        if (mesh.indices.length === 0) {
-            return [];
-        }
-
-        const vBuf = this.createBuffer(
-            device,
-            mesh.positions.byteLength,
-            GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
-            mesh.positions
-        );
-        createdBuffers.push(vBuf);
-        const iBuf = this.createBuffer(
-            device,
-            mesh.indices.byteLength,
-            GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST,
-            mesh.indices
-        );
-        createdBuffers.push(iBuf);
-        const idBuf = this.createBuffer(
-            device,
-            16,
-            GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-            this.encodeIds(layerTypeIndex, 0)
-        );
-        createdBuffers.push(idBuf);
-
-        return [{
-            vBuf,
-            iBuf,
-            indexCount: mesh.indices.length,
-            idBuf,
-        }];
+        if (!total) return [];
+        const upload = (data: ArrayBufferView, usage: GPUFlagsConstant) => {
+            const buffer = this.createBuffer(device, data.byteLength, usage | GPUBufferUsage.COPY_DST, data);
+            created.push(buffer);
+            return buffer;
+        };
+        const vBuf = positions ? upload(positions, GPUBufferUsage.VERTEX) : this.expandLines(device, mesh, created);
+        const iBuf = upload(indices, GPUBufferUsage.INDEX);
+        return ranges.map(({ featureIndex, firstIndex, indexCount }) => {
+            const ids = meta?.[featureIndex];
+            const idBuf = upload(this.encodeIds(ids?.layerTypeIndex ?? layerType, ids?.objectIndex ?? 0,
+                mesh.layer.type === 'buildings' ? mesh.layer.buildingHeightScale : undefined), GPUBufferUsage.UNIFORM);
+            return { vBuf, iBuf, firstIndex, indexCount, idBuf };
+        });
     }
 
     /**
      * Encodes layer and object identifiers for shader consumption.
      */
-    private encodeIds(layerTypeIndex: number, objectIndex: number): Float32Array {
+    private encodeIds(layerTypeIndex: number, objectIndex: number, heightScale = 1): Float32Array {
         const encodedObject = objectIndex + 1;
         const low = encodedObject & ENCODED_BYTE_MASK;
         const high = (encodedObject >> 8) & ENCODED_BYTE_MASK;
@@ -687,7 +663,7 @@ export class ComputeRender extends GpuPipeline {
             (layerTypeIndex + 1) / MAX_ENCODED_LAYER_TYPE_COUNT,
             low / ENCODED_BYTE_MASK,
             high / ENCODED_BYTE_MASK,
-            1,
+            heightScale,
         ]);
     }
 
@@ -822,7 +798,7 @@ export class ComputeRender extends GpuPipeline {
         const idBGL = device.createBindGroupLayout({
             entries: [{
                 binding: 0,
-                visibility: GPUShaderStage.FRAGMENT,
+                visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
                 buffer: { type: 'uniform', minBindingSize: 16 },
             }],
         });
@@ -830,7 +806,7 @@ export class ComputeRender extends GpuPipeline {
         const renderPipeline = device.createRenderPipeline({
             layout: device.createPipelineLayout({ bindGroupLayouts: [camBGL, idBGL] }),
             vertex: {
-                module: device.createShaderModule({ code: VERT_SHADER }),
+                module: device.createShaderModule({ code: buildingExpansionWGSL + VERT_SHADER }),
                 entryPoint: 'main',
                 buffers: [{
                     arrayStride: 12,
@@ -978,7 +954,7 @@ export class ComputeRender extends GpuPipeline {
                 pass.setBindGroup(1, idBGs[j]);
                 pass.setVertexBuffer(0, draw.vBuf);
                 pass.setIndexBuffer(draw.iBuf, 'uint32');
-                pass.drawIndexed(draw.indexCount);
+                pass.drawIndexed(draw.indexCount, 1, draw.firstIndex ?? 0);
             }
 
             pass.end();

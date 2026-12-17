@@ -17,8 +17,8 @@ import terrainBoundsReduceSource from './shaders/terrain-bounds-reduce.comp.wgsl
 import { HEIGHT_UNIFORM_BYTES, finestCellOver, packHeightUniform, isStreamingHeightSource } from './height-source';
 import type { HeightSource } from './height-source';
 import { nextPowerOfTwo } from '@urban-toolkit/autk-core';
-import { buildTerrainSurface } from './terrain-surface';
-import type { TerrainSurfaceGeometry, TerrainSurfaceMesh } from './terrain-surface';
+import { buildTerrainSurface } from '@urban-toolkit/autk-core';
+import type { TerrainSurfaceGeometry, TerrainSurfaceMesh } from '@urban-toolkit/autk-core';
 
 /** Number of grid cells per terrain patch side. */
 const PATCH_CELLS = 32;

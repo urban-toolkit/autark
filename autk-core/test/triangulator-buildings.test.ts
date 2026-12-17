@@ -1,5 +1,6 @@
 import type { FeatureCollection, Geometry, Polygon } from 'geojson';
 import { describe, expect, it, vi } from 'vitest';
+import { buildBuildingPartMesh } from '../src/triangulator-roofs';
 import { TriangulatorBuildings } from '../src/triangulator-buildings';
 
 const square = (x: number): Polygon => ({
@@ -116,5 +117,33 @@ describe('building parts share one feature identity', () => {
       }
     }
     expect(roofArea).toBeCloseTo(84);
+  });
+});
+
+describe('contiguous building geometry', () => {
+  it.each([0, 3])('retains cap winding, holes and wall order for base %i', base => {
+    const outer = [[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]];
+    const hole = [[2, 2], [4, 2], [4, 4], [2, 4], [2, 2]];
+    const properties = { height: 12, min_height: base };
+    for (const rings of [[outer, hole], [[...outer].reverse(), [...hole].reverse()]]) {
+      const polygon: Polygon = { type: 'Polygon', coordinates: rings.map(ring =>
+        ring.map(([x, y]) => [x + 100000, y - 200000])) };
+      const input = buildings([polygon, polygon], properties);
+      const expected = buildBuildingPartMesh(rings as [number, number][][], base, 12, properties);
+      const { geometry, components } = TriangulatorBuildings.buildPackedMesh(input, [100000, -200000]);
+      const [legacy] = TriangulatorBuildings.buildMesh(input, [100000, -200000]);
+      let vertex = 0, index = 0;
+      for (const [i, part] of [...expected, ...expected].entries()) {
+        const xyz = new Float32Array(part.flatCoords);
+        expect(legacy[i].position).toEqual(xyz);
+        expect(legacy[i].indices).toEqual(new Uint32Array(part.flatIds));
+        expect(geometry.position.slice(vertex * 3, vertex * 3 + xyz.length)).toEqual(xyz);
+        expect(geometry.indices.slice(index, index + part.flatIds.length)).toEqual(
+          Uint32Array.from(part.flatIds, id => id + vertex));
+        vertex += xyz.length / 3;
+        index += part.flatIds.length;
+      }
+      expect(components[0]).toMatchObject({ featureIndex: 0, nPoints: vertex, nTriangles: index / 3 });
+    }
   });
 });

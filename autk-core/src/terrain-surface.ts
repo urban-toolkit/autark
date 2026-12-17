@@ -1,4 +1,4 @@
-import { Delaunay } from 'd3';
+import { Delaunay } from 'd3-delaunay';
 import Constrainautor from '@kninnug/constrainautor';
 
 /** Polygon meshes reused as terrain without replacing their coastline or holes. */
