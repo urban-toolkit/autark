@@ -204,3 +204,65 @@ describe('vector loading across DB and map', () => {
     expect((await db.getLayer(outputTableName)).features).toHaveLength(1);
   });
 });
+
+describe('GeoJSON keys across vector writes', () => {
+  const tableName = 'keys';
+  function rows(...ids: (string | number | undefined)[]) {
+    const data = collection(...ids.map(() => point));
+    data.features.forEach((feature, i) => {
+      feature.id = ids[i];
+      feature.properties = { value: i };
+    });
+    return data;
+  }
+
+  const load = (geojsonObject: ReturnType<typeof rows>) =>
+    db.loadGeojson({ outputTableName: tableName, geojsonObject, sourceCrs: 'EPSG:3395' });
+  const replace = (data: ReturnType<typeof rows>) => db.updateTable({ tableName, strategy: 'replace', data });
+  const update = (data: ReturnType<typeof rows>, idColumn = 'geojson_id') =>
+    db.updateTable({ tableName, strategy: 'update', idColumn, data });
+
+  it('reserves later keys and updates numeric and string zero independently', async () => {
+    await db.setWorkspace('typed_keys');
+    for (const write of [load, replace]) {
+      const input = rows(undefined, 'autk-feature-0', 'autk-feature-0-generated', 0, '0');
+      await write(input);
+      const before = await db.getLayer(tableName);
+      expect(before.features.map(f => f.id)).toEqual([
+        'autk-feature-0-generated-generated', 'autk-feature-0', 'autk-feature-0-generated', 0, '0',
+      ]);
+      await update(rows('0', 0));
+      const after = await db.getLayer(tableName);
+      expect(after.features.map(f => f.properties?.value)).toEqual([0, 1, 2, 1, 0]);
+      const identities = (data: typeof before) => data.features.map(f => [f.id, Reflect.get(f, 'autkId')]);
+      expect(identities(after)).toEqual(identities(before));
+    }
+  });
+
+  it('preserves rows and metadata on rejected imports, replacements and updates', async () => {
+    await db.setWorkspace('rejected_keys');
+    const original = rows(0, '0');
+    original.features[0].properties = { value: 99 };
+    await load(original);
+    const before = await db.getLayer(tableName);
+    const metadata = structuredClone(db.getTablesMetadata());
+    async function unchanged() {
+      expect(db.getTablesMetadata()).toEqual(metadata);
+      expect(await db.getLayer(tableName)).toEqual(before);
+    }
+    for (const write of [load, replace, update]) {
+      for (const id of [0, '0']) {
+        await expect(write(rows(id, id))).rejects.toThrow(/Duplicate GeoJSON feature ID/);
+        await unchanged();
+      }
+      for (const id of [NaN, Infinity, -Infinity]) {
+        await expect(write(rows(0, id))).rejects.toThrow(/Invalid GeoJSON feature ID at index 1/);
+        await unchanged();
+      }
+    }
+    for (const key of ['id', 'geojson_id']) {
+      await expect(update(rows(1, undefined), key)).rejects.toThrow(`Feature ID is required for an update by ${key} at index 1`);
+      await unchanged();
+    }
+  });
+});

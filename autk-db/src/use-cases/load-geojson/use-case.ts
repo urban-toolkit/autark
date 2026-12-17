@@ -1,3 +1,4 @@
+import { resolveGeojsonIds } from '../../internal/geojson-ids';
 import { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import { GeojsonTable } from '../../interfaces';
 import { LoadGeojsonParams } from './interfaces';
@@ -77,20 +78,9 @@ export class LoadGeojsonUseCase {
     const family = inferGeometryFamily(geojson);
     const geometryType = layerType ?? (family === 'mixed' ? undefined : family);
     ensureAutkIds(geojson);
-    const ids = new Set<string>();
-    const suppliedIds = new Set(geojson.features.filter(feature => feature.id != null).map(feature => JSON.stringify(feature.id)));
+    const ids = resolveGeojsonIds(geojson.features);
     const features = geojson.features.map((feature, index) => {
-      let id = feature.id ?? `autk-feature-${index}`;
-      if (feature.id == null) {
-        while (suppliedIds.has(JSON.stringify(id)) || ids.has(JSON.stringify(id))) id = `${id}-generated`;
-      }
-      if ((typeof id !== 'string' && typeof id !== 'number') || (typeof id === 'number' && !Number.isFinite(id))) {
-        throw new Error(`Invalid GeoJSON feature ID at index ${index}`);
-      }
-      const key = JSON.stringify(id);
-      if (ids.has(key)) throw new Error(`Duplicate GeoJSON feature ID: ${key}`);
-      ids.add(key);
-      const identified = { ...feature, id };
+      const identified = { ...feature, id: ids[index] };
       return geometryType === 'buildings' && isBuildingCandidate(identified) ? normalizeBuildingFeature(identified) : identified;
     });
     geojson = { ...geojson, features };

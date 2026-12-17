@@ -182,6 +182,30 @@ describe('render object identity', () => {
         expect(encode.mock.calls.map(call => call[1])).toEqual([0, 2]);
     });
 
+    describe.each(['polygons', 'polylines', 'roads', 'buildings'] as const)('packed %s', type => {
+        it.each([undefined, -1, 0.5, 2])('rejects invalid owner %s before uploading any buffers', owner => {
+            const render = new ComputeRender();
+            const upload = vi.spyOn(render as any, 'createBuffer').mockReturnValue({});
+            const mesh = render['triangulateLayer']({
+                id: 'packed', type, collection: {
+                    type: 'FeatureCollection',
+                    features: [0, 10].map(x => ({
+                        type: 'Feature', properties: { height: 12 },
+                        geometry: type === 'roads' || type === 'polylines'
+                            ? { type: 'LineString', coordinates: [[x, 0], [x + 1, 0]] }
+                            : { type: 'Polygon', coordinates: [[[x, 0], [x + 1, 0], [x, 1], [x, 0]]] },
+                    })),
+                },
+            }, [0, 0], 0);
+            expect(mesh.components!.map(c => c.featureIndex)).toEqual([0, 1]);
+            Object.assign(mesh.components![1], { featureIndex: owner });
+            const meta = [...featureMeta, { layerTypeIndex: 0, objectIndex: 1 }];
+            expect(() => render['uploadLayerToGpu']({} as GPUDevice, mesh, meta, []))
+                .toThrow(/invalid mesh feature index in layer "packed", chunk 1/);
+            expect(upload).not.toHaveBeenCalled();
+        });
+    });
+
     it.each([undefined, -1, 0.5, 1])('rejects invalid chunk index %s before upload', featureIndex => {
         const render = new ComputeRender();
         const geometry = { position: new Float32Array(6), indices: new Uint32Array([0, 1, 2]), featureIndex };

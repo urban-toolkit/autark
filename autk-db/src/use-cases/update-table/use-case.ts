@@ -1,3 +1,4 @@
+import { resolveGeojsonIds } from '../../internal/geojson-ids';
 import { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import type { FeatureCollection, Geometry } from 'geojson';
 import { ensureAutkIds, validateSuppliedAutkIds, validateGeometry, isFeatureCollection, normalizeBuildingFeature, isBuildingCandidate } from '@urban-toolkit/autk-core';
@@ -72,24 +73,10 @@ export class UpdateTableUseCase {
         // without an ID inherits the matched row's identity.
         validateSuppliedAutkIds(params.data);
       }
-      const ids = new Set<string>();
-      const suppliedIds = new Set(params.data.features.filter(feature => feature.id != null).map(feature => JSON.stringify(feature.id)));
+      const ids = resolveGeojsonIds(params.data.features, strategy === 'update' ? params.idColumn : undefined);
       const features = params.data.features.map((feature, index) => {
         validateGeometry(feature.geometry, index);
-        if (strategy === 'update' && (params.idColumn === 'geojson_id' || params.idColumn === 'id') && feature.id == null) {
-          throw new Error(`Feature ID is required for an update by ${params.idColumn} at index ${index}`);
-        }
-        let id = feature.id ?? `autk-feature-${index}`;
-        if (feature.id == null) {
-          while (suppliedIds.has(JSON.stringify(id)) || ids.has(JSON.stringify(id))) id = `${id}-generated`;
-        }
-        if ((typeof id !== 'string' && typeof id !== 'number') || (typeof id === 'number' && !Number.isFinite(id))) {
-          throw new Error(`Invalid GeoJSON feature ID at index ${index}`);
-        }
-        const key = JSON.stringify(id);
-        if (ids.has(key)) throw new Error(`Duplicate GeoJSON feature ID: ${key}`);
-        ids.add(key);
-        const identified = { ...feature, id };
+        const identified = { ...feature, id: ids[index] };
         return existingTable.type === 'buildings' && isBuildingCandidate(identified) ? normalizeBuildingFeature(identified) : identified;
       });
       params = { ...params, data: { ...params.data, features } };

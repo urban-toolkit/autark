@@ -2,12 +2,12 @@
 
 [Coordination index](../02-COORDINATION.md)
 
-[Import](../../../autk-db/src/use-cases/load-geojson/use-case.ts#L85) and [update](../../../autk-db/src/use-cases/update-table/use-case.ts#L66) both validate GeoJSON IDs and generate missing ones. A change in only one path can make a previously imported feature impossible to update reliably.
+## Implementation
 
-## Proposed change
+[Import](../../../autk-db/src/use-cases/load-geojson/use-case.ts) and [replacement and update](../../../autk-db/src/use-cases/update-table/use-case.ts) share [resolveGeojsonIds](../../../autk-db/src/internal/geojson-ids.ts). It validates string and finite numeric IDs, rejects duplicates and reserves supplied values before assigning missing IDs. Numeric `0` and string `"0"` are distinct public keys.
 
-Extract a private DB helper for typed key validation, duplicate detection and collision-free generation. Preserve the distinction between numeric `0` and string `"0"`. Reserve supplied values before generating any keys. Updates by `id` or `geojson_id` still require an explicit feature ID. A generated GeoJSON ID belongs to its import. Keep it separate from the [session field](AUTK-ID.md).
+A generated ID belongs to its import or replacement. An update matching the public `geojson_id` or the internal row key `id` requires an explicit `feature.id`. Updates matching a property can omit it. The [session field](AUTK-ID.md) remains independent.
 
 ## Acceptance tests
 
-Run import, replacement and keyed update with the same fixtures. Include a later supplied key that collides with a generated candidate, invalid numbers, duplicate keys and a missing update key. Check that failed validation preserves the previous table and metadata.
+[Vector writes](../../../autk-db/test/vector-loading.test.ts) cover collisions with later supplied keys, typed updates, invalid numbers, duplicates and missing update keys. Rejected writes preserve the previous rows and table metadata. [Building round trips](../../../autk-db/test/building-roundtrip.test.ts) distinguish internal row keys from public IDs.
