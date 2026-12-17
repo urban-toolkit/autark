@@ -32,7 +32,7 @@ The [earlier run](PAPER-APPS.md#automated-evidence) reported 232 passing Vitest 
 
 ### A concrete first experiment
 
-Use Pulse rows `[nyc:7, sf:7]` and a second view ordered `[sf:7, nyc:7]`. Select the first map row. The expected result is position 1 in the second view. Remove `nyc:7` from that view. Its highlight must be empty. Restore the original result set and verify the highlight returns to the saved key. Repeat with the current `IndexLookup` and a proposed [core index](02-COORDINATION.md).
+Use Pulse rows `[nyc:7, sf:7]` and a second view ordered `[sf:7, nyc:7]`. Select the first map row. The expected result is position 1 in the second view. Remove `nyc:7` from that view. Its highlight must be empty. Restore the original result set and verify the highlight returns to the saved key. Compare the current `IndexLookup` with the proposed [session resolver](coordination/AUTK-ID.md#session-identity). Enrich the source before creating the second view and use session IDs larger than either array's length.
 
 Independently test the same primitive in Chronicles. Keep the source collection fixed, sort its rendered rows and change pages. Verify that selection follows the source row and year, even when the row is off the current page. A successful second pilot establishes reuse across two identity models.
 

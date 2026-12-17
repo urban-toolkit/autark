@@ -1,6 +1,6 @@
 # 3. Preserve the analytical question from brush to database
 
-[Takeaways](AUTARK-TAKEAWAYS.md) · [Identity](02-COORDINATION.md) · [Next — plots](04-PLOT-INTERACTIONS.md)
+[Takeaways](AUTARK-TAKEAWAYS.md) · [Coordination](02-COORDINATION.md) · [Next — plots](04-PLOT-INTERACTIONS.md)
 
 **Decision.** Prototype an attribute predicate compiler in `autk-db` next to `selectionSql`. Use a small typed expression tree. The app chooses which predicates apply to a given view. Keep the expression model in DB until a second execution backend justifies moving it to core.
 

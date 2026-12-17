@@ -1,6 +1,6 @@
 # 6. Keep interactive workspaces consistent during async updates
 
-[Takeaways](AUTARK-TAKEAWAYS.md) · [Identity](02-COORDINATION.md) · [Next — measurement](07-MEASUREMENT.md)
+[Takeaways](AUTARK-TAKEAWAYS.md) · [Coordination](02-COORDINATION.md) · [Next — measurement](07-MEASUREMENT.md)
 
 **Decision.** Keep `autk-ui` framework-independent. Document three separate responsibilities for starting work, scheduling requests and deciding which result can update the screen. Pilot a small queue in Pulse. Handle exclusive workspace access in DB and preserve existing URL formats through optional adapters.
 

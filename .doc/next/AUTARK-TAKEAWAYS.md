@@ -41,7 +41,7 @@ That convergence supports the modular architecture. The apps provide limited evi
 
 ## 2. Repeated coordination code is the clearest opportunity
 
-[Design report 2 — Feature identity and coordination](02-COORDINATION.md)
+[Coordination issue index](02-COORDINATION.md)
 
 | Responsibility | Apps | What recurs |
 | --- | ---: | --- |
@@ -64,7 +64,7 @@ A selected object might appear as a database identifier, a map position, a plot 
 
 [TaxiVis](AUTARK-USAGE.md#taxivis) shows what a stronger contract can accomplish. A map gesture becomes an editable `NamedSelection` that `selectionSql` can compile for the database. Similar opportunities include a reversible feature index, typed filter expressions, explicit selection restoration, spatial measurements with units and temporal domains for recurring intervals.
 
-Start with a feature index. Let each app define what its keys mean, and let the library handle translation and validation.
+Use [session identities](coordination/AUTK-ID.md#session-identity) for linked interactions, resolve them locally through the source positions and preserve domain keys for independent datasets and saved state.
 
 ## 4. Plot extensibility is working and needs stronger public interaction APIs
 
@@ -134,13 +134,13 @@ For each proposed feature, preserve a representative task and its expected resul
 | **P1** | Analytical workflows | Typed predicates, data-space brush replay, linked selections, request scheduling and scoped database resources |
 | **P2** | Scientific computing | Depth and visibility operations, GPU resource reuse, temporal and spatial computation primitives |
 
-The [implementation roadmap](AUTARK-USAGE.md#library-roadmap) gives individual pilots and acceptance tests. Start with the Pulse ID lookup and verify it against the paged PLUTO matrix. This tests whether one small library feature can reduce local code while preserving two different analytical workflows.
+The [implementation roadmap](AUTARK-USAGE.md#library-roadmap) gives individual pilots and acceptance tests. Verify a round trip from map to plot and back with an omitted feature. Then exercise session IDs in Pulse and the paged PLUTO matrix.
 
 ### How to sequence the work
 
 | Stage | First deliverable | Evidence needed to continue |
 | --- | --- | --- |
 | Establish a baseline | [Built-page smoke tests](01-PACKAGE-FOUNDATION.md) and [paired task fixtures](08-BENCHMARKS.md) | Confirm that each task reaches real data and record existing failures independently. |
-| Extract small shared rules | [Feature index](02-COORDINATION.md) and [building height resolver](07-MEASUREMENT.md) | Verify keys after reordering and part elevations against the current mesh. These can proceed independently. |
+| Extract small shared rules | [Feature positions and keys](coordination/AUTK-ID.md) and [building height resolver](07-MEASUREMENT.md) | Verify positions after geometry omissions, keys after reordering and part elevations against the current mesh. These can proceed independently. |
 | Restore a complete query | [Typed predicates](03-ANALYTICAL-WORKFLOWS.md), [data-space brushes](04-PLOT-INTERACTIONS.md) and [workspace adapters](06-WORKSPACE-UI.md) | Reopen a saved filter after resizing and verify the same underlying rows, chart context and final UI state. |
 | Evaluate new scientific operations | [Explicit distance basis](07-MEASUREMENT.md) and [pixel coverage and depth reuse](05-COMPUTE.md) | Compare new measurements to independent references. Report any intentional change separately from performance improvements. |
