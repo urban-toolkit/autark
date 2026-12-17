@@ -81,8 +81,8 @@ The plugin uses assets shipped with the installed package and follows Vite's dep
 | --- | --- | --- |
 | Complete | Standardize asset loading in gallery, tutorial and use cases | Chrome exercised each example site under a nested base. All six DB-backed use cases opened. The packed plugin also initialized DuckDB in development and in builds with nested and relative bases. |
 | Complete | Protect package compatibility and emitted assets | The build test verifies one worker and WASM pair per supported variant and checks the generated URLs. The isolated npm and pnpm consumer suites verify published outputs and direct and umbrella runtime identity. |
-| Implemented | Automate a built-page database smoke test in CI | GitHub CI builds a fixture from the packed artifacts under `/autark-ci/`. Chrome runs `SELECT 42 AS answer` and the test verifies successful requests for the emitted worker and WASM. [Workflow](../../.github/workflows/ci.yml) |
-| Implemented | Compare direct, subpath and umbrella browser imports | CI builds each import style independently in eager and deferred modes. The test checks query results and whether DuckDB is in the initial static JS. It reports gzipped initial JS, page load time and first query time for each case. [Browser fixture](../../.github/scripts/test-package-vite-browser.mjs) |
+| Complete | Automate a built-page database smoke test in CI | GitHub CI passed the Chrome smoke test using packed artifacts under `/autark-ci/`. The query `SELECT 42 AS answer` returned 42, and requests for the emitted worker and WASM succeeded. [CI run](https://github.com/urban-toolkit/autark/actions/runs/49891067606/job/153779069537#step:10:1) |
+| Complete | Compare direct, subpath and umbrella browser imports | All six eager and deferred fixtures passed in CI. DuckDB was present in the initial static JS for eager imports and loaded on demand for deferred imports. CI reported gzipped initial JS, page load time and first query time for every fixture. [Browser fixture](../../.github/scripts/test-package-vite-browser.mjs) |
 
 ## Optional regression coverage
 
@@ -102,4 +102,4 @@ npm run test:packages -- --vite-browser
 
 Initial JS size sums the gzip size of each statically imported chunk once. It excludes WASM, worker assets and dynamic chunks. Page load and query timings are diagnostic observations from one run and can vary between runners.
 
-A local Chrome run measured approximately 200 KB of eager initial JS for both the direct and subpath imports, and 245 KB for the root umbrella import. In deferred mode, all three entry points shipped about 2 KB of initial JS. The DuckDB code and assets load for the first query in deferred mode. All six fixtures returned the same result.
+The GitHub CI run for `039baff1` measured about 201 KB of gzipped initial JS for the eager direct and subpath imports and 246 KB for the eager root umbrella import. All three deferred imports shipped about 2 KB of gzipped initial JS and loaded DuckDB code and assets for the first query. All six fixtures returned the same result. [CI measurements](https://github.com/urban-toolkit/autark/actions/runs/49891067606/job/153779069537#step:10:1)
