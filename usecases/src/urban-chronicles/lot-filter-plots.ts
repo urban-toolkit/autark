@@ -29,7 +29,7 @@ type HistogramSettings = { kind: 'histogram'; attribute: LotFilterAttribute; ran
 type ScatterSettings = { kind: 'scatter'; x: NumericAttribute; y: NumericAttribute; range: ScatterRange | null };
 type CardSettings = HistogramSettings | ScatterSettings;
 type Card = (
-  (HistogramSettings & { clear: HTMLButtonElement }) | (ScatterSettings & { zoomControl: HTMLSpanElement })
+  HistogramSettings | (ScatterSettings & { zoomControl: HTMLSpanElement })
 ) & {
   id: string;
   element: HTMLElement;
@@ -149,7 +149,6 @@ export function lotFilterPlots(host: HTMLElement, onApply: (filters: PlotFilters
   function updateRange(card: Card) {
     if (card.kind === 'histogram') {
       const range = card.range;
-      card.clear.disabled = range === null;
       card.status.textContent = !range
         ? 'Drag across bars to select a range.'
         : typeof range[0] === 'number'
@@ -188,18 +187,7 @@ export function lotFilterPlots(host: HTMLElement, onApply: (filters: PlotFilters
     const card: Card =
       settings.kind === 'scatter'
         ? { ...settings, ...cardElements, zoomControl: document.createElement('span') }
-        : {
-            ...settings,
-            ...cardElements,
-            clear: button({
-              label: 'Clear range',
-              onClick: () => {
-                card.plot?.setBrushExtent(null);
-                card.range = null;
-                updateRange(card);
-              },
-            }).element,
-          };
+        : { ...settings, ...cardElements };
     const remove = button({
       label: 'Remove',
       title: `Remove ${id}`,
@@ -249,7 +237,7 @@ export function lotFilterPlots(host: HTMLElement, onApply: (filters: PlotFilters
         renderCards();
       });
       header.append(label);
-      element.append(chart, status, card.clear);
+      element.append(chart, status);
     }
     header.append(remove);
     cards.push(card);
