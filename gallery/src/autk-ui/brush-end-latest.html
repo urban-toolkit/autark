@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Autark — Run slow queries only when a brush ends</title>
+    <title>Autark — Run queries only when a brush ends</title>
     <link rel="stylesheet" href="../../example.css" />
     <link rel="stylesheet" href="./ui-gallery.css" />
 </head>
@@ -21,8 +21,8 @@
         <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
         <section class="introduction" aria-labelledby="example-title">
             <p class="eyebrow">App state &amp; UI</p>
-            <h1 id="example-title">Run slow queries only when a brush ends</h1>
-            <p class="description">Combine autk-plot's native brush end phase (e.phase === 'end') with Latest and progressBanner() so slow work runs once on release and cancels safely.</p>
+            <h1 id="example-title">Run queries only when a brush ends</h1>
+            <p class="description">Combine brush end events with Latest and progressBanner() to drop obsolete slow queries.</p>
         </section>
         <div id="app" class="example-workspace chart-workspace ui-compact-workspace" style="position: relative;">
             <section class="map-panel" aria-label="Map area">

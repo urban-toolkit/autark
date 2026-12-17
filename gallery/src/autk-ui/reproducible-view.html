@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Autark — Save and restore camera, brush, selection, and layers in the URL</title>
+    <title>Autark — Restore camera, brush, and layers</title>
     <link rel="stylesheet" href="../../example.css" />
     <link rel="stylesheet" href="./ui-gallery.css" />
 </head>
@@ -21,8 +21,8 @@
         <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
         <section class="introduction" aria-labelledby="example-title">
             <p class="eyebrow">App state &amp; UI</p>
-            <h1 id="example-title">Save and restore camera, brush, selection, and layers in the URL</h1>
-            <p class="description">Combine MapEvent.CAMERA (phase === "end"), MapEvent.LAYER_VISIBILITY, PlotEvent.BRUSH, and plot.setBrushExtent() with choices() and bindUrl() so reloading or sharing a link restores the exact interactive state.</p>
+            <h1 id="example-title">Restore camera, brush, and layers</h1>
+            <p class="description">Persist map camera, layer visibility, clicks, and plot brushes in the URL hash across loads.</p>
         </section>
         <div id="app" class="example-workspace ui-full-workspace">
             <div id="repro-host" style="display: flex; flex-direction: column; gap: 12px;"></div>
