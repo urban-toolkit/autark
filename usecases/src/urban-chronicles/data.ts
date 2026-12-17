@@ -67,9 +67,15 @@ if (!dataRoot.pathname.endsWith('/')) dataRoot.pathname += '/';
 export const database = new Opening<AutkDb>((db) => void db.destroy());
 
 export async function json<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(new URL(path, dataRoot), { signal });
-  if (!response.ok) throw new Error(`MapPLUTO data request failed (${response.status}).`);
-  if (!path.endsWith('.gz')) return response.json();
+  const url = new URL(path, dataRoot);
+  const response = await fetch(url, { signal }).catch((error: unknown) => {
+    if (signal?.aborted) throw error;
+    throw Object.assign(new Error(`Could not fetch MapPLUTO data at ${url.href}.`), { cause: error });
+  });
+  if (!response.ok) throw new Error(`MapPLUTO data request for ${path} failed (HTTP ${response.status}).`);
+  // HTTP content encoding is decoded by fetch. Static hosts can also serve the raw gzip file.
+  const encodings = response.headers.get('Content-Encoding')?.toLowerCase().split(',').map((value) => value.trim());
+  if (!path.endsWith('.gz') || encodings?.includes('gzip')) return response.json();
   if (!response.body) throw new Error('MapPLUTO data response was empty.');
   return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json();
 }

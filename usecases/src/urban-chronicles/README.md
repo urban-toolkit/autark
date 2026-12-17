@@ -36,7 +36,7 @@ usecases/.cache/urban-chronicles/venv/bin/python \
 
 The script caches about 3.71 GB of ZIP archives and the original NTA GeoJSON under `usecases/.cache/urban-chronicles/source`. The extracted layers temporarily use another 14.74 GB. The script verifies the SHA-256 checksums and citywide row counts pinned in [sources.json](../../scripts/urban_chronicles/sources.json). If the city updates the NTA service, use the cached snapshot matching that hash or review and pin the new snapshot. Use `--source-dir` to supply cached sources, `--out` for a fresh output directory, and `--jobs` to process boroughs in parallel. The bundled copy lives in `usecases/public/data/urban-chronicles`. When the full build is at the default output path, Vite serves it automatically for local development and preview.
 
-For separate static hosting, build the app with `VITE_URBAN_CHRONICLES_DATA_URL` pointing to the directory containing `manifest.json`. Use CORS for a separate origin. Serve Parquet with byte range support and keep the already compressed `.json.gz` files as binary payloads without a `Content-Encoding: gzip` header. The browser decompresses the geometry files explicitly.
+For separate static hosting, build the app with `VITE_URBAN_CHRONICLES_DATA_URL` pointing to the directory containing `manifest.json`. Use CORS for a separate origin and serve Parquet with byte range support. Serve `.json.gz` files either as raw binary or with `Content-Encoding: gzip`. On a separate origin, expose `Content-Encoding` through CORS when using HTTP compression so the app can use the browser-decoded response.
 
 ## Data and interpretation
 
