@@ -2,12 +2,16 @@
 
 [Coordination index](../02-COORDINATION.md)
 
-A delayed result can overwrite a newer selection when a layer is replaced, a view mounts late or a user navigates through history.
+## Implemented in Group C
 
-## Proposed change
+[Linked channels](../../../autk-ui/src/selection.ts) replay the current value to a newly connected view. Applications resolve saved domain keys against loaded data. Session feature IDs stay local to that data load.
 
-Keep [linked channels](../../../autk-ui/src/selection.ts) generic. Reuse [Latest](../../../autk-ui/src/latest.ts) to discard stale work and disconnect listeners on disposal. Clear invalid hover and brush state before replay. Resolve saved domain keys only after the new data is available. Keep session IDs out of durable URLs.
+[TaxiVis](../../../usecases/src/taxivis/main.ts) subscribes before either map opens. Navigation invalidates pending refreshes and the current [startup request](../../../usecases/src/taxivis/navigation.ts). The next replay reads the latest snapshot and reuses initialized maps. A stale mount cannot activate a pane, focus its canvas or save over history. Disposal invalidates outstanding work and removes listeners.
 
-## Acceptance tests
+[Urban Pulse](../../../usecases/src/urban-pulse/ui.ts) clears transient hover and previous brushes before resolving saved pulse keys. A saved filter with no surviving keys clears. An intentionally empty brush remains active. History replay suppresses outgoing map callbacks.
 
-Replace a layer under the same name while an earlier pick is pending. Navigate back and forward before the second view mounts. Verify only the current result is applied, missing keys clear, and restoring a selection creates no echo or extra history entry. See the [async workspace plan](../06-WORKSPACE-UI.md#use-the-existing-guards-first).
+## Verification
+
+- [Map picking](../../../autk-map/test/picking-skipped.test.ts) covers obsolete reads during layer replacement.
+- [TaxiVis navigation](../../../usecases/test/taxivis-navigation.test.ts) simulates Back and Forward during a delayed mount and a failure after disposal.
+- [Urban Pulse browser tests](../../../usecases/test/browser/urban-pulse-brush-pipeline.browser.ts) reopen selections with reordered data and fresh IDs, remove stale keys and check history length.

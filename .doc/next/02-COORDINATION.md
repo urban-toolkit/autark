@@ -12,7 +12,7 @@
 
 Group A is complete. Map and ComputeRender share Core geometry construction under the [FeatureCollection contract](coordination/FEATURE-COLLECTION-CONTRACT.md). See [implementation details](coordination/TRIANGULATION.md#group-a-implementation), [measurements](coordination/TRIANGULATION.md#measured-performance) and [road junction limitations](coordination/TRIANGULATION.md#shared-road-junctions). Release targets remain open.
 
-Group B is complete. See [feature ownership and identity](#group-b-feature-ownership-and-identity). Group C covers application state and restoration.
+Group B is complete. See [feature ownership and identity](#group-b-feature-ownership-and-identity). Group C is complete. Its three issue pages describe the URL formats, restoration rules and regression tests.
 
 The [building consistency diagnostic](coordination/BUILDING-HEIGHTS.md#deferred-building-consistency-diagnostic) is deferred to a future cycle.
 
@@ -24,9 +24,9 @@ The [building consistency diagnostic](coordination/BUILDING-HEIGHTS.md#deferred-
 | B | Complete | [Map picking](coordination/MAP-PICKING.md) | Map | Picks and masks follow the correct source feature after skipped geometry. |
 | B | Complete | [GeoJSON keys](coordination/DB-KEYS.md) | DB | Import and update apply consistent key validation. |
 | B | Complete | [Mesh ownership](coordination/COMPUTE-AGGREGATION.md) | Compute | Invalid geometry references cannot contribute to object zero. |
-| C | Pending | [Selection restoration](coordination/SELECTION-RESTORATION.md) | UI, map, plot | Delayed results cannot overwrite newer selections. |
-| C | Pending | [Camera state](coordination/CAMERA-STATE.md) | UI, map | Current and legacy camera links restore the same view. |
-| C | Pending | [Polygon ring state](coordination/RING-STATE.md) | UI, apps | Existing region links preserve precision, closure and ring boundaries. |
+| C | Complete | [Selection restoration](coordination/SELECTION-RESTORATION.md) | UI, map, plot | Delayed results cannot overwrite newer selections. |
+| C | Complete | [Camera state](coordination/CAMERA-STATE.md) | UI, map | Current and legacy camera links restore the same view. |
+| C | Complete | [Polygon ring state](coordination/RING-STATE.md) | UI, apps | Existing region links preserve precision, closure and ring boundaries. |
 
 ## Group B feature ownership and identity
 

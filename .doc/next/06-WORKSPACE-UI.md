@@ -13,7 +13,7 @@ See the [classification definitions](AUTARK-TAKEAWAYS.md#how-to-read-the-classif
 | Pulse manages one active bin request and one replaceable pending request | Missing library capability · candidate | Prototype request coalescing in the app. Promote it to UI after identifying a second equivalent consumer. `Latest` already handles stale results. |
 | Pulse serializes schema switches across both cities | Missing library capability · candidate | Evaluate exclusive workspace scopes in DB. Pulse's existing queue supplies serialization. |
 | Raw queries lack a cancellation option | Missing library capability | Treat cooperative cancellation as a separate DB concern. UI tickets can already prevent stale results from reaching the screen. |
-| Apps maintain camera and ring URL codecs | Library usability gap | Start with a supported camera recipe and reusable validation. Apps own legacy wire formats, precision, history and restoration policy. |
+| Camera and ring URL codecs | Implemented in Group C | UI validates and serializes. Apps choose precision, history and restoration policy. |
 | Stale progress, result and cache updates | Application responsibility · failure scenarios | Check guards, teardown and ownership at the consumer boundary. These scenarios guide testing. |
 
 ## Where each app spends effort
@@ -103,7 +103,7 @@ A queue per city cannot protect the DB against the other city. A proposed `db.wi
 
 ## URL state and controls
 
-Promote the [camera helper](../../usecases/src/shared/camera-param.ts) as a supported recipe first. An optional adapter could expose `cameraParam()` and `ringParam({ digits, closure })` returning [UI codecs](../../autk-ui/src/codecs.ts). A core-only validator can be imported by the adapter without forcing map or DOM code into the UI entry. A versioned camera pose requires a compatible workspace origin.
+Group C added [camera](coordination/CAMERA-STATE.md) and [region](coordination/RING-STATE.md) codecs to the DOM-free UI entry. The [map adapter](../../usecases/src/shared/camera-param.ts) applies poses in a compatible workspace. See [selection restoration](coordination/SELECTION-RESTORATION.md) for replay during startup and navigation.
 
 - Preserve six- and nine-number cameras and the current versioned format. Validate finite vectors, projection and nondegenerate poses before applying them. Drive history from completed user gestures and avoid republishing restoration events.
 - Preserve [TaxiVis' closed query regions](../../usecases/src/taxivis/urlstate.ts), [Pulse's multiple rings](../../usecases/src/urban-pulse/ui.ts) and [Shadows' five-decimal edits](../../usecases/src/shadows/ui.ts). Revalidate after rounding. A collapsed polygon must never silently become an unrestricted analytical query.

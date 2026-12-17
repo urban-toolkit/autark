@@ -121,5 +121,20 @@ describe('Urban Pulse one-way brush pipeline', () => {
             const expected = view.pulses.filter(pulse => state.overviewPulseIds.has(pulse.id));
             expect(view.map.setVisiblePulses).toHaveBeenLastCalledWith(expected.map(pulse => pulse.autkId));
         }
+        reopened.setHoveredPulse(fresh[0].id);
+        const historyLength = history.length;
+        params.set('ranked', 'nyc:missing');
+        history.replaceState(null, '', `#${params}`);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+        await Promise.resolve();
+        expect(reopened.getSnapshot().overviewFilterActive).toBe(false);
+        expect(reopened.getSnapshot().selectedPulseIds.size).toBe(0);
+        expect(reopened.getSnapshot().hoveredPulseId).toBeUndefined();
+        expect(history.length).toBe(historyLength);
+        params.set('ranked', '');
+        history.replaceState(null, '', `#${params}`);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+        expect(reopened.getSnapshot().overviewFilterActive).toBe(true);
     });
 });

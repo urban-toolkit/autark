@@ -1,4 +1,4 @@
-import { bindUrl, choices, custom } from '@urban-toolkit/autk-ui';
+import { bindUrl, choices, custom, type Current } from '@urban-toolkit/autk-ui';
 import { bar, button, iconButton, loadingOverlay } from '@urban-toolkit/autk-ui/dom';
 import { AutkDb } from '@urban-toolkit/autk-db';
 import { initializeUseCaseDb } from '../shared/duckdb';
@@ -6,6 +6,7 @@ import type { CameraEventData } from '@urban-toolkit/autk-map';
 import type { FeatureCollection, Geometry } from 'geojson';
 import { applyCameraPose, cameraParam, readCameraPose } from '../shared/camera-param';
 import { createAnalysis, type Analysis, type WorkspaceSnapshot } from './analysis';
+import { workspaceNavigation } from './navigation';
 import { HEAT_RES } from './config';
 import { assetUrl, readJson } from './data';
 import { createWorkspaceState, fmt, type Dataset, type Meta, type WorkspaceState } from './state';
@@ -147,7 +148,7 @@ async function main() {
   let ready = false;
   let busy = false;
   let closed = false;
-  let urlRevision = 0;
+  const navigation = workspaceNavigation();
   let pending = Promise.resolve();
   const events = new AbortController();
   const workspaceActions = new Map<Analysis, ReturnType<typeof mountWorkspaceActions>>();
@@ -300,6 +301,7 @@ async function main() {
   window.addEventListener('pagehide', event => {
     if (event.persisted) return;
     closed = true;
+    navigation.dispose();
     events.abort();
     for (const analysis of analyses) disposeAnalysis(analysis);
     void S.db?.destroy();
@@ -333,45 +335,46 @@ async function main() {
     return second;
   }
 
-  function queue(operation: () => Promise<void>, saveAfter = true) {
-    const revision = urlRevision;
+  function queue(operation: (valid: Current) => Promise<void>, saveAfter = true) {
+    const valid = navigation.current;
     pending = pending.then(async () => {
-      if (closed || revision !== urlRevision) return;
+      if (!valid()) return;
       busy = true;
       syncToolbar();
       try {
-        await operation();
+        await operation(valid);
       } catch (error) {
+        if (!valid()) return;
         console.error(error);
         analyses[active]?.state.setStatus(error instanceof Error ? error.message : String(error), true);
       } finally {
         busy = false;
         if (!closed) {
           syncToolbar();
-          if (saveAfter && revision === urlRevision) save();
+          if (saveAfter && valid()) save();
         }
       }
     });
   }
 
-  async function startSecond(saved?: WorkspaceSnapshot) {
+  async function startSecond(valid: Current, saved?: WorkspaceSnapshot) {
     const second = mountSecond();
     try {
-      await second.start(saved);
+      await second.start(saved, valid);
       return second;
     } catch (error) {
-      analyses.pop();
-      disposeAnalysis(second);
+      if (!closed) disposeAnalysis(analyses.pop()!);
       throw error;
     }
   }
 
   function addWorkspace() {
-    queue(async () => {
+    queue(async valid => {
       if (analyses.length !== 1) return;
       stage.setAttribute('aria-busy', 'true');
       try {
-        const second = await startSecond();
+        const second = await startSecond(valid);
+        if (!valid()) return;
         active = 1;
         linked = false;
         syncToolbar();
@@ -384,6 +387,7 @@ async function main() {
 
   try {
     await loadData(first.state);
+    if (closed) return;
     const raw = location.hash.slice(1);
     const params = new URLSearchParams(raw);
     if (!params.has('view') && params.has('time')) {
@@ -396,47 +400,45 @@ async function main() {
       history.replaceState(history.state, '', '#' + normalized.toString());
     }
     const unbind = bindUrl(urlState, { part: 'hash' });
-    const primarySnapshot = (): WorkspaceSnapshot => ({
-      view: urlState.value.view?.slice(2) ?? '',
-      camera: urlState.value.cam,
-    });
-    startup.setState('Preparing the map…', 'Running the first query and drawing the linked plots.');
-    await first.start(primarySnapshot());
-    const comparison = urlState.value.compare;
-    if (comparison) {
-      await startSecond(comparison.second);
-      active = comparison.active;
-      linked = comparison.linked;
+    if ((urlState.value.data ?? S.datasets[0].id) !== S.dataset.id && urlState.value.data !== named) {
+      unbind();
+      location.reload();
+      return;
     }
+    async function replay(valid: Current, initial = false) {
+      const { compare, view, cam } = urlState.value;
+      const primary = { view: view?.slice(2) ?? '', camera: cam };
+      if (!compare && analyses.length === 2) disposeAnalysis(analyses.pop()!);
+      if (!compare) active = 0;
+      linked = compare?.linked ?? false;
+      syncToolbar();
+      if (initial) await first.start(primary, valid);
+      else await analyses[0].restore(primary);
+      if (!valid() || !compare) return;
+      if (analyses.length === 2) await analyses[1].restore(compare.second);
+      else await startSecond(valid, compare.second);
+      if (valid()) active = compare.active;
+    }
+
     const offUrl = urlState.onChange((next, previous, options) => {
       if (options.source !== 'url') return;
+      navigation.invalidate();
+      for (const analysis of analyses) analysis.cancelPending();
       if (next.data !== previous.data && (next.data ?? S.datasets[0].id) !== S.dataset.id) {
         location.reload();
         return;
       }
-      const primaryChanged = next.view !== previous.view || next.cam !== previous.cam;
-      if (!primaryChanged && urlState.fields.compare.format(next.compare) === urlState.fields.compare.format(previous.compare)) return;
-      urlRevision++;
-      queue(async () => {
-        const saved = next.compare;
-        if (!saved && analyses.length === 2) disposeAnalysis(analyses.pop()!);
-        if (!saved) active = 0;
-        linked = saved?.linked ?? false;
-        syncToolbar();
-        await analyses[0].restore({ view: next.view?.slice(2) ?? '', camera: next.cam });
-        if (saved) {
-          if (analyses.length === 2) await analyses[1].restore(saved.second);
-          else await startSecond(saved.second);
-          active = saved.active;
-        }
-      }, false);
+      if (ready) queue(replay, false);
     });
     events.signal.addEventListener('abort', () => { offUrl(); unbind(); });
-    ready = true;
-    syncToolbar();
-    save('replace');
-    startup.dispose();
-    main.inert = false;
+    startup.setState('Preparing the map…', 'Running the first query and drawing the linked plots.');
+    await navigation.open(replay, unchanged => {
+      ready = true;
+      syncToolbar();
+      if (unchanged) save('replace');
+      startup.dispose();
+      main.inert = false;
+    });
   } catch (error) {
     showStartupError(error, first.state);
   }

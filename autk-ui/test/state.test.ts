@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   bindUrl,
+  cameraParam,
   choice,
   choices,
   custom,
@@ -290,4 +291,23 @@ it('rejects edits that become invalid after numeric rounding and falls back for 
   expect(() => state.set('x', [0.1])).toThrow(RangeError);
   expect(state.read(new URLSearchParams({ x: '0.1' })).x).toBeNull();
   expect(state.value.x).toBeNull();
+});
+
+it('restores one camera per history step even when both browser events fire', async () => {
+  const { browser, go, writes } = makeBrowser('https://example.test/#cam=0,0,0,0,0,10');
+  const view = choices({ cam: cameraParam() });
+  const stop = bindUrl(view, { part: 'hash' }, browser);
+  const restored: unknown[] = [];
+  view.onChange((next, _, options) => {
+    if (options.source === 'url') restored.push(next.cam);
+  });
+  view.set('cam', [0, 0, 0, 0, 0, 20, 1, 0, 0], { history: 'push' });
+  await Promise.resolve();
+  const before = writes.slice();
+  go(-1);
+  go(1);
+  await Promise.resolve();
+  expect(restored).toEqual([[0, 0, 0, 0, 0, 10, 0, 1, 0], [0, 0, 0, 0, 0, 20, 1, 0, 0]]);
+  expect(writes).toEqual(before);
+  stop();
 });

@@ -1,4 +1,5 @@
 // Queries -> SQL over the `trips` table (schema: README.md, "Data"). The only file that knows the column names.
+import { ringParam } from '@urban-toolkit/autk-ui';
 import { ringKey } from '@urban-toolkit/autk-core';
 import type { NamedSelection, Place, Ring } from '@urban-toolkit/autk-core';
 import { regionPredicate, selectionSql } from '@urban-toolkit/autk-db';
@@ -60,12 +61,20 @@ export const polyTable = (ring: Ring, at: string): string => `reg_${at === 'pick
 /** The SELECT that fills that table. The test itself (`regionPredicate`) comes from autk-db. */
 export const polyTableSelect = (ring: Ring, at: string): string => `SELECT id FROM trips WHERE ${regionPredicate(ring, TRIPS[at].location!)}`;
 
+export const queryRing = ringParam({ digits: 5, separator: '/', requireClosed: true });
+
 /**
  * Why a ring cannot be a region, or undefined when it can: autk-db refuses a ring that is open, crosses itself or has
  * fewer than four points, and would throw when the region is first queried.
  */
 export function regionProblem(ring: Ring): string | undefined {
-  try { regionPredicate(ring, TRIPS.pickup.location!); return undefined; }
+  try {
+    regionPredicate(ring, TRIPS.pickup.location!);
+    const rounded = queryRing.parse(queryRing.format(ring));
+    if (!rounded) return 'Invalid region';
+    regionPredicate(rounded, TRIPS.pickup.location!);
+    return undefined;
+  }
   catch (error) { return error instanceof Error ? error.message : String(error); }
 }
 

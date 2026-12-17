@@ -89,6 +89,7 @@ export function createAnalysis(
 
   function applySnapshot(saved: WorkspaceSnapshot) {
     if (!link.restoreState(saved.view)) link.restoreState(defaults.view);
+    S.map.resetHover();
     const camera = saved.camera ?? defaults.camera;
     if (camera) applyCameraPose(S.map, camera);
     layout.syncMapEndpoints();
@@ -106,7 +107,10 @@ export function createAnalysis(
     mountPicker() {
       disposePicker = layout.mountDatasetPicker(S.datasets, S.dataset.id);
     },
-    async start(saved?: WorkspaceSnapshot) {
+    cancelPending() {
+      refreshes.cancel();
+    },
+    async start(saved: WorkspaceSnapshot | undefined, valid: () => boolean) {
       S.map = new AutkMap($<HTMLCanvasElement>('canvas'), {
         showUi: { selection: true, selectionFlow: true },
         pickOn: 'click',
@@ -127,6 +131,7 @@ export function createAnalysis(
       wiring.wireControls(workspace.closeDrawer, events.signal);
       $<HTMLInputElement>('#t-start').min = $<HTMLInputElement>('#t-end').min = toInput(S.domain[0]);
       $<HTMLInputElement>('#t-start').max = $<HTMLInputElement>('#t-end').max = toInput(S.domain[1]);
+      if (!valid()) return;
       applySnapshot(saved ?? defaults);
       await refresh(true);
     },

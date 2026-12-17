@@ -2,12 +2,18 @@
 
 [Coordination index](../02-COORDINATION.md)
 
-Three consumers encode regions differently. [TaxiVis](../../../usecases/src/taxivis/urlstate.ts) closes query regions, [Urban Pulse](../../../usecases/src/urban-pulse/ui.ts) stores multiple rings and [Shadows](../../../usecases/src/shadows/ui.ts) rounds edits to five decimals.
+## Implemented in Group C
 
-## Proposed change
+The [region codecs](../../../autk-ui/src/regions.ts) preserve point order and explicit closure. Each app keeps its existing wire format.
 
-Document each existing format before introducing a common codec. Preserve closure, precision and ring boundaries when reading existing links. Keep application-specific query behavior outside the codec. See the [workspace compatibility plan](../06-WORKSPACE-UI.md#url-state-and-controls).
+| App | Coordinates | Ring boundaries |
+| --- | --- | --- |
+| [TaxiVis](../../../usecases/src/taxivis/urlstate.ts) | Compact decimal pairs rounded to five places, separated by `/` | Each `poly` field is a closed query ring. |
+| [Urban Pulse](../../../usecases/src/urban-pulse/ui.ts) | Comma-separated values with four decimal places | Semicolons separate independent regions. |
+| [Shadows](../../../usecases/src/shadows/ui.ts) | Comma-separated longitude and latitude with five decimal places | Each ROI or added building footprint holds one ring. |
 
-## Acceptance tests
+For new fields with holes, `polygonsParam` separates polygons with a pipe. Each polygon begins with its exterior and appends holes separated by semicolons. Existing Pulse links use `ringsParam` and retain independent regions.
 
-Round-trip a saved link from each app. Include holes, multiple regions, already closed rings and a small polygon that collapses after rounding. Reject a collapsed query region without running an unrestricted query.
+## Verification
+
+[Codec tests](../../../autk-ui/test/regions.test.ts) cover boundaries, closure, geographic limits and collapse after rounding. Shape topology remains application-specific. [TaxiVis](../../../usecases/src/taxivis/sql.ts) validates both original and rounded query geometry with DB. A [rejected saved polygon](../../../usecases/test/taxivis-selection.test.ts) stops restoration before the default query can run.

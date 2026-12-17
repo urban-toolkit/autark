@@ -32,6 +32,7 @@ export function createViewLink(state: WorkspaceState, { shapeAt }: ReturnType<ty
 
   function restoreState(raw: string): boolean {
     const s = raw ? decode(raw, MENUS(), lookup) : null;
+    if (!s && raw.includes(';poly:')) throw new RangeError('Invalid saved region. The query was stopped.');
     if (!s) return false;
     const clamp = (w: TimeWindow): TimeWindow => {
       const start = Math.min(S.domain[1] - HOUR, Math.max(S.domain[0], w.start));

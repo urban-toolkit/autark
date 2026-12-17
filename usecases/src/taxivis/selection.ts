@@ -57,7 +57,13 @@ export function createSelection(state: WorkspaceState) {
   }
 
   function addPolygon(ring: LonLat[]) {
-    if (regionProblem(ring)) { setStatus('That shape crosses itself, so it has no inside to ask about. Draw it again without crossing lines.', true); return; }
+    const problem = regionProblem(ring);
+    if (problem) {
+      setStatus(problem.includes('self-intersect')
+        ? 'That shape crosses itself. Draw it again without crossing lines.'
+        : 'That shape cannot be saved at this precision. Draw a larger region.', true);
+      return;
+    }
     targetQuery().sel.addPlace({ kind: 'region', ring });
   }
 

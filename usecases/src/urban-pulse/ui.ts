@@ -1,7 +1,7 @@
+import { reportError } from '../shared/ui';
 import type { BrushExtent } from '@urban-toolkit/autk-plot';
-import { bindUrl, choice, choices, custom, flag, integer, numbers, omitDefault } from '@urban-toolkit/autk-ui';
+import { bindUrl, choice, choices, custom, flag, integer, numbers, omitDefault, ringsParam } from '@urban-toolkit/autk-ui';
 import { cameraParam } from '../shared/camera-param';
-import type { Ring } from '@urban-toolkit/autk-core';
 import {
     formatBinLabel,
     getBinLabels,
@@ -26,28 +26,7 @@ function selectionSignature(ids: ReadonlySet<string>): string {
     return Array.from(ids).sort().join(',');
 }
 
-const ringsCodec = custom<readonly Ring[]>(
-    (raw) => {
-        if (!raw) return [];
-        const rings: Ring[] = [];
-        for (const chunk of raw.split(';')) {
-            const nums = chunk.split(',').map(Number);
-            if (nums.length < 6 || nums.length % 2 !== 0 || nums.some((n) => !Number.isFinite(n))) continue;
-            const ring: [number, number][] = [];
-            for (let i = 0; i < nums.length; i += 2) {
-                ring.push([nums[i], nums[i + 1]]);
-            }
-            rings.push(ring);
-        }
-        return Object.freeze(rings);
-    },
-    (rings) => {
-        if (!rings.length) return null;
-        return rings
-            .map((ring) => ring.map(([lon, lat]) => `${lon.toFixed(4)},${lat.toFixed(4)}`).join(','))
-            .join(';');
-    },
-);
+const ringsCodec = ringsParam({ digits: 4 });
 
 const pulseIdsCodec = custom<readonly string[] | null>(
     (raw) => raw === null ? null : Object.freeze([...new Set(raw ? raw.split(',') : [])]),
@@ -204,11 +183,15 @@ export function initUi(app: UrbanPulseApp): () => void {
     let restoring = false;
     const brushResolution = (state: typeof view.value): PulseResolution => state.bRes === 'legacy' ? state.res : state.bRes;
 
-    app.onMapCameraEnd?.((index, cam) => {
+    const offCamera = app.onMapCameraEnd?.((index, cam) => {
+        if (restoring) return;
         if (index === 0) view.set('cam0', cam, { history: 'replace', source: 'map' });
         else if (index === 1) view.set('cam1', cam, { history: 'replace', source: 'map' });
     });
-    app.onMapRegionsChange?.((index, rings) => {
+    const offRegions = app.onMapRegionsChange?.((index, rings) => {
+        if (restoring) return;
+        try { ringsCodec.format(rings); }
+        catch (error) { reportError(error); return; }
         if (index === 0) view.update({ r0: rings, simBrush: null, similar: null, similarityBox: null }, { history: 'push', source: 'map' });
         else if (index === 1) view.update({ r1: rings, simBrush: null, similar: null, similarityBox: null }, { history: 'push', source: 'map' });
     });
@@ -342,11 +325,21 @@ export function initUi(app: UrbanPulseApp): () => void {
 
     const restoreBrushes = (next: typeof view.value, previous?: typeof view.value) => {
         const resolution = brushResolution(next);
-        if (previous) plots.setRankBrushExtent(brushResolution(previous), null);
+        if (previous) {
+            app.setHoveredPulse(undefined);
+            plots.setRankBrushExtent(brushResolution(previous), null);
+            plots.setSimilarityBrushExtent(null);
+        }
         lastRankKey = '';
         lastSimilarityKey = '';
         let ranked = next.ranked;
-        if (ranked === null && next.brush) {
+        // An explicitly empty brush is meaningful. A brush whose saved keys all disappeared is stale.
+        if (ranked?.length) {
+            const available = new Set(app.getSnapshot().allPulses.map(pulse => pulse.id));
+            const found = ranked.filter(id => available.has(id));
+            ranked = found.length ? found : null;
+        }
+        if (next.ranked === null && next.brush) {
             const [x0, y0, x1, y1] = next.brush;
             const state = app.getSnapshot();
             ranked = withMeasurablePanel('rankPanel', () => {
@@ -355,7 +348,6 @@ export function initUi(app: UrbanPulseApp): () => void {
             });
         }
         if (ranked !== null || previous) app.setSelection(ranked ?? [], `rank:${resolution}`, ranked !== null);
-        if (previous) plots.setSimilarityBrushExtent(null);
         let similar = next.similar;
         if (similar === null && !next.simBrush) return;
         const state = app.getSnapshot();
@@ -368,7 +360,8 @@ export function initUi(app: UrbanPulseApp): () => void {
         }
         if (similar !== null && state.similarityResult) {
             const matches = new Set(state.similarityResult.matches.map(({ pulse }) => pulse.id));
-            app.setSelection(similar.filter((id) => matches.has(id)), 'similarity', true);
+            const found = similar.filter(id => matches.has(id));
+            app.setSelection(found, 'similarity', !similar.length || found.length > 0);
             if (next.similar !== null) plots.setSelection(app.getSnapshot().selectedPulseIds);
         }
     };
@@ -747,6 +740,8 @@ export function initUi(app: UrbanPulseApp): () => void {
     return () => {
         unsubscribe();
         unsubscribeHover();
+        offCamera?.();
+        offRegions?.();
         unsubscribeView();
         unbindUrl();
         resolutionEvents.abort();

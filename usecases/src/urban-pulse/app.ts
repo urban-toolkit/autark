@@ -453,16 +453,18 @@ export class UrbanPulseApp {
         return ok;
     }
 
-    public onMapCameraEnd(handler: (datasetIndex: number, cam: import('../shared/camera-param').CameraPose) => void): void {
+    public onMapCameraEnd(handler: (datasetIndex: number, cam: import('../shared/camera-param').CameraPose) => void): () => void {
         this.cameraEndHandler = handler;
+        return () => { if (this.cameraEndHandler === handler) this.cameraEndHandler = undefined; };
     }
 
     public setMapCamera(datasetIndex: number, cam: import('../shared/camera-param').CameraPose | null): void {
         this.views[datasetIndex]?.map.setCamera?.(cam);
     }
 
-    public onMapRegionsChange(handler: (datasetIndex: number, rings: readonly Ring[]) => void): void {
+    public onMapRegionsChange(handler: (datasetIndex: number, rings: readonly Ring[]) => void): () => void {
         this.regionsChangeHandler = handler;
+        return () => { if (this.regionsChangeHandler === handler) this.regionsChangeHandler = undefined; };
     }
 
     public setMapRegions(datasetIndex: number, rings: readonly Ring[]): void {
@@ -475,6 +477,8 @@ export class UrbanPulseApp {
     public async destroy(): Promise<void> {
         if (this.disposed) return;
         this.disposed = true;
+        this.cameraEndHandler = undefined;
+        this.regionsChangeHandler = undefined;
         for (const view of this.views) {
             view.requester.dispose();
             view.map.destroy();

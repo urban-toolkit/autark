@@ -82,6 +82,25 @@ Import `@urban-toolkit/autk-ui/tokens.css` (design tokens only) or `@urban-toolk
 - **Feedback:** `loadingOverlay`, `progressBanner`, `guideBar`, `errorToast`.
 - **Controls & summaries:** `segmented`, `toggles`, `tabs`, `rangeSlider`, `kpiGrid`.
 
+### Camera and polygon links
+
+```ts
+import { cameraParam, choices, ringParam, ringsParam, polygonsParam } from '@urban-toolkit/autk-ui'
+
+const view = choices({
+  cam: cameraParam(),
+  area: ringParam({ digits: 5, geographic: true }),
+  regions: ringsParam({ digits: 4 }),
+  polygons: polygonsParam({ digits: 5, requireClosed: true }),
+})
+```
+
+`cameraParam()` reads a `v1:` camera snapshot or comma-separated target and eye coordinates with an optional up vector. Six values expand to nine using the up vector `[0, 1, 0]`. Use a compatible workspace origin. Call `normalizeCameraPose` to validate a pose received outside the URL model.
+
+A ring stores comma-separated coordinate pairs. The optional `separator: '/'` uses slash-separated pairs with compact decimals. Rings keep their existing closure unless `requireClosed` rejects open input. Semicolons separate independent rings in `ringsParam`. In `polygonsParam`, semicolons separate an exterior from its holes and pipes separate polygons.
+
+Invalid camera and ring fields read as `null`. Invalid collections read as an empty array. Formatting rejects rings with zero area before or after rounding. An analytical app should reject a supplied invalid region before running a query and check topology against its own query engine.
+
 ### URL Compatibility Contract
 
 - **History (`push` vs. `replace`)**: `bindUrl` defaults to `replace` so continuous updates (camera moves, sliders) do not flood browser history. Pass `{ history: 'push' }` on discrete actions so Back and Forward step through meaningful changes. Multiple updates in the same event-loop turn batch into one URL write (promoting to `push` if any update requested `push`).

@@ -3,7 +3,7 @@
 // One `q` per query (its parts are separated by `;`), followed by the shared time filter and display settings.
 import { NamedSelection } from '@urban-toolkit/autk-core';
 import type { Place } from '@urban-toolkit/autk-core';
-import { ATTRS, NEIGHBORHOODS, regionProblem } from './sql';
+import { ATTRS, NEIGHBORHOODS, queryRing, regionProblem } from './sql';
 import type { Brush, HistogramBrush, Query, Ranges, Recurrence, Role, TimeWindow } from './sql';
 
 export interface ViewState {
@@ -82,7 +82,7 @@ function queryText(q: Query, lookup: Lookup): string {
   const parts: string[] = [q.role, `color:${q.sel.color.slice(1)}`];
   const hoods = q.sel.places.flatMap(p => (p.kind === 'feature' ? [lookup.hoodToken(Number(p.id))] : []));
   if (hoods.length) parts.push(`hood:${hoods.join(',')}`);
-  for (const p of q.sel.places) if (p.kind === 'region') parts.push(`poly:${p.ring.map(ptText).join('/')}`);
+  for (const p of q.sel.places) if (p.kind === 'region') parts.push(`poly:${queryRing.format(p.ring)}`);
   for (const f of q.sel.flows) parts.push(`arrow:${ptText(f.a)}/${ptText(f.b)}`);
   for (const [k, [lo, hi]] of Object.entries(q.ranges ?? {})) parts.push(`range:${k}=${r5(lo)}..${r5(hi)}`);
   return parts.join(';');
@@ -155,9 +155,9 @@ export function decode(text: string, allowed: { show: string[]; attr: string[]; 
           ranges[m[1]] = [lo, hi];
         }
         if (kind === 'poly') {
-          const ring = body.split('/').map(parsePt);
-          if (ring.length < 3 || ring.some(p => !p) || regionProblem(ring as Pt[])) return null;
-          sel.addPlace({ kind: 'region', ring: ring as Pt[] });
+          const ring = queryRing.parse(body);
+          if (!ring || regionProblem(ring)) return null;
+          sel.addPlace({ kind: 'region', ring });
         }
       }
       for (const part of all) {      // arrows after every region exists, so their ends can be found

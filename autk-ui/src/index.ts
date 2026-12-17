@@ -29,3 +29,5 @@ export {
 export { bindUrl, type UrlBrowser, type UrlOptions } from './url';
 export { linked } from './selection';
 export { Latest, Opening, type Current } from './latest';
+export { cameraParam, normalizeCameraPose, type CameraPose, type CameraSnapshot } from './camera-param';
+export { ringParam, ringsParam, polygonsParam, type RingOptions } from './regions';

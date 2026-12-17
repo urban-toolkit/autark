@@ -28,8 +28,7 @@ export function uiExampleSource(id: string): string | undefined {
     const program = sources[`./${name}.ts`];
     const camera = cameraModule
         .replace(/^import type \{ AutkMap \}.*\n/m, '')
-        .replace('import { custom, type Codec }', 'import { custom as cameraCodec, type Codec }')
-        .replace('return custom<', 'return cameraCodec<');
+        .replace('export { cameraParam, type CameraPose };', '');
     const selection = selectionModule
         .replace('import { custom }', 'import { custom as selectionCodec }')
         .replace('= custom<', '= selectionCodec<');

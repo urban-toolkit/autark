@@ -374,3 +374,16 @@ test('a shared link restores independent plot axes and both brushes', () => {
   assert.deepEqual(S.histogramBrush, [2, 4]);
   assert.deepEqual(S.brush, settings.brush);
 });
+
+test('a collapsed saved polygon stops restoration before replacing queries or refreshing', async () => {
+  const q = newQuery();
+  q.sel.addPlace({ kind: 'region', ring });
+  await settle();
+  refreshes.length = 0;
+  const original = encode(view(), LOOKUP);
+  const collapsed = original.replace(/poly:[^;&]+/, 'poly:-74,40/-73.999999,40/-74,40.000001/-74,40');
+  assert.throws(() => restoreState(collapsed), /Invalid saved region/);
+  await settle();
+  assert.equal(encode(view(), LOOKUP), original);
+  assert.deepEqual(refreshes, []);
+});

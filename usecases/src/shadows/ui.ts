@@ -8,6 +8,7 @@ import {
     integer,
     Latest,
     omitDefault,
+    ringParam,
     type Current,
 } from '@urban-toolkit/autk-ui';
 import { dateInput } from '@urban-toolkit/autk-ui/dom';
@@ -27,27 +28,13 @@ import { clearError, reportError } from '../shared/ui';
 
 type WorkspaceMode = 'explore' | 'area' | 'scenario';
 
-function parseRing(raw: string): RoiPolygon | null {
-    const nums = raw.split(',').map(Number);
-    if (nums.length < 6 || nums.length % 2 !== 0) return null;
-    const ring: [number, number][] = [];
-    for (let i = 0; i < nums.length; i += 2) {
-        const lon = nums[i];
-        const lat = nums[i + 1];
-        if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) return null;
-        ring.push([lon, lat]);
-    }
-    return ring;
-}
-
+const region = ringParam({ digits: 5, geographic: true });
+const parseRing = region.parse;
 function formatRing(ring: RoiPolygon): string {
-    return ring.map(([lon, lat]) => `${lon.toFixed(5)},${lat.toFixed(5)}`).join(',');
+    return region.format(ring.map(([x, y]) => [x, y]))!;
 }
 
-const roiCodec = custom<RoiPolygon | null>(
-    (raw) => (raw ? parseRing(raw) : null),
-    (ring) => (ring && ring.length >= 3 ? formatRing(ring) : null),
-);
+const roiCodec = custom<RoiPolygon | null>(parseRing, ring => ring ? formatRing(ring) : null);
 
 const editsCodec = custom<readonly BuildingEdit[]>(
     (raw) => {
@@ -516,7 +503,9 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
             if (needsRecompute) {
                 void restoreSnapshot(undefined, true);
             } else if (next.cam !== prev.cam) {
-                app.setCamera(next.cam);
+                syncingFromUrl = true;
+                try { app.setCamera(next.cam); }
+                finally { syncingFromUrl = false; }
             }
         }
     });
@@ -611,17 +600,21 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
             scenarioStatus.textContent = edits.length
                 ? `${edits.length} edit${edits.length === 1 ? '' : 's'} ready to compare against baseline.`
                 : '0 edits on baseline.';
-            if (!syncingFromUrl && editsCodec.format(edits) !== editsCodec.format(view.value.edits)) {
-                view.update({ edits, impact: false, attr: false }, { history: 'push', source: 'scenario' });
-            }
+            if (syncingFromUrl) return;
+            try {
+                if (editsCodec.format(edits) === editsCodec.format(view.value.edits)) return;
+            } catch (error) { reportError(error); return; }
+            view.update({ edits, impact: false, attr: false }, { history: 'push', source: 'scenario' });
         },
         onRoiChange: (ring) => {
             if (!syncingFromUrl) {
+                try { roiCodec.format(ring); }
+                catch (error) { reportError(error); return; }
                 view.update({ roi: ring, attr: false }, { history: 'push', source: 'map' });
             }
         },
         onCameraEnd: (cam) => {
-            view.set('cam', cam, { history: 'replace', source: 'map' });
+            if (!syncingFromUrl) view.set('cam', cam, { history: 'replace', source: 'map' });
         },
     });
 
