@@ -52,19 +52,19 @@ describe('Plot series', () => {
         expect(fill).toBe(markOf(all.host, '2026').style.fill);
         expect(fill).not.toBe(markOf(all.host, '2025').style.fill);
         expect(host.querySelector('.autk-legend')?.textContent).toBe('2026');
-        plot.setHover([1]);
+        plot.instance.setHover([1]);
         expect(mark.style.fill).not.toBe(fill);
-        plot.setHover([]);
+        plot.instance.setHover([]);
         expect(mark.style.fill).toBe(fill);
         const behavior = (plot.instance as unknown as { _brushBehaviors: Map<string, d3.BrushBehavior<unknown>> })._brushBehaviors.get('0')!;
         const brush = d3.select(host.querySelector<SVGGElement>('.autkBrush')!);
         const { value: x } = mark.cx.baseVal;
         const { value: y } = mark.cy.baseVal;
         brush.call(behavior.move, [[x - 6, y - 6], [x + 6, y + 6]]);
-        expect(plot.selection).toEqual([1]);
-        plot.setSelection([1], { 1: { series: [{ id: '2025' }] } });
+        expect(plot.instance.selection).toEqual([1]);
+        plot.instance.setSelection([1], { 1: { series: [{ id: '2025' }] } });
         expect(mark.classList.contains('autkSeriesSelected')).toBe(false);
-        plot.setSelection([1], { 1: { series: [{ id: '2026', selectedUnits: 1, totalUnits: 4 }] } });
+        plot.instance.setSelection([1], { 1: { series: [{ id: '2026', selectedUnits: 1, totalUnits: 4 }] } });
         expect(mark.classList.contains('autkSeriesSelected')).toBe(true);
         expect(host.querySelector('.autkPartial')).toBeNull();
     });
@@ -80,7 +80,7 @@ describe('Plot series', () => {
         expect(first.x.baseVal.value + first.width.baseVal.value).toBeLessThanOrEqual(second.x.baseVal.value + 0.01);
         expect(second.style.fill).toBe('rgb(255, 0, 0)');
         let clicked: PlotEventData | undefined;
-        plot.events.on(PlotEvent.CLICK, event => { clicked = event; });
+        plot.instance.events.on(PlotEvent.CLICK, event => { clicked = event; });
         second.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         expect(clicked).toEqual({
             selection: [1],
@@ -99,7 +99,7 @@ describe('Plot series', () => {
         const { host, plot } = draw({ type, attributes: { axis, series: 'group' } });
         const mark = (id: number) => host.querySelector<SVGGraphicsElement>(`.autkMark[data-autk-provenance="mark:feature:${id}"]`)!;
         const fill = mark(0).style.fill;
-        plot.setSelection([0, 1, 2], {
+        plot.instance.setSelection([0, 1, 2], {
             0: { feature: { selectedUnits: 3, totalUnits: 3 }, series: [
                 { id: '2025', selectedUnits: 1, totalUnits: 4 }, { id: '2026', selectedUnits: 2, totalUnits: 2 },
             ] },
@@ -115,10 +115,10 @@ describe('Plot series', () => {
         expect(mark(1).classList.contains('autkSeriesSelected')).toBe(true);
         expect(mark(2).classList.contains('autkSeriesSelected')).toBe(false);
 
-        plot.setSelection([2], { 0: { feature: { selectedUnits: 1, totalUnits: 2 } } });
+        plot.instance.setSelection([2], { 0: { feature: { selectedUnits: 1, totalUnits: 2 } } });
         expect(host.querySelector('.autkPartial')).toBeNull();
         expect(mark(2).classList.contains('autkSeriesSelected')).toBe(true);
-        plot.setSelection([]);
+        plot.instance.setSelection([]);
         expect(host.querySelector('.autkSeriesSelected, .autkPartial')).toBeNull();
     });
 
@@ -137,7 +137,7 @@ describe('Plot series', () => {
         });
         const { plot, host } = draw({ type: 'registered', plot: 'group-test', attributes: { axis: ['x'], series: 'group' } });
         const color = host.querySelector<SVGCircleElement>('.autkMark')!.style.fill;
-        plot.setSelection([0, 1], {
+        plot.instance.setSelection([0, 1], {
             0: { series: [{ id: '2025', selectedUnits: 1, totalUnits: 2 }] },
             1: { series: [{ id: '2025', selectedUnits: 1, totalUnits: 2 }] },
         });
@@ -150,7 +150,7 @@ describe('Plot series', () => {
         expect(() => draw({ ...config, attributes: { ...config.attributes, color: 'y' } })).toThrow(/series.*color/i);
         expect(() => draw({ ...config, transform: { preset: 'binning-1d' } })).toThrow(/series.*transform/i);
         expect(() => draw({ ...config, scales: { x: { domain: ['South'] } } }, { ...collection,
-            features: [...collection.features, collection.features[0]] })).toThrow(/duplicate.*North.*2025/i);
+            features: [...collection.features, collection.features[0]] })).toThrow(/(?:duplicate.*North.*2025|Repeated feature reference)/i);
         expect(() => draw(config, { ...collection, features: [{ ...collection.features[0], properties: { category: 'North', group: '2025', y: -1 } }] }))
             .toThrow(/North.*2025.*nonnegative/i);
         expect(() => draw(config, { ...collection, features: [{ ...collection.features[0], properties: { category: 'North', y: 1 } }] }))

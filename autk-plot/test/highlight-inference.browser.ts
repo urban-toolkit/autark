@@ -41,7 +41,7 @@ function mount(draw: PlotDefinition['draw'], config: Omit<UnifiedPlotConfig, 'ty
         margins: { left: 40, right: 40, top: 40, bottom: 40 }, ...config,
     } as UnifiedPlotConfig);
     const instance = plot.instance as unknown as { highlightDesigns: HighlightDesign[]; segregatedParts(): autkPlot.SegregatedPart[] };
-    const select = (features: number[], shares?: autkPlot.SelectionShares) => plot.setSelection(features, shares);
+    const select = (features: number[], shares?: autkPlot.SelectionShares) => plot.instance.setSelection(features, shares);
     const half = collection.features.map((_f, i) => i).filter(i => i % 2 === 0);
     const marks = () => Array.from(div.querySelectorAll<SVGGraphicsElement>('.autkMark'));
     const partOf = (mark: Element) => Array.from(div.querySelectorAll<SVGGraphicsElement>('.autkPartial'))
@@ -381,7 +381,7 @@ describe('the channel is inferred from the marks', () => {
         expect(marks()[1].getAttribute('data-autk-filled')).toBeNull();
         // Rows are selected by click, like any mark.
         let selection: number[] = [];
-        plot.events.on(autkPlot.PlotEvent.CLICK, data => { selection = data.selection; });
+        plot.instance.events.on(autkPlot.PlotEvent.CLICK, data => { selection = data.selection; });
         select([]);
         marks()[2].dispatchEvent(new MouseEvent('click'));
         expect(selection).toEqual([2]);

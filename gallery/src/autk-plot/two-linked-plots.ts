@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 import { runExample } from '../example';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
 import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
@@ -35,7 +36,7 @@ async function main(): Promise<void> {
         events: [PlotEvent.CLICK, PlotEvent.HOVER],
     });
 
-    const highlight = (selection: number[]) => map.setSelection(LAYER, selection);
+    const highlight = (selection: AutkId[]) => map.setSelection(LAYER, selection);
 
     map.updateRenderInfo(LAYER, { isHover: true });
     map.events.on(MapEvent.CLICK, ({ selection }) => {

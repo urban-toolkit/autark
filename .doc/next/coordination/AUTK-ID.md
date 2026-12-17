@@ -2,13 +2,42 @@
 
 [Coordination index](../02-COORDINATION.md)
 
-**Target release 5.1.0** · **Branch `feat/autkId`** · Planned
+**Target release 5.1.0** · **Branch `feat/autkId`**
 
 Use a numeric, top-level `feature.autkId` for feature interactions during a session. Each package that accepts vector features calls the same core enrichment routine. Core assigns missing IDs on the original features and validates existing ones. Each consumer resolves IDs against the order of its own data. [Package impact](#package-impact) · [Implementation roadmap](#implementation-roadmap)
 
 **Breaking change.** The planned 5.1.0 API changes the meaning of numeric selections. A value of 2 could identify a feature anywhere in a collection. Existing 5.0 consumers that interpret it as the third row can silently select the wrong object. Document the change in the release notes and migrate linked packages together. Never guess whether a number is an ID or a position from its range.
 
-Use `feature.autkId` for the enumerable top-level field and `autkId` for a local variable. Use `AutkId` for the proposed TypeScript type. Preserve GeoJSON `feature.id` and user properties, including any `feature.properties.autkId`. The existing plot field `AutkDatum.autkIds` continues to hold source offsets.
+Use `feature.autkId` for the enumerable top-level field and `autkId` for a local variable. Preserve GeoJSON `feature.id` and user properties, including any `feature.properties.autkId`. The plot field `AutkDatum.autkIds` holds the session IDs of contributing features.
+
+## Shared FeatureIndex
+
+**Decision.** Export a branded numeric `AutkId`, `ensureAutkIds()` and `FeatureIndex` from `@urban-toolkit/autk-core`. Core implements allocation, validation and conversion between session IDs and source positions. The index stores only numeric mappings. Applications that need geometry or properties keep their source data. Each consumer owns the lifetime of its index. Only the allocator is shared across the session.
+
+```ts
+import type { FeatureCollection, Geometry } from 'geojson'
+
+export type AutkId = number & { readonly __autkId: 'session' }
+
+export declare function ensureAutkIds(collection: FeatureCollection<Geometry | null>): void
+
+export declare class FeatureIndex {
+    constructor(collection: FeatureCollection<Geometry | null>)
+    idAt(position: number): AutkId | undefined
+    indexOf(autkId: AutkId): number | undefined
+    idsAt(positions: readonly number[]): AutkId[]
+    positionsOf(autkIds: readonly AutkId[]): number[]
+}
+```
+
+Construction calls `ensureAutkIds()` automatically. DB and compute can call it directly when they only need to preserve IDs. Core applies the brand after validating or assigning a number. TypeScript rejects plain positions in ID-based setters. The runtime value remains a number, so direct array indexing still compiles.
+
+| Accessor | Source |
+| --- | --- |
+| `map.getFeatureIndex(layerId)` | The IDs and input positions of all source features, including features that produced no mesh. |
+| `plot.getFeatureIndex()` | The IDs and input positions before plot transforms, filtering or sorting. |
+
+Both accessors expose the existing core index for that load. Single lookups return `undefined` for a missing match. Batch lookups preserve request order and skip missing matches. Retrieve the current index after a successful replacement. Failed replacements leave the previous index active.
 
 ## Session identity
 
@@ -23,6 +52,10 @@ Use `feature.autkId` for the enumerable top-level field and `autkId` for a local
 
 Reserve IDs in constant time per batch after validation. Assignment and duplicate detection take linear time. The counter needs constant storage. Avoid a global table of all features. For dense consecutive IDs, store a base and count for arithmetic translation. For reordered or sparse data, use an ID array and a reverse map for consumers that need both directions. A lookup should never walk the whole layer on pointer movement.
 
+Preserve current map retention. [Vector components](../../../autk-map/src/layer-vector.ts#L245) already carry the source position and optional GeoJSON ID. Resolve the session ID with `index.idAt(component.featureIndex)`. For a highlight, resolve the ID to a position and locate the corresponding components. Keep `featureId` available for GeoJSON ID matching. No additional feature or property references are needed.
+
+[Thematic updates](../../../autk-map/src/map.ts#L1237) retain the latest collection and property per layer for [color scale changes](../../../autk-map/src/map.ts#L1444). That collection can differ from the geometry source. Keep this cache separate from identity lookups. [Plot](../../../autk-plot/src/plot-base-data.ts#L133) continues to manage its own source rows.
+
 | Features | Add sequential IDs | Build reverse map and ID array | 100,000 reverse lookups |
 | ---: | ---: | ---: | ---: |
 | 10,000 | 0.19 ms | 0.55 ms | 2.29 ms |
@@ -33,7 +66,7 @@ Local prototype, Node 26.13.1, median of seven runs per size. The assignment loo
 
 ## Proposed public API
 
-In the [skipped geometry example](MAP-PICKING.md#where-positions-diverge), A and C render while B has no geometry. Assume A, B and C have session IDs 41, 42 and 43. A click on C decodes component 1, follows `LayerComponent.featureIndex` to source position 2 and emits `[43]`. A plot with input order C, A resolves 43 to position 0. Hiding 43 on the map targets component 1. B has no map highlight.
+In the [skipped geometry example](MAP-PICKING.md#where-positions-diverge), A and C render while B has no geometry. Assume A, B and C have session IDs 41, 42 and 43. A click on C decodes component 1, follows `LayerComponent.featureIndex` to source position 2 and emits `[43]`. A plot with input order C, A selects C by ID 43. Hiding 43 on the map targets component 1. B has no map highlight.
 
 ```ts
 // Proposed 5.1.0 semantics. Both views receive features enriched at load.
@@ -46,16 +79,21 @@ plot.events.on(PlotEvent.CLICK, ({ selection }) => {
 })
 ```
 
-**Migration.** Existing handlers that forward selections between views can keep their wiring when both views carry the same IDs. Code like `roads.features[selection[0]]` needs a resolver. Expose an explicitly named way to read positions from the active view. Use a branded numeric `AutkId` on public inputs to catch accidental position arguments. Numeric indexing still compiles, so also test with IDs larger than the array length.
+**Migration.** Existing handlers that forward selections between views can keep their wiring when both views carry the same IDs. Resolve the position before accessing the app’s collection. This example assumes `roads.features` is still in the order submitted to map. After reordering, resubmit the data or use an index for the reordered array.
 
 ```ts
-// Illustrative accessor names. Use the snapshot belonging to the event.
-const autkId = selection[0]
-const position = autkId === undefined ? undefined : map.indexOfId('roads', autkId)
-if (position !== undefined) showRoad(roads.features[position])
+map.events.on(MapEvent.CLICK, ({ layerId, selection }) => {
+    if (layerId !== 'roads') return
+    const [autkId] = selection
+    if (autkId === undefined) return
+    const position = map.getFeatureIndex(layerId).indexOf(autkId)
+    if (position !== undefined) showRoad(roads.features[position])
+})
+
+const selectedPositions = plot.getFeatureIndex().positionsOf(plot.selection)
 ```
 
-A DB query can return a subset ordered by risk. Given layer IDs `[12, 31, 45]` and query IDs `[45, 12, 99]`, the map resolves `[2, 0]` and skips 99. A map and compute app can use the same operation without a plot.
+A DB query can return a subset ordered by risk. Given layer IDs `[12, 31, 45]` and query IDs `[45, 12, 99]`, `map.getFeatureIndex('roads').positionsOf(queryIds)` returns `[2, 0]` and skips 99. A map and compute app can use the same operation without a plot.
 
 ## Finding ownership
 
@@ -70,7 +108,7 @@ See the [classification definitions](../AUTARK-TAKEAWAYS.md#how-to-read-the-clas
 
 ## Why the same selection can move to another object
 
-Pulse builds [separate city maps](../../../usecases/src/urban-pulse/app.ts#L154) and a [combined similarity result](../../../usecases/src/urban-pulse/similarity.ts#L152). Suppose the New York map holds `[nyc:4, nyc:7]` and the result holds `[nyc:7, sf:12]`. Picking result zero means position one on the New York map and no match on the San Francisco map. The search sorted the results before the plot received them, so plot provenance ends at result zero.
+Pulse builds [separate city maps](../../../usecases/src/urban-pulse/app.ts#L154) and a [combined similarity result](../../../usecases/src/urban-pulse/similarity.ts#L152). Suppose the New York map holds `[nyc:4, nyc:7]` and the result holds `[nyc:7, sf:12]`. Picking result zero means position one on the New York map and no match on the San Francisco map. The search sorted the results before the plot received them, so plot provenance must preserve the identity of the pulse at result zero.
 
 | Existing implementation | Key and lifetime | What the package can absorb |
 | --- | --- | --- |
@@ -91,7 +129,7 @@ For the new API, carry each pulse's session ID into [similarity points](../../..
 | **Map loading and lifecycle** | Enrich before reprojection during [vector layer creation](../../../autk-map/src/map.ts#L878). Associate the mapping with the layer instance and component table. Handle failed initial thematic updates, removal, reloading under the same name, low-level layer replacement and destruction. Keep [loadMesh](../../../autk-map/src/api.ts#L191) component-addressable. Raster cells, tiles and terrain samples have separate addressing. |
 | **Map inputs and outputs** | Cover [click, gesture hit and hover](../../../autk-map/src/types-events.ts#L46), [tooltip and API hover](../../../autk-map/src/map.ts#L1478), [selection and visibility](../../../autk-map/src/map.ts#L1750), and their clear paths. Keep component masks in [vector](../../../autk-map/src/layer-vector.ts#L392) and [sprite](../../../autk-map/src/layer-sprite.ts#L188) layers. Verify border, outline, terrain surface, width and skip updates follow the same component. |
 | **Map GPU and thematic data** | [Triangles](../../../autk-map/src/pipeline-triangle-picking.ts#L300), [sprites](../../../autk-map/src/pipeline-sprite-picking.ts#L96) and [lines](../../../autk-map/src/pipeline-polyline.ts#L134) encode component + 1, reserving zero for a miss. Verify [component limits and picking](MAP-PICKING.md). [Thematic updates](../../../autk-map/src/map.ts#L1136) use complete IDs or source positions. Test reordered IDs, partial IDs, missing values, duplicate errors and rollback. Positional fallback requires aligned input. |
-| **Plot** | Preserve [source indices](../../../autk-plot/src/types-plot.ts#L6), registered transforms, filters, sorting, top-K, grouped marks, selection shares, brush replay and hover. Check [collection replacement and rollback](../../../autk-plot/src/plot-base-interactive.ts#L232). Keep valid off-page source positions. Translate public share keys and selection arrays together. Retain only compatible series. |
+| **Plot** | Preserve [source IDs](../../../autk-plot/src/types-plot.ts#L6), registered transforms, filters, sorting, top-K, grouped marks, selection shares, brush replay and hover. Check [collection replacement and rollback](../../../autk-plot/src/plot-base-interactive.ts#L232). Keep valid off-page IDs. Use the same IDs for selection arrays and share keys. Retain only compatible series. |
 | **DB** | [Import](../../../autk-db/src/use-cases/load-geojson/use-case.ts#L85) and [update](../../../autk-db/src/use-cases/update-table/use-case.ts#L66) repeat ID generation and validation. Keep [GeoJSON ID validation](DB-KEYS.md) separate from session allocation. Generated IDs belong to the import. [Vector export](../../../autk-db/src/use-cases/get-layer/queries.ts#L36) has no explicit ordering guarantee. Check cropping, replacement, grouped buildings and per-element OSM export. Use typed domain IDs in [selectionSql](../../../autk-db/src/selection-sql.ts#L188). |
 | **Compute** | Verify [per-row results](../../../autk-compute/src/compute-gpgpu.ts#L642) preserve feature order. [Viewpoint samples](../../../autk-compute/src/viewpoint.ts#L67) carry `collectionIndex` through skipped inputs. Window samples index the window collection. For [object aggregation](../../../autk-compute/src/compute-render.ts#L380), check layer-qualified keys, missing properties, string coercion and duplicate errors. Check [mesh ownership](COMPUTE-AGGREGATION.md) before grouping. |
 | **UI and persistence** | Keep [linked](../../../autk-ui/src/selection.ts) generic. Follow the [selection restoration plan](SELECTION-RESTORATION.md). Disconnect old listeners, clear invalid position state before replay, and restore durable keys after the new mapping is ready. Exercise URL history, delayed view mounting, hover echoes and data revision changes. |
@@ -105,7 +143,7 @@ Paths are relative to each package's `src/` directory. These are implementation 
 | --- | --- | --- |
 | `autk-core` | New `feature-identity.ts`, [event-emitter.ts](../../../autk-core/src/event-emitter.ts#L20), [index.ts](../../../autk-core/src/index.ts), [triangulator-windows.ts](../../../autk-core/src/triangulator-windows.ts#L107) | Own the shared allocator, enriched feature type, validation and snapshot resolver. Assign window identities and preserve the parent relationship. Check [reprojection](../../../autk-core/src/reproject-geojson.ts#L55) and [building normalization](../../../autk-core/src/building-feature.ts#L46) already copy the field. |
 | `autk-map` | `api.ts`, `types-events.ts`, `map.ts`, `map-picking.ts`, `layer.ts`, `index.ts` | Bind one resolver to each vector layer. Translate public IDs to source offsets and components. Handle selection, hover, tooltip, direct hits, hidden features and removal. Expose explicit component access for raw meshes. |
-| `autk-plot` | `plot.ts`, `plot-base-data.ts`, `plot-base-interactive.ts`, `types-events.ts`, `types-provenance.ts`, `types-plot.ts`, `index.ts` | Translate the public getter, setters, click, brush, replay, hover and share keys. [AutkDatum.autkIds](../../../autk-plot/src/types-plot.ts#L6) currently means source positions. Document that distinction for custom transforms. Keep the provenance graph positional and provide explicit conversion for direct queries. |
+| `autk-plot` | `plot.ts`, `plot-base-data.ts`, `plot-base-interactive.ts`, `types-events.ts`, `types-provenance.ts`, `types-plot.ts`, `index.ts` | Use `AutkId` throughout transforms, selection, share keys, events and provenance. Pass `plot.selection` directly to `plot.provenance.direct()`. Resolve IDs with `FeatureIndex` only when accessing a source array. |
 | `autk-db` | `db.ts`, `interfaces.ts`, `use-cases/{load-geojson,update-table,get-layer}/{use-case,queries}.ts`, [spatial-join/queries.ts](../../../autk-db/src/use-cases/spatial-join/queries.ts#L424), `use-cases/load-osm-layer/use-case.ts` | Add an internal integer column separate from SQL `id` and `geojson_id`. Carry it through import, staging, replacement, root-preserving joins and export as a top-level JSON number named `autkId`. Exclude it from analytic properties. Keep IDs across repeated reads of existing rows. Allocate IDs once per session for older tables and OSM records. |
 | `autk-compute` | `api.ts`, `compute-gpgpu.ts`, `compute-render.ts`, `viewpoint.ts` | Snapshot identity before dispatch. Preserve it on returned features and retain parent links for window outputs. Keep shader indices compact. |
 | `autk-ui`, `autk` | [selection.ts](../../../autk-ui/src/selection.ts), [umbrella exports](../../../autk/src/index.ts), [.github/scripts/test-packages.mjs](../../../.github/scripts/test-packages.mjs#L103) | Verify existing generic channels and namespace exports. Add packed consumer tests for shared allocation across entry points. Update docs and examples. |
@@ -118,11 +156,14 @@ A static scan found 30 use-case source files, 25 gallery files, three tutorial p
 
 - **Array access.** Migrate [Niterói time series](../../../usecases/src/niteroi/plot.ts#L37), [Urbane building picks](../../../usecases/src/urbane/app.ts#L262), [Pulse beat rows](../../../usecases/src/urban-pulse/plot.ts#L219), [Chronicles map picks](../../../usecases/src/urban-chronicles/map.ts#L124), [TaxiVis neighborhood codes](../../../usecases/src/taxivis/state.ts#L97), [Shadows building picks](../../../usecases/src/shadows/app.ts#L129) and [gallery tooltips](../../../gallery/src/autk-map/building-picking.ts#L87).
 - **State and custom plots.** Inspect [saved brush URLs](../../../gallery/src/autk-ui/reproducible-view.ts#L123), [Provenance shares](../../../usecases/src/provenance/app.ts#L156), [matrix cells](../../../usecases/src/urban-chronicles/matrix-plot.ts#L101) and [custom transforms](../../../usecases/src/provenance/moving-average.ts#L48). Convert legacy positions only when the original dataset and order are known. Otherwise clear the obsolete selection.
+- **Custom SQL.** Carry the reserved `__autk_feature_id` column through projections that preserve source rows. A projection that drops it produces new session IDs when its results are loaded as a layer.
 - **Packaging.** Update affected dependencies and peer ranges together. A consumer combining a positional plot with an ID-based map could highlight the wrong object. Exercise direct, subpath, umbrella and independently bundled builds together.
+
+The current app migration keeps the existing Pulse lookup adapters. The [impact report](USECASE-IMPACT.md) models consolidating those lookups as a separate change.
 
 ## Implementation roadmap
 
-1. **Core and compatibility fixtures.** Test fresh, mixed and already enriched inputs, zero, repeated object references, frozen inputs, duplicate offsets, exhaustion, multiple bundles and worker range allocation. Use IDs well above source positions and the GPU color range. Verify that failures leave input collections intact.
+1. **Core and compatibility fixtures.** Test fresh, mixed and already enriched inputs, zero, repeated object references, frozen inputs, duplicate offsets, exhaustion, multiple bundles and worker range allocation. Use IDs well above source positions and the GPU color range. Verify that failures leave input collections intact. Test all four index methods on reordered subsets and confirm the index retains no source features or properties. Compile a consumer that forwards branded IDs across packages and rejects plain positions with `@ts-expect-error`.
 2. **DB and compute round trips.** Verify the same IDs after repeated reads, updates, cropping, reprojection, spatial joins and GPU work. A matched DB update keeps the stored ID. Reject conflicting supplied identities. Test one-to-many outputs, existing tables, independent sessions and reordering during dispatch. Document that custom SQL projections must carry the column to preserve identity.
 3. **Map and plot boundaries.** Add the [A/B/C case](MAP-PICKING.md#where-positions-diverge) to [picking tests](../../../autk-map/test/picking-skipped.test.ts) and the browser harness. Exercise hover, tooltip, click, hidden masks, sorted marks, shares, grouped marks, brush restoration and clear. Reject stale results using the layer instance and picking revision. Verify failed replacements restore previous data and selection.
 4. **Application migration.** Run Niterói from DB through compute to a road pick and time series. Run the [Pulse and Chronicles pilots](../08-BENCHMARKS.md#a-concrete-first-experiment) with different source orders. Preserve each pulse's domain ID and each matrix row's observation year. Measure retained memory, validation, update latency and conversions removed.

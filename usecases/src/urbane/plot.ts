@@ -44,7 +44,7 @@ export class UrbanePlots {
         });
         this.table.events.on(PlotEvent.CLICK, ({ selection }) => {
             this.parallel?.setSelection(selection);
-            onSelection(selection);
+            onSelection(this.table!.getFeatureIndex().positionsOf(selection));
         });
         let chartHeight = 0;
         const drawParallel = () => {
@@ -68,7 +68,7 @@ export class UrbanePlots {
             });
             this.parallel.events.on(PlotEvent.BRUSH_Y, ({ selection: ids }) => {
                 this.table?.setSelection(ids);
-                onSelection(ids);
+                onSelection(this.parallel!.getFeatureIndex().positionsOf(ids));
             });
         };
         this.redrawParallel = () => { chartHeight = 0; drawParallel(); };
@@ -79,7 +79,7 @@ export class UrbanePlots {
     }
 
     public setSelection(ids: number[]): void {
-        this.table?.setSelection(ids);
-        this.parallel?.setSelection(ids);
+        this.table?.setSelection(this.table.getFeatureIndex().idsAt(ids));
+        this.parallel?.setSelection(this.parallel.getFeatureIndex().idsAt(ids));
     }
 }

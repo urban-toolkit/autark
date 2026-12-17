@@ -64,7 +64,7 @@ async function main(): Promise<void> {
     map.updateRenderInfo('neighborhoods', { isClick: true, isColorMap: true });
 
     const applySelection = (selection: readonly number[]) => {
-        map.setSelection('neighborhoods', [...selection]);
+        map.setSelection('neighborhoods', map.getFeatureIndex('neighborhoods').idsAt(selection));
         if (!selection.length) {
             inspector.setOpen(false);
             guide.reset();
@@ -97,7 +97,7 @@ async function main(): Promise<void> {
     });
 
     map.events.on(MapEvent.CLICK, ({ selection }) => {
-        view.set('sel', selection, { history: 'push', source: 'map' });
+        view.set('sel', map.getFeatureIndex('neighborhoods').positionsOf(selection), { history: 'push', source: 'map' });
     });
 
     const offView = view.onChange((next, prev, opts) => {

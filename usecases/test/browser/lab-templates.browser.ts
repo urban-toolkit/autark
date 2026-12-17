@@ -77,7 +77,7 @@ describe('built-in chart templates of Try It Yourself', () => {
             const div = document.createElement('div');
             document.body.append(div);
             const drawn = new autkPlot.AutkPlot(div, { ...config, ...which, collection: regions(), width: 480, height: 280 } as UnifiedPlotConfig);
-            drawn.setSelection([0, 1, 2, 3, 4, 5, 6, 7]);
+            drawn.instance.setSelection([0, 1, 2, 3, 4, 5, 6, 7]);
             const result = drawingOf(div);
             div.remove();
             return result;
@@ -129,7 +129,7 @@ describe('built-in transform templates of Try It Yourself', () => {
             const div = document.createElement('div');
             document.body.append(div);
             const drawn = new autkPlot.AutkPlot(div, { ...config, transform, collection: regions(), width: 480, height: 280 } as UnifiedPlotConfig);
-            drawn.setSelection([0, 1, 2, 3, 4, 5, 6, 7]);
+            drawn.instance.setSelection([0, 1, 2, 3, 4, 5, 6, 7]);
             const result = drawingOf(div);
             drawn.destroy();
             div.remove();

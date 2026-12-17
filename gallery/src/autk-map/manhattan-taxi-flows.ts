@@ -5,7 +5,7 @@ import { duckdbBundles } from 'virtual:autark-db-assets';
 import type { TableLayout } from '@urban-toolkit/autk-db';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
 import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
-import type { SelectionShares } from '@urban-toolkit/autk-plot';
+import type { FeatureShare, SelectionShares } from '@urban-toolkit/autk-plot';
 import type { Feature, FeatureCollection, Point } from 'geojson';
 
 const BASE_URL = (import.meta as any).env.BASE_URL;
@@ -96,21 +96,31 @@ function buildDurationCollection(counts: readonly number[]): FeatureCollection<n
     };
 }
 
+type BinCoverage = Map<number, FeatureShare>;
+
+function applySubsetSelection(plot: AutkPlot, coverage: BinCoverage): void {
+    const index = plot.getFeatureIndex();
+    const shares: SelectionShares = {};
+    const selection = [];
+    for (const [position, feature] of coverage) {
+        const id = index.idAt(position);
+        if (id === undefined) continue;
+        selection.push(id);
+        shares[id] = { feature };
+    }
+    plot.setSelection(selection, shares);
+}
+
 function buildSubsetSelection(
     selectedCounts: readonly number[],
     totalCounts: readonly number[],
-): { ids: number[]; shares: SelectionShares } {
-    const ids: number[] = [];
-    const shares: SelectionShares = {};
-    for (let i = 0; i < totalCounts.length; i++) {
-        const totalUnits = totalCounts[i];
-        const selectedUnits = selectedCounts[i] ?? 0;
-        if (totalUnits > 0 && selectedUnits > 0) {
-            ids.push(i);
-            shares[i] = { feature: { selectedUnits, totalUnits } };
-        }
-    }
-    return { ids, shares };
+): BinCoverage {
+    const coverage: BinCoverage = new Map();
+    totalCounts.forEach((totalUnits, position) => {
+        const selectedUnits = selectedCounts[position] ?? 0;
+        if (totalUnits > 0 && selectedUnits > 0) coverage.set(position, { selectedUnits, totalUnits });
+    });
+    return coverage;
 }
 
 async function main(): Promise<void> {
@@ -187,7 +197,7 @@ async function main(): Promise<void> {
     const activeLayers = new Set<string>();
     let currentSelectedTrips: MatchedTrip[] | null = null;
     let activeSelectionMode: 'none' | 'regions' | 'flow' = 'none';
-    let selectedHourSelection: { ids: number[]; shares: SelectionShares } | null = null;
+    let selectedHourSelection: BinCoverage | null = null;
     let brushedHours: Set<number> | null = null;
 
     const replaceLayer = (
@@ -210,8 +220,8 @@ async function main(): Promise<void> {
             : activeTrips;
 
         if (currentSelectedTrips !== null || brushedHours !== null) {
-            const { ids, shares } = buildSubsetSelection(countByDurationBin(subset), totalByBin);
-            durationPlot?.setSelection(ids, shares);
+            const coverage = buildSubsetSelection(countByDurationBin(subset), totalByBin);
+            if (durationPlot) applySubsetSelection(durationPlot, coverage);
         } else {
             durationPlot?.setSelection([]);
         }
@@ -273,7 +283,7 @@ async function main(): Promise<void> {
         } else {
             brushedHours = null;
             if (selectedHourSelection) {
-                hourlyPlot?.setSelection(selectedHourSelection.ids, selectedHourSelection.shares);
+                if (hourlyPlot) applySubsetSelection(hourlyPlot, selectedHourSelection);
             }
         }
         renderFilteredTrips();
@@ -336,7 +346,7 @@ async function main(): Promise<void> {
             ? `${flowCount} flow${flowCount === 1 ? '' : 's'}`
             : `${regionCount} region${regionCount === 1 ? '' : 's'} (start or end)`;
         setText('trip-summary', `${currentSelectedTrips.length.toLocaleString('en-US')} trips (${pct}%) · ${scopeLabel}`);
-        hourlyPlot?.setSelection(selectedHourSelection.ids, selectedHourSelection.shares);
+        if (hourlyPlot) applySubsetSelection(hourlyPlot, selectedHourSelection);
         renderFilteredTrips();
     };
 

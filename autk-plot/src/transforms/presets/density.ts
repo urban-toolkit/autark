@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 /**
  * Density transform preset.
  *
@@ -56,7 +57,7 @@ export type DensityPointRow = {
     /** Estimated density at the point. */
     value: number;
     /** Features whose kernel reaches the point, used for selection linking. */
-    autkIds: number[];
+    autkIds: AutkId[];
 };
 
 // ---- Runner -------------------------------------------------------------
@@ -77,10 +78,10 @@ export function runDensity(
     const [groupAttr, valueAttr] = columns.length >= 2 ? [columns[0], columns[1]] : [null, columns[0] ?? ''];
     const pointsPerCurve = Math.max(2, options.points ?? DEFAULT_POINTS);
 
-    const samples = rows.flatMap((row, index) => {
+    const samples = rows.flatMap(row => {
         const value = Number(valueAtPath(row, valueAttr));
         if (!Number.isFinite(value)) return [];
-        const ids = Array.isArray(row?.autkIds) && row.autkIds.length > 0 ? row.autkIds : [index];
+        const ids = row.autkIds ?? [];
         return [{ ids, group: groupAttr ? String(valueAtPath(row, groupAttr) ?? '') : '', value }];
     });
 
@@ -106,7 +107,7 @@ export function runDensity(
         xs.forEach((x, index) => {
             const id = `density:${JSON.stringify([group, index])}`;
             let density = 0;
-            const reached = new Set<number>();
+            const reached = new Set<AutkId>();
             for (const member of members) {
                 const u = (x - member.value) / bandwidth;
                 if (Math.abs(u) >= 1) continue;

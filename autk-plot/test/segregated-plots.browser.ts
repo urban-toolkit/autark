@@ -46,7 +46,7 @@ describe('heatmatrix (N:1)', () => {
         const { plot, partials, mark } = mount(heatmatrix());
         const cell = plot.provenance.direct([0])[2].ids[0];
         const { totalUnits } = plot.provenance.contribution(cell, new Set([0]));
-        plot.setSelection([0]);
+        plot.instance.setSelection([0]);
 
         const [square] = partials();
         const cellNode = mark(`mark:${cell}`);
@@ -59,7 +59,7 @@ describe('heatmatrix (N:1)', () => {
     test('avg: half-size inner square colored by the subset value', () => {
         const { plot, partials, mark } = mount(heatmatrix('avg'));
         const cell = plot.provenance.direct([0])[2].ids[0];
-        plot.setSelection([0]);
+        plot.instance.setSelection([0]);
 
         const [square] = partials();
         expect(effectiveBox(square)!.width).toBeCloseTo(effectiveBox(mark(`mark:${cell}`))!.width / 2);
@@ -70,7 +70,7 @@ describe('heatmatrix (N:1)', () => {
 describe('linechart (N:N)', () => {
     test('the subset line holds the selected feature events per bucket', () => {
         const { plot, div, partials } = mount(linechart());
-        plot.setSelection([3]);
+        plot.instance.setSelection([3]);
 
         const buckets = plot.provenance.direct([3])[2].ids;
         expect(div.querySelector('.autkPartialSeries')).not.toBeNull();
@@ -84,7 +84,7 @@ describe('linechart (N:N)', () => {
 
     test('count parts fit inside the plot: the y axis starts at 0', () => {
         const { plot, partials } = mount(linechart());
-        plot.setSelection(Array.from({ length: 13 }, (_, i) => i));
+        plot.instance.setSelection(Array.from({ length: 13 }, (_, i) => i));
 
         // Parts with different values must sit at different heights, not clamped at the bottom.
         const heights = new Set(partials().map(p => number(p, 'cy').toFixed(3)));
@@ -94,7 +94,7 @@ describe('linechart (N:N)', () => {
     test('a feature with many events in one bucket weighs that many units', () => {
         // Feature 3 has four synthetic events, all in 2024.
         const { plot, partials } = mount(linechart('year'));
-        plot.setSelection([3]);
+        plot.instance.setSelection([3]);
         const total = plot.provenance.contribution('bucket:2024', new Set([3])).totalUnits;
         expect(partials()[0].getAttribute('data-autk-units')).toBe(`4/${total}`);
     });
@@ -102,7 +102,7 @@ describe('linechart (N:N)', () => {
     test('clicking a bucket emits the share of each feature it covers', () => {
         const { div, plot } = mount(linechart());
         const emitted: PlotEventData[] = [];
-        plot.events.on(autkPlot.PlotEvent.CLICK, (data) => emitted.push(data));
+        plot.instance.events.on(autkPlot.PlotEvent.CLICK, (data) => emitted.push(data));
 
         div.querySelectorAll('.autkMark')[0].dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
@@ -127,7 +127,7 @@ describe('one-to-one plots receiving shares (1:N inverse direction)', () => {
 
     test('scatterplot: inner disc area is the share of the point', () => {
         const { plot, partials } = mount({ type: 'scatterplot', collection: collection(), attributes: { axis: ['shape_area', 'shape_leng'] } });
-        plot.setSelection(ids, shares);
+        plot.instance.setSelection(ids, shares);
 
         const radius = (id: string) => effectiveBox(partials().find(p => p.getAttribute('data-autk-provenance') === id))!.width / 2;
         expect(radius('mark:feature:0')).toBeCloseTo(5 * Math.sqrt(1 / 4));
@@ -136,13 +136,13 @@ describe('one-to-one plots receiving shares (1:N inverse direction)', () => {
 
     test('scatterplot without shares keeps the whole-point highlight', () => {
         const { plot, partials } = mount({ type: 'scatterplot', collection: collection(), attributes: { axis: ['shape_area', 'shape_leng'] } });
-        plot.setSelection(ids);
+        plot.instance.setSelection(ids);
         expect(partials()).toHaveLength(0);
     });
 
     test('barchart: one-to-one bar filled up to the share', () => {
         const { plot, partials, mark } = mount({ type: 'barchart', collection: collection(), attributes: { axis: ['ntaname', 'shape_area'] } });
-        plot.setSelection(ids, shares);
+        plot.instance.setSelection(ids, shares);
 
         const part = partials().find(p => p.getAttribute('data-autk-provenance') === 'mark:feature:0');
         expect(effectiveBox(part)!.height).toBeCloseTo(effectiveBox(mark('mark:feature:0'))!.height / 4);
@@ -150,7 +150,7 @@ describe('one-to-one plots receiving shares (1:N inverse direction)', () => {
 
     test('table: covered rows pinned to the top and filled up to the share', () => {
         const { div, plot } = mount({ type: 'table', collection: collection(), attributes: { axis: ['ntaname', 'shape_area'] } });
-        plot.setSelection(ids, shares);
+        plot.instance.setSelection(ids, shares);
 
         const rows = Array.from(div.querySelectorAll<HTMLTableRowElement>('tbody tr'));
         expect(rows.map(r => r.getAttribute('data-autk-units')).filter(Boolean).sort()).toEqual(['1/4', '3/3']);
@@ -159,7 +159,7 @@ describe('one-to-one plots receiving shares (1:N inverse direction)', () => {
 
     test('parallel coordinates: overlay covers the share of the polyline length', () => {
         const { plot, partials } = mount({ type: 'parallel-coordinates', collection: collection(), attributes: { axis: ['shape_area', 'shape_leng'] } });
-        plot.setSelection(ids, shares);
+        plot.instance.setSelection(ids, shares);
 
         const dash = (id: string) => {
             const part = partials().find(p => p.getAttribute('data-autk-provenance') === id) as SVGElement | undefined;
@@ -179,12 +179,12 @@ describe('linked views end to end', () => {
             collection: withSyntheticEvents(loadGalleryCollection('mnt_neighs_proj.geojson')),
             attributes: { axis: ['shape_area', 'shape_leng'] },
         });
-        line.plot.events.on(autkPlot.PlotEvent.CLICK, ({ selection, shares }) => scatter.plot.setSelection(selection, shares));
+        line.plot.instance.events.on(autkPlot.PlotEvent.CLICK, ({ selection, shares }) => scatter.plot.instance.setSelection(selection, shares));
 
         line.div.querySelectorAll('.autkMark')[0].dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
         const units = scatter.partials().map(p => p.getAttribute('data-autk-units'));
-        expect(units.length).toBe(line.plot.selection.length);
+        expect(units.length).toBe(line.plot.instance.selection.length);
         expect(units.some(u => { const [k, n] = u!.split('/').map(Number); return k < n; })).toBe(true);
     });
 });

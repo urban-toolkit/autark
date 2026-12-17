@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 import type { TransformReducer } from './api';
 
 /**
@@ -134,8 +135,8 @@ export type FeatureShare = {
 /** Selected series key, with coverage when the emitting plot aggregates contributions. */
 export type SeriesShare = { id: string } & (FeatureShare | { selectedUnits?: never; totalUnits?: never });
 
-/** Feature-level coverage and selected series, keyed by source feature index. */
-export type SelectionShares = Partial<Record<number, {
+/** Feature-level coverage and selected series, keyed by source feature ID. */
+export type SelectionShares = Partial<Record<AutkId, {
     feature?: FeatureShare;
     series?: SeriesShare[];
 }>>;

@@ -36,6 +36,8 @@ import {
     SelectionEvent,
     samePlace,
     isNumericLike,
+    FeatureIndex,
+    type AutkId,
     TriangulatorPoints,
     PolylineBuilder,
     TriangulatorPolygons,
@@ -209,6 +211,11 @@ export class AutkMap {
     /** Shared picking coordinator used by both render paths. */
     private _picking!: MapPickingController;
     /** Thematic source used to re-encode vector values when a colormap's domain or kind changes. */
+    private _featureIndexes?: WeakMap<Layer, {
+        index: FeatureIndex;
+        components?: VectorLayer['components'];
+        componentsByPosition?: Map<number, number[]>;
+    }>;
     private _thematicSources?: WeakMap<VectorLayer | SpriteLayer, UpdateThematicParams>;
 
     /**
@@ -247,7 +254,9 @@ export class AutkMap {
         this._mouseEvents = new MouseEvents(this, options.pickOn);
         this._resizeEvents = new ResizeEvents(this);
         this._mapEvents = new EventEmitter<MapEventRecord>();
-        this._picking = new MapPickingController(this._renderer, this._layerManager, this._mapEvents, () => this.requestPickingFrame());
+        this._picking = new MapPickingController(this._renderer, this._layerManager, this._mapEvents, () => this.requestPickingFrame(),
+            (layer, components) => this.featureIdsForComponents(layer, components),
+            (layer, component) => this.componentsForFeatureIds(layer, this.featureIdsForComponents(layer, [component])));
         this._flatRenderPath = new FlatMapRenderPath(
             this._renderer,
             this._camera,
@@ -887,6 +896,7 @@ export class AutkMap {
         if (!validTypes.has(sType)) {
             throw new Error(`Collection of layer ${id} has an unknown layer type: ${sType}.`);
         }
+        const index = sType === 'raster' ? undefined : new FeatureIndex(collection);
         if (sourceCrs !== undefined) {
             if (sType === 'raster' && sourceCrs !== this._workspaceCrs) {
                 throw new Error('Raster collections must already use the workspace CRS; reproject rasters with AutkDb.');
@@ -942,6 +952,10 @@ export class AutkMap {
             throw error;
         }
 
+        if (index) {
+            const layer = this._layerManager.searchByLayerId?.(id);
+            if (layer) (this._featureIndexes ??= new WeakMap()).set(layer, { index });
+        }
         this._ui.refreshLayerList();
     }
 
@@ -1082,8 +1096,9 @@ export class AutkMap {
      *
      * Thematic values are aligned to rendered components through source feature
      * metadata captured during triangulation. When both the layer and the input
-     * collection expose feature ids, matching is done by `feature.id`; otherwise
-     * the update falls back to the original feature index order.
+     * collection expose GeoJSON IDs, matching uses `feature.id`. Otherwise a
+     * complete set of session IDs matches by `autkId`. With neither set of IDs,
+     * supply the values in the original feature order.
      *
      * @param id Layer identifier.
      * @param params Update parameters.
@@ -1135,6 +1150,12 @@ export class AutkMap {
         const thematicByFeatureIndex: LayerThematic[] = [];
         const canMatchById = components.every((component) => component.featureId !== undefined)
             && features.every((feature) => feature.id !== undefined);
+        const sourceIndex = this._featureIndexes?.get(layer)?.index;
+        const hasSessionIds = sourceIndex && features.some(feature => Object.prototype.hasOwnProperty.call(feature, 'autkId'));
+        if (!canMatchById && hasSessionIds && !features.every(feature => Object.prototype.hasOwnProperty.call(feature, 'autkId'))) {
+            throw new Error(`Layer '${id}': thematic feature IDs must be supplied for every row.`);
+        }
+        const incomingIndex = !canMatchById && hasSessionIds ? new FeatureIndex(collection) : undefined;
         const thematicByFeatureId = canMatchById ? new Map<string | number, LayerThematic>() : null;
 
         const storeThematicValue = (featureIndex: number, value: number, valid: number): void => {
@@ -1221,7 +1242,11 @@ export class AutkMap {
             }
         } else {
             for (const component of components) {
-                const thematic = thematicByFeatureIndex[component.featureIndex];
+                const autkId = sourceIndex?.idAt(component.featureIndex);
+                const position = incomingIndex
+                    ? (autkId === undefined ? undefined : incomingIndex.indexOf(autkId))
+                    : component.featureIndex;
+                const thematic = position === undefined ? undefined : thematicByFeatureIndex[position];
                 if (!thematic) {
                     throw new Error(
                         `Layer '${id}': missing thematic value for source feature index ${component.featureIndex}.`
@@ -1494,6 +1519,42 @@ export class AutkMap {
     /** @internal Whether pointer motion is needed for hover. */
     get tracksHover(): boolean { return this._layerManager?.layers?.some(layer => layer.layerRenderInfo.isHover) ?? false; }
 
+    /** Resolves session IDs against the input positions of a loaded vector collection. */
+    getFeatureIndex(id: string): FeatureIndex {
+        const layer = this._layerManager.searchByLayerId(id);
+        const index = layer && this._featureIndexes?.get(layer)?.index;
+        if (!index) throw new Error(`Layer "${id}" has no feature index.`);
+        return index;
+    }
+
+    private featureIdsForComponents(layer: VectorLayer | SpriteLayer, components: readonly number[]): AutkId[] {
+        const index = this._featureIndexes?.get(layer)?.index;
+        // Raw mesh interaction still exposes component numbers.
+        if (!index) return [...components] as AutkId[];
+        const positions = components.flatMap(component => {
+            const position = layer.components[component]?.featureIndex;
+            return position === undefined ? [] : [position];
+        });
+        return [...new Set(index.idsAt(positions))];
+    }
+
+    private componentsForFeatureIds(layer: VectorLayer | SpriteLayer, ids: readonly AutkId[]): number[] {
+        const entry = this._featureIndexes?.get(layer);
+        if (!entry) return [...ids];
+        if (!entry.componentsByPosition || entry.components !== layer.components) {
+            const byPosition = new Map<number, number[]>();
+            layer.components.forEach(({ featureIndex }, component) => {
+                const group = byPosition.get(featureIndex);
+                if (group) group.push(component);
+                else byPosition.set(featureIndex, [component]);
+            });
+            entry.componentsByPosition = byPosition;
+            entry.components = layer.components;
+        }
+        const byPosition = entry.componentsByPosition;
+        return entry.index.positionsOf(ids).flatMap(position => byPosition.get(position) ?? []);
+    }
+
     /** @internal Queues a GPU read for the active hover layer. */
     queueHover(x: number, y: number, clientX: number, clientY: number): void {
         const layer = this.activeHoverLayer;
@@ -1505,15 +1566,18 @@ export class AutkMap {
             if (version !== this.hoverVersion || this._isDestroyed || this.activeHoverLayer !== layer
                 || layer.layerRenderInfo.isSkip || this._layerManager.searchByLayerId(layerId) !== layer
                 || layer.components !== components) return;
-            if (this.hovered?.layer !== layer || this.hovered.ids.length !== 1 || this.hovered.ids[0] !== id) {
+            const ids = id === null ? [] : this.featureIdsForComponents(layer, [id]);
+            const next = this.componentsForFeatureIds(layer, ids);
+            const previous = this.hovered?.layer === layer ? this.hovered.ids : [];
+            if (next.length !== previous.length || next.some((component, position) => component !== previous[position])) {
                 if (this.hovered && this.hovered.layer !== layer) this.hovered.layer.setHoveredIds([]);
-                layer.setHoveredIds(id === null ? [] : [id]);
+                layer.setHoveredIds(next);
                 const hadHover = this.hovered !== null;
-                this.hovered = id === null ? null : { layer, ids: [id] };
-                if (id !== null || hadHover) this._mapEvents.emit(MapEvent.HOVER, { layerId, selection: id === null ? [] : [id], source: 'pointer' });
+                this.hovered = next.length ? { layer, ids: next } : null;
+                if (ids.length || hadHover) this._mapEvents.emit(MapEvent.HOVER, { layerId, selection: ids, source: 'pointer' });
             }
             if (version === this.hoverVersion && this.tooltip?.layerId === layerId) {
-                this.showTooltip(this.tooltip.provider, id, clientX, clientY);
+                this.showTooltip(this.tooltip.provider, ids[0] ?? null, clientX, clientY);
             }
         } });
     }
@@ -1547,10 +1611,10 @@ export class AutkMap {
      * @example
      * plot.events.on(PlotEvent.HOVER, ({ selection }) => map.setHover('neighborhoods', selection));
      */
-    setHover(id: string, selection: number[]): void {
+    setHover(id: string, selection: readonly AutkId[]): void {
         const layer = this._layerManager.searchByLayerId(id);
         if ((!(layer instanceof VectorLayer) && !(layer instanceof SpriteLayer)) || layer.layerRenderInfo.isSkip) return;
-        const next = [...new Set(selection.filter(value => Number.isInteger(value)))];
+        const next = [...new Set(this.componentsForFeatureIds(layer, selection).filter(value => Number.isInteger(value)))];
         const hovered = this.hovered;
         if (next.length === 0) {
             if (hovered?.layer !== layer) return;
@@ -1562,10 +1626,10 @@ export class AutkMap {
             layer.setHoveredIds(next);
             this.hovered = { layer, ids: next };
         }
-        this._mapEvents.emit(MapEvent.HOVER, { layerId: id, selection: next, source: 'api' });
+        this._mapEvents.emit(MapEvent.HOVER, { layerId: id, selection: this.featureIdsForComponents(layer, next), source: 'api' });
     }
 
-    private showTooltip(provider: TooltipProvider, id: number | null, x: number, y: number): void {
+    private showTooltip(provider: TooltipProvider, id: AutkId | null, x: number, y: number): void {
         let content: string | HTMLElement | null = null;
         try { if (id !== null) content = provider(id); }
         catch (error) { console.error('Map tooltip provider failed:', error); }
@@ -1743,35 +1807,49 @@ export class AutkMap {
      * Replaces the highlighted selection of a supported layer, independently of click-picking state.
      *
      * @param id Layer identifier.
-     * @param selection Component ids to highlight; an empty array clears them.
+     * @param selection Session IDs to highlight; an empty array clears them.
      * @returns Nothing. Unsupported layers are ignored.
      * @throws Never throws.
      */
-    setSelection(id: string, selection: number[]): void {
+    setSelection(id: string, selection: readonly AutkId[]): void {
         const layer = this._layerManager.searchByLayerId(id);
         if (!layer || !layer.supportsHighlight) {
             return;
         }
 
-        layer.setSelection(selection);
+        if (layer instanceof VectorLayer || layer instanceof SpriteLayer) layer.setSelection(this.componentsForFeatureIds(layer, selection));
     }
 
     /**
      * Replaces the hidden components of a vector layer.
      *
      * @param id Layer identifier.
-     * @param selection All component ids to hide. Pass an empty array to show all components.
+     * @param selection Session IDs to hide. Pass an empty array to show all components.
      * @returns Nothing. Non-vector layers are ignored.
      * @throws Never throws.
      */
-    setSkipped(id: string, selection: number[]): void {
+    setSkipped(id: string, selection: readonly AutkId[]): void {
         const layer = this._layerManager.searchByLayerId(id);
         if (!(layer instanceof VectorLayer) && !(layer instanceof SpriteLayer)) {
             return;
         }
 
         if (this.tracksHover) this.resetHover();
-        layer.setSkipped(selection);
+        layer.setSkipped(this.componentsForFeatureIds(layer, selection));
+    }
+
+    /** Highlights component numbers on a layer loaded through loadMesh. */
+    setComponentSelection(id: string, components: readonly number[]): void {
+        const layer = this._layerManager.searchByLayerId(id);
+        if (layer?.supportsHighlight && !this._featureIndexes?.has(layer)) layer.setSelection([...components]);
+    }
+
+    /** Hides component numbers on a layer loaded through loadMesh. */
+    setSkippedComponents(id: string, components: readonly number[]): void {
+        const layer = this._layerManager.searchByLayerId(id);
+        if (!(layer instanceof VectorLayer) && !(layer instanceof SpriteLayer) || this._featureIndexes?.has(layer)) return;
+        if (this.tracksHover) this.resetHover();
+        layer.setSkipped([...components]);
     }
 
     /** Removes elevation while preserving imagery, data layers, origin, and camera. */

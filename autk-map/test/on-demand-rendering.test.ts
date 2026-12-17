@@ -253,8 +253,8 @@ const changes: Array<[string, Change]> = [
     ['opacity change', ({ map }) => map.updateRenderInfo('parks', { opacity: 0.4 })],
     ['visibility change', ({ map }) => map.updateRenderInfo('parks', { isSkip: true })],
     ['border toggle', ({ map }) => map.updateRenderInfo('parks', { showBorders: false })],
-    ['highlight set from code', ({ map }) => map.setSelection('parks', [0])],
-    ['skipped features', ({ map }) => map.setSkipped('parks', [0])],
+    ['highlight set from code', ({ map }) => map.setSelection('parks', map.getFeatureIndex('parks').idsAt([0]))],
+    ['skipped features', ({ map }) => map.setSkipped('parks', map.getFeatureIndex('parks').idsAt([0]))],
     ['style set from code', ({ map }) => map.style.setPredefinedStyle('light')],
     ['highlight color set from code', ({ map }) => map.style.setHighlightColor('#ff0000')],
 ];
@@ -376,7 +376,7 @@ describe('on-demand rendering', () => {
         drag(canvas, false);
         windowTarget.fire('resize');
         map.updateRenderInfo('parks', { opacity: 0.5 });
-        map.setSelection('parks', [0]);
+        map.setSelection('parks', map.getFeatureIndex('parks').idsAt([0]));
         map.style.setPredefinedStyle('osm');
         map.loadCollection('water', { collection: square, type: 'water' });
         frames.run(3);
@@ -423,7 +423,7 @@ describe('on-demand rendering', () => {
         await flushPromises();
         frames.run(3);
 
-        expect(picked).toHaveBeenCalledWith({ selection: [0], layerId: 'parks' });
+        expect(picked).toHaveBeenCalledWith({ selection: map.getFeatureIndex('parks').idsAt([0]), layerId: 'parks' });
         expect(renders() - before).toBe(2);
         expect(frames.pending).toBe(0);
     });
@@ -440,19 +440,20 @@ describe('on-demand rendering', () => {
         pointer('pointerup', canvas, { clientX: 50, clientY: 50 });
         frames.run(3);
         await flushPromises();
-        expect(picked).toHaveBeenLastCalledWith({ selection: [0], layerId: 'parks', hit: 0, gesture: 'click' });
+        expect(picked).toHaveBeenLastCalledWith({ selection: map.getFeatureIndex('parks').idsAt([0]), layerId: 'parks', hit: map.getFeatureIndex('parks').idAt(0), gesture: 'click' });
 
         canvas.fire('dblclick', { clientX: 50, clientY: 50 });
         frames.run(3);
         await flushPromises();
-        expect(picked).toHaveBeenLastCalledWith({ selection: [], layerId: 'parks', hit: 0, gesture: 'double-click' });
+        expect(picked).toHaveBeenLastCalledWith({ selection: [], layerId: 'parks', hit: map.getFeatureIndex('parks').idAt(0), gesture: 'double-click' });
     });
 
     it('hovers a different layer without mutating click selection or exposing pointer positions', async () => {
         const { map, canvas } = await idleOnDemandMap();
-        map.loadCollection('water', { collection: square, type: 'water' });
+        const water = { ...square, features: [{ ...square.features[0], autkId: 704 }] };
+        map.loadCollection('water', { collection: water, type: 'water' });
         map.updateRenderInfo('parks', { isClick: true });
-        map.setSelection('parks', [0]);
+        map.setSelection('parks', map.getFeatureIndex('parks').idsAt([0]));
         const clicked = vi.fn();
         const hovered = vi.fn();
         const tooltip = vi.fn(() => null);
@@ -469,8 +470,8 @@ describe('on-demand rendering', () => {
         pointer('pointermove', canvas, { clientX: 150, clientY: 120, pointerType: 'mouse' });
         frames.run(3);
         await flushPromises();
-        expect(hovered).toHaveBeenCalledExactlyOnceWith({ layerId: 'water', selection: [0], source: 'pointer' });
-        expect(tooltip).toHaveBeenCalledExactlyOnceWith(0);
+        expect(hovered).toHaveBeenCalledExactlyOnceWith({ layerId: 'water', selection: [704], source: 'pointer' });
+        expect(tooltip).toHaveBeenCalledExactlyOnceWith(704);
         expect(clicked).not.toHaveBeenCalled();
         expect(map.activeClickLayer?.layerInfo.id).toBe('parks');
         expect(map.activeClickLayer).toMatchObject({ highlightedIds: [0] });
@@ -1073,7 +1074,7 @@ describe('unified terrain loading', () => {
         map.destroy();
     });
 
-    it('reprojects vector coordinates before establishing the origin without modifying the input', async () => {
+    it('reprojects vector coordinates before establishing the origin and only enriches the input ID', async () => {
         vi.spyOn(SpriteLayer.prototype, 'createPipeline').mockImplementation(() => {});
         const map = new AutkMap(new FakeCanvas() as unknown as HTMLCanvasElement, { showUi: false });
         await map.init();
@@ -1085,7 +1086,7 @@ describe('unified terrain loading', () => {
         expect(map.layerManager.origin[0]).toBeCloseTo(x, 6);
         expect(map.layerManager.origin[1]).toBeCloseTo(y, 6);
         expect(map.workspaceCrs).toBe(DEFAULT_WORKSPACE_CRS);
-        expect(collection).toEqual(original);
+        expect(collection.features[0]).toEqual({ ...original.features[0], autkId: map.getFeatureIndex('geographic').idAt(0) });
         // Omitted sourceCrs must not interpret these already-projected coordinates as degrees.
         map.loadCollection('projected', { collection: { ...collection, features: [{ ...collection.features[0],
             geometry: { type: 'Point', coordinates: [x, y, 15] } }] }, type: 'points' });
@@ -1360,11 +1361,11 @@ describe('programmatic hover', () => {
         const { map } = await createMap();
         const events: Array<{ layerId: string; selection: number[] }> = [];
         map.events.on(MapEvent.HOVER, event => events.push(event as { layerId: string; selection: number[] }));
-        map.setSelection('parks', [0]);
+        map.setSelection('parks', map.getFeatureIndex('parks').idsAt([0]));
 
-        map.setHover('parks', [0]);
-        expect(events).toEqual([{ layerId: 'parks', selection: [0], source: 'api' }]);
-        map.setHover('parks', [0]);
+        map.setHover('parks', map.getFeatureIndex('parks').idsAt([0]));
+        expect(events).toEqual([{ layerId: 'parks', selection: map.getFeatureIndex('parks').idsAt([0]), source: 'api' }]);
+        map.setHover('parks', map.getFeatureIndex('parks').idsAt([0]));
         expect(events).toHaveLength(1);
 
         map.setHover('parks', []);
@@ -1372,16 +1373,45 @@ describe('programmatic hover', () => {
         map.destroy();
     });
 
+    it('resolves the last source feature after geometry is skipped', async () => {
+        const { map } = await createMap();
+        vi.spyOn(SpriteLayer.prototype, 'createPipeline').mockImplementation(() => {});
+        const point = (x: number) => ({ type: 'Point' as const, coordinates: [x, 10] });
+        const collection: FeatureCollection<import('geojson').Geometry | null> = {
+            type: 'FeatureCollection',
+            features: [point(0), null, point(20)].map((geometry, i) => ({
+                type: 'Feature' as const, geometry, properties: {}, autkId: 400 + i,
+            })),
+        };
+        map.loadCollection('sparse', { collection, type: 'points' });
+        const index = map.getFeatureIndex('sparse');
+        const layer = map.layerManager.searchByLayerId('sparse') as SpriteLayer;
+        const [last] = index.idsAt([2]);
+        expect(layer.components.map(component => component.featureIndex)).toEqual([0, 2]);
+        map.setSelection('sparse', [last]);
+        expect(layer.highlightedIds).toEqual([1]);
+        map.setHover('sparse', [last]);
+        expect(layer.hoveredIds).toEqual([1]);
+        map.setSkipped('sparse', [last]);
+        map.setSelection('sparse', index.idsAt([1]));
+        expect(layer.highlightedIds).toEqual([]);
+        const features = collection.features.map((feature, value) => ({ ...feature, properties: { value } })).reverse();
+        map.updateThematic('sparse', { collection: { ...collection, features }, property: 'properties.value' });
+        expect(Array.from(layer.thematic)).toContain(2);
+        map.destroy();
+    });
+
     it('hovers every feature of an aggregated mark', async () => {
         const { map } = await createMap();
-        const second = structuredClone(square.features[0]!);
+        const second = { type: 'Feature' as const, properties: structuredClone(square.features[0]!.properties), geometry: square.features[0]!.geometry };
         second.geometry = { type: 'Polygon', coordinates: [[[200, 0], [300, 0], [300, 100], [200, 100], [200, 0]]] };
         map.loadCollection('pair', { collection: { ...square, features: [square.features[0]!, second] }, type: 'polygons' });
         const events: Array<{ layerId: string; selection: number[] }> = [];
         map.events.on(MapEvent.HOVER, event => events.push(event as { layerId: string; selection: number[] }));
 
-        map.setHover('pair', [0, 1]);
-        expect(events.at(-1)).toEqual({ layerId: 'pair', selection: [0, 1], source: 'api' });
+        const ids = map.getFeatureIndex('pair').idsAt([0, 1]);
+        map.setHover('pair', ids);
+        expect(events.at(-1)).toEqual({ layerId: 'pair', selection: ids, source: 'api' });
         map.setHover('pair', []);
         expect(events.at(-1)).toEqual({ layerId: 'pair', selection: [], source: 'api' });
         map.destroy();

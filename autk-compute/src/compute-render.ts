@@ -23,6 +23,7 @@ import {
     TriangulatorPolygons,
     TriangulatorPolylines,
     computeOrigin,
+    ensureAutkIds,
 } from '@urban-toolkit/autk-core';
 
 import type { RenderAggregation, RenderLayer, RenderPipelineParams } from './api';
@@ -109,7 +110,12 @@ export class ComputeRender extends GpuPipeline {
             throw new Error('ComputeRender: tileSize must be a positive integer multiple of 8.');
         }
 
-        const resolvedViewpoints = resolveRenderViewpoints(viewpoints);
+        for (const layer of layers) ensureAutkIds(layer.collection);
+        ensureAutkIds(viewpoints.collection);
+        const resolvedViewpoints = resolveRenderViewpoints({
+            ...viewpoints, collection: { ...viewpoints.collection, features: [...viewpoints.collection.features] },
+        });
+        ensureAutkIds(resolvedViewpoints.collection);
         const resolvedCollection = resolvedViewpoints.collection;
         const samples = resolvedViewpoints.samples;
         const metadata = this.buildRenderMetadata(layers, aggregation);
@@ -490,7 +496,10 @@ export class ComputeRender extends GpuPipeline {
         const grouped = new Map<number, LayerGeometry[]>();
         for (const geometry of layerMesh.geometries) {
             if (!geometry.indices?.length) continue;
-            const featureIndex = geometry.featureIndex ?? 0;
+            const featureIndex = geometry.featureIndex;
+            if (featureIndex === undefined || !Number.isInteger(featureIndex) || !featureMeta[featureIndex]) {
+                throw new Error(`ComputeRender: invalid mesh feature index in layer "${layerMesh.layer.id}".`);
+            }
             if (!grouped.has(featureIndex)) grouped.set(featureIndex, []);
             grouped.get(featureIndex)!.push(geometry);
         }

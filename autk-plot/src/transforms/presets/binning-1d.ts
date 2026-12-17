@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 /**
  * Binning-1d transform preset.
  *
@@ -40,7 +41,7 @@ export type Binning1dBinRow = {
     /** How many rows fell into this bin. */
     count: number;
     /** Merged source feature ids from all rows in this bin, used for selection linking. */
-    autkIds: number[];
+    autkIds: AutkId[];
 };
 
 // ---- Runner -------------------------------------------------------------

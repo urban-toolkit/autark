@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 /**
  * A user-defined transform, registered outside the package core: the centered
  * moving average of events per day.
@@ -43,9 +44,9 @@ export const movingAverage: TransformDefinition = {
         const weight = 1 / (2 * half + 1);
 
         // ---- D1: one unit per event, with its day
-        const events: { feature: number; day: number; id: string }[] = [];
-        rows.forEach((row, index) => {
-            const feature = row.autkIds?.[0] ?? index;
+        const events: { feature: AutkId; day: number; id: string }[] = [];
+        rows.forEach(row => {
+            const feature = row.autkIds![0];
             const list = eventsAttr.split('.').reduce<unknown>((value, key) => (value as Record<string, unknown> | undefined)?.[key], row);
             (Array.isArray(list) ? list : []).forEach((event, k) => {
                 const day = dayOf((event as Record<string, unknown>)[timestamp]);
@@ -70,7 +71,7 @@ export const movingAverage: TransformDefinition = {
         const pairs12: TransformProvenance['relations'][number]['pairs'] = [];
         const contributions: TransformProvenance['contributions'] = [];
         const value = new Map<number, number>();
-        const reached = new Map<number, Set<number>>();
+        const reached = new Map<number, Set<AutkId>>();
         for (const event of events) {
             for (let offset = -half; offset <= half; offset++) {
                 const day = event.day + offset * DAY;

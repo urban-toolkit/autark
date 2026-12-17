@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 /**
  * Box-stats transform preset.
  *
@@ -50,11 +51,11 @@ export type BoxStatsRow = {
     /** Values outside the whiskers. */
     outliers: number[];
     /** Source feature ids whose value is the median (one or the two middle values). */
-    medianIds: number[];
+    medianIds: AutkId[];
     /** Source feature ids of the outliers. */
-    outlierIds: number[];
+    outlierIds: AutkId[];
     /** Merged source feature ids of the category, used for selection linking. */
-    autkIds: number[];
+    autkIds: AutkId[];
 };
 
 // ---- Runner -------------------------------------------------------------
@@ -87,7 +88,7 @@ export function runBoxStats(
     });
 
     const boxRows: BoxStatsRow[] = reduced.map(bucket => {
-        const sourceOf = (row: number) => rows[row]?.autkIds?.[0] ?? row;
+        const sourceOf = (row: number) => rows[row].autkIds![0];
         const members = [...bucket.members].sort((a, b) => a.value - b.value);
         const values = members.map(member => member.value);
 

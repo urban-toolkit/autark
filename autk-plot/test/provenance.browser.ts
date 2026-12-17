@@ -163,7 +163,7 @@ describe('segregated barchart', () => {
 
     test('an external selection colors only the contributed part of the bar', () => {
         const { plot, bar, partials, height } = render();
-        plot.setSelection([0]);
+        plot.instance.setSelection([0]);
 
         const [part] = partials();
         expect(partials()).toHaveLength(1);
@@ -175,10 +175,10 @@ describe('segregated barchart', () => {
 
     test('two selected features fill 2/6 and clearing removes the part', () => {
         const { plot, bar, partials, height } = render();
-        plot.setSelection([0, 7]);
+        plot.instance.setSelection([0, 7]);
         expect(height(partials()[0])).toBeCloseTo(height(bar('mark:aggregate:4')) * 2 / 6);
 
-        plot.setSelection([]);
+        plot.instance.setSelection([]);
         expect(partials()).toHaveLength(0);
     });
 
@@ -192,7 +192,7 @@ describe('segregated barchart', () => {
         const { plot, bar, partials } = render({
             transform: { preset: 'binning-1d', options: { bins: 10, reducer: 'avg', value: 'shape_leng' } },
         });
-        plot.setSelection([0]);
+        plot.instance.setSelection([0]);
         const width = (node: Element) => effectiveBox(node)!.width;
         expect(width(partials()[0])).toBeCloseTo(width(bar('mark:aggregate:4')) / 2);
     });
@@ -200,7 +200,7 @@ describe('segregated barchart', () => {
     test('selections use the provenance color, on parts and on whole marks', () => {
         const hex = (color: string) => '#' + (color.match(/\d+/g) ?? []).map(n => Number(n).toString(16).padStart(2, '0')).join('');
         const segregated = render();
-        segregated.plot.setSelection([0]);
+        segregated.plot.instance.setSelection([0]);
         expect(hex(segregated.partials()[0].style.fill)).toBe(autkPlot.PlotStyle.provenance);
 
         const local = render();

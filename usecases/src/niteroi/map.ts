@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 import type { FeatureCollection, Geometry } from 'geojson';
 import { AutkDb } from '@urban-toolkit/autk-db';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
@@ -47,13 +48,13 @@ export class NiteroiMap {
         this.map.draw();
     }
 
-    public onSelection(onSelection: (ids: number[]) => void): void {
+    public onSelection(onSelection: (ids: AutkId[]) => void): void {
         this.map.events.on(MapEvent.CLICK, ({ selection, layerId }) => {
             if (layerId === ROADS_LAYER) onSelection(selection);
         });
     }
 
-    public highlight(ids: number[]): void {
+    public highlight(ids: AutkId[]): void {
         this.map.setSelection(ROADS_LAYER, ids);
         this.map.draw();
     }

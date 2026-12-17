@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 /**
  * The highlight of a selection from another view, in three modes, and the channel each mark
  * family repeats, inferred from the drawing.
@@ -111,7 +112,7 @@ type MarkInfo = {
     box: Box | null;
     sector: Sector | null;
     strokeWidth: number;
-    feature: number | null;
+    feature: AutkId | null;
 };
 
 /** Annular sector around the local origin: d3.arc output `M A L [A] Z`. */
@@ -596,7 +597,7 @@ export function inferHighlight(
             box: kind === 'html' ? htmlBox(element) : kind === 'sector' || kind === 'stroke' ? null : parentBox(element as SVGGraphicsElement),
             sector: kind === 'sector' ? parseSector(element.getAttribute('d')) : null,
             strokeWidth: strokeWidthOf(element),
-            feature: feature !== null && Number.isFinite(Number(feature)) ? Number(feature) : null,
+            feature: feature !== null && Number.isFinite(Number(feature)) ? Number(feature) as AutkId : null,
         };
         const family = families.get(kind) ?? [];
         family.push(info);
@@ -723,7 +724,7 @@ function strokeWidthOf(element: Element): number {
  * @param band Width of the mark in pixels.
  * @returns Offset from the center of the mark, in pixels.
  */
-export function memberOffset(feature: number, band: number): number {
+export function memberOffset(feature: AutkId, band: number): number {
     return ((feature * 0.618034) % 1 - 0.5) * band * 0.6;
 }
 
@@ -734,11 +735,11 @@ export type AutoPartContext = {
     /** Color of the outline added to parts that the fill does not set apart. */
     outline: string;
     /** Selected features, for the `units` rule. */
-    selected: ReadonlySet<number>;
+    selected: ReadonlySet<AutkId>;
     /** Class of the part elements (defaults to `autkPartial`). */
     className?: string;
     /** Selected features of a part with their values, for the `members` rule. */
-    membersOf: (part: SegregatedPart) => { feature: number; value: number }[];
+    membersOf: (part: SegregatedPart) => { feature: AutkId; value: number }[];
 };
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -773,7 +774,7 @@ export function drawAutoPart(
         case 'whole':
             return [copy];
         case 'units': {
-            const feature = Number(mark.getAttribute('data-autk-feature'));
+            const feature = Number(mark.getAttribute('data-autk-feature')) as AutkId;
             return context.selected.has(feature) ? [copy] : [];
         }
         case 'length': {

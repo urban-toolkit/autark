@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 /**
  * Flows transform preset.
  *
@@ -44,7 +45,7 @@ export type FlowNodeRow = {
     /** How many rows are in the category. */
     count: number;
     /** Merged source feature ids of the category, used for selection linking. */
-    autkIds: number[];
+    autkIds: AutkId[];
 };
 
 /** A step between categories of two consecutive columns. */
@@ -66,14 +67,14 @@ export type FlowLinkRow = {
     /** How many rows take this step. */
     count: number;
     /** Merged source feature ids taking this step, used for selection linking. */
-    autkIds: number[];
+    autkIds: AutkId[];
 };
 
 /** Node or link row produced by the flows preset. */
 export type FlowRow = FlowNodeRow | FlowLinkRow;
 
 /** Unit row reduced into nodes or links. */
-type FlowUnit = Row & { autkIds: number[]; __key: string; __value: number | null };
+type FlowUnit = Row & { autkIds: AutkId[]; __key: string; __value: number | null };
 
 // ---- Runner -------------------------------------------------------------
 
@@ -98,8 +99,8 @@ export function runFlows(rows: AutkDatum[], options: NonNullable<FlowsTransformC
     const segmentIds: ProvenanceId[] = [];
     const ends = new Map<string, [string, string]>();
 
-    rows.forEach((row, rowIndex) => {
-        const ids = Array.isArray(row?.autkIds) && row.autkIds.length > 0 ? row.autkIds : [rowIndex];
+    rows.forEach(row => {
+        const ids = row.autkIds ?? [];
         const raw = reducer === 'count' ? 1 : Number(valueAtPath(row, valueAttr));
         const value = Number.isFinite(raw) ? raw : null;
         const labels = columns.map(column => String(valueAtPath(row, column) ?? ''));

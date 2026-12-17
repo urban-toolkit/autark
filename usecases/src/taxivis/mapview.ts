@@ -66,7 +66,8 @@ export function createMapView(state: WorkspaceState) {
     S.map.updateThematic('hood-counts', { collection, property: 'properties.v' });
     S.map.updateRenderInfo('hood-counts', { opacity: 0.95, isColorMap: true, showBorders: true, strokeColor: gray(255) });
     // neighborhoods without a trip are left out, so the map shows where the trips are
-    S.map.setSkipped('hood-counts', S.hoods.features.flatMap((_, i) => (hoodCounts.get(hoodId(i)) ? [] : [i])));
+    const hidden = S.hoods.features.flatMap((_, i) => (hoodCounts.get(hoodId(i)) ? [] : [i]));
+    S.map.setSkipped('hood-counts', S.map.getFeatureIndex('hood-counts').idsAt(hidden));
     add('hood-counts');
   }
 
@@ -127,7 +128,10 @@ export function createMapView(state: WorkspaceState) {
   function addLayers() {
     S.map.loadCollection(PICK_LAYER, { collection: S.hoods, type: 'polygons' });
     S.map.updateRenderInfo(PICK_LAYER, { color: gray(120), opacity: 0.1, isColorMap: false, isClick: true, isHover: true });
-    S.map.setTooltip(PICK_LAYER, hoodTooltip);
+    S.map.setTooltip(PICK_LAYER, id => {
+      const index = S.map.getFeatureIndex(PICK_LAYER).indexOf(id);
+      return index === undefined ? null : hoodTooltip(index);
+    });
     fitManhattan();
     S.map.loadTiles('base', { source: TILE_SOURCES.esriWorldLightGray });
     S.map.draw();

@@ -1,3 +1,4 @@
+import { FeatureIndex, type AutkId } from '@urban-toolkit/autk-core';
 import type {
     Feature,
     GeoJsonProperties,
@@ -65,8 +66,14 @@ export abstract class PlotBaseData {
     /** Host element where the plot is rendered. */
     protected _div!: HTMLElement;
 
-    /** Original source features from the input collection, indexed by source feature id. */
+    /** Original source features from the input collection, in source order. */
     protected _sourceFeatures!: Feature<Geometry | null, GeoJsonProperties>[];
+    protected _featureIndex: FeatureIndex;
+
+    getFeatureIndex(): FeatureIndex {
+        return this._featureIndex;
+    }
+
     /** Normalized render rows bound to marks. */
     protected _data!: AutkDatum[];
 
@@ -108,8 +115,8 @@ export abstract class PlotBaseData {
     private _transformProvenance: TransformProvenance | undefined = undefined;
     /** Conditions every source feature must pass before the transform, if any. */
     protected _filter: FilterCondition[] = [];
-    /** Source feature indices that passed the filter in the current draw cycle. */
-    private _keptFeatures: number[] = [];
+    /** Source feature IDs that passed the filter in the current draw cycle. */
+    private _keptFeatures: AutkId[] = [];
     /** Top-k cut applied to rendered rows after the transform, if any. */
     protected _topK: TopKConfig | undefined = undefined;
 
@@ -130,11 +137,10 @@ export abstract class PlotBaseData {
     constructor(config: PlotConfig) {
         this._div = config.div;
 
-        this._sourceFeatures = config.collection.features;
-        this._data = this._sourceFeatures.map((f, idx) => ({
-            ...(f.properties ?? {}),
-            autkIds: [idx],
-        })) as AutkDatum[];
+        // Keep source order aligned with the index if the caller sorts its array in place.
+        this._sourceFeatures = config.collection.features.slice();
+        this._featureIndex = new FeatureIndex(config.collection);
+        this._data = this.buildSourceRows();
 
         const hasTransformPlaceholder = [
             ...(config.attributes?.axis ?? []),
@@ -212,7 +218,7 @@ export abstract class PlotBaseData {
         this._data = this.buildSourceRows();
         if (this._filter.length > 0) {
             this._data = this._data.filter(row => matchesFilter(row, this._filter));
-            this._keptFeatures = this._data.map(row => row.autkIds?.[0] ?? -1);
+            this._keptFeatures = this._data.map(row => row.autkIds![0]);
         }
         this._transformAttributes = undefined;
         this._transformColorAttribute = undefined;
@@ -268,7 +274,7 @@ export abstract class PlotBaseData {
         if (this._topK && !this.renderAxisAttributes[1]) {
             throw new Error('PlotBaseData: topK needs a label (attributes.axis[0]) and a value (attributes.axis[1]).');
         }
-        const stages: ProvenanceStage[] = [{ name: 'D0', label: 'features', ids: this._sourceFeatures.map((_f, idx) => featureId(idx)) }];
+        const stages: ProvenanceStage[] = [{ name: 'D0', label: 'features', ids: this._sourceFeatures.map((_f, idx) => featureId(this._featureIndex.idAt(idx)!)) }];
         const relations: ProvenanceRelation[] = [];
         let contributions: ProvenanceContribution[];
         let reducer: TransformReducer | undefined;
@@ -277,7 +283,7 @@ export abstract class PlotBaseData {
         // ---- Filter -------------------------------------------------------------
         // Kept features form their own stage; excluded ones have no image.
         const filtered = this._filter.length > 0;
-        const entryId = (index: number) => filtered ? `kept:${index}` : featureId(index);
+        const entryId = (id: AutkId) => filtered ? `kept:${id}` : featureId(id);
         if (filtered) {
             stages.push({
                 name: 'D1',
@@ -288,7 +294,7 @@ export abstract class PlotBaseData {
             relations.push({
                 source: 'D0',
                 target: 'D1',
-                pairs: this._keptFeatures.map(index => ({ source: featureId(index), target: entryId(index), weight: 1 })),
+                pairs: this._keptFeatures.map(id => ({ source: featureId(id), target: entryId(id), weight: 1 })),
             });
         }
         const entry = stages[stages.length - 1].name;
@@ -304,19 +310,19 @@ export abstract class PlotBaseData {
                 source: rename(relation.source),
                 target: rename(relation.target),
                 pairs: filtered && relation.source === 'D0'
-                    ? relation.pairs.map(pair => ({ ...pair, source: entryId(Number(pair.source.slice('feature:'.length))) }))
+                    ? relation.pairs.map(pair => ({ ...pair, source: pair.source.replace(/^feature:/, 'kept:') }))
                     : relation.pairs,
             })));
             contributions = transform.contributions;
             reducer = transform.reducer;
             rowIds = transform.rowIds;
         } else {
-            rowIds = this._data.map((row, index) => entryId(row.autkIds?.[0] ?? index));
+            rowIds = this._data.map(row => entryId(row.autkIds![0]));
             // With a top-k cut, one-to-one rows may be gathered: units carry the row value.
             const valueAttr = this.renderAxisAttributes[1];
             contributions = this._data.map((row, index) => {
                 const value = this._topK ? Number(valueAtPath(row, valueAttr)) : 1;
-                return { source: featureId(row.autkIds?.[0] ?? index), target: rowIds[index], value: Number.isFinite(value) ? value : 0 };
+                return { source: featureId(row.autkIds![0]), target: rowIds[index], value: Number.isFinite(value) ? value : 0 };
             });
             if (this._topK) reducer = 'sum';
         }
@@ -459,7 +465,7 @@ export abstract class PlotBaseData {
     private buildSourceRows(): AutkDatum[] {
         return this._sourceFeatures.map((feature, idx) => ({
             ...(feature.properties ?? {}),
-            autkIds: [idx],
+            autkIds: [this._featureIndex.idAt(idx)!],
         })) as AutkDatum[];
     }
 

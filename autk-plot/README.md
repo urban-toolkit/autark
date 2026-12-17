@@ -48,7 +48,7 @@ plot.events.on(PlotEvent.BRUSH, ({ selection }) => {
 });
 
 // Highlight features programmatically (e.g., from a linked map)
-plot.setSelection([0, 4, 10]);
+plot.setSelection(plot.getFeatureIndex().idsAt([0, 4, 10]));
 ```
 
 ## Documentation

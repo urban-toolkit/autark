@@ -1,3 +1,4 @@
+import { FeatureIndex } from '@urban-toolkit/autk-core';
 /**
  * Try It Yourself (D3 chart): write a chart in plain D3, check its annotations
  * against the drawing contract, and draw it linked to every other view.
@@ -178,7 +179,8 @@ const LAB_EVENTS: Record<string, autkPlot.PlotEvent> = {
  * @returns The transformed rows, or none when the transform fails (the drawing reports why).
  */
 function rowsOf(collection: Collection, config: LabPlotConfig): unknown[] {
-    const source = collection.features.map((feature, index) => ({ ...(feature.properties ?? {}), autkIds: [index] })) as AutkDatum[];
+    const featureIndex = new FeatureIndex(collection);
+    const source = collection.features.map((feature, index) => ({ ...(feature.properties ?? {}), autkIds: [featureIndex.idAt(index)!] })) as AutkDatum[];
     const fields = (config.attributes?.axis ?? []).filter(field => field !== '@transform');
     try {
         return autkPlot.run(source, config.transform!, fields).rows;

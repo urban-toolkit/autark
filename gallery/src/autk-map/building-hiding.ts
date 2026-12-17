@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 import { onExampleDispose, runExample } from '../example';
 import { AutkDb } from '@urban-toolkit/autk-db';
 import { duckdbBundles } from 'virtual:autark-db-assets';
@@ -30,8 +31,8 @@ async function main(): Promise<void> {
 
     const hideButton = document.querySelector<HTMLButtonElement>('#hide-selected')!;
     const restoreButton = document.querySelector<HTMLButtonElement>('#restore-all')!;
-    const hidden = new Set<number>();
-    let selected: number | null = null;
+    const hidden = new Set<AutkId>();
+    let selected: AutkId | null = null;
 
     const refresh = () => {
         hideButton.disabled = selected === null;

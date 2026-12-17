@@ -1,6 +1,6 @@
 import type { PlotType, UnifiedPlotConfig } from './api';
 
-import type { EventEmitter } from '@urban-toolkit/autk-core';
+import type { EventEmitter, FeatureIndex, AutkId } from '@urban-toolkit/autk-core';
 
 import type { BrushExtent, PlotEventRecord } from './types-events';
 
@@ -86,7 +86,7 @@ export class AutkPlot {
      * Gets the active selection as source feature ids.
      * @returns Selected source feature ids.
      */
-    get selection(): number[] {
+    get selection(): AutkId[] {
         return this._plot.selection;
     }
 
@@ -95,7 +95,7 @@ export class AutkPlot {
      *
      * @returns Provenance graph answering direct and inverse queries.
      * @example
-     * plot.provenance.direct([0]);              // feature:0 → … → mark
+     * plot.provenance.direct(plot.selection);
      * plot.provenance.inverse(['mark:aggregate:4']); // mark → … → features
      */
     get provenance(): ProvenanceModel {
@@ -106,8 +106,13 @@ export class AutkPlot {
      * Gets the plot event dispatcher.
      * @returns Typed event dispatcher of the plot.
      */
-    get events(): EventEmitter<PlotEventRecord> {
+    get events(): EventEmitter<PlotEventRecord<AutkId>> {
         return this._plot.events;
+    }
+
+    /** Resolves session IDs against the currently loaded source order. */
+    getFeatureIndex(): FeatureIndex {
+        return this._plot.getFeatureIndex();
     }
 
     /**
@@ -115,13 +120,13 @@ export class AutkPlot {
      *
      * @param selection Source feature ids to highlight/select.
      * @param shares Optional series membership and coverage keyed by source
-     * feature index, as sent in `PlotEventData.shares`.
+     * session ID, as sent in `PlotEventData.shares`.
      * @throws TypeError if shares are passed as an array instead of a keyed object.
      * @example
-     * plot.setSelection([0, 3, 7]);
+     * plot.setSelection(plot.getFeatureIndex().idsAt([0, 3, 7]));
      * other.events.on('click', ({ selection, shares }) => plot.setSelection(selection, shares));
      */
-    public setSelection(selection: number[], shares?: SelectionShares): void {
+    public setSelection(selection: readonly AutkId[], shares?: SelectionShares): void {
         this._plot.setSelection(selection, shares);
     }
 
@@ -132,7 +137,7 @@ export class AutkPlot {
      * @param extent Brush extent in plot-local pixels or normalized coordinates, or `null` to clear.
      * @param options.selection Saved feature IDs to highlight while replaying the rectangle.
      */
-    public setBrushExtent(extent: BrushExtent | null, options: { selection?: readonly number[] } = {}): void {
+    public setBrushExtent(extent: BrushExtent | null, options: { selection?: readonly AutkId[] } = {}): void {
         this._plot.setBrushExtent(extent, options);
     }
 
@@ -143,7 +148,7 @@ export class AutkPlot {
      * @example
      * map.events.on(MapEvent.HOVER, ({ selection }) => plot.setHover(selection));
      */
-    public setHover(selection: number[]): void {
+    public setHover(selection: readonly AutkId[]): void {
         this._plot.setHover(selection);
     }
 
@@ -160,7 +165,7 @@ export class AutkPlot {
     /**
      * Replaces the plot's data collection and redraws in place.
      *
-     * Clears selection and hover state on a valid replacement. If validation or drawing fails,
+     * Retains surviving selected identities and clears hover on a valid replacement. If validation or drawing fails,
      * restores the previous collection, selection, and drawing before rethrowing.
      *
      * @param collection New GeoJSON feature collection to render.

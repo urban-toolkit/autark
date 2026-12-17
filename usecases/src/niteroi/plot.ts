@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 import type { FeatureCollection } from 'geojson';
 import { AutkPlot, PlotEvent, PlotStyle } from '@urban-toolkit/autk-plot';
 import { HIGHLIGHT_COLOR } from './config';
@@ -23,18 +24,18 @@ export class NiteroiPlots {
         });
     }
 
-    public onSelection(onSelection: (ids: number[]) => void): void {
+    public onSelection(onSelection: (ids: AutkId[]) => void): void {
         this.scatterplot.events.on(PlotEvent.BRUSH, ({ selection }) => onSelection(selection));
     }
 
-    public setSelection(ids: number[]): void {
+    public setSelection(ids: AutkId[]): void {
         this.scatterplot.setSelection(ids);
     }
 
-    public updateTimeseries(ids: number[]): void {
+    public updateTimeseries(ids: AutkId[]): void {
         this.linechart.updateCollection({
             ...this.roads,
-            features: ids.flatMap((id) => this.roads.features[id] ? [this.roads.features[id]] : []),
+            features: this.scatterplot.getFeatureIndex().positionsOf(ids).map(index => this.roads.features[index]),
         });
     }
 }

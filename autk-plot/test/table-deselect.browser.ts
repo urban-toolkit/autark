@@ -23,9 +23,9 @@ it('deselects a table row without moving it', () => {
     const row = () => div.querySelectorAll('tr.autkMark')[1]!;
 
     row().dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    expect(plot.selection).toEqual([1]);
+    expect(plot.instance.selection).toEqual([1]);
     expect(Array.from(div.querySelectorAll('tr.autkMark')).indexOf(row())).toBe(1);
 
     row().dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    expect(plot.selection).toEqual([]);
+    expect(plot.instance.selection).toEqual([]);
 });

@@ -107,11 +107,11 @@ export class UrbaneMap {
     }
 
     public onSelection(onSelection: (level: string, ids: number[]) => void): void {
-        this.map.events.on(MapEvent.CLICK, ({ layerId, selection }) => onSelection(layerId, selection));
+        this.map.events.on(MapEvent.CLICK, ({ layerId, selection }) => onSelection(layerId, this.map.getFeatureIndex(layerId).positionsOf(selection)));
     }
 
     public highlight(level: UrbaneLevel, ids: number[]): void {
-        this.map.setSelection(level, ids);
+        this.map.setSelection(level, this.map.getFeatureIndex(level).idsAt(ids));
         this.map.draw();
     }
 
@@ -200,19 +200,19 @@ export class UrbaneMap {
     public highlightSkyImpact(index: number): void {
         this.map.setSelection(IMPACT_SITE, []);
         this.map.setSelection(IMPACT_CONTEXT, []);
-        this.map.setSelection(IMPACT_ROADS, [index]);
+        this.map.setSelection(IMPACT_ROADS, this.map.getFeatureIndex(IMPACT_ROADS).idsAt([index]));
         this.map.draw();
     }
 
     public highlightImpactSite(): void {
         this.map.setSelection(IMPACT_CONTEXT, []);
-        this.map.setSelection(IMPACT_SITE, [0]);
+        if (this.renderedSite) this.map.setSelection(IMPACT_SITE, this.map.getFeatureIndex(IMPACT_SITE).idsAt([0]));
         this.map.draw();
     }
 
     public highlightImpact(index: number): void {
         this.map.setSelection(IMPACT_SITE, []);
-        this.map.setSelection(IMPACT_CONTEXT, index < 0 ? [] : [index]);
+        this.map.setSelection(IMPACT_CONTEXT, this.map.getFeatureIndex(IMPACT_CONTEXT).idsAt(index < 0 ? [] : [index]));
         this.map.draw();
     }
 

@@ -96,7 +96,7 @@ describe('density chart', () => {
         const [q0, q1] = [drawn[0], drawn.find(d => d[0] !== drawn[0][0])!];
         const mapY = (v: number) => q0[1] + (v - q0[0]) * (q1[1] - q0[1]) / (q1[0] - q0[0]);
         const chosen = [0, 3, 7, 12];
-        plot.setSelection(chosen);
+        plot.instance.setSelection(chosen);
         const values = lengths();
         for (const point of points()) {
             const expected = d3.sum(chosen, i => kernel((point.x - values[i]) / H)) / (values.length * H);
@@ -138,7 +138,7 @@ describe('density chart', () => {
         const source = mount(density(H));
         const target = mount({ type: 'scatterplot', collection: regions(), attributes: { axis: ['shape_area', 'shape_leng'] } });
         const emitted: PlotEventData[] = [];
-        source.plot.events.on(autkPlot.PlotEvent.CLICK, data => { emitted.push(data); target.plot.setSelection(data.selection, data.shares); });
+        source.plot.instance.events.on(autkPlot.PlotEvent.CLICK, data => { emitted.push(data); target.plot.instance.setSelection(data.selection, data.shares); });
 
         const marks = Array.from(source.div.querySelectorAll('.autkMark'));
         marks.find(m => (m as unknown as { __data__: DensityPointRow }).__data__.autkIds.length > 0)!
@@ -173,7 +173,7 @@ describe('violin plot', () => {
     test('segregated view: the inner violin is the density of the selected features of each land use', () => {
         const { plot, points, partialOf, div } = mount(violin());
         const point = points().find(p => p.autkIds.length >= 3)!;
-        plot.setSelection([point.autkIds[0]]);
+        plot.instance.setSelection([point.autkIds[0]]);
         const partial = partialOf(point)!;
         const contribution = plot.provenance.contribution(plot.instance['rowIdOf'](point) as string, new Set([point.autkIds[0]]));
         const strip = Array.from(div.querySelectorAll('.autkMark')).find(s => (s as unknown as { __data__: DensityPointRow }).__data__ === point)!;

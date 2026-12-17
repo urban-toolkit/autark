@@ -40,7 +40,7 @@ try {
     `);
     writeFileSync(resolve(consumer, 'types.ts'), `
         import { ColorMapDomainStrategy } from '@urban-toolkit/autk-core';
-        import type { ColorScale, SamplingDomain } from '@urban-toolkit/autk-core';
+        import type { AutkId, ColorScale, SamplingDomain } from '@urban-toolkit/autk-core';
         import type { ColorScale as UmbrellaColorScale, SamplingDomain as UmbrellaSamplingDomain } from '@urban-toolkit/autk/core';
         import { AutkDb, isVectorFeatureCollection } from '@urban-toolkit/autk-db';
         import type { AutkDbInitOptions, CategoricalRgbPalette } from '@urban-toolkit/autk-db';
@@ -48,9 +48,9 @@ try {
         import type { CategoricalRgbPalette as UmbrellaPalette } from '@urban-toolkit/autk/db';
         import type { RenderViewSampling, RenderAggregation, ViewOrigin, CameraSample, GpuPipeline } from '@urban-toolkit/autk-compute';
         import type { RenderViewSampling as UmbrellaSampling, RenderAggregation as UmbrellaAggregation } from '@urban-toolkit/autk/compute';
-        import type { TileStoreStats, TileLayer, TileLayerOptions, TileSelectionOptions, TerrainImageryDetail } from '@urban-toolkit/autk-map';
+        import type { AutkMap, MapClickEventData, TileStoreStats, TileLayer, TileLayerOptions, TileSelectionOptions, TerrainImageryDetail } from '@urban-toolkit/autk-map';
         import type { TileStoreStats as UmbrellaTileStoreStats, TileLayerOptions as UmbrellaTileLayerOptions } from '@urban-toolkit/autk/map';
-        import type { AxisTickOptions, Interval, OnAxis, ReduceBucketsOptions, ScaleChannel, ResolvePlotDomain } from '@urban-toolkit/autk-plot';
+        import type { AutkPlot, AxisTickOptions, Interval, OnAxis, ReduceBucketsOptions, ScaleChannel, ResolvePlotDomain } from '@urban-toolkit/autk-plot';
         import type { AxisTickOptions as UmbrellaAxisTickOptions, ResolvePlotDomain as UmbrellaResolvePlotDomain } from '@urban-toolkit/autk/plot';
         import type { Choices, Codec, Current, UrlBrowser } from '@urban-toolkit/autk-ui';
         import type { Choices as UmbrellaChoices, UrlBrowser as UmbrellaUrlBrowser } from '@urban-toolkit/autk/ui';
@@ -67,6 +67,13 @@ try {
             AxisTickOptions, UmbrellaAxisTickOptions, Interval, OnAxis<number>, ReduceBucketsOptions, ScaleChannel, ResolvePlotDomain, UmbrellaResolvePlotDomain,
             Choices<{ a: Codec<string> }>, UmbrellaChoices<{ a: Codec<string> }>, Current, UrlBrowser, UmbrellaUrlBrowser, ButtonOptions<'a', { a: string }>,
         ];
+        export function checkFeatureIdentity(map: AutkMap, plot: AutkPlot, event: MapClickEventData) {
+            const ids: AutkId[] = event.selection;
+            plot.setSelection(ids);
+            map.setSelection(event.layerId, plot.selection);
+            // @ts-expect-error An array offset is not a session identity.
+            plot.setSelection([0]);
+        }
         export async function checkLayerGeometryNullability(instance: AutkDb) {
             const layer = await instance.getLayer('any_layer');
             // @ts-expect-error Compact rasters have null geometry and must be narrowed before reading .type.
@@ -110,6 +117,9 @@ try {
         assert.equal(typeof AutkDb, 'function');
         assert.equal(typeof ComputeGpgpu, 'function');
         assert.equal(core.ColorMap, ColorMap);
+        const firstId = core.allocateFeatureId();
+        const secondId = require('@urban-toolkit/autk-core').allocateFeatureId();
+        assert.equal(secondId, firstId + 1);
         assert.equal(db.AutkDb, AutkDb);
         assert.equal(compute.ComputeGpgpu, ComputeGpgpu);
         core.registerCrs('AUTARK:CONSUMER', '+proj=utm +zone=18 +datum=WGS84 +units=m +no_defs');

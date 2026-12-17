@@ -38,6 +38,31 @@ async function load(geojsonObject: FeatureCollection, name = 'buildings') {
 }
 
 describe('building feature round-trip', () => {
+  it('preserves the same autkId through export and matched updates', async () => {
+    const input = structuredClone(collection);
+    const table = await load(input, 'session_buildings');
+    const reads = new GetLayerUseCase(conn);
+    const first = await reads.exec(table);
+    expect(first.features).toEqual(input.features.map(feature => expect.objectContaining({
+      id: feature.id,
+      autkId: (feature as typeof feature & { autkId: number }).autkId,
+    })));
+    expect(new Set(first.features.map(feature => (feature as { autkId?: number }).autkId)).size).toBe(2);
+    const update = structuredClone(first);
+    update.features.reverse();
+    update.features[0].properties!.height = 21;
+    const writer = new UpdateTableUseCase(db, conn);
+    await writer.exec({ tableName: table.name, data: update, strategy: 'update', idColumn: 'geojson_id' }, table);
+    const next = await reads.exec(table);
+    expect(next.features).toEqual(first.features.map(feature => expect.objectContaining({
+      id: feature.id,
+      autkId: (feature as { autkId?: number }).autkId,
+    })));
+    Object.assign(update.features[0], { autkId: Number.MAX_SAFE_INTEGER - 1 });
+    await expect(writer.exec({ tableName: table.name, data: update, strategy: 'update', idColumn: 'geojson_id' }, table))
+      .rejects.toThrow(/conflicts with the matched feature/);
+  });
+
   it.each([true, false])('reads buildings larger than 16 MiB while preserving geometry validation (valid=%s)', async valid => {
     await load(collection, 'large_buildings');
     const input = structuredClone(collection);

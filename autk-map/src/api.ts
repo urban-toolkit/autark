@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 /**
  * @module AutkMapApi
  * Parameter interfaces for loading and updating map layers.
@@ -73,8 +74,8 @@ export interface MapOptions {
     showUi?: boolean | MapUiConfig;
 }
 
-/** Returns optional pointer tooltip content for a feature index in the target layer. */
-export type TooltipProvider = (id: number) => string | HTMLElement | null;
+/** Returns optional pointer tooltip content for a session feature ID in the target layer. */
+export type TooltipProvider = (id: AutkId) => string | HTMLElement | null;
 
 /** Geographic navigation independent of imagery, vectors, and elevation sources. */
 export interface SetViewParams {

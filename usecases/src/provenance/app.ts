@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 /**
  * Orchestration of the case study: the regions, the Autark map, the 24 linked
  * plots, and the plots drawn by the two labs.
@@ -40,7 +41,7 @@ export class ProvenanceApp {
     private settings: PlotSettings = { reducer: 'count', filter: null };
     private seriesFields = new WeakMap<autkPlot.AutkPlot, string>();
     /** Last selection sent between views, so a lab plot drawn later starts in sync. */
-    private current: { data: PlotEventData; seriesField?: string } | null = null;
+    private current: { data: PlotEventData<AutkId>; seriesField?: string } | null = null;
 
     /**
      * Loads the data, the map, and the plots.
@@ -143,7 +144,7 @@ export class ProvenanceApp {
     }
 
     /** Sends a selection from one view (or the map, `null`) to all the others. */
-    private select(data: PlotEventData, from: autkPlot.AutkPlot | null): void {
+    private select(data: PlotEventData<AutkId>, from: autkPlot.AutkPlot | null): void {
         const seriesField = from ? this.seriesFields.get(from) : undefined;
         this.views().forEach(plot => {
             if (plot !== from) this.applySelection(plot, data, seriesField);
@@ -153,7 +154,7 @@ export class ProvenanceApp {
     }
 
     /** Do not match cohort labels across plots grouped by different properties. */
-    private applySelection(plot: autkPlot.AutkPlot, { selection, shares }: PlotEventData, sourceField?: string): void {
+    private applySelection(plot: autkPlot.AutkPlot, { selection, shares }: PlotEventData<AutkId>, sourceField?: string): void {
         const targetField = this.seriesFields.get(plot);
         const featureOnly = shares && sourceField && targetField && sourceField !== targetField;
         plot.setSelection(selection, featureOnly ? Object.fromEntries(Object.entries(shares).flatMap(([id, entry]) =>

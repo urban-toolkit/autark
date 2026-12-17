@@ -45,7 +45,7 @@ function expectInverseMatchesAutkIds(plot: autkPlot.AutkPlot, rows: Array<{ autk
 function splitFirstRow(plot: autkPlot.AutkPlot, rows: Array<{ autkIds: number[] }>) {
     const row = rows.find(r => r.autkIds.length >= 2)!;
     const chosen = row.autkIds.slice(0, row.autkIds.length - 1);
-    plot.setSelection(chosen);
+    plot.instance.setSelection(chosen);
     return { row, chosen };
 }
 
@@ -107,7 +107,7 @@ describe('pie and donut (partition, N:1)', () => {
     test('a click on a slice selects its features and emits their shares', () => {
         const { div, plot, rows } = mount(pie());
         const emitted: PlotEventData[] = [];
-        plot.events.on(autkPlot.PlotEvent.CLICK, data => emitted.push(data));
+        plot.instance.events.on(autkPlot.PlotEvent.CLICK, data => emitted.push(data));
         div.querySelector('.autkMark')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         expect(sortNumbers(emitted[0].selection)).toEqual(sortNumbers(rows()[0].autkIds));
         expect(Object.values(emitted[0].shares!).every(s => s?.feature && s.feature.selectedUnits === s.feature.totalUnits)).toBe(true);
@@ -156,7 +156,7 @@ describe('area chart (unnest then partition, N:N)', () => {
         const height = Number(div.querySelector('.autkClear')!.getAttribute('height'));
 
         const chosen = [0, 1, 2, 3, 4, 5];
-        plot.setSelection(chosen);
+        plot.instance.setSelection(chosen);
         const points = Array.from(div.querySelectorAll('.autkPartial'));
         expect(points.length).toBeGreaterThan(0);
         for (const point of points) {
@@ -179,7 +179,7 @@ describe('pie slice into a one-to-one view (inverse direction)', () => {
             events: [autkPlot.PlotEvent.CLICK],
         });
         const { plot, partials } = mount({ type: 'scatterplot', collection: regions(), attributes: { axis: ['shape_area', 'shape_leng'] } });
-        pie.plot.events.on(autkPlot.PlotEvent.CLICK, ({ selection, shares }) => plot.setSelection(selection, shares));
+        pie.plot.instance.events.on(autkPlot.PlotEvent.CLICK, ({ selection, shares }) => plot.instance.setSelection(selection, shares));
         pie.div.querySelector('.autkMark')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
         // A slice holds each of its regions whole, so every point is filled.
@@ -210,7 +210,7 @@ describe('bubble chart (identity, 1:1)', () => {
     test('inverse direction: the inner disc covers the share of the bubble area', () => {
         const { div, plot, partials } = mount(bubble());
         const share: FeatureShare = { selectedUnits: 1, totalUnits: 4 };
-        plot.setSelection([3], { 3: { feature: share } });
+        plot.instance.setSelection([3], { 3: { feature: share } });
         const mark = div.querySelector('.autkMark[data-autk-provenance="mark:feature:3"]');
         expect(effectiveBox(partials()[0])!.width / 2).toBeCloseTo(effectiveBox(mark)!.width / 2 * Math.sqrt(1 / 4));
     });
@@ -329,7 +329,7 @@ describe('calendar (unnest then partition, N:N)', () => {
     test('segregated view: a day fills the share of its events from the selection', () => {
         const { plot, partials, rows, marks } = mount(calendar());
         const row = rows().find(r => r.autkIds.length >= 2)!;
-        plot.setSelection([row.autkIds[0]]);
+        plot.instance.setSelection([row.autkIds[0]]);
         const partial = partials().find(p => p.getAttribute('data-autk-provenance') === `mark:${plot.instance['rowIdOf'](row)}`)!;
         const [selected, total] = units(partial);
         expect(selected).toBeGreaterThan(0);
@@ -378,7 +378,7 @@ describe('waffle (partition, N:1, one square per unit)', () => {
         const square = div.querySelector('.autkMark')!;
         const row = (square as unknown as { __data__: { autkIds: number[] } }).__data__;
         square.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-        expect(sortNumbers(plot.selection)).toEqual(sortNumbers(row.autkIds));
+        expect(sortNumbers(plot.instance.selection)).toEqual(sortNumbers(row.autkIds));
     });
 
     test('only counts: each square is one feature', () => {

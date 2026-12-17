@@ -150,7 +150,10 @@ export function renderMatrix(host: HTMLElement, rows: HistoryRow[], options: Mat
   const cellKey = (id: string, year: number) => `cell:${id}:${year}`;
   const matrixCell = (key: string) =>
     plotHost.querySelector<SVGRectElement>(`.autkMark[data-matrix-key="${CSS.escape(key)}"]`);
-  const featureIndices = (id: string | null) => (id === null || !indices.has(id) ? [] : [indices.get(id)!]);
+  const featureIds = (id: string | null) => {
+    const index = id === null ? undefined : indices.get(id);
+    return index === undefined ? [] : plot?.getFeatureIndex().idsAt([index]) ?? [];
+  };
 
   function updateSeries(colors: ReadonlyMap<string, string>) {
     seriesColors = colors;
@@ -162,7 +165,7 @@ export function renderMatrix(host: HTMLElement, rows: HistoryRow[], options: Mat
   }
 
   function paintSelection() {
-    plot?.setSelection(featureIndices(selected));
+    plot?.setSelection(featureIds(selected));
     for (const row of plotHost.querySelectorAll<HTMLElement>('[data-row]')) {
       row.dataset.selected = String(row.dataset.row === selected);
     }
@@ -174,7 +177,7 @@ export function renderMatrix(host: HTMLElement, rows: HistoryRow[], options: Mat
 
   function paintHover() {
     const id = nameHovered ?? hovered;
-    plot?.setHover(options.parents ? [] : featureIndices(id));
+    plot?.setHover(options.parents ? [] : featureIds(id));
     for (const row of plotHost.querySelectorAll<HTMLElement>('[data-row]')) {
       row.toggleAttribute('data-hovered', row.dataset.row === id && hoverYear === options.year);
     }

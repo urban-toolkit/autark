@@ -96,7 +96,7 @@ describe('a transform registered outside the core: moving average', () => {
 
     test('the area chart gets the segregated view with no change to the plot', () => {
         const { div, plot } = mount({ type: 'areachart', collection: withEvents(), attributes: events, transform: MA });
-        plot.setSelection([0, 1, 2]);
+        plot.instance.setSelection([0, 1, 2]);
         expect(Array.from(div.querySelectorAll<SVGPathElement>('.autkPartialSeries')).some(p => p.style.fill !== 'none')).toBe(true);
         expect(plot.provenance.cardinalities.map(c => c.cardinality)).toEqual(['1:N', 'N:N', '1:1', 'N:N']);
     });
@@ -104,7 +104,7 @@ describe('a transform registered outside the core: moving average', () => {
     test('a selected day covers each region by the exact share of its event weight', () => {
         const { div, plot, rowId } = mount({ type: 'linechart', collection: withEvents(), attributes: events, transform: MA, events: [autkPlot.PlotEvent.CLICK] });
         const emitted: PlotEventData[] = [];
-        plot.events.on(autkPlot.PlotEvent.CLICK, data => emitted.push(data));
+        plot.instance.events.on(autkPlot.PlotEvent.CLICK, data => emitted.push(data));
         const marks = Array.from(div.querySelectorAll('.autkMark'));
         const rows = () => marks.map(m => (m as unknown as { __data__: { bucket: string; autkIds: number[] } }).__data__);
         const index = rows().findIndex(r => r.autkIds.length > 0);
@@ -144,7 +144,7 @@ describe('a transform built from the public blocks: regions by initial', () => {
     test('a slice fills the selected fraction, as with a built-in preset', () => {
         const { plot, rows, partialOf } = mount(initial('pie'));
         const row = rows().find(r => r.autkIds.length >= 2)!;
-        plot.setSelection([row.autkIds[0]]);
+        plot.instance.setSelection([row.autkIds[0]]);
         expect(partialOf(row)!.getAttribute('data-autk-units')).toBe(`1/${row.autkIds.length}`);
     });
 });

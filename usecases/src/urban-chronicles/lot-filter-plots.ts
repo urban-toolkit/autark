@@ -288,16 +288,17 @@ export function lotFilterPlots(host: HTMLElement, onApply: (filters: PlotFilters
     card.plot = plot;
     if (card.range) {
       const range = card.range;
-      const selection = bins.flatMap((bin, i) => {
+      const positions = bins.flatMap((bin, i) => {
         const contains = categorical
           ? (range as readonly string[]).includes(String(bin.range[0]))
           : Number(bin.range[0]) <= Number(range[1]) && Number(bin.range[1]) >= Number(range[0]);
         return contains ? [i] : [];
       });
       const marks = card.chart.querySelectorAll<SVGRectElement>('rect.autkMark');
-      const first = selection[0];
-      const last = selection[selection.length - 1];
-      if (marks[first] && marks[last] && selection.length === last - first + 1) {
+      const selection = plot.getFeatureIndex().idsAt(positions);
+      const first = positions[0];
+      const last = positions[positions.length - 1];
+      if (marks[first] && marks[last] && positions.length === last - first + 1) {
         const left = marks[first].x.baseVal.value;
         const right = marks[last].x.baseVal.value + marks[last].width.baseVal.value;
         plot.setBrushExtent({ pixels: { x: [left, right] } }, { selection });

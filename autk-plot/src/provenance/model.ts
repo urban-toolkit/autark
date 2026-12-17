@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 /**
  * Provenance graph of one plot draw cycle.
  *
@@ -24,11 +25,11 @@ type ShareIndex = { keys: (string | undefined)[]; totals: Map<string, number> };
 /**
  * Provenance id of a source feature.
  *
- * @param index Source feature index.
- * @returns Id `feature:<index>`.
+ * @param autkId Source feature ID.
+ * @returns Id `feature:<autkId>`.
  */
-export function featureId(index: number): ProvenanceId {
-    return `feature:${index}`;
+export function featureId(autkId: AutkId): ProvenanceId {
+    return `feature:${autkId}`;
 }
 
 /**
@@ -56,11 +57,11 @@ export class ProvenanceModel {
     /** Contributions grouped by rendered row id. */
     private _contributionsByRow: Map<ProvenanceId, ProvenanceContribution[]> = new Map();
     /**
-     * Source feature index of each contribution in `_contributionsByRow`, aligned
+     * Source feature ID of each contribution in `_contributionsByRow`, aligned
      * with it (`-1` when the source is not a feature). Lets `contribution` test
      * the selection without building one id string per selected feature.
      */
-    private _featuresByRow: Map<ProvenanceId, number[]> = new Map();
+    private _featuresByRow: Map<ProvenanceId, (AutkId | undefined)[]> = new Map();
     /** Reduced value of every unit of a row (`contribution().totalValue`), computed once per row. */
     private _totalValues: Map<ProvenanceId, number | null> = new Map();
     /** Position of each contribution in `_contributions`, grouped by rendered row id. */
@@ -103,7 +104,7 @@ export class ProvenanceModel {
                 this._indicesByRow.set(contribution.target, indices);
             }
             list.push(contribution);
-            features.push(featureIndexOf(contribution.source));
+            features.push(sourceIdOf(contribution.source));
             indices.push(index);
         });
     }
@@ -218,10 +219,10 @@ export class ProvenanceModel {
     /**
      * Direct query: follows source features through every stage.
      *
-     * @param features Source feature indices.
+     * @param features Source feature IDs.
      * @returns Entities reached in each stage, from `D0` to the last stage.
      */
-    direct(features: number[]): ProvenancePath {
+    direct(features: readonly AutkId[]): ProvenancePath {
         const known = new Set(this._stages[0].ids);
         let ids = Array.from(new Set(features.map(featureId))).filter(id => known.has(id));
 
@@ -284,10 +285,10 @@ export class ProvenanceModel {
      * statistic of the selected subset.
      *
      * @param rowId Rendered row id.
-     * @param selected Selected source feature indices.
+     * @param selected Selected source feature IDs.
      * @returns Selected and total units and values of the row.
      */
-    contribution(rowId: ProvenanceId, selected: ReadonlySet<number>): MarkContribution {
+    contribution(rowId: ProvenanceId, selected: ReadonlySet<AutkId>): MarkContribution {
         const units = this._contributionsByRow.get(rowId) ?? [];
         const features = this._featuresByRow.get(rowId) ?? [];
         const reducer = this._reducer ?? 'count';
@@ -300,7 +301,7 @@ export class ProvenanceModel {
         let max = -Infinity;
         for (let index = 0; index < units.length; index++) {
             const feature = features[index];
-            if (feature < 0 || !selected.has(feature)) continue;
+            if (feature === undefined || !selected.has(feature)) continue;
             const value = units[index].value;
             count++;
             sum += value;
@@ -370,8 +371,8 @@ export class ProvenanceModel {
             }
             for (const [key, { index, units: selectedUnits }] of selected) {
                 const unit = this._contributions[index];
-                const feature = featureIndexOf(unit.source);
-                if (feature < 0) continue;
+                const feature = sourceIdOf(unit.source);
+                if (feature === undefined) continue;
                 const entry = shares[feature] ??= {};
                 const share = { selectedUnits, totalUnits: totals.get(key) ?? selectedUnits };
                 const id = series?.get(unit.target);
@@ -419,17 +420,18 @@ export class ProvenanceModel {
 }
 
 /**
- * Source feature index of a provenance id.
+ * Source feature ID of a provenance id.
  *
- * @param id Provenance id, `feature:<index>` for source features.
- * @returns The index, or `-1` when the id is not a source feature.
+ * @param id Provenance id, `feature:<autkId>` for source features.
+ * @returns The session ID, or `undefined` when the id is not a source feature.
  */
-function featureIndexOf(id: ProvenanceId): number {
-    if (!id.startsWith('feature:')) return -1;
+export function sourceIdOf(id: ProvenanceId): AutkId | undefined {
+    if (!id.startsWith('feature:')) return undefined;
     const rest = id.slice('feature:'.length);
     const index = Number(rest);
     // Only ids that featureId() would produce: a non-negative integer written canonically.
-    return Number.isInteger(index) && index >= 0 && String(index) === rest ? index : -1;
+    if (!Number.isSafeInteger(index) || index < 0 || String(index) !== rest) return undefined;
+    return index as AutkId;
 }
 
 /**

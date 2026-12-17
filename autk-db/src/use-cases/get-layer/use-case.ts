@@ -1,3 +1,4 @@
+import { allocateFeatureId, ensureAutkIds, reserveAutkIds, type AutkId } from '@urban-toolkit/autk-core';
 import { AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import { FeatureCollection } from 'geojson';
 
@@ -5,7 +6,7 @@ import { GET_LAYER_AS_GEOJSON_QUERY, GET_LAYER_OSM_ELEMENTS_QUERY } from './quer
 import type { GetLayerOptions } from './interfaces';
 import { Table } from '../../interfaces';
 import type { LayerType } from '@urban-toolkit/autk-core';
-import { DEFAULT_WORKSPACE_NAME, OSM_ELEMENT_METADATA_COLUMN } from '../../consts';
+import { AUTK_ID_COLUMN, DEFAULT_WORKSPACE_NAME, OSM_ELEMENT_METADATA_COLUMN } from '../../consts';
 import { quoteSqlIdentifier } from '../../utils';
 
 /**
@@ -14,6 +15,40 @@ import { quoteSqlIdentifier } from '../../utils';
 export class GetLayerUseCase {
   /** Active DuckDB connection used to query layer data. */
   private conn: AsyncDuckDBConnection;
+  private readonly initializing = new Map<string, Promise<void>>();
+  private readonly elementIds = new WeakMap<Table, Map<string, AutkId>>();
+
+  /** Allocates identities for vector tables created without a feature collection. */
+  async ensureTableIds(table: Table, workspace: string): Promise<void> {
+    if (table.type === 'raster' || !table.columns.some(column => column.type === 'GEOMETRY')
+      || table.columns.some(column => column.name === AUTK_ID_COLUMN)) return;
+    const qualified = `${quoteSqlIdentifier(workspace)}.${quoteSqlIdentifier(table.name)}`;
+    let pending = this.initializing.get(qualified);
+    if (!pending) {
+      pending = this.initializeTableIds(qualified);
+      this.initializing.set(qualified, pending);
+    }
+    try {
+      await pending;
+      if (!table.columns.some(column => column.name === AUTK_ID_COLUMN)) {
+        table.columns.push({ name: AUTK_ID_COLUMN, type: 'BIGINT' });
+      }
+    } finally {
+      if (this.initializing.get(qualified) === pending) this.initializing.delete(qualified);
+    }
+  }
+
+  private async initializeTableIds(qualified: string): Promise<void> {
+    await this.conn.query(`ALTER TABLE ${qualified} ADD COLUMN IF NOT EXISTS ${AUTK_ID_COLUMN} BIGINT`);
+    const rows = await this.conn.query(`SELECT COUNT(*) AS row_count FROM ${qualified} WHERE ${AUTK_ID_COLUMN} IS NULL`);
+    const count = Number(rows.toArray()[0].row_count);
+    if (!count) return;
+    const first = reserveAutkIds(count);
+    await this.conn.query(`UPDATE ${qualified} AS target SET ${AUTK_ID_COLUMN} = ids.autk_id
+      FROM (SELECT rowid AS source_row, ${first}::BIGINT + ROW_NUMBER() OVER () - 1 AS autk_id
+        FROM ${qualified} WHERE ${AUTK_ID_COLUMN} IS NULL) AS ids
+      WHERE target.rowid = ids.source_row AND target.${AUTK_ID_COLUMN} IS NULL`);
+  }
 
   /**
    * Initializes the use case with a DuckDB connection.
@@ -53,6 +88,22 @@ export class GetLayerUseCase {
     const featureCollection = JSON.parse(osmElements ? raw : raw.replace(/\bNaN\b/g, 'null')) as FeatureCollection & { __autk_layer?: LayerType };
 
     featureCollection.__autk_layer = table.type;
+    if (osmElements) {
+      const ids = this.elementIds.get(table) ?? new Map<string, AutkId>();
+      this.elementIds.set(table, ids);
+      const occurrences = new Map<string, number>();
+      for (const feature of featureCollection.features) {
+        const domain = JSON.stringify([feature.id, feature.properties?.building_id]);
+        const occurrence = occurrences.get(domain) ?? 0;
+        occurrences.set(domain, occurrence + 1);
+        const key = JSON.stringify([domain, occurrence]);
+        const autkId = ids.get(key) ?? allocateFeatureId();
+        ids.set(key, autkId);
+        Object.assign(feature, { autkId });
+      }
+    } else if (table.type !== 'raster' && table.columns.some(column => column.name === AUTK_ID_COLUMN)) {
+      ensureAutkIds(featureCollection);
+    }
 
     for (const feature of featureCollection.features) {
       if (!feature.properties || typeof feature.properties !== 'object' || !('__autk_layer' in feature.properties)) continue;

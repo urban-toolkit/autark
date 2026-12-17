@@ -7,7 +7,7 @@
  * the same way.
  */
 
-import { EventEmitter, type Camera } from '@urban-toolkit/autk-core';
+import { EventEmitter, type Camera, type AutkId } from '@urban-toolkit/autk-core';
 
 import { Layer } from './layer';
 import { LayerManager } from './layer-manager';
@@ -110,6 +110,10 @@ export class MapPickingController {
         /** Event emitter notified when picking resolves a selection. */
         private readonly mapEvents: EventEmitter<MapEventRecord>,
         private readonly requestRender: () => void = () => {},
+        private readonly resolveIds: (layer: PickableLayer, components: readonly number[]) => AutkId[] =
+            (_layer, components) => [...components] as AutkId[],
+        private readonly resolveHitGroup: (layer: PickableLayer, component: number) => number[] =
+            (_layer, component) => [component],
     ) {}
 
     /**
@@ -186,23 +190,24 @@ export class MapPickingController {
             return;
         }
 
+        const revision = pendingPick.layer.pickingRevision;
         if (pendingPick.onHover) this.hoverInFlight = true;
         this.renderer.readPickingResults(pickReadbackSlot, 1).then((ids) => {
             if (this.destroyed) return;
             const id = ids[0] ?? -1;
             const { layer, pickableLayer, onHover } = pendingPick;
-            if (this.layerManager.searchByLayerId(layer.layerInfo.id) !== layer) return;
+            if (this.layerManager.searchByLayerId(layer.layerInfo.id) !== layer || layer.pickingRevision !== revision) return;
             if (onHover) {
                 onHover(id >= 0 ? id : null);
                 return;
             }
 
-            if (id >= 0) pickableLayer.toggleHighlightedIds([id]);
+            if (id >= 0) pickableLayer.toggleHighlightedIds(this.resolveHitGroup(pickableLayer, id));
             else layer.setSelection([]);
-            const payload: MapClickEventData = { selection: pickableLayer.highlightedIds, layerId: layer.layerInfo.id };
+            const payload: MapClickEventData = { selection: this.resolveIds(pickableLayer, pickableLayer.highlightedIds), layerId: layer.layerInfo.id };
             if (pendingPick.gesture) {
                 payload.gesture = pendingPick.gesture;
-                payload.hit = id >= 0 ? id : null;
+                payload.hit = id >= 0 ? this.resolveIds(pickableLayer, [id])[0] ?? null : null;
             }
             this.mapEvents.emit(MapEvent.CLICK, payload);
         }).catch(() => {

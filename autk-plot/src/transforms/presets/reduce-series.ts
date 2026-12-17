@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 /**
  * Reduce-series transform preset.
  *
@@ -39,7 +40,7 @@ export type ReduceSeriesBucketRow = {
     /** Number of source points collapsed into the bucket. */
     count: number;
     /** Merged source feature ids represented by the bucket. */
-    autkIds: number[];
+    autkIds: AutkId[];
 };
 
 // ---- Runner -------------------------------------------------------------
@@ -63,7 +64,7 @@ export function runReduceSeries(
     const reducer = options.reducer ?? 'avg';
 
     /** Flattened series point, reduced by `collectBuckets`. */
-    type PointRow = { autkIds: number[]; __bucket: string; __value: number | null };
+    type PointRow = { autkIds: AutkId[]; __bucket: string; __value: number | null };
     const pointRows: PointRow[] = [];
     /** Provenance id of each point row, `point:<feature>.<position in its series>`. */
     const pointIds: ProvenanceId[] = [];
@@ -72,16 +73,15 @@ export function runReduceSeries(
         pointIds.push(`point:${point.autkIds.join('+')}.${index}`);
     };
 
-    rows.forEach((row, rowIndex) => {
-        const ids = Array.isArray(row?.autkIds) ? row.autkIds as number[] : [];
-        const rowAutkIds = ids.length > 0 ? ids : [rowIndex];
+    rows.forEach(row => {
+        const ids = row.autkIds ?? [];
         const series = valueAtPath(row, seriesAttr);
         if (!Array.isArray(series)) return;
 
         series.forEach((point: unknown, index: number) => {
             // Plain number — use array index as bucket key.
             if (typeof point === 'number' && Number.isFinite(point)) {
-                pushPoint({ autkIds: rowAutkIds, __bucket: String(index), __value: point }, index);
+                pushPoint({ autkIds: ids, __bucket: String(index), __value: point }, index);
                 return;
             }
 
@@ -102,7 +102,7 @@ export function runReduceSeries(
             const v = Number(valueAtPath(point as Record<string, unknown>, valueAttr));
             if (!Number.isFinite(v)) return;
 
-            pushPoint({ autkIds: rowAutkIds, __bucket: bucket, __value: v }, index);
+            pushPoint({ autkIds: ids, __bucket: bucket, __value: v }, index);
         });
     });
 

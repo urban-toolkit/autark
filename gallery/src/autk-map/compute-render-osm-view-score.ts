@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 import { onExampleDispose, runExample } from '../example';
 import {
     ComputeRender,
@@ -96,10 +97,11 @@ export class ComputeRenderOsmViewScore {
         await this.loadMap(canvas);
     }
 
-    protected async analyzePickedBuilding(pickedId: number): Promise<void> {
+    protected async analyzePickedBuilding(pickedId: AutkId): Promise<void> {
         const requestId = ++this.analysisVersion;
-        const pickedBuilding = this.buildings.features[pickedId];
-        if (!pickedBuilding) {
+        const position = this.map.getFeatureIndex('table_osm_buildings').indexOf(pickedId);
+        const pickedBuilding = position === undefined ? undefined : this.buildings.features[position];
+        if (position === undefined || !pickedBuilding) {
             this.clearSelectionState();
             return;
         }
@@ -124,7 +126,7 @@ export class ComputeRenderOsmViewScore {
         }
         const sceneBuildings: FeatureCollection = {
             ...this.buildings,
-            features: this.buildings.features.filter((_, index) => index !== pickedId),
+            features: this.buildings.features.filter((_, index) => index !== position),
         };
 
         const render = new ComputeRender();
@@ -197,7 +199,7 @@ export class ComputeRenderOsmViewScore {
         });
         this.map.updateRenderInfo(GENERATED_LAYER_ID, { isColorMap: true, opacity: 1.0 });
 
-        this.updateSelectedBuildingInfo(pickedBuilding, pickedId, thematicByWindowId);
+        this.updateSelectedBuildingInfo(pickedBuilding, position, thematicByWindowId);
     }
 
     protected clearSelectionState(): void {

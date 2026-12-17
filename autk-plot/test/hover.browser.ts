@@ -17,7 +17,7 @@ function mount(config: Omit<UnifiedPlotConfig, 'collection'>) {
     document.body.appendChild(div);
     const plot = new AutkPlot(div, { ...config, collection });
     const events: PlotHoverEventData[] = [];
-    plot.events.on(PlotEvent.HOVER, event => events.push(event));
+    plot.instance.events.on(PlotEvent.HOVER, event => events.push(event));
     return { div, plot, events };
 }
 
@@ -26,18 +26,18 @@ afterEach(() => document.body.replaceChildren());
 it('temporarily overrides the selection color and emits hover data without changing selection', () => {
     const { div, plot, events } = mount({ type: 'scatterplot', attributes: { axis: ['x', 'y'] }, events: [PlotEvent.HOVER] });
     const mark = div.querySelector<SVGElement>('circle.autkMark')!;
-    plot.setSelection([0]);
+    plot.instance.setSelection([0]);
     const selectedFill = mark.style.fill;
     mark.dispatchEvent(new MouseEvent('mouseenter'));
     expect(mark.style.fill).toBe('rgb(244, 162, 97)');
     expect(events).toEqual([{ selection: [0], datum: expect.objectContaining({ x: 1, y: 10 }), source: 'pointer' }]);
-    expect(plot.selection).toEqual([0]);
-    plot.setSelection([0, 1]);
+    expect(plot.instance.selection).toEqual([0]);
+    plot.instance.setSelection([0, 1]);
     expect(mark.style.fill).toBe('rgb(244, 162, 97)');
     mark.dispatchEvent(new MouseEvent('mouseleave'));
     expect(mark.style.fill).toBe(selectedFill);
     expect(events.at(-1)).toEqual({ selection: [], datum: null, source: 'pointer' });
-    expect(plot.selection).toEqual([0, 1]);
+    expect(plot.instance.selection).toEqual([0, 1]);
 });
 
 it('reports a rendered bar and all its contributing feature IDs', () => {

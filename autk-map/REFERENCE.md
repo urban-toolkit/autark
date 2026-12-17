@@ -218,10 +218,11 @@ The new line path removes CPU polygon buffering/triangulation, but carries addit
 * `updateColorMap(id, params)`: Patches the layer colormap configuration.
 * `updateRenderInfo(id, params)`: Updates render state such as point radius, polyline width, visibility, opacity, clicking, hovering, and colormap activation.
 * `removeLayer(id)`: Removes a layer from the map.
-* `setSelection(id, selection)`: Replaces highlighted vector components; `[]` clears them. Programmatic highlights remain visible even when the layer does not receive pointer clicks (`isClick: false`), without changing the active picking layer.
-* `setHover(id, selection)`: Highlights every listed component as hovered and emits `MapEvent.HOVER`, without changing `setSelection`. Pass `[]` to clear.
+* `getFeatureIndex(id)` resolves session IDs and input positions for a loaded vector collection.
+* `setSelection(id, selection)`: Replaces the highlighted vector features by session ID; `[]` clears them. Programmatic highlights remain visible even when the layer does not receive pointer clicks (`isClick: false`), without changing the active picking layer.
+* `setHover(id, selection)`: Highlights every listed session ID as hovered and emits `MapEvent.HOVER`, without changing `setSelection`. Pass `[]` to clear.
 * `setLayerOrder(ids)`, `getLayerOrder()`: Set the 2D stacking order and read the visible 2D layer IDs, bottom first.
-* `setSkipped(id, selection)`: Replaces the hidden components of a vector layer, including point layers. Hidden components cannot be picked. Pass the full set of IDs to hide, not just the IDs that changed. Pass `[]` to show all components. Repeating a call does not toggle visibility.
+* `setSkipped(id, selection)`: Replaces the hidden features of a vector layer by session ID, including point layers. Hidden components cannot be picked. Pass the full set of IDs to hide, not just the IDs that changed. Pass `[]` to show all components. Repeating a call does not toggle visibility. For raw meshes, use `setComponentSelection()` and `setSkippedComponents()` with component numbers.
 * `draw(options?)`: Starts on-demand rendering by default; a numeric FPS or `{ onDemand: false }` starts a continuous loop.
 * `fitBounds(bounds?, options?)`: Moves the camera, looking straight down, so a rectangle (by default the first loaded collection) fits the viewport. Pass `{ height }` (in workspace units, default `0`) to fit the rectangle at that elevation above ground—for example, the tallest roof of a buildings layer—while keeping the camera target on the ground. A flat map otherwise starts at a fixed height over the middle of the first layer. Opt-in: loading layers does not call it.
 * `requestRender()`: Requests one on-demand frame after an unobserved change; does not mark CPU buffers or cached uniforms dirty.

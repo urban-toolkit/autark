@@ -9,7 +9,8 @@ Detailed API contracts, behavior notes, and edge cases for `@urban-toolkit/autk-
 * `instance`: Exposes the underlying plot implementation for advanced use.
 * `selection`: Returns selected source feature ids.
 * `events`: Typed event bus for click, brush, and other supported plot events.
-* `setSelection(selection, shares?)`: Applies a selection by source feature IDs, with optional series membership and coverage keyed by feature ID.
+* `getFeatureIndex()` resolves session IDs and positions in the current source collection.
+* `setSelection(selection, shares?)`: Applies a selection by session `AutkId` values, with optional series membership and coverage keyed by the same IDs.
 * `setAnnotations(list)`: Replaces reference marks without redrawing the data. Pass `[]` to clear them.
 * `updateCollection(collection)`: Replaces the source GeoJSON collection and redraws.
 * `draw()`: Redraws the plot synchronously.
@@ -166,7 +167,17 @@ Import `ColorMapDomainStrategy` and the `ColorMapOptions` type from `@urban-tool
 
 ### Provenance and the segregated view
 
-Every transform records weighted relations between its inputs and outputs, from the source features to the rendered marks, and classifies each step as 1:1, N:1, 1:N or N:N. Selections use them in both directions: an aggregated mark highlights only the part produced by the selected features, and a mark selected in an aggregated view sends the share of each feature it covers. The relations extend the `autkIds` of the previous versions, which are kept unchanged.
+Every transform records weighted relations between its inputs and outputs, from the source features to the rendered marks, and classifies each step as 1:1, N:1, 1:N or N:N. Selections use them in both directions: an aggregated mark highlights only the part produced by the selected features, and a mark selected in an aggregated view sends the share of each feature it covers. Each row carries the session IDs of its contributing features in `autkIds`.
+
+In 5.1, `plot.instance`, event data, selection shares and provenance use the same `AutkId` values. A custom transform should carry input IDs into its output and use `featureId(id)` to build source nodes. An empty bin has `autkIds: []`. When calling a transform directly, supply source IDs on the input rows. To validate provenance, pass the source IDs to `checkProvenance`. The legacy count argument assumes consecutive IDs starting at zero.
+
+```ts
+const path = plot.provenance.direct(plot.selection);
+const positions = plot.getFeatureIndex().positionsOf(plot.selection);
+const selected = positions.map(position => collection.features[position]);
+```
+
+The index refers to the source collection in its loaded order. For a filtered or sorted transform input, build a lookup from the IDs on those rows if you need to access them by ID.
 
 A mark shows a selection from another view in one of three highlight modes: `boolean` (the whole mark), `subset` (the default: the mark drawn again with the value of the selected subset, through the plot's own encoding) or custom (a preset: `glyph`, `trace`, `members`, or a function of the plot). For a plain D3 chart, the channel of the subset render is inferred from the geometry of its marks (a least-squares fit, R² ≥ 0.99 over at least three distinct values); when no channel is proven, a preset stands in. `provenance: { highlight: 'boolean' }` in a configuration gives any plot the whole-mark highlight.
 

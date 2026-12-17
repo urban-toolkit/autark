@@ -70,7 +70,7 @@ describe('Brush phase, source, and linked views', () => {
         expect(Number(marks[0].getAttribute('cx'))).toBe(0);
         expect(Number(marks[1].getAttribute('cx'))).toBeCloseTo(width * Math.log1p(5) / Math.log1p(99));
         const committed: PlotEventData[] = [];
-        plot.events.on(PlotEvent.BRUSH, data => { if (data.phase === 'end') committed.push(data); });
+        plot.instance.events.on(PlotEvent.BRUSH, data => { if (data.phase === 'end') committed.push(data); });
 
         dragBrush(overlay, [0, 0], [width / 2, height]);
 
@@ -90,7 +90,7 @@ describe('Brush phase, source, and linked views', () => {
         const all: PlotEventData[] = [];
         const committed: PlotEventData[] = [];
 
-        plot.events.on(PlotEvent.BRUSH, (data) => {
+        plot.instance.events.on(PlotEvent.BRUSH, (data) => {
             all.push(data);
             if (data.phase === 'end') committed.push(data);
         });
@@ -111,7 +111,7 @@ describe('Brush phase, source, and linked views', () => {
         const { overlay, plot, group, behavior } = createScatter([PlotEvent.BRUSH]);
         const committed: PlotEventData[] = [];
 
-        plot.events.on(PlotEvent.BRUSH, (data) => {
+        plot.instance.events.on(PlotEvent.BRUSH, (data) => {
             if (data.phase === 'end') committed.push(data);
         });
 
@@ -141,13 +141,13 @@ describe('Brush phase, source, and linked views', () => {
         const { overlay, plot } = createScatter([PlotEvent.BRUSH]);
         const events: PlotEventData[] = [];
 
-        plot.events.on(PlotEvent.BRUSH, (data) => events.push(data));
+        plot.instance.events.on(PlotEvent.BRUSH, (data) => events.push(data));
         dragBrush(overlay, [0, 0], [310, 270]);
         const countAfterDrag = events.length;
         expect(countAfterDrag).toBeGreaterThan(0);
 
         // External setSelection clears brush visuals without emitting BRUSH events
-        plot.setSelection([1]);
+        plot.instance.setSelection([1]);
         expect(events).toHaveLength(countAfterDrag);
     });
 
@@ -161,17 +161,17 @@ describe('Brush phase, source, and linked views', () => {
 
         selection.connect('left', (ids) => {
             leftUpdates.push(ids);
-            left.plot.setSelection(ids);
+            left.plot.instance.setSelection(ids);
         }, { replay: false });
         selection.connect('right', (ids) => {
             rightUpdates.push(ids);
-            right.plot.setSelection(ids);
+            right.plot.instance.setSelection(ids);
         }, { replay: false });
 
-        left.plot.events.on(PlotEvent.BRUSH, (e) => {
+        left.plot.instance.events.on(PlotEvent.BRUSH, (e) => {
             if (e.phase === 'end') selection.publish(e.selection, 'left');
         });
-        right.plot.events.on(PlotEvent.BRUSH, (e) => {
+        right.plot.instance.events.on(PlotEvent.BRUSH, (e) => {
             if (e.phase === 'end') selection.publish(e.selection, 'right');
         });
 
@@ -189,7 +189,7 @@ describe('Brush phase, source, and linked views', () => {
     it('redraws a saved brush at a different width while keeping its saved IDs', () => {
         const narrow = createScatter();
         const commits: PlotEventData[] = [];
-        narrow.plot.events.on(PlotEvent.BRUSH, (event) => {
+        narrow.plot.instance.events.on(PlotEvent.BRUSH, (event) => {
             if (event.phase === 'end') commits.push(event);
         });
         dragBrush(narrow.overlay, [50, 20], [200, 180]);
@@ -198,14 +198,14 @@ describe('Brush phase, source, and linked views', () => {
 
         const wide = createScatter([PlotEvent.BRUSH], 660);
         const restoredEvents: PlotEventData[] = [];
-        wide.plot.events.on(PlotEvent.BRUSH, (event) => restoredEvents.push(event));
-        wide.plot.setBrushExtent({ pixels: {}, normalized: extent.normalized }, { selection: [2] });
+        wide.plot.instance.events.on(PlotEvent.BRUSH, (event) => restoredEvents.push(event));
+        wide.plot.instance.setBrushExtent({ pixels: {}, normalized: extent.normalized }, { selection: [2] });
         const rect = wide.div.querySelector('.autkBrush .selection')!;
         const overlayWidth = Number(wide.overlay.getAttribute('width'));
         const [start, end] = extent.normalized!.x!;
         expect(Number(rect.getAttribute('x'))).toBeCloseTo(start * overlayWidth);
         expect(Number(rect.getAttribute('width'))).toBeCloseTo((end - start) * overlayWidth);
-        expect(wide.plot.selection).toEqual([2]);
+        expect(wide.plot.instance.selection).toEqual([2]);
         expect(restoredEvents).toEqual([]);
     });
 
@@ -226,12 +226,12 @@ describe('Brush phase, source, and linked views', () => {
         const secondAxis = brushes[1].getAttribute('autkBrushId') ?? '1';
 
         // Brush only the top half of the second axis (high y values: features 1 and/or 2, excluding 0 at the bottom)
-        plot.setBrushExtent({ pixels: { y: [0, 110] }, dimension: secondAxis });
-        expect(plot.selection.length).toBeGreaterThan(0);
-        expect(plot.selection).not.toContain(0);
+        plot.instance.setBrushExtent({ pixels: { y: [0, 110] }, dimension: secondAxis });
+        expect(plot.instance.selection.length).toBeGreaterThan(0);
+        expect(plot.instance.selection).not.toContain(0);
 
         // Clear via null
-        plot.setBrushExtent(null);
-        expect(plot.selection).toEqual([]);
+        plot.instance.setBrushExtent(null);
+        expect(plot.instance.selection).toEqual([]);
     });
 });

@@ -20,7 +20,7 @@ describe('safe provenance path rendering', () => {
             provenance: { path: 'open' },
         });
         try {
-            plot.setSelection([0]);
+            plot.instance.setSelection(plot.getFeatureIndex().idsAt([0]));
             const panel = host.querySelector('.autk-provenance')!;
             expect(panel.textContent).toContain(payload);
             expect(panel.querySelectorAll('img')).toHaveLength(0);

@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 /**
  * Binning-events transform preset.
  *
@@ -37,7 +38,7 @@ export type BinningEventsBucketRow = {
     /** Number of source event rows collapsed into the bucket. */
     count: number;
     /** Merged source feature ids represented by the bucket. */
-    autkIds: number[];
+    autkIds: AutkId[];
 };
 
 // ---- Runner -------------------------------------------------------------
@@ -62,14 +63,13 @@ export function runBinningEvents(
     const reducer = options.reducer ?? 'count';
 
     /** Flattened event, reduced by `collectBuckets`. */
-    type EventRow = { autkIds: number[]; __bucket: string; __value: number | null };
+    type EventRow = { autkIds: AutkId[]; __bucket: string; __value: number | null };
     const eventRows: EventRow[] = [];
     /** Provenance id of each event row, `event:<feature>.<position in its array>`. */
     const eventIds: ProvenanceId[] = [];
 
-    rows.forEach((row, rowIndex) => {
-        const ids = Array.isArray(row?.autkIds) ? row.autkIds as number[] : [];
-        const rowAutkIds = ids.length > 0 ? ids : [rowIndex];
+    rows.forEach(row => {
+        const ids = row.autkIds ?? [];
         const events = valueAtPath(row, eventsAttr);
         if (!Array.isArray(events)) return;
 
@@ -88,11 +88,11 @@ export function runBinningEvents(
             }
 
             eventRows.push({
-                autkIds: rowAutkIds,
+                autkIds: ids,
                 __bucket: formatEventBucket(date, resolution),
                 __value: value,
             });
-            eventIds.push(`event:${rowAutkIds.join('+')}.${eventIndex}`);
+            eventIds.push(`event:${ids.join('+')}.${eventIndex}`);
         });
     });
 

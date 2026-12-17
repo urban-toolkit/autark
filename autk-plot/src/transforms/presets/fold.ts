@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 /**
  * Fold transform preset.
  *
@@ -51,11 +52,11 @@ export type FoldCellRow = {
     /** How many rows of the category have a finite value for the measure. */
     count: number;
     /** Merged source feature ids of the cell, used for selection linking. */
-    autkIds: number[];
+    autkIds: AutkId[];
 };
 
 /** Unit row: one feature and one measure. */
-type FoldUnit = Row & { autkIds: number[]; __key: string; __value: number };
+type FoldUnit = Row & { autkIds: AutkId[]; __key: string; __value: number };
 
 // ---- Runner -------------------------------------------------------------
 
@@ -89,8 +90,8 @@ export function runFold(rows: AutkDatum[], options: NonNullable<FoldTransformCon
 
     const units: FoldUnit[] = [];
     const unitIds: ProvenanceId[] = [];
-    rows.forEach((row, rowIndex) => {
-        const ids = Array.isArray(row?.autkIds) && row.autkIds.length > 0 ? row.autkIds : [rowIndex];
+    rows.forEach(row => {
+        const ids = row.autkIds ?? [];
         const category = String(valueAtPath(row, categoryAttr) ?? '');
         measures.forEach((measure, m) => {
             const value = Number(valueAtPath(row, measure));

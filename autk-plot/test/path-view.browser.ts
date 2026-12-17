@@ -54,7 +54,7 @@ describe('provenance path widget', () => {
 
     test('an external selection shows the direct path with stage counts and cardinalities', () => {
         const { plot, toggle, chips, steps } = mount(histogram());
-        plot.setSelection([0]);
+        plot.instance.setSelection([0]);
         expect(toggle().textContent).toContain('1 → 1 → 1 → 1 · direct');
 
         toggle().click();
@@ -75,7 +75,7 @@ describe('provenance path widget', () => {
     test('the widget stays open across selections and redraws', () => {
         const { plot, toggle, chips } = mount(histogram());
         toggle().click();
-        plot.setSelection([0, 7]);
+        plot.instance.setSelection([0, 7]);
         plot.draw();
         expect(toggle().getAttribute('aria-expanded')).toBe('true');
         expect(chips()[0]).toBe('D0features 2');
@@ -148,7 +148,7 @@ describe('provenance path widget: mark parts', () => {
                 type: 'registered', plot: 'one-field-dots', provenance: { path: 'open' },
                 collection: loadGalleryCollection('mnt_neighs_proj.geojson'), attributes: { axis: ['shape_area'] },
             } as UnifiedPlotConfig);
-            expect(() => plot.setSelection([0, 1], {
+            expect(() => plot.instance.setSelection([0, 1], {
                 0: { feature: { selectedUnits: 1, totalUnits: 3 } },
                 1: { feature: { selectedUnits: 2, totalUnits: 3 } },
             })).not.toThrow();

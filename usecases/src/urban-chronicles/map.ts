@@ -121,7 +121,8 @@ export class ChroniclesMap {
     });
   }
 
-  private featureId(index: number | null | undefined) {
+  private featureId(sessionId: import('@urban-toolkit/autk-core').AutkId | null | undefined) {
+    const index = sessionId == null ? undefined : this.map.getFeatureIndex(this.layer).indexOf(sessionId);
     return index == null ? null : (this.active?.features[index]?.properties.id ?? null);
   }
 
@@ -156,7 +157,9 @@ export class ChroniclesMap {
       isColorMap: hasValues,
       color: this.map.style.getInvalidValueColor(),
     });
-    this.map.setTooltip(this.layer, (featureIndex) => {
+    this.map.setTooltip(this.layer, (sessionId) => {
+      const featureIndex = this.map.getFeatureIndex(this.layer).indexOf(sessionId);
+      if (featureIndex === undefined) return null;
       const item = collection.features[featureIndex]?.properties;
       if (!item) return null;
       const description = parentColors
@@ -349,7 +352,7 @@ export class ChroniclesMap {
 
   pick(id: string | null) {
     if (!this.active) return;
-    this.map.setSelection(this.layer, this.indices(id));
+    this.map.setSelection(this.layer, this.sessionIds(id));
     this.map.draw();
   }
 
@@ -357,13 +360,13 @@ export class ChroniclesMap {
     if (this.active)
       this.map.setHover(
         this.layer,
-        ids.flatMap((id) => this.indices(id)),
+        ids.flatMap((id) => this.sessionIds(id)),
       );
   }
 
-  private indices(id: string | null) {
+  private sessionIds(id: string | null) {
     const index = this.active?.features.findIndex((feature) => feature.properties.id === id) ?? -1;
-    return index < 0 ? [] : [index];
+    return index < 0 ? [] : this.map.getFeatureIndex(this.layer).idsAt([index]);
   }
 
   destroy() {

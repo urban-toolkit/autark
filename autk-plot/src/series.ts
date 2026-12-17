@@ -1,3 +1,4 @@
+import type { FeatureIndex } from '@urban-toolkit/autk-core';
 import type { Feature, Geometry } from 'geojson';
 import { ColorMap, ColorMapDomainStrategy, ColorMapInterpolator, valueAtPath } from '@urban-toolkit/autk-core';
 import type { ColorMapOptions } from '@urban-toolkit/autk-core';
@@ -11,7 +12,7 @@ export type PlotSeriesGroup = {
 };
 
 /** Resolves stable group slots and colors without replacing rows or source IDs. */
-export function resolveSeries(field: string, features: Feature<Geometry | null>[], rows: AutkDatum[], palette?: ColorMapOptions) {
+export function resolveSeries(field: string, index: FeatureIndex, features: Feature<Geometry | null>[], rows: AutkDatum[], palette?: ColorMapOptions) {
     const sourceKeys = features.map(feature => valueAtPath(feature.properties ?? {}, field));
     const keys = [...new Set(sourceKeys.filter((key): key is string => typeof key === 'string' && key.trim() !== ''))];
     const scale = palette?.type !== undefined ? palette : palette?.interpolator ?? ColorMapInterpolator.CAT_OBSERVABLE10;
@@ -37,10 +38,10 @@ export function resolveSeries(field: string, features: Feature<Geometry | null>[
     }));
     const colorByRow = new WeakMap<AutkDatum, string>();
     for (const row of rows) {
-        const index = row.autkIds![0];
-        const key = sourceKeys[index];
+        const id = row.autkIds![0];
+        const key = sourceKeys[index.indexOf(id)!];
         const group = typeof key === 'string' ? groups.get(key) : undefined;
-        if (!group) throw new Error(`Plot attributes.series "${field}" requires a nonempty string key at feature ${index}.`);
+        if (!group) throw new Error(`Plot attributes.series "${field}" requires a nonempty string key at feature ${id}.`);
         group.rows.push(row);
         colorByRow.set(row, group.color);
     }

@@ -48,9 +48,11 @@ async function main(): Promise<() => void> {
         const style: { colorMap: ColorMapOptions; radius: number } = { radius: 3, colorMap: {
             type: 'categorical', colors, domainSpec: { type: ColorMapDomainStrategy.USER, params: labels },
         } };
-        const scatters = rows.map((cohort, i) => {
+        // Reuse each trip feature so the scatterplots and histogram share its autkId.
+        const collections = rows.map(cohort => chartCollection(cohort));
+        const scatters = collections.map((collection, i) => {
             const plot = new AutkPlot(scatterHosts[i], {
-                type: 'scatterplot', collection: chartCollection(cohort), width: 'auto', height: 290,
+                type: 'scatterplot', collection, width: 'auto', height: 290,
                 attributes: { axis: ['minutes', 'fare'], color: 'cohort' }, scales: bounds, style,
                 labels: { axis: ['Trip duration (minutes)', 'Metered fare ($)'] },
                 margins: { top: 16, right: 18, bottom: 48, left: 60 }, events: [PlotEvent.BRUSH, PlotEvent.CLICK],
@@ -62,13 +64,12 @@ async function main(): Promise<() => void> {
             return plot;
         });
         const hourly = new AutkPlot(hourHost, {
-            type: 'barchart', collection: chartCollection(combined), width: 'auto', height: 235,
+            type: 'barchart', collection: { type: 'FeatureCollection', features: collections.flatMap(group => group.features) }, width: 'auto', height: 235,
             attributes: { axis: ['hourLabel', '@transform'] }, transform: { preset: 'binning-1d', options: { reducer: 'count' } },
             scales: { x: { domain: hours } }, ticks: { x: { label: hour => +hour.slice(0, 2) % 3 === 0 ? hour : '' } },
             labels: { title: '', axis: ['Pickup hour (NYC local time)', 'Sampled trips'] },
             margins: { top: 14, right: 20, bottom: 52, left: 58 }, events: [PlotEvent.CLICK],
         });
-        const offset = sampled[0].length;
         const setStatus = (selected: number) => {
             sampleStatus.textContent = `${sampled[0].length} weekday · ${sampled[1].length} weekend sampled trips${selected ? ` · ${selected} selected` : ''}`;
         };
@@ -76,18 +77,13 @@ async function main(): Promise<() => void> {
             for (const event of [PlotEvent.BRUSH, PlotEvent.CLICK] as const) {
                 scatter.events.on(event, ({ selection }) => {
                     scatters[1 - i].setSelection([]);
-                    hourly.setSelection(selection.map(id => id + (i === 1 ? offset : 0)));
+                    hourly.setSelection(selection);
                     setStatus(selection.length);
                 });
             }
         });
         hourly.events.on(PlotEvent.CLICK, ({ selection, shares }) => {
-            scatters.forEach((scatter, i) => {
-                const ids = selection.filter(id => i === 0 ? id < offset : id >= offset);
-                const offsetBy = i === 0 ? 0 : offset;
-                const localShares = shares && Object.fromEntries(ids.map(id => [id - offsetBy, shares[id]]));
-                scatter.setSelection(ids.map(id => id - offsetBy), localShares);
-            });
+            scatters.forEach(scatter => scatter.setSelection(selection, shares));
             setStatus(selection.length);
         });
         plots = [...scatters, hourly];

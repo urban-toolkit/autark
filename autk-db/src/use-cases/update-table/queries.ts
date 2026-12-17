@@ -1,3 +1,4 @@
+import { AUTK_ID_COLUMN } from '../../consts';
 import { qualifySqlTable, quoteSqlIdentifier, quoteSqlLiteral } from '../../utils';
 import { parseIdColumn } from './interfaces';
 
@@ -5,6 +6,7 @@ import { parseIdColumn } from './interfaces';
 export const REPLACE_LAYER_TABLE_QUERY = (tempFileName: string, tableName: string, workspace: string) => `
   CREATE OR REPLACE TABLE ${qualifySqlTable(workspace, tableName)} AS
   SELECT row_number() OVER () AS id, feature->'id' AS geojson_id,
+    CAST(feature->>'autkId' AS BIGINT) AS ${AUTK_ID_COLUMN},
     ST_GeomFromGeoJSON(feature->'geometry') AS geometry, feature->'properties' AS properties
   FROM (SELECT UNNEST(features) AS feature
     FROM read_json(${quoteSqlLiteral(tempFileName)}, columns = {type: 'VARCHAR', features: 'JSON[]'}));
@@ -22,6 +24,7 @@ export const REPLACE_DATA_TABLE_QUERY = (tempFileName: string, tableName: string
 export const CREATE_LAYER_STAGING_TABLE_QUERY = (tempFileName: string, stagingTableName: string) => `
   CREATE OR REPLACE TEMP TABLE ${quoteSqlIdentifier(stagingTableName)} AS
   SELECT TRY_CAST(feature->>'id' AS BIGINT) AS id, feature->'id' AS geojson_id,
+    CAST(feature->>'autkId' AS BIGINT) AS ${AUTK_ID_COLUMN},
     ST_GeomFromGeoJSON(feature->'geometry') AS geometry, feature->'properties' AS properties
   FROM (SELECT UNNEST(features) AS feature
     FROM read_json(${quoteSqlLiteral(tempFileName)}, columns = {type: 'VARCHAR', features: 'JSON[]'}));
@@ -32,6 +35,15 @@ export const CREATE_DATA_STAGING_TABLE_QUERY = (tempFileName: string, stagingTab
   CREATE OR REPLACE TEMP TABLE ${quoteSqlIdentifier(stagingTableName)} AS
     SELECT * FROM read_json_auto(${quoteSqlLiteral(tempFileName)});
 `;
+
+/** Finds a supplied session ID that disagrees with the matched row. */
+export const FIND_CONFLICTING_AUTK_ID_QUERY = (tableName: string, stagingTableName: string, idColumn: string, workspace: string) => {
+  const { sqlExpression } = parseIdColumn(idColumn);
+  return `SELECT staging.${AUTK_ID_COLUMN} AS supplied FROM ${qualifySqlTable(workspace, tableName)} AS target
+    JOIN ${quoteSqlIdentifier(stagingTableName)} AS staging ON (target.${sqlExpression}) = (staging.${sqlExpression})
+    WHERE staging.${AUTK_ID_COLUMN} IS NOT NULL AND staging.${AUTK_ID_COLUMN} <> target.${AUTK_ID_COLUMN}
+    LIMIT 1;`;
+};
 
 /** Updates matching layer records. ID input is a column/path, not a SQL expression. */
 export const UPDATE_LAYER_FROM_STAGING_QUERY = (tableName: string, stagingTableName: string, idColumn: string, workspace: string) => {

@@ -100,7 +100,7 @@ describe('filter on every plot type (exclusion, 1:0)', () => {
             // An excluded feature reaches no mark; selecting it explains where it was lost.
             const path = plot.provenance.direct([gone[0]]);
             expect(path[path.length - 1].ids).toHaveLength(0);
-            plot.setSelection([gone[0]]);
+            plot.instance.setSelection([gone[0]]);
             expect(notes()).toEqual([`1 feature excluded at D1 — filter: shape_area > ${THRESHOLD}`]);
         });
     }
@@ -124,7 +124,7 @@ describe('top-k on the pie and the donut (cut and gather)', () => {
         const { div, plot } = mount('donut', { topK: { k: 3, others: 'Outras' } });
         const rows = plot.instance['_data'] as unknown as { label: string; autkIds: number[] }[];
         const others = rows.find(r => r.label === 'Outras')!;
-        plot.setSelection([others.autkIds[0]]);
+        plot.instance.setSelection([others.autkIds[0]]);
         const partial = div.querySelector(`.autkPartial[data-autk-provenance="mark:${plot.instance['rowIdOf'](others)}"]`)!;
         expect(partial.getAttribute('data-autk-units')).toBe(`1/${others.autkIds.length}`);
     });
@@ -134,7 +134,7 @@ describe('top-k on the pie and the donut (cut and gather)', () => {
         const rows = plot.instance['_data'] as unknown as { autkIds: number[] }[];
         const kept = new Set(rows.flatMap(r => r.autkIds));
         const cut = areas().map((_a, i) => i).find(i => !kept.has(i))!;
-        plot.setSelection([cut]);
+        plot.instance.setSelection([cut]);
         expect(notes()[0]).toMatch(/^1 aggregate excluded at D3 — top 1 by /);
     });
 

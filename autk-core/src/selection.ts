@@ -8,7 +8,7 @@
  *
  * Nothing here touches the DOM, a map or a database: applications connect a selection to them.
  *
- * Not to be confused with `SelectionData`, the 0-based collection indices that a map or plot event carries.
+ * Public map and plot interactions carry session IDs in `SelectionData`.
  *
  * @example
  * const downtown = new NamedSelection('Downtown', '#1f77b4');

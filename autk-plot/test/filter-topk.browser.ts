@@ -67,7 +67,7 @@ describe('filter', () => {
         expect(path.map(step => step.ids.length)).toEqual([1, 0, 0, 0, 0]);
         expect(path[1]).toMatchObject({ dropped: 1, note: `filter: shape_area > ${THRESHOLD}` });
 
-        plot.setSelection([excluded]);
+        plot.instance.setSelection([excluded]);
         expect(notes()).toEqual([`1 feature excluded at D1 — filter: shape_area > ${THRESHOLD}`]);
     });
 
@@ -117,7 +117,7 @@ describe('top-k', () => {
 
     test('a selection of gathered features fills only their share of the Others bar', () => {
         const { plot, partials } = mount(bars(true));
-        plot.setSelection(rest.slice(0, 2));
+        plot.instance.setSelection(rest.slice(0, 2));
         expect(partials()).toHaveLength(1);
         expect(partials()[0].getAttribute('data-autk-provenance')).toBe('mark:top:others');
         expect(partials()[0].getAttribute('data-autk-units')).toBe(`2/${rest.length}`);
@@ -129,7 +129,7 @@ describe('top-k', () => {
         const shown = new Set(rows().flatMap(r => r.autkIds ?? []));
         const cut = areas().findIndex((_a, i) => !shown.has(i));
 
-        plot.setSelection([cut]);
+        plot.instance.setSelection([cut]);
         const path = plot.provenance.direct([cut]);
         expect(path[path.length - 2]).toMatchObject({ dropped: 1, note: 'top 3 by value' });
         expect(notes()).toEqual([`1 aggregate excluded at ${path[path.length - 2].stage} — top 3 by value`]);

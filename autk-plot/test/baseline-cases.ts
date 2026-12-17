@@ -292,13 +292,16 @@ export function replay(module: PlotModule, testCase: RenderCase): Snapshot[] {
     const config = { ...testCase.config, collection: testCase.collection() } as UnifiedPlotConfig;
     const plot = new module.AutkPlot(div, config) as unknown as PlotInstance;
 
+    // The legacy recording uses source positions. Convert current public IDs for comparison.
+    const positions = (ids: typeof plot.selection): number[] =>
+        plot.getFeatureIndex?.().positionsOf(ids) ?? [...ids];
     let emitted: Snapshot['emitted'] = [];
     for (const event of Object.values(PlotEvent)) {
-        plot.events.on(event, (data) => emitted.push({ event, selection: [...data.selection].sort((a, b) => a - b) }));
+        plot.events.on(event, (data) => emitted.push({ event, selection: positions(data.selection).sort((a, b) => a - b) }));
     }
 
     const snapshot = (step: string): Snapshot => {
-        const result = { step, marks: div.querySelectorAll('.autkMark').length, selection: [...plot.selection].sort((a, b) => a - b), emitted };
+        const result = { step, marks: div.querySelectorAll('.autkMark').length, selection: positions(plot.selection).sort((a, b) => a - b), emitted };
         emitted = [];
         return result;
     };
@@ -307,7 +310,7 @@ export function replay(module: PlotModule, testCase: RenderCase): Snapshot[] {
     for (const step of testCase.steps) {
         if (step.kind === 'click-mark') click(div.querySelectorAll('.autkMark')[step.index] ?? null);
         else if (step.kind === 'click-clear') click(div.querySelector('.autkClear'));
-        else if (step.kind === 'set-selection') plot.setSelection(step.ids);
+        else if (step.kind === 'set-selection') plot.setSelection(plot.getFeatureIndex?.().idsAt(step.ids) ?? step.ids as typeof plot.selection);
         else brush(plot, div, step);
 
         snapshots.push(snapshot(JSON.stringify(step)));

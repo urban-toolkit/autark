@@ -41,7 +41,7 @@ describe('Fixed plot annotations', () => {
         const rect = brush.getBoundingClientRect();
         const instance = plot.instance as unknown as { _brushBehaviors: Map<string, d3.BrushBehavior<unknown>> };
         instance._brushBehaviors.get('0')!.move(d3.select(brush), [[0, 0], [rect.width, rect.height]]);
-        const selection = plot.selection;
+        const selection = plot.instance.selection;
         expect(selection).toEqual([0, 1]);
         const brushSelection = brush.querySelector('.selection')!;
         const before = draws;
@@ -66,7 +66,7 @@ describe('Fixed plot annotations', () => {
         expect(host.querySelector('[data-annotation-id]')).toBeNull();
         expect(host.querySelector('circle.autkMark')).toBe(mark);
         expect(brush.querySelector('.selection')).toBe(brushSelection);
-        expect(plot.selection).toEqual(selection);
+        expect(plot.instance.selection).toEqual(selection);
         expect(plot.provenance).toBe(provenance);
         expect(draws).toBe(before);
     });

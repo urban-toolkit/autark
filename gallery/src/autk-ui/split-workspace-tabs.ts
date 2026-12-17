@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 import '@urban-toolkit/autk-ui/styles.css';
 import type { FeatureCollection } from 'geojson';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
@@ -97,7 +98,7 @@ async function main(): Promise<void> {
     });
 
     // 3. Keep the map, both tabbed charts, and URL hash in sync
-    const selection = linked<number[]>({ initial: [] });
+    const selection = linked<AutkId[]>({ initial: [] });
     const offMap = selection.connect('map', (ids) => {
         map.setSelection('neighborhoods', ids);
         map.draw();
@@ -108,7 +109,7 @@ async function main(): Promise<void> {
     const restoreSelection = () => {
         const { sBrush, hBrush, brushed, sel, scatterBox, histogramBox } = uiState.value;
         if (brushed !== null) {
-            const ids = [...brushed];
+            const ids = scatter.getFeatureIndex().idsAt(brushed);
             if (scatterBox) {
                 scatter.setBrushExtent(savedBrushExtent(scatterBox), { selection: ids });
                 selection.publish(ids, 'scatter');
@@ -120,16 +121,16 @@ async function main(): Promise<void> {
             }
         } else if (sBrush) {
             scatter.setBrushExtent({ pixels: { x: [sBrush[0], sBrush[2]], y: [sBrush[1], sBrush[3]] } });
-            const ids = scatter.selection.length ? scatter.selection : [...sel];
+            const ids = scatter.selection.length ? scatter.selection : scatter.getFeatureIndex().idsAt(sel);
             selection.publish(ids, 'scatter');
         } else if (hBrush) {
             histogram.setBrushExtent({ pixels: { x: [hBrush[0], hBrush[1]] } });
-            const ids = histogram.selection.length ? histogram.selection : [...sel];
+            const ids = histogram.selection.length ? histogram.selection : scatter.getFeatureIndex().idsAt(sel);
             selection.publish(ids, 'histogram');
         } else {
             scatter.setBrushExtent(null);
             histogram.setBrushExtent(null);
-            selection.publish([...sel]);
+            selection.publish(scatter.getFeatureIndex().idsAt(sel));
         }
     };
     restoreSelection();
@@ -140,14 +141,14 @@ async function main(): Promise<void> {
     });
     map.events.on(MapEvent.CLICK, ({ selection: ids }) => {
         selection.publish(ids, 'map');
-        uiState.update({ sel: ids, sBrush: null, hBrush: null, brushed: null, scatterBox: null, histogramBox: null }, { history: 'push', source: 'view' });
+        uiState.update({ sel: map.getFeatureIndex('neighborhoods').positionsOf(ids), sBrush: null, hBrush: null, brushed: null, scatterBox: null, histogramBox: null }, { history: 'push', source: 'view' });
     });
     scatter.events.on(PlotEvent.BRUSH, (e) => {
         if (e.phase !== 'end') return;
         selection.publish(e.selection, 'scatter');
         const { x, y } = e.extent?.normalized ?? {};
         uiState.update(
-            { sBrush: null, hBrush: null, scatterBox: x && y ? [x[0], y[0], x[1], y[1]] : null, histogramBox: null, brushed: e.extent ? e.selection : null, sel: [] },
+            { sBrush: null, hBrush: null, scatterBox: x && y ? [x[0], y[0], x[1], y[1]] : null, histogramBox: null, brushed: e.extent ? scatter.getFeatureIndex().positionsOf(e.selection) : null, sel: [] },
             { history: 'push', source: 'view' },
         );
     });
@@ -156,7 +157,7 @@ async function main(): Promise<void> {
         selection.publish(e.selection, 'histogram');
         const x = e.extent?.normalized?.x;
         uiState.update(
-            { sBrush: null, hBrush: null, scatterBox: null, histogramBox: x ?? null, brushed: e.extent ? e.selection : null, sel: [] },
+            { sBrush: null, hBrush: null, scatterBox: null, histogramBox: x ?? null, brushed: e.extent ? scatter.getFeatureIndex().positionsOf(e.selection) : null, sel: [] },
             { history: 'push', source: 'view' },
         );
     });

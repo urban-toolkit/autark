@@ -42,7 +42,7 @@ return {
   // Row shape: { label, value } is read by bars, pie, donut and waffle.
   shape: 'category-value',
 
-  // rows: one row per region, with its columns and autkIds = [region index].
+  // rows: one row per region, with its columns and autkIds = [region autkId].
   // options: the "Options (JSON)" field. columns: the "Fields" field.
   run(rows, options, columns) {
     const attr = columns[0];

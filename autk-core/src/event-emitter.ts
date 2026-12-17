@@ -17,9 +17,9 @@ export type EventListener<T> = (event: T) => void;
  * Packages such as `@urban-toolkit/autk-map` and `@urban-toolkit/autk-plot` extend or alias this shape so
  * selection interactions follow a consistent contract across the toolkit.
  */
-export interface SelectionData {
-    /** Source feature indices included in the current selection. */
-    selection: number[];
+export interface SelectionData<Id extends number = number> {
+    /** Source feature IDs included in the current selection. */
+    selection: Id[];
 }
 
 /**

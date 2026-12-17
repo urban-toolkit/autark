@@ -289,7 +289,7 @@ describe('provenance path', () => {
             type: 'heatmatrix', collection: regions(), width: 480, height: 320, provenance: { path: 'open' },
             attributes: { axis: ['shape_area', 'landuse'], color: '@transform' }, transform: { preset: 'binning-2d' },
         } as never);
-        plot.setSelection([0, 1, 2, 3, 4, 5, 6, 7]);
+        plot.instance.setSelection([0, 1, 2, 3, 4, 5, 6, 7]);
         const parts = div.querySelector('.autk-provenance-parts')!.textContent ?? '';
         expect(parts).toMatch(/ · (Residential|Mixed|Commercial): /);
     });

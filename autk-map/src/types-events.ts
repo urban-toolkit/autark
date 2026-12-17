@@ -14,7 +14,7 @@
 export enum MapEvent {
   /** Selection after the configured picking gesture on the active pick layer. */
   CLICK = 'click',
-  /** One hovered feature index, or an empty selection when hover clears. */
+  /** One hovered session feature ID, or an empty selection when hover clears. */
   HOVER = 'hover',
   /** Named selection group added, switched, removed, or edited (places/flows/name/color). */
   NAMED_SELECTION = 'namedSelection',
@@ -40,7 +40,7 @@ export enum MouseStatus {
   DRAG = 'mouseDrag',
 }
 
-import type { CameraProjection, NamedSelection, SelectionData } from '@urban-toolkit/autk-core';
+import type { AutkId, CameraProjection, NamedSelection, SelectionData } from '@urban-toolkit/autk-core';
 
 /**
  * Payload emitted for feature picking and hover events.
@@ -48,7 +48,7 @@ import type { CameraProjection, NamedSelection, SelectionData } from '@urban-too
  * The payload extends the shared selection data shape with the identifier of
  * the layer that produced the hit results.
  */
-export interface MapEventData extends SelectionData {
+export interface MapEventData extends SelectionData<AutkId> {
     /** Identifier of the layer that emitted the event. */
     layerId: string;
     /**
@@ -62,8 +62,8 @@ export interface MapEventData extends SelectionData {
 export interface MapClickEventData extends MapEventData {
     /** Pointer gesture when the map is configured with `pickOn: 'both'`. */
     gesture?: MapPickGesture;
-    /** Feature index hit by that gesture. `null` means it hit no feature. */
-    hit?: number | null;
+    /** Session feature ID hit by that gesture. `null` means it hit no feature. */
+    hit?: AutkId | null;
 }
 
 /**

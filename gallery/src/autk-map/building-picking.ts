@@ -85,11 +85,12 @@ async function main(): Promise<void> {
     map.updateRenderInfo(LAYER, { isClick: true });
     map.updateRenderInfo(LAYER, { isHover: true });
     map.setTooltip(LAYER, id => {
-        const feature = buildings.features[id];
+        const position = map.getFeatureIndex(LAYER).indexOf(id);
+        const feature = position === undefined ? undefined : buildings.features[position];
         if (!feature) return null;
         const name = feature.properties?.name;
         const height = heightOf(feature);
-        const title = typeof name === 'string' && name.trim() ? name.trim() : `Building ${id + 1}`;
+        const title = typeof name === 'string' && name.trim() ? name.trim() : `Building ${(position ?? 0) + 1}`;
         const metric = `${Math.round(height?.metres ?? DEFAULT_HEIGHT)} m`;
         return `${title}\n${metric} · ${height ? 'From OpenStreetMap tags' : 'Display height (no height tags)'}`;
     });
@@ -97,7 +98,7 @@ async function main(): Promise<void> {
 
     // Picking toggles ids, so repeated clicks accumulate a selection.
     map.events.on(MapEvent.CLICK, ({ selection, layerId }) => {
-        if (layerId === LAYER) summarize(buildings, selection);
+        if (layerId === LAYER) summarize(buildings, map.getFeatureIndex(LAYER).positionsOf(selection));
     });
     document.querySelector('#clear-selection')!.addEventListener('click', () => {
         map.setSelection(LAYER, []);

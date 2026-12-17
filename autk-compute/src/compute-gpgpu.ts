@@ -10,6 +10,7 @@
 import { Feature, FeatureCollection, Geometry, GeoJsonProperties } from 'geojson';
 
 import {
+    ensureAutkIds,
     valueAtPath,
     TypedArray,
 } from '@urban-toolkit/autk-core';
@@ -73,7 +74,8 @@ export class ComputeGpgpu extends GpuPipeline {
             throw new Error('resultField or outputColumns must be provided');
         }
 
-        const features = collection.features ?? [];
+        ensureAutkIds(collection);
+        const features = [...collection.features];
         const featureCount = features.length;
         this.validateShaderConfiguration(params);
         if (featureCount === 0) {

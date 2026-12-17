@@ -63,15 +63,15 @@ describe('Grouped line charts', () => {
         expect(plot.provenance.stages[3].ids.map(markId)).toContain(id);
 
         let clicked: number[] = [];
-        plot.events.on(PlotEvent.CLICK, ({ selection }) => { clicked = selection; });
+        plot.instance.events.on(PlotEvent.CLICK, ({ selection }) => { clicked = selection; });
         proposal.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         expect(clicked).toEqual([2, 4]);
-        plot.setSelection([]);
+        plot.instance.setSelection([]);
         const instance = plot.instance as unknown as { _brushBehaviors: Map<string, d3.BrushBehavior<unknown>> };
         const x = proposal.cx.baseVal.value, y = proposal.cy.baseVal.value;
         instance._brushBehaviors.get('0')!.move(d3.select(host.querySelector<SVGGElement>('.autkBrush')!), [[x - 6, y - 6], [x + 6, y + 6]]);
-        expect(plot.selection).toEqual([2, 4]);
-        plot.setSelection([2]);
+        expect(plot.instance.selection).toEqual([2, 4]);
+        plot.instance.setSelection([2]);
         const parts = Array.from(host.querySelectorAll('.autkPartialSeries'));
         expect(parts).toHaveLength(1);
         expect(parts[0].parentElement).toBe(proposal.parentElement);
@@ -84,27 +84,27 @@ describe('Grouped line charts', () => {
         const b = point(source.host, [2, 4], months[1]);
         const show = () => Array.from(target.host.querySelectorAll<SVGPathElement>('.autkPartialSeries'));
         const fill = b.style.fill;
-        source.plot.events.on(PlotEvent.CLICK, ({ selection, shares }) => {
+        source.plot.instance.events.on(PlotEvent.CLICK, ({ selection, shares }) => {
             expect(selection).toEqual([2, 4]);
             expect(shares).toEqual(Object.fromEntries(selection.map(id => [id, {
                 feature: { selectedUnits: 1, totalUnits: 3 },
                 series: [{ id: 'Proposal', selectedUnits: 1, totalUnits: 3 }],
             }])));
-            target.plot.setSelection(selection, shares);
+            target.plot.instance.setSelection(selection, shares);
         });
-        source.plot.setSelection([0, 2]);
+        source.plot.instance.setSelection([0, 2]);
         b.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         expect(b.style.fill).toBe(fill);
         expect([...source.host.querySelectorAll('.autkSeriesSelected')]).toEqual([b]);
         source.plot.draw();
         expect([...source.host.querySelectorAll('.autkSeriesSelected')]).toEqual([point(source.host, [2, 4], months[1])]);
         expect(show().map(path => path.parentElement?.getAttribute('data-series'))).toEqual(['Proposal']);
-        source.plot.setSelection([]);
+        source.plot.instance.setSelection([]);
 
-        source.plot.events.on(PlotEvent.BRUSH_X, ({ selection, shares }) => {
+        source.plot.instance.events.on(PlotEvent.BRUSH_X, ({ selection, shares }) => {
             expect([...selection].sort()).toEqual([0, 2, 3, 4]);
             expect(shares?.[0]?.series).toEqual([{ id: 'Baseline', selectedUnits: 3, totalUnits: 3 }]);
-            target.plot.setSelection(selection, shares);
+            target.plot.instance.setSelection(selection, shares);
         });
         const instance = source.plot.instance as unknown as { _brushBehaviors: Map<string, d3.BrushBehavior<unknown>> };
         instance._brushBehaviors.get('0')!.move(d3.select(source.host.querySelector<SVGGElement>('.autkBrush')!), [0, a.cx.baseVal.value * 2]);
@@ -114,15 +114,15 @@ describe('Grouped line charts', () => {
             expect(path.style.stroke).toBe(d3.color(base.getAttribute('stroke')!)!.formatRgb());
             expect(path.parentElement!.querySelector<SVGCircleElement>('.autkPartial')!.style.fill).toBe(path.style.stroke);
         }
-        target.plot.setSelection([0, 2], { 0: { series: [{ id: 'Proposal' }] }, 2: { series: [{ id: 'Proposal' }] } });
+        target.plot.instance.setSelection([0, 2], { 0: { series: [{ id: 'Proposal' }] }, 2: { series: [{ id: 'Proposal' }] } });
         expect(show().map(path => path.parentElement?.getAttribute('data-series'))).toEqual(['Proposal']);
-        target.plot.setSelection([]);
+        target.plot.instance.setSelection([]);
         expect(show()).toHaveLength(0);
     });
 
     it('does not draw subset geometry for a grouped line configured for boolean highlight', () => {
         const { plot, host } = draw({ provenance: { highlight: 'boolean' } });
-        plot.setSelection([0, 2], {
+        plot.instance.setSelection([0, 2], {
             0: { series: [{ id: 'Proposal', selectedUnits: 1, totalUnits: 2 }] },
             2: { series: [{ id: 'Proposal', selectedUnits: 1, totalUnits: 2 }] },
         });
@@ -145,7 +145,7 @@ describe('Grouped line charts', () => {
             const path = first.parentElement?.querySelector('.autk-line');
             expect(path?.getAttribute('d')?.match(/M/g)).toHaveLength(2);
             expect(path?.getAttribute('d')).not.toContain('L');
-            plot.setSelection([0]);
+            plot.instance.setSelection([0]);
             expect(host.querySelector('.autkPartialSeries')?.getAttribute('d')?.match(/M/g)).toHaveLength(2);
             expect(host.querySelectorAll('.autkPartialSeries')).toHaveLength(1);
         }
@@ -212,6 +212,6 @@ describe('Line chart point radius', () => {
         const instance = plot.instance as unknown as { _brushBehaviors: Map<string, d3.BrushBehavior<unknown>> };
         const x = proposal.cx.baseVal.value, y = proposal.cy.baseVal.value;
         instance._brushBehaviors.get('0')!.move(d3.select(host.querySelector<SVGGElement>('.autkBrush')!), [[x - 6, y - 6], [x + 6, y + 6]]);
-        expect(plot.selection).toEqual([2, 4]);
+        expect(plot.instance.selection).toEqual([2, 4]);
     });
 });

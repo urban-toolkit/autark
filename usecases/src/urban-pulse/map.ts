@@ -206,19 +206,19 @@ export class UrbanPulseMap implements MapAdapter {
         const visible = indices === null ? null : new Set(indices);
         const hidden = Array.from({ length: this.pulseCount }, (_, index) => index)
             .filter(index => visible !== null && !visible.has(index));
-        this.map.setSkipped(PULSE_LAYER_ID, hidden);
+        this.map.setSkipped(PULSE_LAYER_ID, this.map.getFeatureIndex(PULSE_LAYER_ID).idsAt(hidden));
         this.map.draw();
     }
 
     public setHover(indices: number[]): void {
         if (this.destroyed) return;
-        this.map.setHover(PULSE_LAYER_ID, indices);
+        this.map.setHover(PULSE_LAYER_ID, this.map.getFeatureIndex(PULSE_LAYER_ID).idsAt(indices));
     }
 
     public onSelection(handler: (indices: number[]) => void): void {
         this.map.events.on(MapEvent.CLICK, ({ layerId, selection }) => {
             if (layerId === PULSE_LAYER_ID) {
-                handler(selection);
+                handler(this.map.getFeatureIndex(PULSE_LAYER_ID).positionsOf(selection));
             }
         });
     }
@@ -227,7 +227,7 @@ export class UrbanPulseMap implements MapAdapter {
         this.map.events.on(MapEvent.HOVER, ({ layerId, selection, source }) => {
             if (source !== 'pointer') return;
             if (layerId === PULSE_LAYER_ID) {
-                handler(selection);
+                handler(this.map.getFeatureIndex(PULSE_LAYER_ID).positionsOf(selection));
             }
         });
     }

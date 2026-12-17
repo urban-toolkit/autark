@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 /**
  * Binning-hex transform preset.
  *
@@ -48,7 +49,7 @@ export type BinningHexRow = {
     /** How many rows fell into this hexagon. */
     count: number;
     /** Merged source feature ids from all rows in this hexagon, used for selection linking. */
-    autkIds: number[];
+    autkIds: AutkId[];
 };
 
 // ---- Hexagon grid -------------------------------------------------------

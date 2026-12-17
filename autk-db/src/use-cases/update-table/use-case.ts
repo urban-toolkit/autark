@@ -1,9 +1,9 @@
 import { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import { FeatureCollection } from 'geojson';
-import { isFeatureCollection, normalizeBuildingFeature } from '@urban-toolkit/autk-core';
+import { ensureAutkIds, isFeatureCollection, normalizeBuildingFeature } from '@urban-toolkit/autk-core';
 
 import { isVectorTable, Table } from '../../interfaces';
-import { DEFAULT_WORKSPACE_NAME } from '../../consts';
+import { AUTK_ID_COLUMN, DEFAULT_WORKSPACE_NAME } from '../../consts';
 import { UpdateTableParams, UpdateTableResult, parseIdColumn } from './interfaces';
 import { getColumnsFromDuckDbTableDescribe } from '../../utils';
 import { FIND_INVALID_BUILDING_GEOMETRY_QUERY } from '../load-geojson/queries';
@@ -15,6 +15,7 @@ import {
   DELETE_MATCHING_IDS_QUERY,
   INSERT_FROM_STAGING_QUERY,
   UPDATE_LAYER_FROM_STAGING_QUERY,
+  FIND_CONFLICTING_AUTK_ID_QUERY,
   DROP_STAGING_TABLE_QUERY,
   DESCRIBE_TABLE_QUERY,
 } from './queries';
@@ -64,6 +65,7 @@ export class UpdateTableUseCase {
 
     const isLayer = isVectorTable(existingTable);
     if (isLayer && isFeatureCollection(params.data)) {
+      if (strategy === 'replace') ensureAutkIds(params.data);
       const ids = new Set<string>();
       const suppliedIds = new Set(params.data.features.filter(feature => feature.id != null).map(feature => JSON.stringify(feature.id)));
       const features = params.data.features.map((feature, index) => {
@@ -238,6 +240,10 @@ export class UpdateTableUseCase {
         // For layer tables: UPDATE existing records only
         // We can't INSERT new records because OSM layers require columns (id, refs)
         // that we don't have in the GeoJSON data
+        if (existingTable.columns.some(column => column.name === AUTK_ID_COLUMN)) {
+          const conflicts = await this.conn.query(FIND_CONFLICTING_AUTK_ID_QUERY(tableName, stagingTableName, idColumn!, workspace));
+          if (conflicts.numRows) throw new Error('Supplied autkId conflicts with the matched feature.');
+        }
         const updateQuery = UPDATE_LAYER_FROM_STAGING_QUERY(tableName, stagingTableName, idColumn!, workspace);
         await this.conn.query(updateQuery);
       } else {

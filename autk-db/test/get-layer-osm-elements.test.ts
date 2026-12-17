@@ -97,7 +97,9 @@ describe('OSM element export (#108)', () => {
     expect(await db.getLayer('table_osm_buildings', { osmElements: true })).toEqual(await db.getLayer('table_osm_buildings'));
     await db.loadOsm({ queryArea: { bbox: [0, 0, 10, 10] }, ...(source === 'pbf' ? { pbfFileUrl: '/elements.pbf' } : {}),
       autoLoadLayers: { layers: ['buildings', 'parks', 'roads'] } });
-    expect(await db.getLayer('table_osm_buildings', { osmElements: true })).toEqual(elements);
+    const reimported = await db.getLayer('table_osm_buildings', { osmElements: true });
+    expect(reimported.features.map(withoutSessionId)).toEqual(elements.features.map(withoutSessionId));
+    expect(reimported.features[0]).not.toHaveProperty('autkId', (elements.features[0] as { autkId?: number }).autkId);
   });
 
   it('does not treat an unrelated multipolygon as a missing way with the same number', async () => {
@@ -131,3 +133,9 @@ describe('OSM element export (#108)', () => {
     expect(await db.getLayer('raster', { osmElements: true })).toEqual(await db.getLayer('raster'));
   });
 });
+
+function withoutSessionId<T extends object>(feature: T & { autkId?: number }) {
+  const data = { ...feature };
+  delete data.autkId;
+  return data;
+}

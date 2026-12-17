@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 /**
  * Cumulative transform preset.
  *
@@ -57,7 +58,7 @@ export type CumulativeRow = {
     /** Rows counted by the bar, or up to this bar for points. */
     count: number;
     /** Merged source feature ids, used for selection linking. */
-    autkIds: number[];
+    autkIds: AutkId[];
 };
 
 // ---- Runner -------------------------------------------------------------
@@ -148,7 +149,7 @@ export function runCumulative(
 
     let running = 0;
     let runningCount = 0;
-    const seen = new Set<number>();
+    const seen = new Set<AutkId>();
     const points: CumulativeRow[] = bars.map(bar => {
         running += bar.value;
         runningCount += bar.count;

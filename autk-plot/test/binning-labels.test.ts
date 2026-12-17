@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { run } from '../src/transforms';
 import type { Binning1dBinRow, Binning2dCellRow } from '../src/transforms';
 
+it('rejects source rows without identity instead of assigning their position', () => {
+    expect(() => run([{ v: 7 }], { preset: 'binning-1d' }, ['v'])).toThrow(/autkIds on input row 0/);
+});
+
 /** One row per value, each its own feature. */
 function rowsOf(values: number[]) {
     return values.map((v, i) => ({ v, kind: 'a', autkIds: [i] }));

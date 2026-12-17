@@ -113,7 +113,7 @@ describe('length parts', () => {
                 .attr('transform', `translate(0, ${HEIGHT}) scale(1, -1)`);
         }, data);
         expect(designs()).toMatchObject([{ mode: 'subset', channel: 'length', axis: 'y', anchor: 'end' }]);
-        plot.setSelection([2, 4]);
+        plot.instance.setSelection(plot.getFeatureIndex().idsAt([2, 4]));
         for (const mark of Array.from(div.querySelectorAll('.autkMark'))) {
             const copy = partOf(mark);
             if (copy) expect(extentOf(copy)[1]).toBeCloseTo(HEIGHT, 5);
@@ -131,7 +131,7 @@ describe('length parts', () => {
                 .attr('y', r => Math.min(y(Number(r.value)), y(0))).attr('height', r => Math.abs(y(Number(r.value)) - y(0)));
         }, data);
         expect(designs()).toMatchObject([{ mode: 'subset', channel: 'length', axis: 'y', anchor: 'end' }]);
-        plot.setSelection([0, 3]);
+        plot.instance.setSelection(plot.getFeatureIndex().idsAt([0, 3]));
         const touches = Array.from(div.querySelectorAll('.autkMark')).map(mark => {
             const copy = partOf(mark);
             if (!copy) return null;
@@ -153,7 +153,7 @@ describe('length parts', () => {
                 .attr('cx', r => x(Number(r.value))).attr('cy', r => y(String(r.label))!).attr('r', 4);
         }, data);
         expect(designs()).toMatchObject([{ mode: 'subset', channel: 'position', axis: 'x' }]);
-        plot.setSelection([0]);
+        plot.instance.setSelection(plot.getFeatureIndex().idsAt([0]));
         const mark = Array.from(div.querySelectorAll('.autkMark')).find(m => (m as unknown as { __data__: AutkDatum }).__data__.label === 'a')!;
         const [, , , , dx] = geometry.ownMatrix(partOf(mark)!);
         expect(Number(mark.getAttribute('cx')) + dx).toBeCloseTo((15 / 20) * WIDTH, 9);
@@ -294,7 +294,7 @@ describe('declared highlights: who wins, and what the declaration keeps', () => 
         const div = document.createElement('div');
         document.body.append(div);
         const plot = new autkPlot.AutkPlot(div, { type: 'registered', plot: name, collection: FOUR, width: WIDTH + 80, height: HEIGHT + 80, events: [autkPlot.PlotEvent.CLICK], ...SUM } as UnifiedPlotConfig);
-        plot.setSelection([4]); // 2 of the 5 of bar d
+        plot.instance.setSelection(plot.getFeatureIndex().idsAt([4])); // 2 of the 5 of bar d
         const copy = div.querySelector<SVGElement>('.autkPartial')!;
         expect(copy).not.toBeNull();
         expect(copy.style.fill).toBe('none');

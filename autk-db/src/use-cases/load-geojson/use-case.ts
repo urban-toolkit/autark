@@ -6,7 +6,7 @@ import { FIND_INVALID_BUILDING_GEOMETRY_QUERY, LOAD_FEATURE_COLLECTION_QUERY, LO
 import { getColumnsFromDuckDbTableDescribe, qualifySqlTable } from '../../utils';
 import { FeatureCollection } from 'geojson';
 import type { BoundingBox } from '@urban-toolkit/autk-core';
-import { mapGeometryTypeToLayerType, normalizeBuildingFeature } from '@urban-toolkit/autk-core';
+import { ensureAutkIds, mapGeometryTypeToLayerType, normalizeBuildingFeature } from '@urban-toolkit/autk-core';
 
 /**
  * Loads a GeoJSON FeatureCollection as a spatial layer table.
@@ -82,6 +82,7 @@ export class LoadGeojsonUseCase {
     }
 
     const geometryType = layerType ?? mapGeometryTypeToLayerType(firstFeature.geometry.type);
+    ensureAutkIds(geojson);
     const ids = new Set<string>();
     const suppliedIds = new Set(geojson.features.filter(feature => feature.id != null).map(feature => JSON.stringify(feature.id)));
     const features = geojson.features.map((feature, index) => {

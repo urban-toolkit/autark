@@ -65,7 +65,7 @@ describe('boxplot with box-stats (order statistics)', () => {
         const { plot, partials } = mount(boxplot());
         const row = rowsOf(plot)[0];
         const chosen = [row.medianIds[0], ...row.autkIds.filter(id => !row.medianIds.includes(id)).slice(0, 1)];
-        plot.setSelection(chosen);
+        plot.instance.setSelection(chosen);
 
         expect(partials().map(p => Number(p.getAttribute('data-autk-feature'))).sort()).toEqual(sortNumbers(chosen));
         const roles = Object.fromEntries(partials().map(p => [p.getAttribute('data-autk-feature'), p.getAttribute('data-autk-role')]));
@@ -76,7 +76,7 @@ describe('boxplot with box-stats (order statistics)', () => {
         const { div, partials, plot } = mount(boxplot());
         div.querySelector('.autkMark')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         expect(partials()).toHaveLength(0);
-        expect(sortNumbers(plot.selection)).toEqual(sortNumbers(rowsOf(plot)[0].autkIds));
+        expect(sortNumbers(plot.instance.selection)).toEqual(sortNumbers(rowsOf(plot)[0].autkIds));
     });
 });
 
@@ -135,7 +135,7 @@ describe('sankey with flows (segments make link provenance exact)', () => {
 
     test('segregated view fills the selected part of links and nodes', () => {
         const { plot, partials } = mount(sankey());
-        plot.setSelection([0]);
+        plot.instance.setSelection([0]);
         expect(partials()).toHaveLength(5);
         for (const part of partials()) expect(part.getAttribute('data-autk-units')).toMatch(/^1\/\d+$/);
     });
@@ -147,13 +147,13 @@ describe('sankey with flows (segments make link provenance exact)', () => {
             const { div, plot } = mount(sankey());
             const row = rowsOf(plot).find(r => r.kind === kind)!;
             const emitted: autkPlot.PlotEventData[] = [];
-            plot.events.on(autkPlot.PlotEvent.CLICK, (data) => emitted.push(data));
+            plot.instance.events.on(autkPlot.PlotEvent.CLICK, (data) => emitted.push(data));
 
             Array.from(div.querySelectorAll('.autkMark'))
                 .find(mark => mark.getAttribute('data-autk-provenance') === markOf(row))!
                 .dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
-            expect(sortNumbers(plot.selection)).toEqual(sortNumbers(row.autkIds));
+            expect(sortNumbers(plot.instance.selection)).toEqual(sortNumbers(row.autkIds));
             expect(Object.values(emitted[0].shares!).every(s => s?.feature?.selectedUnits === 1 && s.feature.totalUnits === 1), kind).toBe(true);
         }
     });

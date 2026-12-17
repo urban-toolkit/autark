@@ -138,7 +138,7 @@ describe('interactions come from the annotations', () => {
         register(bars('bars'));
         const { plot, rows, marks } = mount({ plot: 'bars', ...BARS, events: [autkPlot.PlotEvent.CLICK] });
         let emitted: PlotEventData | undefined;
-        plot.events.on(autkPlot.PlotEvent.CLICK, data => { emitted = data; });
+        plot.instance.events.on(autkPlot.PlotEvent.CLICK, data => { emitted = data; });
         marks()[0].dispatchEvent(new MouseEvent('click'));
         expect(emitted!.selection.sort((a, b) => a - b)).toEqual([...rows()[0].autkIds!].sort((a, b) => a - b));
         expect(Object.keys(emitted!.shares!)).toHaveLength(rows()[0].autkIds!.length);
@@ -147,7 +147,7 @@ describe('interactions come from the annotations', () => {
     test('mark colors follow the selection on the mark element', () => {
         register(DOTS);
         const { plot, marks } = mount({ plot: 'dots', attributes: { axis: ['shape_area'] } });
-        plot.setSelection([0]);
+        plot.instance.setSelection([0]);
         const rgb = (color: string) => d3.color(color)!.formatRgb();
         expect(rgb(marks()[0].style.fill)).toBe(rgb(autkPlot.PlotStyle.provenance));
         expect(rgb(marks()[1].style.fill)).toBe(rgb(autkPlot.PlotStyle.default));
@@ -155,7 +155,7 @@ describe('interactions come from the annotations', () => {
 });
 
 describe('segregated view without painting code', () => {
-    const selectHalf = (plot: autkPlot.AutkPlot) => plot.setSelection(regions().features.map((_f, i) => i).filter(i => i % 2 === 0));
+    const selectHalf = (plot: autkPlot.AutkPlot) => plot.instance.setSelection(regions().features.map((_f, i) => i).filter(i => i % 2 === 0));
 
     /** Each partial copy with the mark it shows a part of. */
     const pairs = (marks: () => SVGElement[], partials: () => SVGElement[]) => partials().map(copy => ({
@@ -233,7 +233,7 @@ describe('segregated view without painting code', () => {
     test('one-to-one marks show the share sent by the emitting view', () => {
         register(DOTS);
         const { plot, partials } = mount({ plot: 'dots', attributes: { axis: ['shape_area'] } });
-        plot.setSelection([3], { 3: { feature: { selectedUnits: 1, totalUnits: 4 } } });
+        plot.instance.setSelection([3], { 3: { feature: { selectedUnits: 1, totalUnits: 4 } } });
         expect(partials()).toHaveLength(1);
         expect(Number(/scale\(([^)]+)\)/.exec(partials()[0].getAttribute('transform')!)![1])).toBeCloseTo(0.5, 12);
     });
@@ -394,7 +394,7 @@ describe('plot lab templates', () => {
         // A click on the same leaf emits the same selection and shares.
         const clickOn = (plot: autkPlot.AutkPlot, marks: Map<string, Element>, mark: string) => {
             let emitted: PlotEventData | undefined;
-            plot.events.on(autkPlot.PlotEvent.CLICK, data => { emitted = data; });
+            plot.instance.events.on(autkPlot.PlotEvent.CLICK, data => { emitted = data; });
             marks.get(mark)!.dispatchEvent(new MouseEvent('click'));
             return emitted!;
         };
@@ -403,8 +403,8 @@ describe('plot lab templates', () => {
 
         // A selection from another view paints the same part of each leaf.
         const half = regions().features.map((_f, i) => i).filter(i => i % 3 === 0);
-        original.setSelection(half);
-        custom.plot.setSelection(half);
+        original.instance.setSelection(half);
+        custom.plot.instance.setSelection(half);
         const originalParts = byMark(builtIn, '.autkPartial');
         const customParts = byMark(custom.div, '.autkPartial');
         expect([...customParts.keys()].sort()).toEqual([...originalParts.keys()].sort());

@@ -117,7 +117,7 @@ describe('Manual plot domains', () => {
         const { host, plot } = draw({ type: 'barchart', attributes: { axis: ['category', '@transform'] },
             transform: { preset: 'binning-1d', options: { reducer: 'sum', value: 'value' } },
             scales: { y: { domain: [5, 35] } } });
-        plot.setSelection([0]);
+        plot.instance.setSelection([0]);
         const part = host.querySelector<SVGRectElement>('.autkPartial')!;
         const height = Number(host.querySelector('.autkClear')?.getAttribute('height'));
         const p = new DOMPoint(0, part.y.baseVal.value).matrixTransform(part.transform.baseVal.consolidate()!.matrix);

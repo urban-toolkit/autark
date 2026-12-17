@@ -199,7 +199,7 @@ describe('a declared design is the same for built-in and user plots', () => {
     test('with two bars the channel cannot be inferred, so an undeclared plot falls back to the glyph', () => {
         register(userBars('inferred'));
         const { plot, marks, part } = mount({ type: 'registered', plot: 'inferred', ...bins }, twoCategories());
-        plot.setSelection([0]);
+        plot.instance.setSelection([0]);
         expect(geometry.ruleOf((plot.instance as unknown as { highlightDesigns: HighlightDesign[] }).highlightDesigns[0])).toBe('glyph');
         const [bar, box] = [effectiveBox(marks()[0])!, part(marks()[0])!];
         expect(box.width).toBeLessThan(bar.width);
@@ -207,7 +207,7 @@ describe('a declared design is the same for built-in and user plots', () => {
 
     test('the built-in bar chart declares its channel: a slice from the base, whatever the number of bars', () => {
         const { plot, marks, part } = mount({ type: 'barchart', ...bins }, twoCategories());
-        plot.setSelection([0]);
+        plot.instance.setSelection([0]);
         const [bar, box] = [effectiveBox(marks()[0])!, part(marks()[0])!];
         expect(box.width).toBeCloseTo(bar.width);
         expect(box.y + box.height).toBeCloseTo(bar.y + bar.height);
@@ -217,7 +217,7 @@ describe('a declared design is the same for built-in and user plots', () => {
     test('a user plot declaring the same design draws the same parts', () => {
         register(userBars('declared', { rect: { mode: 'subset', channel: 'length', axis: 'y', anchor: 'end' } }));
         const { plot, marks, part } = mount({ type: 'registered', plot: 'declared', ...bins }, twoCategories());
-        plot.setSelection([0]);
+        plot.instance.setSelection([0]);
         const [bar, box] = [effectiveBox(marks()[0])!, part(marks()[0])!];
         expect(box.height).toBeCloseTo(bar.height / 2);
         expect(box.y + box.height).toBeCloseTo(bar.y + bar.height);
@@ -240,7 +240,7 @@ describe('a declared design is the same for built-in and user plots', () => {
         });
 
         const avg = mount(config('avg'));
-        avg.plot.setSelection([0]);
+        avg.plot.instance.setSelection([0]);
         const mark = avg.marks().find(m => avg.div.querySelector(`.autkPartial[data-autk-provenance="${m.getAttribute('data-autk-provenance')}"]`))!;
         const cell = avg.div.querySelector<SVGElement>(`.autkPartial[data-autk-provenance="${mark.getAttribute('data-autk-provenance')}"]`)!;
         expect(geometry.ruleOf((avg.plot.instance as unknown as { highlightDesigns: HighlightDesign[] }).highlightDesigns[0])).toBe('glyph');
@@ -255,14 +255,14 @@ describe('a declared design is the same for built-in and user plots', () => {
 
         // Count: the part is a share of the cell, in the highlight color, with the cell's outline.
         const count = mount(config('count'));
-        count.plot.setSelection([0]);
+        count.plot.instance.setSelection([0]);
         const share = count.div.querySelector<SVGElement>('.autkPartial')!;
         expect(d3.color(share.style.fill)!.formatHex()).toBe(highlight);
         expect(share.style.strokeWidth).toBe('');
 
         // Avg with uncolored cells (a 1D binning does not color by value): no channel shows the statistic, so the glyph shows the share of units, as for count.
         const plain = mount({ type: 'registered', plot: 'cells', attributes: { axis: ['landuse', '@transform'] }, transform: { preset: 'binning-1d', options: { reducer: 'avg', value: 'shape_leng' } } });
-        plain.plot.setSelection([0]);
+        plain.plot.instance.setSelection([0]);
         const plainMark = plain.marks().find(m => plain.part(m))!;
         const plainPart = plain.div.querySelector<SVGElement>(`.autkPartial[data-autk-provenance="${plainMark.getAttribute('data-autk-provenance')}"]`)!;
         const units = plainPart.getAttribute('data-autk-units')!.split('/').map(Number);
@@ -289,7 +289,7 @@ describe('a declared design is the same for built-in and user plots', () => {
             type: 'registered', plot: 'disks', attributes: { axis: ['landuse', '@transform'] },
             transform: { preset: 'binning-1d', options: { reducer: 'avg', value: 'shape_leng' } },
         });
-        plot.setSelection([0]);
+        plot.instance.setSelection([0]);
         const mark = marks().find(m => part(m))!;
         const [disk, inner] = [effectiveBox(mark)!, part(mark)!];
         const length = Number(regions().features[0].properties!.shape_leng);
@@ -300,7 +300,7 @@ describe('a declared design is the same for built-in and user plots', () => {
 
     test('a subset statistic (avg) is an inner bar half as wide, at the statistic', () => {
         const { plot, marks, part, div } = mount({ type: 'barchart', attributes: { axis: ['landuse', '@transform'] }, transform: { preset: 'binning-1d', options: { reducer: 'avg', value: 'shape_leng' } } });
-        plot.setSelection([0]);
+        plot.instance.setSelection([0]);
         const mark = marks().find(m => div.querySelector(`.autkPartial[data-autk-provenance="${m.getAttribute('data-autk-provenance')}"]`))!;
         const [bar, box] = [effectiveBox(mark)!, part(mark)!];
         expect(box.width).toBeCloseTo(bar.width / 2);
@@ -350,7 +350,7 @@ describe('colors, members, and empty rows are open to user plots too', () => {
             },
         });
         const { plot, div } = mount({ type: 'registered', plot: 'boxes', attributes: { axis: ['landuse', 'shape_area'] }, transform: { preset: 'box-stats' } });
-        plot.setSelection([0, 1]);
+        plot.instance.setSelection([0, 1]);
         const dots = Array.from(div.querySelectorAll<SVGCircleElement>('.autkPartial'));
         expect(dots).toHaveLength(2);
         const y = (dot: Element) => Number(dot.getAttribute('cy'));
@@ -434,7 +434,7 @@ describe('HTML marks, mark styles, and brush areas are open to user plots too', 
         });
         const bars = mount({ type: 'registered', plot: 'translucent', ...bins }, twoCategories());
         expect((bars.marks()[0] as SVGElement).style.fillOpacity).toBe('0.3');
-        bars.plot.setSelection([0]);
+        bars.plot.instance.setSelection([0]);
         expect((bars.div.querySelector('.autkPartial') as SVGElement).style.fillOpacity).toBe('1');
 
         register({

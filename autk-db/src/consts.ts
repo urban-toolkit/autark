@@ -91,3 +91,6 @@ export const EXCLUDED_BUILDING_VALUES = ['shed', 'garage', 'garages', 'carport',
  * selects it by its own tags; any other such member adds nothing.
  */
 export const OSM_BUILDING_MEMBER_ROLES: readonly string[] = ['', 'part', 'outline', 'outer'];
+
+/** Storage column reserved for session feature identity. */
+export const AUTK_ID_COLUMN = '__autk_feature_id';

@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 import '@urban-toolkit/autk-ui/styles.css';
 import type { FeatureCollection } from 'geojson';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
@@ -87,11 +88,11 @@ async function main(): Promise<void> {
     });
     appHost.append(banner.element);
 
-    const runQuery = async (ids: readonly number[], hasBrush: boolean) => {
+    const runQuery = async (ids: readonly AutkId[], hasBrush: boolean) => {
         const current = query.start();
         banner.show(hasBrush ? `Querying ${ids.length} neighborhoods…` : `Querying all ${collection.features.length} neighborhoods…`);
         try {
-            const result = await simulatedSlowQuery(ids, hasBrush, current.signal, collection);
+            const result = await simulatedSlowQuery(plot.getFeatureIndex().positionsOf(ids), hasBrush, current.signal, collection);
             if (!current()) return;
             completed++;
             map.setSelection('neighborhoods', [...ids]);
@@ -121,14 +122,14 @@ async function main(): Promise<void> {
     plot.events.on(PlotEvent.BRUSH_X, (e) => {
         if (e.phase !== 'end') return;
         const x = e.extent?.normalized?.x;
-        view.update({ brush: null, box: x ?? null, brushed: e.extent ? e.selection : null }, { history: 'push', source: 'plot' });
+        view.update({ brush: null, box: x ?? null, brushed: e.extent ? plot.getFeatureIndex().positionsOf(e.selection) : null }, { history: 'push', source: 'plot' });
         void runQuery(e.selection, e.extent !== null);
     });
 
     const restoreBrush = () => {
         const { brush: b, brushed, box } = view.value;
         if (brushed !== null) {
-            const ids = [...brushed];
+            const ids = plot.getFeatureIndex().idsAt(brushed);
             if (box) plot.setBrushExtent(savedBrushExtent(box), { selection: ids });
             else plot.setSelection(ids);
             void runQuery(ids, true);

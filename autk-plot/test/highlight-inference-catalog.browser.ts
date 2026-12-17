@@ -218,8 +218,8 @@ function evaluate(type: Exclude<PlotType, 'registered'>): Row {
 
     const ids = data.features.map((_f, i) => i);
     const selected = instance.aggregatesRows ? ids.filter(i => i % 2 === 0) : ids;
-    if (instance.aggregatesRows) plot.setSelection(selected);
-    else plot.setSelection(selected, Object.fromEntries(selected.map(id => [id, { feature: { selectedUnits: 1, totalUnits: 2 } }])));
+    if (instance.aggregatesRows) plot.instance.setSelection(selected);
+    else plot.instance.setSelection(selected, Object.fromEntries(selected.map(id => [id, { feature: { selectedUnits: 1, totalUnits: 2 } }])));
     const parts = new Map(instance.segregatedParts().map(p => [p.mark, p]));
 
     const families = designs.map(design => ({ design, measured: 0, agreed: 0, near: 0 }));

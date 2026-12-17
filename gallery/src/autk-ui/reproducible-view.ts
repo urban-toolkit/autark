@@ -120,7 +120,7 @@ async function main(): Promise<void> {
         }
 
         if (brushed !== null) {
-            const ids = [...brushed];
+            const ids = scatter.getFeatureIndex().idsAt(brushed);
             if (box) scatter.setBrushExtent(savedBrushExtent(box), { selection: ids });
             else scatter.setSelection(ids);
             map.setSelection('neighborhoods', ids);
@@ -131,8 +131,8 @@ async function main(): Promise<void> {
             plotPanel.setSubtitle(`${scatter.selection.length} brushed`);
         } else {
             scatter.setBrushExtent(null);
-            scatter.setSelection([...sel]);
-            map.setSelection('neighborhoods', [...sel]);
+            scatter.setSelection(scatter.getFeatureIndex().idsAt(sel));
+            map.setSelection('neighborhoods', scatter.getFeatureIndex().idsAt(sel));
             plotPanel.setSubtitle(sel.length ? `${sel.length} selected` : 'Brush to select & persist');
         }
 
@@ -157,14 +157,14 @@ async function main(): Promise<void> {
     });
 
     map.events.on(MapEvent.CLICK, ({ selection }) => {
-        view.update({ sel: selection, brush: null, brushed: null, box: null }, { history: 'push', source: 'map' });
+        view.update({ sel: map.getFeatureIndex('neighborhoods').positionsOf(selection), brush: null, brushed: null, box: null }, { history: 'push', source: 'map' });
     });
 
     scatter.events.on(PlotEvent.BRUSH, (e) => {
         if (e.phase !== 'end') return;
         const { x, y } = e.extent?.normalized ?? {};
         view.update(
-            { brush: null, box: x && y ? [x[0], y[0], x[1], y[1]] : null, brushed: e.extent ? e.selection : null, sel: [] },
+            { brush: null, box: x && y ? [x[0], y[0], x[1], y[1]] : null, brushed: e.extent ? scatter.getFeatureIndex().positionsOf(e.selection) : null, sel: [] },
             { history: 'push', source: 'plot' },
         );
     });

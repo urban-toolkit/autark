@@ -98,7 +98,7 @@ describe('BMCC 3361059 diagnosis and resilient import', () => {
     const expected = new Map();
     for (const layer of layers) {
       const collection = await client.getLayer(`table_osm_${layer}`);
-      expected.set(layer, collection.features.sort((a,b) => Number(a.id)-Number(b.id)));
+      expected.set(layer, collection.features.map(withoutSessionId).sort((a,b) => Number(a.id)-Number(b.id)));
     }
     const inline = structuredClone(split.mock.calls[0][0]);
     inline.elements = inline.elements.filter(element => element.type !== 'node');
@@ -108,7 +108,7 @@ describe('BMCC 3361059 diagnosis and resilient import', () => {
       forceRefresh: true, autoLoadLayers: { layers: [...layers] } });
     for (const layer of layers) {
       const collection = await client.getLayer(`table_osm_${layer}`);
-      expect(collection.features.sort((a,b) => Number(a.id)-Number(b.id))).toEqual(expected.get(layer));
+      expect(collection.features.map(withoutSessionId).sort((a,b) => Number(a.id)-Number(b.id))).toEqual(expected.get(layer));
     }
   }, 120_000);
 
@@ -214,7 +214,7 @@ describe('Overpass and PBF source parity', () => {
       const collections = new Map();
       for (const layer of layers) {
         const output = await client.getLayer(`parity_${layer}`);
-        collections.set(layer, output.features.sort((a,b) => Number(a.id)-Number(b.id)));
+        collections.set(layer, output.features.map(withoutSessionId).sort((a,b) => Number(a.id)-Number(b.id)));
       }
       exported.push(collections);
       expect(client.getTablesMetadata().some(table => table.name === 'parity' || table.name === 'parity_boundaries')).toBe(false);
@@ -467,7 +467,7 @@ describe('building relations preserve original way ownership', () => {
         { type: 'relation', id: 600, tags: { type: 'building' }, members: [{ type: 'way', ref: 10, role: 'part' }, { type: 'way', ref: 20, role: 'roof' }] });
       await load(source, elements);
       const output = await client.getLayer('table_osm_buildings');
-      expect(output.features.find(feature => feature.id === 91)).toEqual({ type: 'Feature', id: 91,
+      expect(withoutSessionId(output.features.find(feature => feature.id === 91)!)).toEqual({ type: 'Feature', id: 91,
         geometry: { type: 'GeometryCollection', geometries: [{ type: 'Polygon', coordinates: [[[0.2, 9], [0.8, 9], [0.8, 8], [0.2, 8], [0.2, 9]]] }] },
         properties: { height: '7', building: 'yes', building_id: 91,
           parts: [{ building: 'yes', height: '7', __autk_layer: 'buildings', id: 91, geometryIndex: 0 }] } });
@@ -819,3 +819,9 @@ describe('building import pipeline — public orchestration', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('Injected DROP failure'));
   });
 });
+
+function withoutSessionId<T extends object>(feature: T & { autkId?: number }) {
+  const data = { ...feature };
+  delete data.autkId;
+  return data;
+}

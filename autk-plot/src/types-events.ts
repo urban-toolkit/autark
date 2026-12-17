@@ -1,4 +1,4 @@
-import type { SelectionData } from '@urban-toolkit/autk-core';
+import type { AutkId, SelectionData } from '@urban-toolkit/autk-core';
 
 import type { AutkDatum } from './types-plot';
 import type { SelectionShares } from './types-provenance';
@@ -42,10 +42,10 @@ export type PlotEventSource = 'pointer' | 'api';
  * Extends the shared `SelectionData` shape from `autk-core`, so consumers that
  * only read `selection` (e.g. `AutkMap`) keep working.
  */
-export type PlotEventData = SelectionData & {
+export type PlotEventData<Id extends number = AutkId> = SelectionData<Id> & {
     /**
      * Selected series and/or coverage of each selected feature, keyed by source
-     * feature index. A receiving plot can restrict matches to selected series
+     * feature ID. A receiving plot can restrict matches to selected series
      * and draw partial marks when coverage is available.
      */
     shares?: SelectionShares;
@@ -58,7 +58,7 @@ export type PlotEventData = SelectionData & {
 };
 
 /** A click carries the row it hit, including when the click deselects that row. */
-export type PlotClickEventData = PlotEventData & { datum?: AutkDatum };
+export type PlotClickEventData<Id extends number = AutkId> = PlotEventData<Id> & { datum?: AutkDatum };
 
 /** The data interval or ordered keys covered on one axis. */
 export type BrushAxisExtent =
@@ -82,13 +82,13 @@ export type BrushExtent = {
  *
  * Each plot interaction event resolves to a `PlotEventData` payload.
  */
-export type PlotEventRecord = {
-    [PlotEvent.CLICK]: PlotClickEventData;
-    [PlotEvent.HOVER]: PlotHoverEventData;
-} & Record<PlotEvent.BRUSH | PlotEvent.BRUSH_X | PlotEvent.BRUSH_Y, PlotEventData & { extent: BrushExtent | null }>;
+export type PlotEventRecord<Id extends number = AutkId> = {
+    [PlotEvent.CLICK]: PlotClickEventData<Id>;
+    [PlotEvent.HOVER]: PlotHoverEventData<Id>;
+} & Record<PlotEvent.BRUSH | PlotEvent.BRUSH_X | PlotEvent.BRUSH_Y, PlotEventData<Id> & { extent: BrushExtent | null }>;
 
 /** Hovered source IDs and rendered mark data; an empty selection and `null` clear hover. */
-export type PlotHoverEventData = SelectionData & {
+export type PlotHoverEventData<Id extends number = AutkId> = SelectionData<Id> & {
     datum: AutkDatum | null;
     source?: PlotEventSource;
 };

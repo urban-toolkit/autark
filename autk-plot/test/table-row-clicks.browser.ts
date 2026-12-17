@@ -25,7 +25,7 @@ function drawTable(events?: PlotEvent[]) {
     document.body.appendChild(div);
     const plot = new AutkPlot(div, { type: 'table', collection, attributes: { axis: ['name', 'value'] }, events });
     const clicks: number[][] = [];
-    plot.events.on(PlotEvent.CLICK, ({ selection }) => clicks.push(selection));
+    plot.instance.events.on(PlotEvent.CLICK, ({ selection }) => clicks.push(selection));
     return { div, plot, clicks };
 }
 
@@ -47,12 +47,12 @@ describe('Table row clicks', () => {
         const { div, plot, clicks } = drawTable();
         clickRow(div, 'b');
         expect(clicks).toEqual([]);
-        expect(plot.selection).toEqual([]);
+        expect(plot.instance.selection).toEqual([]);
 
-        plot.setSelection([0]);
+        plot.instance.setSelection([0]);
         clickRow(div, 'c');
         expect(clicks).toEqual([]);
-        expect(plot.selection).toEqual([0]);
+        expect(plot.instance.selection).toEqual([0]);
     });
 
     it('answers row clicks when its events enable click, before and after a selection', () => {
@@ -60,9 +60,9 @@ describe('Table row clicks', () => {
         clickRow(div, 'b');
         expect(clicks).toEqual([[1]]);
 
-        plot.setSelection([0]);
+        plot.instance.setSelection([0]);
         clickRow(div, 'c');
         expect(clicks).toEqual([[1], [0, 2]]);
-        expect(plot.selection).toEqual([0, 2]);
+        expect(plot.instance.selection).toEqual([0, 2]);
     });
 });

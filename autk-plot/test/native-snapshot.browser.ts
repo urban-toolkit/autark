@@ -699,7 +699,7 @@ function replay(testCase: Case): Snapshot[] {
 
     let emitted: Snapshot['emitted'] = [];
     for (const event of Object.values(autkPlot.PlotEvent)) {
-        plot.events.on(event, (data: PlotEventData) => emitted.push({
+        plot.instance.events.on(event, (data: PlotEventData) => emitted.push({
             event,
             selection: [...data.selection].sort((a, b) => a - b),
             // Record the coverage of the ungrouped native cases as compact numeric tuples.
@@ -729,7 +729,7 @@ function replay(testCase: Case): Snapshot[] {
                 label: axis.querySelector('.axis-label')?.textContent ?? null,
             })),
             title: div.querySelector('.plot-title')?.textContent ?? null,
-            selection: [...plot.selection].sort((a, b) => a - b),
+            selection: [...plot.instance.selection].sort((a, b) => a - b),
             emitted,
             path: div.querySelector('.autk-provenance')?.textContent ?? null,
             ...(testCase.series ? { series: Array.from(div.querySelectorAll('.autkPartialLine, .autkPartialArea, .autkPartialSeries')).map(seriesOf).sort((a, b) => a.commands.localeCompare(b.commands) || a.numbers.length - b.numbers.length) } : {}),
@@ -744,7 +744,7 @@ function replay(testCase: Case): Snapshot[] {
         else if (step.kind === 'click-clear') div.querySelector('.autkClear')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         else if (step.kind === 'brush') brush(plot, div, step);
         else if (step.kind === 'click-element') div.querySelectorAll(step.selector)[step.index]!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-        else plot.setSelection(step.ids === 'half' ? half(collection) : step.ids, step.shares ? halfShares(collection) : undefined);
+        else plot.instance.setSelection(step.ids === 'half' ? half(collection) : step.ids, step.shares ? halfShares(collection) : undefined);
         snapshots.push(snapshot(JSON.stringify(step)));
     }
     div.remove();

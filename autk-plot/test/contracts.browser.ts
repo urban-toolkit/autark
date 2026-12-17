@@ -170,12 +170,12 @@ describe('selection and drawing', () => {
             const div = document.createElement('div');
             const plot = new autkPlot.AutkPlot(div, { width: 480, height: 320, collection: regions(), events: [autkPlot.PlotEvent.CLICK], ...config } as UnifiedPlotConfig);
             const emitted: number[][] = [];
-            plot.events.on(autkPlot.PlotEvent.CLICK, data => emitted.push([...data.selection].sort((a, b) => a - b)));
+            plot.instance.events.on(autkPlot.PlotEvent.CLICK, data => emitted.push([...data.selection].sort((a, b) => a - b)));
             // The map selects one region; a click on a mark that does not hold it adds the mark's regions.
             const marks = Array.from(div.querySelectorAll('.autkMark'));
             const idsOf = (mark: Element) => (mark as unknown as { __data__: AutkDatum }).__data__.autkIds ?? [];
             const other = marks.find(mark => !idsOf(mark).includes(0))!;
-            plot.setSelection([0]);
+            plot.instance.setSelection([0]);
             other.dispatchEvent(new MouseEvent('click', { bubbles: true }));
             const reached = marks.filter(mark => idsOf(mark).includes(0)).flatMap(idsOf);
             expect(emitted[emitted.length - 1], config.type).toEqual([...new Set([...reached, ...idsOf(other)])].sort((a, b) => a - b));

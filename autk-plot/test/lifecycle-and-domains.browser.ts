@@ -30,8 +30,8 @@ it('rolls back updateCollection() on invalid data and preserves old marks, selec
         attributes: { axis: ['x', 'y'] },
         events: [PlotEvent.SELECT],
     });
-    plot.setSelection([0]);
-    expect(plot.selection).toEqual([0]);
+    plot.instance.setSelection([0]);
+    expect(plot.instance.selection).toEqual([0]);
     expect(div.querySelectorAll('circle.autkMark')).toHaveLength(3);
 
     const invalid: FeatureCollection = {
@@ -39,7 +39,7 @@ it('rolls back updateCollection() on invalid data and preserves old marks, selec
         features: [{ type: 'Feature', geometry: null, properties: { y: 99 } }],
     };
     expect(() => plot.updateCollection(invalid)).toThrow(/x/);
-    expect(plot.selection).toEqual([0]);
+    expect(plot.instance.selection).toEqual([0]);
     expect(div.querySelectorAll('circle.autkMark')).toHaveLength(3);
 
     // Subsequent draw() continues to work cleanly.
@@ -56,7 +56,7 @@ it('clears stale hover state across valid updateCollection() calls (R7)', () => 
         attributes: { axis: ['x', 'y'] },
         events: [PlotEvent.HOVER],
     });
-    plot.setHover([0]);
+    plot.instance.setHover([0]);
     const hoveredFill = div.querySelector<SVGElement>('circle.autkMark')!.style.fill;
     expect(hoveredFill).toBe('rgb(244, 162, 97)');
 

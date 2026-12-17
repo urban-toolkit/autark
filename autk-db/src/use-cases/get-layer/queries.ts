@@ -1,6 +1,6 @@
 import { Table } from '../../interfaces';
 import type { LayerType } from '@urban-toolkit/autk-core';
-import { OSM_ELEMENT_METADATA_COLUMN } from '../../consts';
+import { AUTK_ID_COLUMN, OSM_ELEMENT_METADATA_COLUMN } from '../../consts';
 import { quoteSqlIdentifier } from '../../utils';
 
 /**
@@ -43,6 +43,7 @@ export const GET_LAYER_AS_GEOJSON_QUERY = (layerTable: Table & { type: LayerType
       SELECT json_object(
         'type', 'Feature',
         ${featureId}
+        ${layerTable.columns.some(c => c.name === AUTK_ID_COLUMN) ? "'autkId', " + AUTK_ID_COLUMN + "," : ""}
         'geometry', CAST(ST_AsGeoJSON(geometry) AS JSON),
         'properties', ${propertiesExpression}
       ) AS feature
@@ -80,7 +81,7 @@ function buildPropertiesExpression(layerTable: Table & { type: LayerType }): str
   if (layerTable.columns.some(column => column.name === 'properties')) {
     return `COALESCE(CAST(properties AS JSON), '{}'::JSON)`;
   }
-  const propertyColumns = layerTable.columns.filter(column => column.type !== 'GEOMETRY' && column.name !== 'geojson_id' && column.name !== OSM_ELEMENT_METADATA_COLUMN);
+  const propertyColumns = layerTable.columns.filter(column => column.type !== 'GEOMETRY' && column.name !== 'geojson_id' && column.name !== AUTK_ID_COLUMN && column.name !== OSM_ELEMENT_METADATA_COLUMN);
   if (propertyColumns.length === 0) return `'{}'::JSON`;
   return `json_object(${propertyColumns
     .map(column => `'${column.name.replace(/'/g, "''")}', ${quoteSqlIdentifier(column.name)}`)

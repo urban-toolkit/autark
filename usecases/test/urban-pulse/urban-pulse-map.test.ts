@@ -7,6 +7,7 @@ const fake = vi.hoisted(() => ({
     init: vi.fn(), loadCollection: vi.fn(), loadTiles: vi.fn(), getTileStats: vi.fn(),
     updateRenderInfo: vi.fn(), createNamedSelection: vi.fn(), events: { on: vi.fn() },
     fitBounds: vi.fn(), draw: vi.fn(), updateColorMap: vi.fn(), updateRaster: vi.fn(),
+    getFeatureIndex: () => ({ idsAt: (positions: number[]) => positions.map(position => position + 40) }),
     setLayerOrder: vi.fn(), destroy: vi.fn(), setSkipped: vi.fn(), setSelection: vi.fn(),
 }));
 const constructor = vi.hoisted(() => vi.fn());
@@ -51,9 +52,9 @@ describe('Urban Pulse map styling and layer order', () => {
         })) };
         await view.init(manifest.datasets[0], pulses, manifest.heatmap);
         view.setVisiblePulses([1]);
-        expect(fake.setSkipped).toHaveBeenLastCalledWith('pulses', [0, 2]);
+        expect(fake.setSkipped).toHaveBeenLastCalledWith('pulses', [40, 42]);
         view.setVisiblePulses([]);
-        expect(fake.setSkipped).toHaveBeenLastCalledWith('pulses', [0, 1, 2]);
+        expect(fake.setSkipped).toHaveBeenLastCalledWith('pulses', [40, 41, 42]);
         view.setVisiblePulses(null);
         expect(fake.setSkipped).toHaveBeenLastCalledWith('pulses', []);
         expect(fake.setSelection).not.toHaveBeenCalled();

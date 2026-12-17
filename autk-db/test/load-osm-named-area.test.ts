@@ -154,6 +154,13 @@ describe('named OSM boundaries are scoped by the region, not its bbox', () => {
       snapshots.push([(await client.getLayer('table_osm_surface')).features, (await client.getLayer('table_osm_roads')).features]);
       expect(await client.getBoundingBoxFromLayer('table_osm_surface')).toEqual({ minLon: 1, minLat: 1, maxLon: 2, maxLat: 2 });
     }
-    expect(snapshots[0]).toEqual(snapshots[1]);
+    expect(snapshots[0].map(features => features.map(withoutSessionId)))
+      .toEqual(snapshots[1].map(features => features.map(withoutSessionId)));
   });
 });
+
+function withoutSessionId<T extends object>(feature: T & { autkId?: number }) {
+  const data = { ...feature };
+  delete data.autkId;
+  return data;
+}

@@ -49,7 +49,9 @@ export class ShadowsMap {
 
     public onBuildingSelection(onSelection: (id: number | null) => void): void {
         this.map.events.on(MapEvent.CLICK, ({ selection, layerId }) => {
-            if (layerId === BUILDINGS_LAYER) onSelection(selection[0] ?? null);
+            if (layerId !== BUILDINGS_LAYER) return;
+            const [position] = this.map.getFeatureIndex(layerId).positionsOf(selection);
+            onSelection(position ?? null);
         });
     }
 
@@ -143,7 +145,7 @@ export class ShadowsMap {
             return;
         }
         const index = buildings.features.findIndex((f) => String(f.properties?.building_id ?? f.id) === sourceId);
-        this.map.setSelection(BUILDINGS_LAYER, index >= 0 ? [index] : []);
+        this.map.setSelection(BUILDINGS_LAYER, this.map.getFeatureIndex(BUILDINGS_LAYER).idsAt(index >= 0 ? [index] : []));
         this.map.draw();
     }
 
@@ -200,12 +202,12 @@ export class ShadowsMap {
     }
 
     public highlightRoads(ids: number[]): void {
-        this.map.setSelection(ROADS_LAYER, ids);
+        this.map.setSelection(ROADS_LAYER, this.map.getFeatureIndex(ROADS_LAYER).idsAt(ids));
         this.map.draw();
     }
 
     public highlightBuilding(id: number | null): void {
-        this.map.setSelection(BUILDINGS_LAYER, id === null ? [] : [id]);
+        this.map.setSelection(BUILDINGS_LAYER, this.map.getFeatureIndex(BUILDINGS_LAYER).idsAt(id === null ? [] : [id]));
         this.map.draw();
     }
 

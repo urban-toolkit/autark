@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 /**
  * @fileoverview Waffle chart of the features of each group, one square each.
  *
@@ -26,7 +27,7 @@ const COLUMNS = 10;
 const GAP = 0.15;
 
 /** One square: a feature inside the block of its group. */
-type Square = { row: AutkDatum; feature: number; column: number; line: number };
+type Square = { row: AutkDatum; feature: AutkId; column: number; line: number };
 
 /** Squares of a counting `category-value` transform (such as `binning-1d`), one per feature of each group. */
 export const waffle: PlotDefinition = {

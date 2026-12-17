@@ -32,9 +32,9 @@ it('keeps Urbane sticky names opaque when unselected and retains selection color
     scroller.scrollLeft = 90;
     expect(cell.getBoundingClientRect().left).toBeCloseTo(initialLeft);
     expect(getComputedStyle(cell).backgroundColor).toBe('rgb(255, 255, 255)');
-    plot.setSelection([0]);
+    plot.instance.setSelection([0]);
     expect(getComputedStyle(cell).backgroundColor).toBe(getComputedStyle(row).backgroundColor);
     expect(getComputedStyle(cell).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
-    plot.setSelection([]);
+    plot.instance.setSelection([]);
     expect(getComputedStyle(cell).backgroundColor).toBe('rgb(255, 255, 255)');
 });

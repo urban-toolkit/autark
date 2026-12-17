@@ -51,7 +51,7 @@ function expectInverseMatchesAutkIds(plot: autkPlot.AutkPlot, rows: Array<{ autk
 /** Selects every feature of a row but one, so the row is split. */
 function splitRow(plot: autkPlot.AutkPlot, row: { autkIds: number[] }) {
     const chosen = row.autkIds.slice(0, row.autkIds.length - 1);
-    plot.setSelection(chosen);
+    plot.instance.setSelection(chosen);
     return chosen;
 }
 
@@ -216,7 +216,7 @@ describe('treemap and sunburst (hierarchy)', () => {
     test('clicking a parent ring selects all its features, fully covered within their level', () => {
         const { plot, marks } = mount(tree('sunburst'));
         const emitted: PlotEventData[] = [];
-        plot.events.on(autkPlot.PlotEvent.CLICK, data => emitted.push(data));
+        plot.instance.events.on(autkPlot.PlotEvent.CLICK, data => emitted.push(data));
         const parent = marks().find(m => datumOf<HierarchyNodeRow>(m).level === 0)!;
         parent.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         expect(sortNumbers(emitted[0].selection)).toEqual(sortNumbers(datumOf<HierarchyNodeRow>(parent).autkIds));
@@ -271,7 +271,7 @@ describe('radar (fold: unfold by measure, then partition)', () => {
     test('a feature is fully covered within a measure when its cell is clicked', () => {
         const { plot, marks } = mount(radar());
         const emitted: PlotEventData[] = [];
-        plot.events.on(autkPlot.PlotEvent.CLICK, data => emitted.push(data));
+        plot.instance.events.on(autkPlot.PlotEvent.CLICK, data => emitted.push(data));
         marks()[0].dispatchEvent(new MouseEvent('click', { bubbles: true }));
         expect(Object.values(emitted[0].shares!).every(s => s?.feature && s.feature.selectedUnits === s.feature.totalUnits)).toBe(true);
     });
@@ -321,7 +321,7 @@ describe('ECDF and Pareto (cumulative: partition, then prefix)', () => {
         const [p0, p1] = [marks()[0], marks()[marks().length - 1]].map(m => [datumOf<CumulativeRow>(m).share, centerOf(effectiveBox(m)!)[1]]);
         const mapShare = (s: number) => p0[1] + (s - p0[0]) * (p1[1] - p0[1]) / (p1[0] - p0[0]);
         const chosen = [0, 5, 9];
-        plot.setSelection(chosen);
+        plot.instance.setSelection(chosen);
         const areas = props().map(p => p.shape_area as number);
         for (const point of points) {
             const selectedUpTo = chosen.filter(i => areas[i] <= point.upper!).length;

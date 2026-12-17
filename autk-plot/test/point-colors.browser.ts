@@ -86,7 +86,7 @@ describe('Plot style options', () => {
         const radii = () => Array.from(div.querySelectorAll('circle.autkMark'), mark => mark.getAttribute('r'));
         expect(radii()).toEqual(['2.5', '2.5', '2.5']);
         expect(fills(div)).toEqual(['#001122', '#001122', hex('tomato')]);
-        plot.setSelection([1]);
+        plot.instance.setSelection([1]);
         plot.draw();
         expect(radii()).toEqual(['2.5', '2.5', '2.5']);
         expect(fills(div)).toEqual(['#001122', hex(PlotStyle.provenance), hex('tomato')]);
@@ -142,8 +142,8 @@ describe('Plot style options', () => {
             type: 'scatterplot', collection, attributes: { axis: ['x', 'y'], color: 'v' },
             style: { radius: 0 },
         });
-        plot.setSelection([1]);
-        expect(plot.selection).toEqual([1]);
+        plot.instance.setSelection([1]);
+        expect(plot.instance.selection).toEqual([1]);
         expect(selectedHost.querySelector('circle.autkMark')?.getAttribute('r')).toBe('0');
 
         // A negative or nonfinite radius is not a size, so it keeps the default.
@@ -167,11 +167,11 @@ describe('A selection through a redraw', () => {
     it('keeps the selected point of a scatterplot highlighted', () => {
         const div = host();
         const plot = new AutkPlot(div, { type: 'scatterplot', collection, attributes: { axis: ['x', 'y'] } });
-        plot.setSelection([1]);
+        plot.instance.setSelection([1]);
         expect(fills(div)).toEqual(selected);
 
         plot.draw();
-        expect(plot.selection).toEqual([1]);
+        expect(plot.instance.selection).toEqual([1]);
         expect(fills(div)).toEqual(selected);
     });
 
@@ -186,11 +186,11 @@ describe('A selection through a redraw', () => {
             transform: { preset: 'reduce-series' },
         });
         const part = () => Array.from(div.querySelectorAll<SVGElement>('circle.autkPartial'), (copy) => [copy.getAttribute('data-autk-units'), hex(copy.style.getPropertyValue('fill'))]);
-        plot.setSelection([1]);
+        plot.instance.setSelection([1]);
         expect(part()).toEqual([['1/1', hex(PlotStyle.provenance)]]);
 
         plot.draw();
-        expect(plot.selection).toEqual([1]);
+        expect(plot.instance.selection).toEqual([1]);
         expect(part()).toEqual([['1/1', hex(PlotStyle.provenance)]]);
     });
 });

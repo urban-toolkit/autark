@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 /**
  * The Autark map of the regions, linked to the plots by feature indices.
  *
@@ -70,12 +71,12 @@ export class ProvenanceMap {
     }
 
     /** Calls `listener` with the regions picked on the map. */
-    public onSelection(listener: (selection: number[]) => void): void {
+    public onSelection(listener: (selection: AutkId[]) => void): void {
         this.map.events.on(MapEvent.CLICK, ({ selection }) => listener(selection));
     }
 
     /** Highlights whole regions. */
-    public highlight(selection: number[]): void {
+    public highlight(selection: AutkId[]): void {
         this.map.setSelection(MAP_LAYER, selection);
     }
 

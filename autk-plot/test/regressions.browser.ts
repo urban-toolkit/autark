@@ -24,7 +24,7 @@ function mount(config: UnifiedPlotConfig) {
     const div = document.createElement('div');
     const plot = new autkPlot.AutkPlot(div, config);
     const emitted: PlotEventData[] = [];
-    plot.events.on(autkPlot.PlotEvent.CLICK, data => emitted.push(data));
+    plot.instance.events.on(autkPlot.PlotEvent.CLICK, data => emitted.push(data));
     const click = (node: Element | undefined) => node!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     return { div, plot, emitted, click };
 }
@@ -46,7 +46,7 @@ describe('regressions', () => {
             });
             click(mark('0.30-0.40'));
             expect(emitted.at(-1)?.selection).toEqual([2]);
-            plot.setSelection([]);
+            plot.instance.setSelection([]);
             click(mark('unknown'));
             expect(emitted.at(-1)?.selection).toEqual([4, 5]);
             plot.destroy();
@@ -63,7 +63,7 @@ describe('regressions', () => {
             height,
             margins,
         });
-        plot.setSelection([0]);
+        plot.instance.setSelection(plot.getFeatureIndex().idsAt([0]));
         const inner = height - margins.top - margins.bottom;
         for (const node of div.querySelectorAll('.autkMark, .autkPartial')) {
             expect(num(node, 'cy')).toBeGreaterThanOrEqual(0);
@@ -82,7 +82,7 @@ describe('regressions', () => {
             height,
             margins,
         });
-        plot.setSelection([1]);
+        plot.instance.setSelection(plot.getFeatureIndex().idsAt([1]));
         const part = effectiveBox(div.querySelector('.autkPartial'))!;
         expect(part.y).toBeGreaterThanOrEqual(0);
         expect(part.y + part.height).toBeLessThanOrEqual(height - margins.top - margins.bottom + 1e-6);
@@ -118,8 +118,8 @@ describe('regressions', () => {
             topK: { k: 1, others: '' },
         });
         expect(plot.instance['_selectionProjection']).toBe('aggregated');
-        plot.setSelection([1]);
-        expect(plot.provenance.contribution('top:others', new Set([1]))).toMatchObject({ selectedUnits: 1, totalUnits: 2 });
+        plot.instance.setSelection(plot.getFeatureIndex().idsAt([1]));
+        expect(plot.provenance.contribution('top:others', new Set(plot.selection))).toMatchObject({ selectedUnits: 1, totalUnits: 2 });
     });
 
     test('7 · filtering out every feature keeps a finite y axis', () => {
@@ -152,7 +152,7 @@ describe('regressions', () => {
             transform: { preset: 'binning-1d' },
         });
         const first = plot.provenance.cardinalities;
-        plot.setSelection([0]);
+        plot.instance.setSelection(plot.getFeatureIndex().idsAt([0]));
         expect(plot.provenance.cardinalities).toBe(first);
         plot.draw();
         expect(plot.provenance.cardinalities).not.toBe(first);

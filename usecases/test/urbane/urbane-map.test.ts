@@ -3,6 +3,7 @@ import type { FeatureCollection } from 'geojson';
 import type { AutkDb } from '@urban-toolkit/autk-db';
 
 const map = vi.hoisted(() => ({ init: vi.fn(), loadCollection: vi.fn(), updateRenderInfo: vi.fn(), updateColorMap: vi.fn(),
+    getFeatureIndex: () => ({ idsAt: (positions: number[]) => positions.map(position => position + 40) }),
     updateThematic: vi.fn(), removeLayer: vi.fn(), draw: vi.fn(), fitBounds: vi.fn(), setSelection: vi.fn(), loadTiles: vi.fn(), getTileStats: vi.fn() }));
 vi.mock('@urban-toolkit/autk-map', () => ({ AutkMap: class { constructor() { return map; } }, MapEvent: { CLICK: 'click' }, TILE_SOURCES: { osmLight: 'light' } }));
 
@@ -132,14 +133,21 @@ describe('Urbane map modes', () => {
         const view = new UrbaneMap(canvas);
         view.beginImpact(collection);
         view.highlightImpact(0);
-        expect(map.setSelection).toHaveBeenLastCalledWith(IMPACT_CONTEXT, [0]);
+        expect(map.setSelection).toHaveBeenLastCalledWith(IMPACT_CONTEXT, [40]);
         view.highlightSkyImpact(1);
-        expect(map.setSelection).toHaveBeenLastCalledWith(IMPACT_ROADS, [1]);
+        expect(map.setSelection).toHaveBeenLastCalledWith(IMPACT_ROADS, [41]);
+        const site = { type: 'Feature' as const, properties: {}, geometry: { type: 'Point' as const, coordinates: [0, 0] } };
+        view.showImpact(site, null, undefined, 'existing', []);
         view.highlightImpactSite();
-        expect(map.setSelection).toHaveBeenLastCalledWith('impact_site', [0]);
+        expect(map.setSelection).toHaveBeenLastCalledWith('impact_site', [40]);
         expect(map.setSelection).toHaveBeenCalledWith(IMPACT_CONTEXT, []);
         expect(map.fitBounds).not.toHaveBeenCalled();
-        expect(map.draw).toHaveBeenCalledTimes(3);
+        expect(map.draw).toHaveBeenCalledTimes(4);
+
+        view.showImpact(site, null, undefined, 'proposed', []);
+        map.setSelection.mockClear();
+        view.highlightImpactSite();
+        expect(map.setSelection.mock.calls).toEqual([[IMPACT_CONTEXT, []]]);
     });
 
     it('uses a separate picking layer for impact context and restores building exploration on revert', () => {

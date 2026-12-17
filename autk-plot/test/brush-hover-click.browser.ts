@@ -27,8 +27,8 @@ describe('A brush overlay over the marks', () => {
         document.body.appendChild(div);
         const plot = new AutkPlot(div, config);
         const events: Array<{ type: string; data: PlotEventData }> = [];
-        plot.events.on(PlotEvent.HOVER, data => events.push({ type: 'hover', data }));
-        plot.events.on(PlotEvent.CLICK, data => events.push({ type: 'click', data }));
+        plot.instance.events.on(PlotEvent.HOVER, data => events.push({ type: 'hover', data }));
+        plot.instance.events.on(PlotEvent.CLICK, data => events.push({ type: 'click', data }));
 
         const mark = div.querySelector<SVGElement>('circle.autkMark')!;
         const box = mark.getBoundingClientRect();
@@ -45,7 +45,7 @@ describe('A brush overlay over the marks', () => {
         overlay.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y }));
         overlay.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
         expect(events.at(-1)?.type).toBe('click');
-        expect(plot.selection).toEqual([0]);
+        expect(plot.instance.selection).toEqual([0]);
 
         div.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }));
         expect(hex(mark.style.fill)).not.toBe(hex(PlotStyle.hover));

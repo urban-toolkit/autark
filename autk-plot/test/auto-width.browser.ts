@@ -115,16 +115,16 @@ describe("width: 'auto'", () => {
         const rows = plot.instance['_data'] as unknown as Array<{ autkIds: number[] }>;
         const row = rows.find(r => r.autkIds.length >= 2)!;
         const chosen = row.autkIds.slice(0, row.autkIds.length - 1);
-        plot.setSelection(chosen);
+        plot.instance.setSelection(chosen);
         const parts = div.querySelectorAll('.autkPartial').length;
         expect(parts).toBeGreaterThan(0);
 
         const emitted = vi.fn();
-        plot.events.on(autkPlot.PlotEvent.CLICK, emitted);
+        plot.instance.events.on(autkPlot.PlotEvent.CLICK, emitted);
         resize(div, 720);
 
         expect(svgWidth()).toBe('720px');
-        expect(plot.selection.sort((a, b) => a - b)).toEqual([...chosen].sort((a, b) => a - b));
+        expect(plot.instance.selection.sort((a, b) => a - b)).toEqual([...chosen].sort((a, b) => a - b));
         expect(div.querySelectorAll('.autkPartial')).toHaveLength(parts);
         expect(div.querySelectorAll('svg.autk-plot')).toHaveLength(1);
         expect(emitted).not.toHaveBeenCalled();
@@ -134,14 +134,14 @@ describe("width: 'auto'", () => {
     test('keeps a local click selection and clears stale brush rectangles', () => {
         const { div, plot } = mount(bars(), 480);
         div.querySelector('.autkMark')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-        const selected = plot.selection;
+        const selected = plot.instance.selection;
         expect(selected.length).toBeGreaterThan(0);
         const brushes = plot.instance['_activeBrushes'] as Map<string, number[]>;
         brushes.set('0', [0, 0, 10, 10]);
 
         resize(div, 640);
 
-        expect(plot.selection).toEqual(selected);
+        expect(plot.instance.selection).toEqual(selected);
         expect(brushes.size).toBe(0);
         const marked = plot.instance['_selectedMarkDatums'] as Set<object>;
         const data = plot.instance['_data'] as unknown as object[];
@@ -158,12 +158,12 @@ describe("width: 'auto'", () => {
             const node = div.querySelector<SVGGElement>('.autkBrush')!;
             const behavior = (plot.instance['_brushBehaviors'] as Map<string, d3.BrushBehavior<unknown>>).get('0')!;
             behavior.move(d3.select(node), event === autkPlot.PlotEvent.BRUSH ? [[30, 30], [100, 100]] : [30, 100]);
-            const selected = plot.selection;
+            const selected = plot.instance.selection;
             const before = [...(plot.instance['_activeBrushes'] as Map<string, number[]>).get('0')!];
             const margins = plot.instance['_margins'] as { left: number; right: number };
             const previousAreaWidth = 480 - margins.left - margins.right;
             const emitted = vi.fn();
-            plot.events.on(event, emitted);
+            plot.instance.events.on(event, emitted);
             resize(div, 0); // hidden tab: keep the brush until it has layout again
             resize(div, 640);
             const after = (plot.instance['_activeBrushes'] as Map<string, number[]>).get('0')!;
@@ -172,7 +172,7 @@ describe("width: 'auto'", () => {
             expect(after[0]).toBeCloseTo(before[0] * scale);
             expect(after[2]).toBeCloseTo(before[2] * scale);
             expect(div.querySelector<SVGRectElement>('.autkBrush .selection')?.style.display).not.toBe('none');
-            expect(plot.selection).toEqual(selected);
+            expect(plot.instance.selection).toEqual(selected);
             expect(emitted).not.toHaveBeenCalled();
             plot.destroy();
         });

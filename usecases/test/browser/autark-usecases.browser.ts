@@ -48,7 +48,7 @@ describe('Niteroi', () => {
             width: 600, height: 380, events: [autkPlot.PlotEvent.BRUSH],
         } as UnifiedPlotConfig);
 
-        plot.setSelection([0, 2]);
+        plot.instance.setSelection([0, 2]);
 
         const fills = Array.from(div.querySelectorAll<SVGElement>('.autkMark')).map(mark => mark.style.fill);
         const selected = fills.filter(fill => fill === 'rgb(26, 122, 46)' || fill === '#1a7a2e');

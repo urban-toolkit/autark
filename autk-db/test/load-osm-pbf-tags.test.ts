@@ -69,7 +69,8 @@ describe('PBF tag-set acquisition', () => {
     const expected = await db.getLayer(`table_osm_schools_${type}`, { osmElements: true });
     const timings = await load('pbf', [set]);
     const actual = await db.getLayer(`table_osm_schools_${type}`, { osmElements: true });
-    expect(actual).toEqual(expected);
+    expect({ ...actual, features: actual.features.map(withoutSessionId) })
+      .toEqual({ ...expected, features: expected.features.map(withoutSessionId) });
     expect(actual.features.length).toBeGreaterThan(0);
     expect(timings.layers.some(layer => layer.tagSet === 'schools' && layer.layerType === type)).toBe(true);
     expect(db.getTablesMetadata().map(table => table.name)).not.toContain('table_osm');
@@ -165,3 +166,9 @@ describe('PBF tag-set acquisition', () => {
     expect((await db.getLayer('table_osm_schools_points', { osmElements: true })).features.map(feature => feature.id)).toEqual(['node/110']);
   });
 });
+
+function withoutSessionId<T extends object>(feature: T & { autkId?: number }) {
+  const data = { ...feature };
+  delete data.autkId;
+  return data;
+}

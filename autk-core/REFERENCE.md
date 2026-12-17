@@ -60,7 +60,7 @@ flow that is already there does nothing and returns `false`; `removePlace` and `
 
 The selection is independent of any map or database. `autk-db` turns one into a SQL condition on a table
 (`selectionSql`), and `autk-map`'s `RegionDrawer` reports drawn regions and arrows to add to one. It is not
-`SelectionData`, the feature indices that map and plot events carry.
+`SelectionData`, the selection payload shared by map and plot. Public vector interactions use the session IDs stored in `feature.autkId`. Use `FeatureIndex` to convert between those IDs and source positions.
 
 ## Notes
 

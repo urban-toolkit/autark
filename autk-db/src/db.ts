@@ -878,9 +878,10 @@ export class AutkDb {
             return await this.getRaster(layerTableName);
         }
 
-        const featureCollection = await this.getLayerUseCase.exec(layerTable, this.currentWorkspace, options);
-
+        const workspace = this.currentWorkspace;
         const workspaceData = this.getCurrentWorkspaceData();
+        await this.getLayerUseCase.ensureTableIds(layerTable, workspace);
+        const featureCollection = await this.getLayerUseCase.exec(layerTable, workspace, options);
         if (workspaceData.workspaceBoundingBox) {
             featureCollection.bbox = [
                 workspaceData.workspaceBoundingBox.minLon,
@@ -1053,8 +1054,11 @@ export class AutkDb {
         if (!this.db || !this.conn || !this.spatialJoinUseCase)
             throw new Error('Database not initialized. Please call init() first.');
 
+        const workspace = this.currentWorkspace;
         const workspaceData = this.getCurrentWorkspaceData();
-        const table = await this.spatialJoinUseCase.exec(params, workspaceData.tables, this.currentWorkspace, workspaceData);
+        const root = workspaceData.tables.find(item => item.name === params.tableRootName);
+        if (root) await this.getLayerUseCase?.ensureTableIds(root, workspace);
+        const table = await this.spatialJoinUseCase.exec(params, workspaceData.tables, workspace, workspaceData);
         workspaceData.tables = workspaceData.tables.map((t) => (t.name === table.name ? table : t));
 
         return table;

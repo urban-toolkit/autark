@@ -134,13 +134,13 @@ export class UrbanPulsePlots {
                 events: [PlotEvent.BRUSH, PlotEvent.HOVER],
             });
 
-            plot.setSelection(lookup.idsToIndices(selectedIds));
+            plot.setSelection(plot.getFeatureIndex().idsAt(lookup.idsToIndices(selectedIds)));
 
             plot.events.on(PlotEvent.BRUSH, ({ selection, extent, phase }) => {
                 const currentLookup = this.rankLookups.get(resolution);
                 if (!currentLookup) return;
                 this.callbacks.onRankSelection(
-                    currentLookup.indicesToIds(selection),
+                    currentLookup.indicesToIds(plot.getFeatureIndex().positionsOf(selection)),
                     resolution,
                     extent !== null,
                     phase === 'end' ? extent : undefined,
@@ -150,7 +150,7 @@ export class UrbanPulsePlots {
                 if (this.suppressingHover) return;
                 const currentLookup = this.rankLookups.get(resolution);
                 if (!currentLookup) return;
-                const ids = currentLookup.indicesToIds(selection);
+                const ids = currentLookup.indicesToIds(plot.getFeatureIndex().positionsOf(selection));
                 this.callbacks.onHover(ids[0], rankSource(resolution));
             });
 
@@ -166,7 +166,7 @@ export class UrbanPulsePlots {
         const lookup = this.rankLookups.get(resolution);
         if (!plot || !lookup) return [];
         plot.setBrushExtent(extent ? { pixels: extent } : null);
-        return lookup.indicesToIds(plot.selection);
+        return lookup.indicesToIds(plot.getFeatureIndex().positionsOf(plot.selection));
     }
 
     public renderBeatPlot(
@@ -217,7 +217,7 @@ export class UrbanPulsePlots {
         });
 
         this.beatPlot.events.on(PlotEvent.CLICK, ({ selection }) => {
-            const firstIdx = selection[0];
+            const firstIdx = this.beatPlot?.getFeatureIndex().positionsOf(selection)[0];
             if (firstIdx === undefined) return;
             const meta = this.beatRowsMeta[firstIdx];
             if (meta) {
@@ -318,21 +318,21 @@ export class UrbanPulsePlots {
             events: [PlotEvent.CLICK, PlotEvent.BRUSH, PlotEvent.HOVER],
         });
 
-        this.similarityPlot.setSelection(this.similarityLookup.idsToIndices(selectedIds));
+        this.similarityPlot.setSelection(this.similarityPlot.getFeatureIndex().idsAt(this.similarityLookup.idsToIndices(selectedIds)));
 
         this.similarityPlot.events.on(PlotEvent.CLICK, ({ selection }) => {
-            this.callbacks.onSimilaritySelection(this.similarityLookup.indicesToIds(selection), selection.length > 0, null);
+            this.callbacks.onSimilaritySelection(this.similarityLookup.indicesToIds(this.similarityPlot!.getFeatureIndex().positionsOf(selection)), selection.length > 0, null);
         });
         this.similarityPlot.events.on(PlotEvent.BRUSH, ({ selection, extent, phase }) => {
             this.callbacks.onSimilaritySelection(
-                this.similarityLookup.indicesToIds(selection),
+                this.similarityLookup.indicesToIds(this.similarityPlot!.getFeatureIndex().positionsOf(selection)),
                 extent !== null,
                 phase === 'end' ? extent : undefined,
             );
         });
         this.similarityPlot.events.on(PlotEvent.HOVER, ({ selection }) => {
             if (this.suppressingHover) return;
-            const ids = this.similarityLookup.indicesToIds(selection);
+            const ids = this.similarityLookup.indicesToIds(this.similarityPlot!.getFeatureIndex().positionsOf(selection));
             this.callbacks.onHover(ids[0], 'similarity');
         });
     }
@@ -342,16 +342,21 @@ export class UrbanPulsePlots {
     ): string[] {
         if (!this.similarityPlot) return [];
         this.similarityPlot.setBrushExtent(extent ? { pixels: extent } : null);
-        return this.similarityLookup.indicesToIds(this.similarityPlot.selection);
+        return this.similarityLookup.indicesToIds(this.similarityPlot.getFeatureIndex().positionsOf(this.similarityPlot.selection));
     }
 
     public restoreRankBrush(resolution: PulseResolution, box: readonly number[], ids: ReadonlySet<string>): void {
         const lookup = this.rankLookups.get(resolution);
-        if (lookup) this.rankPlots.get(resolution)?.setBrushExtent(normalizedBrush(box), { selection: lookup.idsToIndices(ids) });
+        const plot = this.rankPlots.get(resolution);
+        if (plot && lookup) {
+            plot.setBrushExtent(normalizedBrush(box), { selection: plot.getFeatureIndex().idsAt(lookup.idsToIndices(ids)) });
+        }
     }
 
     public restoreSimilarityBrush(box: readonly number[], ids: ReadonlySet<string>): void {
-        this.similarityPlot?.setBrushExtent(normalizedBrush(box), { selection: this.similarityLookup.idsToIndices(ids) });
+        this.similarityPlot?.setBrushExtent(normalizedBrush(box), {
+            selection: this.similarityPlot.getFeatureIndex().idsAt(this.similarityLookup.idsToIndices(ids)),
+        });
     }
 
     public setOverviewSelection(selectedIds: ReadonlySet<string>, source?: InteractionSource, clearBrushes = false): void {
@@ -360,7 +365,7 @@ export class UrbanPulsePlots {
             const plot = this.rankPlots.get(resolution);
             const lookup = this.rankLookups.get(resolution);
             if (plot && lookup) {
-                const selection = lookup.idsToIndices(selectedIds);
+                const selection = plot.getFeatureIndex().idsAt(lookup.idsToIndices(selectedIds));
                 const current = new Set(plot.selection);
                 if (clearBrushes || current.size !== selection.length || selection.some(index => !current.has(index))) {
                     plot.setSelection(selection);
@@ -371,7 +376,7 @@ export class UrbanPulsePlots {
 
     public setSelection(selectedIds: ReadonlySet<string>, source?: InteractionSource): void {
         if (source !== 'similarity') {
-            this.similarityPlot?.setSelection(this.similarityLookup.idsToIndices(selectedIds));
+            this.similarityPlot?.setSelection(this.similarityPlot.getFeatureIndex().idsAt(this.similarityLookup.idsToIndices(selectedIds)));
         }
     }
 
@@ -384,11 +389,11 @@ export class UrbanPulsePlots {
                 const plot = this.rankPlots.get(resolution);
                 const lookup = this.rankLookups.get(resolution);
                 if (plot && lookup) {
-                    plot.setHover(lookup.idsToIndices(ids));
+                    plot.setHover(plot.getFeatureIndex().idsAt(lookup.idsToIndices(ids)));
                 }
             }
             if (source !== 'similarity') {
-                this.similarityPlot?.setHover(this.similarityLookup.idsToIndices(ids));
+                this.similarityPlot?.setHover(this.similarityPlot.getFeatureIndex().idsAt(this.similarityLookup.idsToIndices(ids)));
             }
             if (source !== 'beat') {
                 this.hoveredBeatPulseId = pulseId;

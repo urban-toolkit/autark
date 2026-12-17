@@ -423,7 +423,7 @@
       picked = selection;
       map.setSelection(layerId, selection);
       info.textContent = selection.length
-        ? "Picked: " + selection.map(i => collection.features[i].properties.ntaname).join(", ")
+        ? "Picked: " + map.getFeatureIndex(layerId).positionsOf(selection).map(i => collection.features[i].properties.ntaname).join(", ")
         : "Nothing picked.";
     });
     const hidden = new Set();

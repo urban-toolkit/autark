@@ -91,7 +91,9 @@ async function main(): Promise<() => void> {
     timeline.events.on(PlotEvent.CLICK, ({ selection, shares }) => {
         const selected = new Map<string, Set<number>>();
         for (const id of selection) {
-            const { hour } = points.features[id].properties;
+            const position = timeline.getFeatureIndex().indexOf(id);
+            if (position === undefined) continue;
+            const { hour } = points.features[position].properties;
             for (const { id: airport } of shares?.[id]?.series ?? []) {
                 const set = selected.get(airport) ?? new Set<number>();
                 set.add(hours.indexOf(hour));
@@ -101,7 +103,7 @@ async function main(): Promise<() => void> {
         showHours(selection.length ? selected : null);
     });
     timeline.events.on(PlotEvent.HOVER, ({ selection }) => {
-        const point = points.features[selection[0]]?.properties;
+        const point = points.features[timeline.getFeatureIndex().positionsOf(selection)[0]]?.properties;
         if (!point) { updateLabels(); return; }
         pointStatus.textContent = `${point.airport} · ${point.hour} · ${point.value.toFixed(1)} min median · ${point.count.toLocaleString('en-US')} trips`;
     });

@@ -1,3 +1,4 @@
+import { FeatureIndex, type AutkId } from '@urban-toolkit/autk-core';
 import * as d3 from 'd3';
 
 import type {
@@ -65,7 +66,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
     /** Datums corresponding to marks currently selected by local interaction. */
     private _selectedMarkDatums: Set<object> = new Set();
     /** Source feature ids derived from mark selection or provided externally. */
-    private _selectedFeatureIds: Set<number> = new Set();
+    private _selectedFeatureIds: Set<AutkId> = new Set();
     /** Tracks whether the current selection came from local or external input. */
     protected _selectionOrigin: 'local' | 'external' | null = null;
     /** Controls how source ids map back onto rendered marks. */
@@ -80,14 +81,14 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
     private _suppressBrushEvents: boolean = false;
     private _hoveredMark: HTMLElement | SVGElement | null = null;
     /** Source feature ids hovered from another view. */
-    protected _hoverFeatureIds: Set<number> = new Set();
+    protected _hoverFeatureIds: Set<AutkId> = new Set();
     /** Marks currently painted with the hover color, restored when the hover moves. */
     private _hoverPainted: Set<HTMLElement | SVGElement> = new Set();
     /** Series identity of each grouped rendered row, independent of its palette color. */
     protected _seriesByRowId?: ReadonlyMap<ProvenanceId, string>;
     private _selectionShares?: SelectionShares;
     private _hasSelectionCoverage = false;
-    private _externalIdsBySeries = new Map<string, Set<number>>();
+    private _externalIdsBySeries = new Map<string, Set<AutkId>>();
     private _localGroupedRowIds = new Set<ProvenanceId>();
     /** Whether the provenance path widget was requested (`provenance.path`). */
     private _pathView: boolean = true;
@@ -217,7 +218,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
     /**
      * Returns the active selection as source feature ids.
      */
-    get selection(): number[] {
+    get selection(): AutkId[] {
         return Array.from(this._selectedFeatureIds);
     }
 
@@ -229,7 +230,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
     }
 
     /**
-     * Replaces the source collection, clears interaction and hover state, and redraws.
+     * Replaces the source collection, retains surviving selected IDs, clears hover, and redraws.
      *
      * If validation or drawing fails, restores the previous collection, selection, hover state,
      * and rendered plot before rethrowing the error.
@@ -242,6 +243,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
             throw new TypeError('Plot updateCollection requires a GeoJSON FeatureCollection with a features array.');
         }
 
+        const prevIndex = this._featureIndex;
         const prevSourceFeatures = this._sourceFeatures;
         const prevSelectedMarkDatums = new Set(this._selectedMarkDatums);
         const prevSelectedFeatureIds = new Set(this._selectedFeatureIds);
@@ -256,7 +258,8 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
         const prevHoverFeatureIds = new Set(this._hoverFeatureIds);
         const prevHoverPainted = new Set(this._hoverPainted);
 
-        this._sourceFeatures = collection.features;
+        this._featureIndex = new FeatureIndex(collection);
+        this._sourceFeatures = collection.features.slice();
         this._selectedMarkDatums = new Set();
         this._selectedFeatureIds = new Set();
         this._selectionOrigin = null;
@@ -273,7 +276,9 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
 
         try {
             this.draw();
+            if (prevSelectedFeatureIds.size) this.setSelection([...prevSelectedFeatureIds], prevSelectionShares);
         } catch (error) {
+            this._featureIndex = prevIndex;
             this._sourceFeatures = prevSourceFeatures;
             this._selectedMarkDatums = prevSelectedMarkDatums;
             this._selectedFeatureIds = prevSelectedFeatureIds;
@@ -297,18 +302,18 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
      * Applies an externally authored selection to the plot.
      *
      * @param selection Source feature ids to highlight.
-     * @param shares Optional selected series and coverage, keyed by feature index.
+     * @param shares Optional selected series and coverage, keyed by feature ID.
      */
-    setSelection(selection: number[], shares?: SelectionShares): void {
+    setSelection(selection: readonly AutkId[], shares?: SelectionShares): void {
         if (Array.isArray(shares)) throw new TypeError('Plot shares must be keyed by source feature ID.');
-        this._selectedFeatureIds = new Set(selection);
+        this._selectedFeatureIds = new Set(selection.filter(id => this._featureIndex.indexOf(id) !== undefined));
         this._selectionShares = shares && { ...shares };
         this._externalIdsBySeries.clear();
-        this._hasSelectionCoverage = selection.some(id => {
+        this._hasSelectionCoverage = this.selection.some(id => {
             const entry = this._selectionShares?.[id];
             return !!entry?.feature || !!entry?.series?.some(series => series.selectedUnits !== undefined);
         });
-        this._selectionOrigin = selection.length > 0 ? 'external' : null;
+        this._selectionOrigin = this._selectedFeatureIds.size > 0 ? 'external' : null;
         this.syncSelectedMarksFromFeatures();
         // A selection from elsewhere replaces this plot's own: its brush no longer describes it.
         this._activeBrushes.clear();
@@ -323,7 +328,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
      * @param extent Brush extent in plot-local pixels or normalized bounds, or `null` to clear.
      * @param options.selection Keep these saved feature IDs when replaying the rectangle.
      */
-    setBrushExtent(extent: BrushExtent | null, options: { selection?: readonly number[] } = {}): void {
+    setBrushExtent(extent: BrushExtent | null, options: { selection?: readonly AutkId[] } = {}): void {
         if (!extent) {
             this._activeBrushes.clear();
             this._selectedMarkDatums.clear();
@@ -343,7 +348,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
         const y0 = y ? clamp(Math.min(y[0], y[1]), innerHeight) : 0;
         const y1 = y ? clamp(Math.max(y[0], y[1]), innerHeight) : innerHeight;
 
-        if (options.selection !== undefined) this.setSelection([...options.selection]);
+        if (options.selection !== undefined) this.setSelection(options.selection);
         const plot = this;
         const marksGroup = d3.select(this._div).select<SVGGElement>('.autkMarksGroup');
         const parseTranslate = (t: string | null) => {
@@ -529,7 +534,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
     }
 
     /** Feature IDs eligible for an external highlight of this row's series. */
-    protected externalFeaturesOf(row: unknown): ReadonlySet<number> {
+    protected externalFeaturesOf(row: unknown): ReadonlySet<AutkId> {
         const rowId = this._seriesByRowId && this.rowIdOf(row);
         const series = rowId === undefined ? undefined : this._seriesByRowId?.get(rowId);
         if (series === undefined || !this._selectionShares) return this._selectedFeatureIds;
@@ -917,8 +922,8 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
      *
      * @param selection Source feature ids to hover; an empty list clears the external hover.
      */
-    public setHover(selection: number[]): void {
-        this._hoverFeatureIds = new Set(selection);
+    public setHover(selection: readonly AutkId[]): void {
+        this._hoverFeatureIds = new Set(selection.filter(id => this._featureIndex.indexOf(id) !== undefined));
         this.paintHover();
     }
 
@@ -1140,7 +1145,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
      * @param activeBrushes Active brush rectangles keyed by brush host id.
      * @returns Selected source feature ids.
      */
-    protected resolveSelectionFromRects(activeBrushes: Map<string, [number, number, number, number]>): number[] {
+    protected resolveSelectionFromRects(activeBrushes: Map<string, [number, number, number, number]>): AutkId[] {
         const rects = Array.from(activeBrushes.values());
         if (rects.length === 0) return [];
 
@@ -1495,7 +1500,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
      * Rebuilds the selected source feature id set from the currently selected marks.
      */
     private syncSelectedFeaturesFromMarks(): void {
-        const fids = new Set<number>();
+        const fids = new Set<AutkId>();
         this._localGroupedRowIds.clear();
         for (const datum of this._selectedMarkDatums) {
             const rowId = this._seriesByRowId && this.rowIdOf(datum);

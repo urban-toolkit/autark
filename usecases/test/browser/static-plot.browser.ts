@@ -41,7 +41,7 @@ describe('a plot without events is static', () => {
         expect(marks().length).toBeGreaterThan(0);
         expect(cursors(marks())).toEqual(['']);
         click(marks()[0]);
-        expect(plot.selection).toEqual([]);
+        expect(plot.instance.selection).toEqual([]);
     });
 
     test('a click on a table header keeps the order', () => {
@@ -64,8 +64,8 @@ describe('a plot without events is static', () => {
     test('it still shows a selection made elsewhere, and keeps its tooltips', () => {
         const { div, plot } = mount(pie);
         expect(div.querySelectorAll('.autkMark title').length).toBeGreaterThan(0);
-        plot.setSelection([0, 1, 2]);
-        expect(plot.selection.length).toBeGreaterThan(0);
+        plot.instance.setSelection([0, 1, 2]);
+        expect(plot.instance.selection.length).toBeGreaterThan(0);
     });
 });
 
@@ -74,7 +74,7 @@ describe('enabled events bring the interactions back', () => {
         const { plot, marks } = mount({ ...pie, events: [autkPlot.PlotEvent.CLICK] });
         expect(cursors(marks())).toEqual(['pointer']);
         click(marks()[0]);
-        expect(plot.selection.length).toBeGreaterThan(0);
+        expect(plot.instance.selection.length).toBeGreaterThan(0);
     });
 
     test('with a brush only, marks keep the default cursor', () => {
@@ -132,12 +132,12 @@ describe('redraws keep the behavior', () => {
         expect(areas()).toEqual(areas().slice().sort((a, b) => b - a));
         expect(cursors(marks())).toEqual(['pointer']);
         click(marks()[0]);
-        expect(plot.selection.length).toBe(1);
+        expect(plot.instance.selection.length).toBe(1);
     });
 
     test('a static table stays static after a selection from elsewhere', () => {
         const { div, plot } = mount(table);
-        plot.setSelection([0]);
+        plot.instance.setSelection([0]);
         const names = () => Array.from(div.querySelectorAll('tbody tr')).map(tr => tr.children[0].textContent);
         const before = names();
         click(div.querySelectorAll('th')[0]);

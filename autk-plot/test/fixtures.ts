@@ -25,5 +25,8 @@ const DATASETS: Record<string, string> = {
 export function loadGalleryCollection(fileName: string): Collection {
     const text = DATASETS[fileName];
     if (text === undefined) throw new Error(`Unknown gallery dataset: ${fileName}`);
-    return JSON.parse(text) as Collection;
+    const collection = JSON.parse(text) as Collection;
+    // Stable fixture IDs keep snapshots reproducible across test runs.
+    collection.features.forEach((feature, autkId) => Object.assign(feature, { autkId }));
+    return collection;
 }

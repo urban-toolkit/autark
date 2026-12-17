@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 /**
  * Provenance builders shared by transform presets.
  *
@@ -19,13 +20,9 @@ import { featureId } from '../provenance/model';
 
 import type { CollectedBucket, Row } from './kernel';
 
-/** Returns the source feature indices of a row, falling back to its position. */
-function sourcesOf(row: Row | undefined, index: number): number[] {
-    const autkIds = row?.autkIds;
-    const ids = Array.isArray(autkIds)
-        ? autkIds.filter(n => typeof n === 'number' && Number.isFinite(n))
-        : [];
-    return ids.length > 0 ? ids : [index];
+/** Returns the identities carried by this unit. */
+function sourcesOf(row: Row): AutkId[] {
+    return row.autkIds ?? [];
 }
 
 /** Adds a weighted pair, merging repeated pairs into a single heavier one. */
@@ -98,7 +95,7 @@ export function binnedProvenance(options: {
         r12.push({ source: bin, target: aggregate, weight: 1 });
 
         for (const member of bucket.members) {
-            for (const source of sourcesOf(rows[member.row], member.row)) {
+            for (const source of sourcesOf(rows[member.row])) {
                 addPair(r01, featureId(source), bin);
                 contributions.push({ source: featureId(source), target: aggregate, value: member.value });
             }
@@ -156,7 +153,7 @@ export function unnestedProvenance(options: {
 
     const r01: ProvenancePair[] = [];
     units.forEach((unit, index) => {
-        for (const source of sourcesOf(unit, index)) {
+        for (const source of sourcesOf(unit)) {
             r01.push({ source: featureId(source), target: unitIds[index], weight: 1 });
         }
     });
@@ -167,7 +164,7 @@ export function unnestedProvenance(options: {
         const target = bucketId(bucket.key);
         for (const member of bucket.members) {
             r12.push({ source: unitIds[member.row], target, weight: 1 });
-            for (const source of sourcesOf(units[member.row], member.row)) {
+            for (const source of sourcesOf(units[member.row])) {
                 const contribution: ProvenanceContribution = { source: featureId(source), target, value: member.value };
                 if (groupOf) contribution.group = groupOf(bucket.key);
                 contributions.push(contribution);
@@ -235,7 +232,7 @@ export function flowProvenance(options: {
 
     const r01: ProvenancePair[] = [];
     segments.forEach((segment, index) => {
-        for (const source of sourcesOf(segment, index)) {
+        for (const source of sourcesOf(segment)) {
             r01.push({ source: featureId(source), target: segmentIds[index], weight: 1 });
         }
     });
@@ -248,14 +245,14 @@ export function flowProvenance(options: {
         for (const node of endsOf(bucket.key)) r23.push({ source: link, target: node, weight: 1 });
         for (const member of bucket.members) {
             r12.push({ source: segmentIds[member.row], target: link, weight: 1 });
-            for (const source of sourcesOf(segments[member.row], member.row)) {
+            for (const source of sourcesOf(segments[member.row])) {
                 contributions.push({ source: featureId(source), target: link, value: member.value, group: linkGroup(bucket.key) });
             }
         }
     }
     for (const bucket of nodeBuckets) {
         for (const member of bucket.members) {
-            for (const source of sourcesOf(nodeUnits[member.row], member.row)) {
+            for (const source of sourcesOf(nodeUnits[member.row])) {
                 contributions.push({ source: featureId(source), target: nodeId(bucket.key), value: member.value, group: nodeGroup(bucket.key) });
             }
         }
@@ -315,7 +312,7 @@ export function hierarchyProvenance(options: {
     levelBuckets.forEach((buckets, level) => {
         for (const bucket of buckets) {
             for (const member of bucket.members) {
-                for (const source of sourcesOf(levelUnits[level][member.row], member.row)) {
+                for (const source of sourcesOf(levelUnits[level][member.row])) {
                     if (level === depth - 1) addPair(leaves, featureId(source), nodeId(bucket.key));
                     contributions.push({ source: featureId(source), target: nodeId(bucket.key), value: member.value, group: `level:${level}` });
                 }
@@ -375,7 +372,7 @@ export function cumulativeProvenance(options: {
     bars.forEach((bar, index) => {
         for (let k = index; k < bars.length; k++) r12.push({ source: barId(index), target: pointId(k), weight: 1 });
         for (const member of bar.members) {
-            for (const source of sourcesOf(units[member.row], member.row)) {
+            for (const source of sourcesOf(units[member.row])) {
                 addPair(r01, featureId(source), barId(index));
                 contributions.push({ source: featureId(source), target: barId(index), value: member.value });
                 for (let k = index; k < bars.length; k++) {
@@ -407,12 +404,12 @@ export function cumulativeProvenance(options: {
  * @returns Transform provenance aligned with the output rows.
  */
 export function rowwiseProvenance(rows: Row[]): TransformProvenance {
-    const rowIds = rows.map((row, index) => `row:${sourcesOf(row, index).join('+')}`);
+    const rowIds = rows.map(row => `row:${sourcesOf(row).join('+')}`);
     const pairs: ProvenancePair[] = [];
     const contributions: ProvenanceContribution[] = [];
 
     rows.forEach((row, index) => {
-        for (const source of sourcesOf(row, index)) {
+        for (const source of sourcesOf(row)) {
             pairs.push({ source: featureId(source), target: rowIds[index], weight: 1 });
             contributions.push({ source: featureId(source), target: rowIds[index], value: 1 });
         }

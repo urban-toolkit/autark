@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 /**
  * Plot registration: D3 drawing code plus SVG annotations.
  *
@@ -33,7 +34,7 @@ import type { PlotAnnotationObservations } from '../annotation-statistics';
 import { runGroupedReduceSeries } from '../transforms/grouped-reduce-series';
 import { resolveSeries } from '../series';
 import type { PlotSeriesGroup } from '../series';
-import { featureId } from '../provenance';
+import { featureId, sourceIdOf } from '../provenance/model';
 import { PlotEvent } from '../types-events';
 import type { BrushAxisExtent, BrushExtent } from '../types-events';
 
@@ -677,7 +678,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
     /** Runs the built-in series reduction independently on each filtered group. */
     protected override executeTransform(rows: AutkDatum[], config: PlotTransformConfig, columns: string[]): ExecutedPlotTransform {
         if (this._seriesField === undefined || config.preset !== 'reduce-series') return super.executeTransform(rows, config, columns);
-        const { groups } = resolveSeries(this._seriesField, this._sourceFeatures, rows, this._style?.colorMap);
+        const { groups } = resolveSeries(this._seriesField, this._featureIndex, this._sourceFeatures, rows, this._style?.colorMap);
         const { groups: reduced, ...result } = runGroupedReduceSeries(groups, config.options ?? {}, columns);
         const colorByRow = new WeakMap<AutkDatum, string>();
         for (const group of reduced) {
@@ -699,7 +700,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
 
     protected override afterDataRefresh(): void {
         if (this._seriesField !== undefined && !this._transformConfig) {
-            this._inputSeries = resolveSeries(this._seriesField, this._sourceFeatures, this._data, this._style?.colorMap);
+            this._inputSeries = resolveSeries(this._seriesField, this._featureIndex, this._sourceFeatures, this._data, this._style?.colorMap);
         }
         this._seriesByRowId = this._inputSeries && new Map(this._inputSeries.groups.flatMap(group =>
             group.rows.map(row => [this.rowIdOf(row)!, group.key] as const)));
@@ -1307,7 +1308,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
         options: {
             color?: string;
             outline?: string;
-            selected?: Set<number>;
+            selected?: Set<AutkId>;
             className?: string;
             series?: boolean;
             seriesPath?: { color: string; className: string };
@@ -1334,7 +1335,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
                 }
                 const rowId = this.rowIdOf(part.datum);
                 const members = (rowId === undefined ? [] : membersByRow.get(rowId) ?? [])
-                    .map(unit => ({ feature: Number(unit.source.slice('feature:'.length)), value: unit.value }));
+                    .map(unit => ({ feature: sourceIdOf(unit.source)!, value: unit.value }));
                 if (!this._inputSeries || options.series === false) return members;
                 const eligible = this.externalFeaturesOf(part.datum);
                 return members.filter(member => eligible.has(member.feature));
@@ -1670,7 +1671,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
      * @returns Violations of invariant 6, or `null` when no part can be tested.
      */
     checkParts(): ContractViolation[] | null {
-        const half = this._sourceFeatures.map((_f, i) => i).filter(i => i % 2 === 0);
+        const half = this._sourceFeatures.map((_f, i) => this._featureIndex.idAt(i)!).filter((_, i) => i % 2 === 0);
         const shares = Object.fromEntries(half.map(id => [id, { feature: { selectedUnits: 1, totalUnits: 2 } }]));
         this.setSelection(half, shares);
         // Only rows drawn as marks show a part; context rows do not.

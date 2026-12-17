@@ -1,3 +1,4 @@
+import { FeatureIndex, type AutkId } from '@urban-toolkit/autk-core';
 /**
  * Invariants every transform's provenance must satisfy.
  *
@@ -43,14 +44,14 @@ export type ContractReport = {
  * Checks the provenance of a transform output against the contract
  * invariants, reporting which invariant each violation breaks.
  *
- * @param featureCount Number of source features (`D0` holds `feature:0 … feature:n-1`).
+ * @param featureIds Source IDs or a legacy count for zero-based IDs.
  * @param rows Output rows, aligned with `provenance.rowIds`.
  * @param provenance Provenance declared by the transform.
  * @param valueField Row field holding the reduced value. Defaults to `value`.
  * @returns Violations by invariant, and invariants that could not be checked.
  */
 export function checkProvenanceReport(
-    featureCount: number,
+    featureIds: readonly AutkId[] | number,
     rows: AutkDatum[],
     provenance: TransformProvenance,
     valueField = 'value',
@@ -73,7 +74,9 @@ export function checkProvenanceReport(
     if (rowSet.size !== rowIds.length) report(1, 'rowIds are not unique');
 
     // 2. Stages.
-    const features = new Set(Array.from({ length: featureCount }, (_v, i) => featureId(i)));
+    const features = new Set(typeof featureIds === 'number'
+        ? Array.from({ length: featureIds }, (_, i) => featureId(i as AutkId))
+        : featureIds.map(featureId));
     const stageIds = new Map<string, Set<ProvenanceId>>([['D0', features]]);
     stages.forEach((stage, index) => {
         if (stage.name !== `D${index + 1}`) report(2, `stage ${index} is named "${stage.name}", expected "D${index + 1}"`);
@@ -158,19 +161,19 @@ export function checkProvenanceReport(
 /**
  * Checks the provenance of a transform output against the contract invariants.
  *
- * @param featureCount Number of source features (`D0` holds `feature:0 … feature:n-1`).
+ * @param featureIds Source IDs or a legacy count for zero-based IDs.
  * @param rows Output rows, aligned with `provenance.rowIds`.
  * @param provenance Provenance declared by the transform.
  * @param valueField Row field holding the reduced value. Defaults to `value`.
  * @returns Violations, empty when every invariant holds.
  */
 export function checkProvenance(
-    featureCount: number,
+    featureIds: readonly AutkId[] | number,
     rows: AutkDatum[],
     provenance: TransformProvenance,
     valueField = 'value',
 ): string[] {
-    return checkProvenanceReport(featureCount, rows, provenance, valueField).violations.map(v => v.message);
+    return checkProvenanceReport(featureIds, rows, provenance, valueField).violations.map(v => v.message);
 }
 
 /**
@@ -192,7 +195,9 @@ export function checkTransformReport(
     options: Record<string, unknown> = {},
     columns: string[] = [],
 ): ContractReport {
-    const rows = collection.features.map((feature, index) => ({ ...(feature.properties ?? {}), autkIds: [index] })) as AutkDatum[];
+    const source = new FeatureIndex(collection);
+    const ids = collection.features.map((_, i) => source.idAt(i)!);
+    const rows = collection.features.map((feature, index) => ({ ...(feature.properties ?? {}), autkIds: [ids[index]] })) as AutkDatum[];
     const nothingChecked = [1, 2, 3, 4, 5, 6];
     let output;
     try {
@@ -210,7 +215,7 @@ export function checkTransformReport(
     }
     // Arrays of the wrong shape are a malformed result too, not a crash of the check.
     try {
-        return checkProvenanceReport(rows.length, output.rows, output.provenance);
+        return checkProvenanceReport(ids, output.rows, output.provenance);
     } catch (error) {
         return { violations: [{ invariant: 0, message: `the provenance could not be checked: ${(error as Error).message}` }], skipped: nothingChecked };
     }

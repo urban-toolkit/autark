@@ -26,14 +26,14 @@ it('shows a hovered feature as a part of its aggregated mark', () => {
     const bar = div.querySelector<SVGElement>('rect.autkMark')!;
     const base = hex(bar.style.fill);
 
-    plot.setHover([0]);
+    plot.instance.setHover(plot.getFeatureIndex().idsAt([0]));
     const part = div.querySelector<SVGElement>('rect.autkHoverPart');
     expect(part).not.toBeNull();
     expect(hex(part!.style.fill)).toBe(hex(PlotStyle.hover));
     expect(hex(bar.style.fill)).toBe(base);
     expect(part!.getAttribute('transform')).toContain('scale(1, 0.5)');
 
-    plot.setHover([]);
+    plot.instance.setHover([]);
     expect(div.querySelector('rect.autkHoverPart')).toBeNull();
 });
 
@@ -51,14 +51,14 @@ it('replaces and clears box plot hover dots without removing selected dots', () 
     const dots = () => [...div.querySelectorAll('circle[data-autk-feature]')]
         .map(dot => dot.getAttribute('data-autk-feature')).sort();
 
-    plot.setSelection([0]);
+    plot.instance.setSelection(plot.getFeatureIndex().idsAt([0]));
     const selected = div.querySelector('circle.autkPartial');
     expect(selected).not.toBeNull();
-    plot.setHover([1]);
+    plot.instance.setHover(plot.getFeatureIndex().idsAt([1]));
     expect(dots()).toEqual(['0', '1']);
-    plot.setHover([2]);
+    plot.instance.setHover(plot.getFeatureIndex().idsAt([2]));
     expect(dots()).toEqual(['0', '2']);
-    plot.setHover([]);
+    plot.instance.setHover([]);
     expect(dots()).toEqual(['0']);
     expect(div.querySelector('circle.autkPartial')).toBe(selected);
 });
@@ -82,14 +82,14 @@ it('draws and clears the hover line path on a linechart subgroup hover', () => {
         transform: { preset: 'binning-events', options: { timestamp: 'date', resolution: 'day', reducer: 'count' } },
     });
 
-    plot.setHover([0]);
+    plot.instance.setHover(plot.getFeatureIndex().idsAt([0]));
     const hoverPath = div.querySelector<SVGPathElement>('path.autkHoverPart');
     expect(hoverPath).not.toBeNull();
     expect(hoverPath!.getAttribute('d')).toBeTruthy();
     expect(hex(hoverPath!.style.stroke)).toBe(hex(PlotStyle.hover));
     expect(div.querySelectorAll('circle.autkHoverPart').length).toBeGreaterThan(0);
 
-    plot.setHover([]);
+    plot.instance.setHover([]);
     expect(div.querySelector('path.autkHoverPart')).toBeNull();
     expect(div.querySelectorAll('circle.autkHoverPart')).toHaveLength(0);
     plot.destroy();

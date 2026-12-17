@@ -234,8 +234,8 @@ function reloadPlots() {
   table = new AutkPlot($("#plotBodyTable"), {type: "table", collection: current(),
     attributes: {axis: [nb ? "ntaname" : "addr:street", ...attrs]}, labels: {axis: ["Id", ...labels], title}, width: 790, events: [PlotEvent.CLICK]});
   // plots → map and the other plot
-  table.events.on(PlotEvent.CLICK, ({selection}) => { map.setSelection(state.level, selection); parallel.setSelection(selection); onSelect(selection); });
-  parallel.events.on(PlotEvent.BRUSH_Y, ({selection}) => { map.setSelection(state.level, selection); table.setSelection(selection); onSelect(selection); });
+  table.events.on(PlotEvent.CLICK, ({selection}) => { map.setSelection(state.level, selection); parallel.setSelection(selection); onSelect(map.getFeatureIndex(state.level).positionsOf(selection)); });
+  parallel.events.on(PlotEvent.BRUSH_Y, ({selection}) => { map.setSelection(state.level, selection); table.setSelection(selection); onSelect(map.getFeatureIndex(state.level).positionsOf(selection)); });
 }
 const onSelect = sel => { if (state.level === "neighborhoods") state.selected = sel; };
 
@@ -386,7 +386,7 @@ try {
   // map → plots
   map.events.on(MapEvent.CLICK, ({selection, layerId}) => {
     if (layerId !== state.level) return;
-    table?.setSelection(selection); parallel?.setSelection(selection); onSelect(selection);
+    table?.setSelection(selection); parallel?.setSelection(selection); onSelect(map.getFeatureIndex(layerId).positionsOf(selection));
   });
   initUi();
   $("#loading-overlay").classList.add("hidden");

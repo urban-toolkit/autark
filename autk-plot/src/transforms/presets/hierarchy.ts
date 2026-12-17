@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 /**
  * Hierarchy transform preset.
  *
@@ -48,11 +49,11 @@ export type HierarchyNodeRow = {
     /** How many rows are under the node. */
     count: number;
     /** Merged source feature ids under the node, used for selection linking. */
-    autkIds: number[];
+    autkIds: AutkId[];
 };
 
 /** Unit row reduced into the nodes of one level. */
-type HierarchyUnit = Row & { autkIds: number[]; __key: string; __value: number | null };
+type HierarchyUnit = Row & { autkIds: AutkId[]; __key: string; __value: number | null };
 
 // ---- Runner -------------------------------------------------------------
 
@@ -78,8 +79,8 @@ export function runHierarchy(
     const depth = columns.length;
 
     const levelUnits: HierarchyUnit[][] = columns.map(() => []);
-    rows.forEach((row, rowIndex) => {
-        const ids = Array.isArray(row?.autkIds) && row.autkIds.length > 0 ? row.autkIds : [rowIndex];
+    rows.forEach(row => {
+        const ids = row.autkIds ?? [];
         const raw = reducer === 'count' ? 1 : Number(valueAtPath(row, valueAttr));
         const value = Number.isFinite(raw) ? raw : null;
         const path = columns.map(column => String(valueAtPath(row, column) ?? ''));

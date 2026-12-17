@@ -24,7 +24,7 @@ function brush(config: Omit<UnifiedPlotConfig, 'collection'>, event: PlotEvent.B
     const behavior = instance._brushBehaviors.get(dimension)!;
     const group = d3.select(div.querySelector<SVGGElement>(dimension === '0' ? '.autkBrush' : `[autkBrushId="${dimension}"]`)!);
     const emitted: PlotEventData[] = [];
-    plot.events.on(event, data => emitted.push(data));
+    plot.instance.events.on(event, data => emitted.push(data));
     return {
         div,
         move(selection: d3.BrushSelection | null) {

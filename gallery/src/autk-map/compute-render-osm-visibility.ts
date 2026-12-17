@@ -91,17 +91,18 @@ export class ComputeRenderOsmVisibility {
             }
 
             const pickedId = selection[selection.length - 1];
-            await this.computeVisibilityFromBuilding(pickedId);
+            const position = this.map.getFeatureIndex(layerId).indexOf(pickedId);
+            if (position !== undefined) await this.computeVisibilityFromBuilding(position);
         });
     }
 
-    protected async computeVisibilityFromBuilding(pickedId: number): Promise<void> {
-        const pickedFeature = this.buildingsForCompute.features[pickedId];
+    protected async computeVisibilityFromBuilding(pickedPosition: number): Promise<void> {
+        const pickedFeature = this.buildingsForCompute.features[pickedPosition];
         if (!pickedFeature) return;
 
         const footprint = resolveBuildingFootprint(pickedFeature);
         if (!footprint) {
-            console.warn(`Visibility: no valid footprint for picked building ${pickedId}.`);
+            console.warn(`Visibility: no valid footprint for picked building ${pickedPosition}.`);
             return;
         }
 
@@ -111,7 +112,7 @@ export class ComputeRenderOsmVisibility {
             ...this.buildingsForCompute,
             // The viewpoints are placed inside the picked building volume, so keep that
             // building out of the rendered scene to avoid self-occluding nearby buildings.
-            features: this.buildingsForCompute.features.filter((_, index) => index !== pickedId),
+            features: this.buildingsForCompute.features.filter((_, index) => index !== pickedPosition),
         };
         const render = new ComputeRender();
 
@@ -137,7 +138,7 @@ export class ComputeRenderOsmVisibility {
                 const metric = objects[key];
                 if (!metric?.visible) continue;
                 const id = parseObjectKey(key);
-                if (id !== null && id !== pickedId) {
+                if (id !== null && id !== pickedPosition) {
                     const score = Number(metric.sampleRatio ?? 0);
                     visibilityScores.set(id, (visibilityScores.get(id) ?? 0) + score);
                 }

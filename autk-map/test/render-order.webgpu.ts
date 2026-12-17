@@ -124,7 +124,10 @@ export async function runWebGpuCases() {
             ['point', { type: 'Point', coordinates: [0, 0] }],
         ];
         for (const [id, geometry] of primitives) {
-            map.loadCollection(id, { collection: { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry }] } });
+            map.loadCollection(id, { collection: { type: 'FeatureCollection', features: [
+                ...(id === 'point' ? [{ type: 'Feature' as const, properties: {}, geometry: null }] : []),
+                { type: 'Feature', properties: {}, geometry },
+            ] } });
             map.updateRenderInfo(id, { color: { r: 0, g: 255, b: 0, alpha: 1 }, pointSize: 1, polylinesWidth: 1 });
             const target = layer(id);
             const before = await pixels([target], target);
@@ -136,7 +139,7 @@ export async function runWebGpuCases() {
         checks.push('polyline and sprite visible/picking alignment');
 
         const line = layer('line');
-        map.setSkipped('line', [0]);
+        map.setSkipped('line', map.getFeatureIndex('line').idsAt([0]));
         near(rgba(await pixels([line]), 64, 64), [0, 0, 0, 0], 'Hidden line is not visible');
         assert((await pixels([], line))[(64 * 128 + 64) * 4] === 0, 'Hidden line is not pickable');
         map.setSkipped('line', []);
@@ -168,14 +171,15 @@ export async function runWebGpuCases() {
             const target = layer(id);
             const draw = () => pixels([target], target);
             const before = await draw();
-            map.setSelection(id, [0]);
-            identical(before, await stateUploads(draw, [highlight]), `${id} selection changed picking IDs`);
-            map.setHover(id, [0]);
-            identical(before, await stateUploads(draw, [highlight]), `${id} hover changed picking IDs`);
+            const highlightBuffers = border ? [highlight, 'Border interaction buffer'] : [highlight];
+            map.setSelection(id, map.getFeatureIndex(id).idsAt([id === 'point' ? 1 : 0]));
+            identical(before, await stateUploads(draw, highlightBuffers), `${id} selection changed picking IDs`);
+            map.setHover(id, map.getFeatureIndex(id).idsAt([id === 'point' ? 1 : 0]));
+            identical(before, await stateUploads(draw, highlightBuffers), `${id} hover changed picking IDs`);
             map.setHover(id, []);
-            await stateUploads(draw, [highlight]);
+            await stateUploads(draw, highlightBuffers);
             const index = (64 * 128 + 64) * 4;
-            map.setSkipped(id, [0]);
+            map.setSkipped(id, map.getFeatureIndex(id).idsAt([id === 'point' ? 1 : 0]));
             assert((await stateUploads(() => pixels([], target), [picking]))[index] === 0, `Hidden ${id} is pickable`);
             near(rgba(await stateUploads(() => pixels([target]), border ? [skip, skip] : [skip]), 64, 64), [0, 0, 0, 0], `Hidden ${id} is visible`);
             map.setSkipped(id, []);
@@ -228,16 +232,16 @@ export async function runWebGpuCases() {
         await drawBuilding();
         building.toggleHighlightedIds([1]);
         identical(roofs, await stateUploads(drawBuilding, ['Highlighted data buffer']), 'Building click changed picking');
-        map.setSkipped('buildings', [0]);
+        map.setSkippedComponents('buildings', [0]);
         const rear = await stateUploads(drawBuilding, ['Skipped data buffer', 'Object id buffer']);
         assert(rear[(64 * 128 + 64) * 4] === 2, 'Hidden roof still blocks picking');
-        map.setSkipped('buildings', []);
+        map.setSkippedComponents('buildings', []);
         identical(roofs, await stateUploads(drawBuilding, ['Skipped data buffer', 'Object id buffer']), 'Restored roof did not pick');
         checks.push('building click and hide do not reupload geometry or normals');
 
         // Run the actual pick coordinator rather than the explicit rendering helper above.
         map.updateRenderInfo('buildings', { isClick: true, isHover: true });
-        map.setSelection('buildings', [0, 1]);
+        map.setComponentSelection('buildings', [0, 1]);
         map.camera.resetCamera([0, 1, 0], [0, 0, 0], [0, 0, 13.036753]);
         map.camera.resize(128, 128);
         map.camera.update();
@@ -266,10 +270,10 @@ export async function runWebGpuCases() {
             });
             assert(!(await click('buildings')).includes(0), 'Cached click did not toggle the hovered roof');
             assert(Number(pickPasses) === 1 && Number(mainPasses) === 0, 'Hover and click should share one picking pass and skip the main pass');
-            map.setSkipped('buildings', [0]);
+            map.setSkippedComponents('buildings', [0]);
             assert((await click('buildings')).length === 0, 'The hidden roof should not block the previously selected rear roof from being toggled');
             assert(Number(pickPasses) === 2, 'Hiding a roof should invalidate the picking cache');
-            map.setSkipped('buildings', []);
+            map.setSkippedComponents('buildings', []);
             building.makeLayerDataDirty();
             assert((await click('buildings')).includes(0), 'Reloaded geometry and restored visibility should pick the front roof');
             assert(Number(pickPasses) === 3, 'Geometry changes should invalidate the picking cache');
@@ -277,8 +281,9 @@ export async function runWebGpuCases() {
                 map.updateRenderInfo(id, { isClick: true });
                 map.setSelection(id, []);
                 const before = pickPasses;
-                assert((await click(id)).includes(0), `${id} cache miss did not pick the active layer`);
-                assert(!(await click(id)).includes(0), `${id} cache hit did not toggle selection`);
+                const autkId = map.getFeatureIndex(id).idAt(id === 'point' ? 1 : 0)!;
+                assert((await click(id)).includes(autkId), `${id} cache miss did not pick the active layer`);
+                assert(!(await click(id)).includes(autkId), `${id} cache hit did not toggle selection`);
                 assert(pickPasses === before + 1, `${id} should reuse the picking target`);
             }
             map.updateRenderInfo('point', { pointSize: 2 });
@@ -322,7 +327,7 @@ export async function runWebGpuCases() {
         map.camera.resetCamera([0, 1, 0], [0, 0, 0], [0, 0, 13]);
         map.camera.update();
         map.updateRenderInfo('lower', { isClick: true });
-        map.setSelection('lower', [0]);
+        map.setSelection('lower', map.getFeatureIndex('lower').idsAt([0]));
         map.setTooltip('buildings', id => `<Building ${id}>`);
         const hovered: number[][] = [];
         map.events.on(MapEvent.HOVER, ({ selection }) => hovered.push(selection));

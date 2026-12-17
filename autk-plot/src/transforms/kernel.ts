@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 import type { TransformReducer } from '../api';
 
 /** The reducers a bucket can apply. */
@@ -9,7 +10,7 @@ const REDUCERS: readonly TransformReducer[] = ['count', 'sum', 'avg', 'min', 'ma
  * Covers both `AutkDatum` rows and synthetic intermediate rows created by
  * temporal and timeseries presets.
  */
-export type Row = { autkIds?: number[]; [key: string]: unknown };
+export type Row = { autkIds?: AutkId[]; [key: string]: unknown };
 
 /**
  * Output of a single aggregated bucket after reduction.
@@ -22,7 +23,7 @@ export type ReducedBucket = {
     /** How many rows fell into this bucket. */
     count: number;
     /** Merged source feature ids from all rows in this bucket, used for selection linking. */
-    autkIds: number[];
+    autkIds: AutkId[];
 };
 
 /**
@@ -91,7 +92,7 @@ export function collectBuckets(options: ReduceBucketsOptions): CollectedBucket[]
         sum: number;
         min: number;
         max: number;
-        autkIds: Set<number>;
+        autkIds: Set<AutkId>;
         members: CollectedBucket['members'];
     }>();
 
@@ -99,10 +100,7 @@ export function collectBuckets(options: ReduceBucketsOptions): CollectedBucket[]
         const key = bucketOf(row);
         if (!key) return;
 
-        const ids = Array.isArray(row.autkIds)
-            ? (row.autkIds as number[]).filter(n => typeof n === 'number' && Number.isFinite(n))
-            : [];
-        const rowAutkIds = ids.length > 0 ? ids : [rowIndex];
+        const rowAutkIds = row.autkIds ?? [];
 
         let bucket = buckets.get(key);
         if (!bucket) {
@@ -111,7 +109,7 @@ export function collectBuckets(options: ReduceBucketsOptions): CollectedBucket[]
                 sum: 0,
                 min: Number.POSITIVE_INFINITY,
                 max: Number.NEGATIVE_INFINITY,
-                autkIds: new Set<number>(),
+                autkIds: new Set<AutkId>(),
                 members: [],
             };
             buckets.set(key, bucket);

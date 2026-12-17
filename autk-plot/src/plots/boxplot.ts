@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 /**
  * @fileoverview Box plot of the distribution of a numeric attribute per category.
  *
@@ -26,7 +27,7 @@ import type { PlotDefinition } from './registered';
 const statsOf = (row: AutkDatum) => row as BoxStatsRow;
 
 /** Role of a feature in the summary of its box. */
-function roleOf(row: BoxStatsRow, feature: number, value: number): 'median' | 'outlier' | 'box' | 'whisker' {
+function roleOf(row: BoxStatsRow, feature: AutkId, value: number): 'median' | 'outlier' | 'box' | 'whisker' {
     if (row.medianIds.includes(feature)) return 'median';
     if (row.outlierIds.includes(feature)) return 'outlier';
     return value >= row.q1 && value <= row.q3 ? 'box' : 'whisker';
@@ -126,7 +127,7 @@ export const boxplot: PlotDefinition = {
             .each(function () {
                 const row = boxes.get(this.getAttribute('data-autk-provenance') ?? '');
                 if (!row) return;
-                const role = roleOf(row, Number(this.getAttribute('data-autk-feature')), Number(this.getAttribute('data-autk-value')));
+                const role = roleOf(row, Number(this.getAttribute('data-autk-feature')) as AutkId, Number(this.getAttribute('data-autk-value')));
                 this.setAttribute('data-autk-role', role);
                 const title = this.querySelector('title');
                 if (title) title.textContent += ` (${role})`;

@@ -75,9 +75,10 @@ export async function taxiMap(zoneData: TaxiZones, selectable: number[], pick: (
     }
     map.events.on(MapEvent.CLICK, ({ layerId, selection }) => {
         if (layerId !== 'choices') return;
-        const changed = selection.length ? selection.find(i => !active.includes(i)) ?? active.find(i => !selection.includes(i)) : undefined;
+        const positions = map.getFeatureIndex('choices').positionsOf(selection);
+        const changed = positions.length ? positions.find(i => !active.includes(i)) ?? active.find(i => !positions.includes(i)) : undefined;
         if (changed !== undefined && features[changed]) pick(features[changed].properties.id);
-        map.setSelection('choices', active);
+        map.setSelection('choices', map.getFeatureIndex('choices').idsAt(active));
     });
     return {
         show(pickups: number[], destination: number, routeColors?: {
@@ -103,7 +104,7 @@ export async function taxiMap(zoneData: TaxiZones, selectable: number[], pick: (
                 map.updateRenderInfo('links', { color: { r: 173, g: 0, b: 92, alpha: 1 }, opacity: 1, polylinesWidth: compact ? 45 : 100 });
             }
             hasLinks = true;
-            map.setSelection('choices', active);
+            map.setSelection('choices', map.getFeatureIndex('choices').idsAt(active));
         },
         destroy: () => map.destroy(),
     };

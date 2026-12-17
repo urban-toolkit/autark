@@ -1,3 +1,4 @@
+import { FeatureIndex } from '@urban-toolkit/autk-core';
 /**
  * Try It Yourself (transform): write a transform with provenance in the page,
  * check it against the contract, and draw it linked to every other view.
@@ -293,7 +294,8 @@ export function setupLab(collection: Collection, draw: (config: LabPlotConfig | 
         passed = !error;
         if (error) return say(`The chart refused the output: ${plainMessage(error, collection)}`, 'error');
         // A transform with no rows meets the contract trivially: say so, rather than show an empty chart as a success.
-        const source = collection.features.map((feature, index) => ({ ...(feature.properties ?? {}), autkIds: [index] }));
+        const featureIndex = new FeatureIndex(collection);
+        const source = collection.features.map((feature, index) => ({ ...(feature.properties ?? {}), autkIds: [featureIndex.idAt(index)!] }));
         if (definition.run(source, parsed, cols).rows.length === 0) {
             return say('Contract met, but with these fields and options the transform gives no rows: nothing to draw.', 'error');
         }

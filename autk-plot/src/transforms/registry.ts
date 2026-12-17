@@ -99,7 +99,7 @@ export type TransformDefinition = {
     /**
      * Turns input rows into output rows and their provenance.
      *
-     * @param rows One row per source feature, with its properties and `autkIds: [index]`.
+     * @param rows One row per source feature, with its properties and `autkIds: [autkId]`.
      * @param options `transform.options` of the plot configuration (`{}` when unset).
      * @param columns Source columns of `attributes.axis`, without `'@transform'`.
      * @returns Output rows, their provenance, and the extras of the shape.
@@ -354,6 +354,8 @@ export function shapeProblems(output: TransformOutput, shape: RowShape): string[
  */
 export function runTransform(rows: AutkDatum[], config: PlotTransformConfig, columns: string[]): TransformOutput & { preset: string } {
     const definition = transformOf(config);
+    const missing = rows.findIndex(row => !row.autkIds?.length);
+    if (missing >= 0) throw new TypeError(`Transform "${definition.name}" requires source autkIds on input row ${missing}.`);
     const output = definition.run(rows, (config.options ?? {}) as Record<string, unknown>, columns);
     const problems = checkOutputStructure(output, definition.shape);
     if (problems.length > 0) {
