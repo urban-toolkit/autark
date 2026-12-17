@@ -14,6 +14,8 @@ Group A is complete. Map and ComputeRender share Core geometry construction unde
 
 Group B is complete. See [feature ownership and identity](#group-b-feature-ownership-and-identity). Group C covers application state and restoration.
 
+The [building consistency diagnostic](coordination/BUILDING-HEIGHTS.md#deferred-building-consistency-diagnostic) is deferred to a future cycle.
+
 | Group | Status | Issue | Packages | What to verify |
 | --- | --- | --- | --- | --- |
 | A | Complete | [Vector loading and layer inference](coordination/VECTOR-LOADING.md) | Core, DB, map | Direct and DB-backed loads agree on geometry family and coordinates. |

@@ -77,6 +77,12 @@ describe('BMCC 3361059 diagnosis and resilient import', () => {
     expect(federal).toBeDefined();
     expect(hotel).toBeDefined();
     expect(federal!.id).not.toBe(hotel!.id);
+    // Home Insurance Plaza's outline touches 66 John Street but belongs to the two tower parts.
+    const plaza = output.features.find(feature => feature.properties?.osmRelation?.id === '2104855');
+    expect(plaza?.properties?.osmRelation.inferredOutline).toEqual({ id: '278039452', method: 'name-and-footprint' });
+    expect(plaza?.properties?.parts.map((part: { id: number }) => part.id)).toEqual([157373071, 157373076, 278039452]);
+    const neighbor = output.features.find(feature => feature.properties?.parts.some((part: { id: number }) => part.id === 286245287));
+    expect(neighbor?.id).toBe(286245287);
     for (const [relationId, orphanIds, outlineId, partCount] of [
       ['11518958', [3845959,289386871], 277904717, 21], // Barclay Tower
       ['3494930', [260429306,260429356], 42455776, 38], // One Financial Square

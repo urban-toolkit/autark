@@ -117,6 +117,51 @@ describe('orphan parts associate by unique outline containment', () => {
     expect(output.features.find(feature => feature.id === 100)?.properties?.parts.map((p: any) => p.id)).toEqual([100]);
   });
 
+  it.each([
+    { role: '', covered: true, joins: true },
+    { role: '', covered: false, joins: false },
+    { role: 'part', covered: true, joins: false },
+  ])('checks a dual-tagged footprint against its relation members ($role, covered=$covered)', async ({ role, covered, joins }) => {
+    // One Worldwide Plaza has a roleless building tagged as a part, a declared
+    // tower section and additional parts drawn inside the same footprint.
+    const side = covered ? 9 : 11;
+    await conn.query(`INSERT INTO autk.buildings VALUES
+      (100, '{"building":"commercial","building:part":"yes"}', ST_GeomFromText('POLYGON((0 0,10 0,10 10,0 10,0 0))')),
+      (110, '{"building:part":"yes","height":165}', ST_GeomFromText('POLYGON((2 2,${side} 2,${side} 8,2 8,2 2))')),
+      (120, '{"building:part":"yes","height":190}', ST_GeomFromText('POLYGON((2 2,9 2,9 8,2 8,2 2))'))`);
+    const columns = await new ProcessOsmBuildingsUseCase(db, conn).exec({ tableName: 'buildings',
+      relations: [{ id: '600', properties: {}, members: [{ id: '100', role }, { id: '110', role: '' }] }] });
+    const output = await new GetLayerUseCase(conn).exec({ source: 'osm', type: 'buildings', name: 'buildings', columns });
+    const tower = output.features.find(f => f.properties?.osmRelation);
+    expect(tower?.properties?.parts.map((p: { id: number }) => p.id)).toEqual(joins ? [100, 110, 120] : [100, 110]);
+    expect(output.features).toHaveLength(joins ? 1 : 2);
+    if (joins) expect(tower?.properties?.osmRelation.inferredParts).toEqual([{ id: '120', method: 'outline-containment' }]);
+  });
+
+  it.each([
+    { name: 'Tower', end: 10, duplicate: false, joins: true },
+    { name: 'Other', end: 10, duplicate: false, joins: false },
+    { name: 'Tower', end: 11, duplicate: false, joins: false },
+    { name: 'Tower', end: 10, duplicate: true, joins: false },
+  ])('matches standalone outlines to named part-only relations ($name, end=$end, duplicate=$duplicate)', async ({ name, end, duplicate, joins }) => {
+    // The two tower parts tile the footprint. A neighboring building touches its edge.
+    await conn.query(`INSERT INTO autk.buildings VALUES
+      (10, '{"building:part":"yes","height":184}', ST_GeomFromText('POLYGON((0 0,5 0,5 10,0 10,0 0))')),
+      (20, '{"building:part":"yes","height":192}', ST_GeomFromText('POLYGON((5 0,10 0,10 10,5 10,5 0))')),
+      (30, '{"building":"yes","name":"${name}"}', ST_GeomFromText('POLYGON((0 0,${end} 0,${end} 10,0 10,0 0))')),
+      (40, '{"building":"office","name":"Neighbor"}', ST_GeomFromText('POLYGON((10 0,15 0,15 10,10 10,10 0))'))`);
+    if (duplicate) await conn.query('INSERT INTO autk.buildings SELECT 50, properties, geometry FROM autk.buildings WHERE id=30');
+    const columns = await new ProcessOsmBuildingsUseCase(db, conn).exec({ tableName: 'buildings',
+      relations: [{ id: '600', properties: { name: 'Tower' }, members: [{ id: '10', role: '' }, { id: '20', role: '' }] }] });
+    const output = await new GetLayerUseCase(conn).exec({ source: 'osm', type: 'buildings', name: 'buildings', columns });
+    const tower = output.features.find(f => f.properties?.osmRelation);
+    expect(tower?.properties?.parts.map((p: { id: number }) => p.id)).toEqual(joins ? [10, 20, 30] : [10, 20]);
+    if (joins) {
+      expect(tower?.properties?.osmRelation.inferredOutline).toEqual({ id: '30', method: 'name-and-footprint' });
+      expect(output.features.find(f => f.id === 40)?.properties?.parts).toMatchObject([{ id: 40 }]);
+    } else expect(tower?.properties?.osmRelation.inferredOutline).toBeUndefined();
+  });
+
   it('counts overlapping outlines of the same relation once, without pulling an intersecting orphan outside', async () => {
     await conn.query(`INSERT INTO autk.buildings VALUES
       (100, '{}', ST_GeomFromText('MULTIPOLYGON(((0 0,10 0,10 10,0 10,0 0)),((20 0,30 0,30 10,20 10,20 0)))')),

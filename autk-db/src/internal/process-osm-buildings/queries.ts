@@ -10,15 +10,51 @@ export const SELECT_BUILDING_GEOMETRY_QUERY = (qualifiedTableName: string, hasOs
   ORDER BY id
 `;
 
+/**
+ * Compare only named candidates for part-only relations. The union is temporary:
+ * collection and provenance still use each original geometry.
+ */
+export const MATCH_BUILDING_OUTLINES_QUERY = (
+  qualifiedTableName: string,
+  candidates: Array<{ relationId: string; members: string[]; outlines: string[] }>,
+) => `
+  WITH matches AS (
+    SELECT value->>'relationId' AS relation_id, value->'members' AS members, value->'outlines' AS outlines
+    FROM json_each(${quoteSqlLiteral(JSON.stringify(candidates))}::JSON)
+  ), footprints AS (
+    SELECT m.relation_id, ST_Union_Agg(p.geometry) AS geometry
+    FROM matches m CROSS JOIN LATERAL json_each(m.members) member
+    JOIN ${qualifiedTableName} p ON CAST(p.id AS VARCHAR) = json_extract_string(member.value, '$')
+    GROUP BY m.relation_id
+  ), exact AS (
+    SELECT m.relation_id, CAST(o.id AS VARCHAR) AS outline_id
+    FROM matches m JOIN footprints f USING (relation_id)
+    CROSS JOIN LATERAL json_each(m.outlines) candidate
+    JOIN ${qualifiedTableName} o ON CAST(o.id AS VARCHAR) = json_extract_string(candidate.value, '$')
+    WHERE ST_Equals(o.geometry, f.geometry)
+  )
+  SELECT relation_id, outline_id FROM exact
+  QUALIFY count(*) OVER (PARTITION BY relation_id) = 1 AND count(*) OVER (PARTITION BY outline_id) = 1
+`;
+
 /** Tests orphan parts against original outline geometry, including holes, without repairing or unioning it. */
 export const SELECT_ORPHAN_OUTLINE_OWNERS_QUERY = (
   qualifiedTableName: string,
-  outlines: Array<{ id: string; relationId: string }>,
+  outlines: Array<{ id: string; relationId: string; mustCover?: string[] }>,
   orphanIds: string[],
 ) => `
-  WITH outlines AS (
-    SELECT value->>'id' id, value->>'relationId' relation_id
+  WITH candidates AS (
+    SELECT value->>'id' id, value->>'relationId' relation_id, value->'mustCover' AS required_members
     FROM json_each('${JSON.stringify(outlines).replace(/'/g, "''")}'::JSON)
+  ), outlines AS (
+    SELECT id, relation_id FROM candidates
+    WHERE id NOT IN (
+      SELECT c.id FROM candidates c
+      JOIN ${qualifiedTableName} footprint ON c.id = CAST(footprint.id AS VARCHAR)
+      CROSS JOIN LATERAL json_each(c.required_members) m
+      LEFT JOIN ${qualifiedTableName} part ON json_extract_string(m.value, '$') = CAST(part.id AS VARCHAR)
+      WHERE part.id IS NULL OR NOT ST_Covers(footprint.geometry, part.geometry)
+    )
   ), orphans AS (
     SELECT json_extract_string(value, '$') id
     FROM json_each('${JSON.stringify(orphanIds).replace(/'/g, "''")}'::JSON)

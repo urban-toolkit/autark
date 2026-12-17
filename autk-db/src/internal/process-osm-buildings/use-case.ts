@@ -5,7 +5,7 @@ import { Column } from '../../interfaces';
 import { DEFAULT_WORKSPACE_NAME, OSM_BUILDING_MEMBER_ROLES, OSM_ELEMENT_METADATA_COLUMN } from '../../consts';
 import { getColumnsFromDuckDbTableDescribe, qualifySqlTable } from '../../utils';
 import { ProcessOsmBuildingsParams } from './interfaces';
-import { SELECT_BUILDING_GEOMETRY_QUERY, SELECT_ORPHAN_OUTLINE_OWNERS_QUERY, COLLECT_BUILDING_PARTS_QUERY } from './queries';
+import { MATCH_BUILDING_OUTLINES_QUERY, SELECT_BUILDING_GEOMETRY_QUERY, SELECT_ORPHAN_OUTLINE_OWNERS_QUERY, COLLECT_BUILDING_PARTS_QUERY } from './queries';
 
 /**
  * Collects original OSM building parts into one stored feature per building.
@@ -114,16 +114,26 @@ export class ProcessOsmBuildingsUseCase {
     }
 
     const retainedItems = items.filter(item => !skippedRelations.has(ownership.get(item.id)!));
-    // Only explicit outlines (or untyped/outer members tagged as whole buildings) define containment.
-    // Never use ordinary member parts, invalid/skipped relations or inferred parts as new outlines.
-    const outlines = relations.filter(({ relation }) => !skippedRelations.has(relation.id))
-      .flatMap(({ relation, members }) => members.filter(member => {
-        const item = itemsById.get(member.id);
-        if (!item || !isType(member)) return false;
-        const tags = item.properties;
-        return member.role === 'outline' || ((member.role === '' || member.role === 'outer')
-          && !!tags.building && tags.building !== 'no' && (!tags['building:part'] || tags['building:part'] === 'no'));
-      }).map(member => ({ id: member.id, relationId: relation.id })));
+    const outlines: Array<{ id: string; relationId: string; mustCover?: string[] }> = [];
+    for (const { relation, members } of relations) {
+      if (skippedRelations.has(relation.id)) continue;
+      const candidates = members.filter(member => {
+        const tags = itemsById.get(member.id)?.properties;
+        return tags && isType(member) && (member.role === 'outline' ||
+          ((member.role === '' || member.role === 'outer') && tags.building && tags.building !== 'no'));
+      });
+      for (const member of candidates) {
+        const part = itemsById.get(member.id)!.properties['building:part'];
+        if (member.role === 'outline' || !part || part === 'no') {
+          outlines.push({ id: member.id, relationId: relation.id });
+        } else if (candidates.length === 1 && members.length > 1) {
+          // Some roleless relations tag the entire footprint as both building and
+          // building:part. Require it to cover every other member before using it.
+          const mustCover = members.filter(other => other.id !== member.id).map(other => other.id);
+          if (mustCover.length) outlines.push({ id: member.id, relationId: relation.id, mustCover });
+        }
+      }
+    }
     const orphanIds = retainedItems.filter(item => !ownership.has(item.id)
       && !!item.properties['building:part'] && item.properties['building:part'] !== 'no').map(item => item.id);
     if (outlines.length > 0 && orphanIds.length > 0) {
@@ -148,6 +158,35 @@ export class ProcessOsmBuildingsUseCase {
         const properties = relationProperties.get(owner)!;
         properties.osmRelation = { ...(properties.osmRelation as Record<string, unknown>),
           inferredParts: ids.map(id => ({ id, method: 'outline-containment' })) };
+      }
+    }
+    // A standalone OSM footprint can duplicate a relation made entirely of parts.
+    // Match before intersection clustering so an adjacent building cannot absorb it.
+    const byName = new Map<string, string[]>();
+    for (const { id, properties: tags } of retainedItems) {
+      const name = tags.name;
+      if (ownership.has(id) || typeof name !== 'string' || !name.trim() || !tags.building || tags.building === 'no'
+          || (tags['building:part'] && tags['building:part'] !== 'no')) continue;
+      if (!byName.has(name)) byName.set(name, []);
+      byName.get(name)!.push(id);
+    }
+    const matches = [];
+    for (const { relation, members } of relations) {
+      const name = relation.properties.name;
+      if (skippedRelations.has(relation.id) || typeof name !== 'string' || !byName.has(name) || !members.length) continue;
+      if (!members.every(member => {
+        const part = itemsById.get(member.id)?.properties['building:part'];
+        return member.role === 'part' || (member.role === '' && part && part !== 'no');
+      })) continue;
+      matches.push({ relationId: relation.id, members: members.map(m => m.id), outlines: byName.get(name)! });
+    }
+    if (matches.length) {
+      const rows = await this.conn.query(MATCH_BUILDING_OUTLINES_QUERY(qualifiedTableName, matches));
+      for (const { outline_id: id, relation_id: owner } of rows.toArray()) {
+        ownership.set(id, owner);
+        const properties = relationProperties.get(owner)!;
+        properties.osmRelation = { ...(properties.osmRelation as Record<string, unknown>),
+          inferredOutline: { id, method: 'name-and-footprint' } };
       }
     }
     const clusters = computeIntersectingClusterIds(retainedItems.filter(item => !ownership.has(item.id)));
