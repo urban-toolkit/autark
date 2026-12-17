@@ -79,3 +79,62 @@ describe('render mesh uploads', () => {
         expect(upload).not.toHaveBeenCalled();
     });
 });
+
+describe('render object identity', () => {
+    function layer() {
+        return {
+            id: 'city:a', type: 'polygons' as const,
+            collection: { type: 'FeatureCollection' as const, features: [2 ** 40, 0, 41].map(autkId => ({
+                type: 'Feature' as const, autkId, properties: {} as Record<string, unknown>,
+                geometry: { type: 'Polygon' as const, coordinates: [] },
+            })) },
+        };
+    }
+
+    it('keys objects by layer and session ID across reordering', () => {
+        const render = new ComputeRender();
+        const a = layer();
+        const b = { ...layer(), id: 'b' };
+        a.collection.features.reverse();
+        expect(render['buildRenderMetadata']([a, b], { type: 'objects' }).objectKeys).toEqual([
+            'city%3Aa:41', 'city%3Aa:0', 'city%3Aa:1099511627776', 'b:1099511627776', 'b:0', 'b:41',
+        ]);
+    });
+
+    it('falls back for null and absent overrides and detects collisions after encoding', () => {
+        const render = new ComputeRender();
+        const a = { ...layer(), objectIdProperty: 'key' };
+        const [first, second] = a.collection.features;
+        first.properties.key = 'x:y';
+        second.properties.key = null;
+        const keys = () => render['buildRenderMetadata']([a], { type: 'objects' }).objectKeys;
+        expect(keys()).toEqual(['city%3Aa:x%3Ay', 'city%3Aa:0', 'city%3Aa:41']);
+        first.properties.key = '0';
+        expect(keys).toThrow(/duplicate/);
+        second.properties.key = 0;
+        expect(keys).toThrow(/duplicate/);
+    });
+
+    it('keeps object slots when the middle feature produces no triangles', () => {
+        const render = new ComputeRender();
+        const a = layer();
+        const metadata = render['buildRenderMetadata']([a], { type: 'objects' });
+        const encode = vi.spyOn(render as any, 'encodeIds');
+        vi.spyOn(render as any, 'createBuffer').mockReturnValue({});
+        const geometries = [0, 2, 2].map(featureIndex => ({
+            position: new Float32Array(6), indices: new Uint32Array([0, 1, 2]), featureIndex,
+        }));
+        const mesh = { layer: a, layerIndex: 0, geometries };
+        const draws = render['uploadLayerToGpu']({} as GPUDevice, mesh, metadata.featureMetaByLayer[0], []);
+        expect(draws.map(draw => draw.indexCount)).toEqual([3, 6]);
+        expect(encode.mock.calls.map(call => call[1])).toEqual([0, 2]);
+    });
+
+    it.each([undefined, -1, 0.5, 1])('rejects invalid chunk index %s before upload', featureIndex => {
+        const render = new ComputeRender();
+        const geometry = { position: new Float32Array(6), indices: new Uint32Array([0, 1, 2]), featureIndex };
+        const mesh = { layer: layer(), layerIndex: 0, geometries: [geometry] };
+        expect(() => render['uploadLayerToGpu']({} as GPUDevice, mesh, featureMeta, []))
+            .toThrow(/invalid mesh feature index in layer "city:a", chunk 0/);
+    });
+});

@@ -1003,12 +1003,13 @@ export class AutkDb {
      * });
      */
     async updateTable(params: Omit<UpdateTableParams, 'workspace'>): Promise<Table> {
-        if (!this.db || !this.conn || !this.updateTableUseCase)
+        if (!this.db || !this.conn || !this.updateTableUseCase || !this.getLayerUseCase)
             throw new Error('Database not initialized. Please call init() first.');
 
         const table = this.getTablesMetadata().find((t) => t.name === params.tableName);
         if (!table) throw new Error(`Table ${params.tableName} not found.`);
 
+        if (params.strategy === 'update') await this.getLayerUseCase.ensureTableIds(table, this.currentWorkspace);
         const workspaceData = this.getCurrentWorkspaceData();
         const previousTables = workspaceData.tables.map(item => ({ ...item }));
         await this.conn.query('BEGIN TRANSACTION');

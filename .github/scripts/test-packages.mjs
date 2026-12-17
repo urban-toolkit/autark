@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { build } from 'vite';
@@ -73,6 +73,11 @@ try {
             map.setSelection(event.layerId, plot.selection);
             // @ts-expect-error An array offset is not a session identity.
             plot.setSelection([0]);
+            plot.provenance.direct(ids);
+            // @ts-expect-error Map selection also requires branded session IDs.
+            map.setSelection(event.layerId, [0]);
+            // @ts-expect-error Provenance queries require the same IDs as selection.
+            plot.provenance.direct([0]);
         }
         export async function checkLayerGeometryNullability(instance: AutkDb) {
             const layer = await instance.getLayer('any_layer');
@@ -139,6 +144,9 @@ try {
         }
     `);
     const testNode = process.env.AUTK_TEST_NODE ?? process.execPath;
+    const identityFixture = resolve(consumer, 'feature-identity-consumer.mjs');
+    copyFileSync(resolve(root, '.github/scripts/feature-identity-consumer.mjs'), identityFixture);
+    execFileSync(testNode, ['--expose-gc', identityFixture], { cwd: consumer, stdio: 'inherit' });
     execFileSync(testNode, [resolve(consumer, 'node.mjs')], { cwd: consumer, stdio: 'inherit' });
     // Verify AutkDb starts and shuts down cleanly under `node --input-type=module` without shimming `self`.
     execFileSync(testNode, ['--input-type=module', '-e', `

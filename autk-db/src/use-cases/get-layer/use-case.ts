@@ -44,10 +44,16 @@ export class GetLayerUseCase {
     const count = Number(rows.toArray()[0].row_count);
     if (!count) return;
     const first = reserveAutkIds(count);
-    await this.conn.query(`UPDATE ${qualified} AS target SET ${AUTK_ID_COLUMN} = ids.autk_id
-      FROM (SELECT rowid AS source_row, ${first}::BIGINT + ROW_NUMBER() OVER () - 1 AS autk_id
-        FROM ${qualified} WHERE ${AUTK_ID_COLUMN} IS NULL) AS ids
-      WHERE target.rowid = ids.source_row AND target.${AUTK_ID_COLUMN} IS NULL`);
+    // A user-defined rowid can shadow DuckDB's physical row identifier. Assign
+    // one value per updated row without joining on any user data.
+    const sequence = `autk_feature_ids_${first}`;
+    await this.conn.query(`CREATE TEMP SEQUENCE ${sequence} MINVALUE -1 START 0 MAXVALUE ${count - 1}`);
+    try {
+      await this.conn.query(`UPDATE ${qualified} SET ${AUTK_ID_COLUMN} = ${first}::BIGINT + nextval('${sequence}')
+        WHERE ${AUTK_ID_COLUMN} IS NULL`);
+    } finally {
+      await this.conn.query(`DROP SEQUENCE ${sequence}`);
+    }
   }
 
   /**

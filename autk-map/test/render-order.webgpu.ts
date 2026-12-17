@@ -88,7 +88,11 @@ export async function runWebGpuCases() {
             assert(a.every((value, i) => value === b[i]), name);
         };
 
-        map.loadCollection('lower', { collection: square(4), type: 'polygons' });
+        // The picking texture stores compact component IDs, even for features beyond 32 bits.
+        const largeId = 2 ** 40 + 7;
+        const lower = square(4);
+        Object.assign(lower.features[0], { autkId: largeId });
+        map.loadCollection('lower', { collection: lower, type: 'polygons' });
         map.loadCollection('upper', { collection: square(5), type: 'polygons' });
         map.updateRenderInfo('lower', { color: { r: 255, g: 0, b: 0, alpha: 1 }, showBorders: true, strokeColor: { r: 255, g: 0, b: 0, alpha: 1 } });
         map.updateRenderInfo('upper', { color: { r: 0, g: 0, b: 255, alpha: 1 }, showBorders: false, opacity: 0.5 });
@@ -282,10 +286,12 @@ export async function runWebGpuCases() {
                 map.setSelection(id, []);
                 const before = pickPasses;
                 const autkId = map.getFeatureIndex(id).idAt(id === 'point' ? 1 : 0)!;
+                if (id === 'lower') assert(autkId === largeId, 'Loading lost precision in the supplied ID');
                 assert((await click(id)).includes(autkId), `${id} cache miss did not pick the active layer`);
                 assert(!(await click(id)).includes(autkId), `${id} cache hit did not toggle selection`);
                 assert(pickPasses === before + 1, `${id} should reuse the picking target`);
             }
+            checks.push('picking and clearing a session ID larger than 32 bits');
             map.updateRenderInfo('point', { pointSize: 2 });
             await click('point');
             assert(Number(pickPasses) === 7, 'Point size should invalidate the cache');

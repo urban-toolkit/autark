@@ -50,9 +50,14 @@ describe('building feature round-trip', () => {
     expect(new Set(first.features.map(feature => (feature as { autkId?: number }).autkId)).size).toBe(2);
     const update = structuredClone(first);
     update.features.reverse();
+    Reflect.deleteProperty(update.features[1], 'autkId');
     update.features[0].properties!.height = 21;
     const writer = new UpdateTableUseCase(db, conn);
     await writer.exec({ tableName: table.name, data: update, strategy: 'update', idColumn: 'geojson_id' }, table);
+    expect(update.features[1]).not.toHaveProperty('autkId');
+    Object.assign(update.features[0], { autkId: String(Reflect.get(update.features[0], 'autkId')) });
+    await expect(writer.exec({ tableName: table.name, data: update, strategy: 'update', idColumn: 'geojson_id' }, table))
+      .rejects.toThrow(/autkId/);
     const next = await reads.exec(table);
     expect(next.features).toEqual(first.features.map(feature => expect.objectContaining({
       id: feature.id,

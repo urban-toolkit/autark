@@ -1,6 +1,6 @@
 import { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import { FeatureCollection } from 'geojson';
-import { ensureAutkIds, isFeatureCollection, normalizeBuildingFeature } from '@urban-toolkit/autk-core';
+import { ensureAutkIds, validateSuppliedAutkIds, isFeatureCollection, normalizeBuildingFeature } from '@urban-toolkit/autk-core';
 
 import { isVectorTable, Table } from '../../interfaces';
 import { AUTK_ID_COLUMN, DEFAULT_WORKSPACE_NAME } from '../../consts';
@@ -65,7 +65,13 @@ export class UpdateTableUseCase {
 
     const isLayer = isVectorTable(existingTable);
     if (isLayer && isFeatureCollection(params.data)) {
-      if (strategy === 'replace') ensureAutkIds(params.data);
+      if (strategy === 'replace') {
+        ensureAutkIds(params.data);
+      } else {
+        // Validate supplied identities before SQL casts can coerce them. A patch
+        // without an ID inherits the matched row's identity.
+        validateSuppliedAutkIds(params.data);
+      }
       const ids = new Set<string>();
       const suppliedIds = new Set(params.data.features.filter(feature => feature.id != null).map(feature => JSON.stringify(feature.id)));
       const features = params.data.features.map((feature, index) => {

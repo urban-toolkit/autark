@@ -2,12 +2,8 @@
 
 [Coordination index](../02-COORDINATION.md)
 
-[Object aggregation](../../../autk-compute/src/compute-render.ts#L490) currently substitutes source index zero when a mesh has no `featureIndex`. It skips a group if no matching metadata exists. Either path can produce misleading object counts.
+[Object aggregation](../../../autk-compute/src/compute-render.ts) checks each nonempty mesh chunk before grouping. A missing, fractional, negative or out-of-range `featureIndex` raises an error identifying the layer and chunk. Multiple chunks can belong to the same feature. Empty features leave their object slots intact.
 
-## Proposed change
+The default object key combines the layer ID and `autkId`. A non-null `objectIdProperty` value overrides the feature ID. Keys must be unique after encoding within a layer.
 
-Before grouping nonempty geometry, check that each source index is an integer within the dispatched layer’s feature range. Report the layer and mesh chunk when ownership is ambiguous. Keep object keys scoped to their [source layer](../../../autk-compute/src/compute-render.ts#L380).
-
-## Acceptance tests
-
-Check a valid row zero, a skipped middle row, multiple chunks per feature, missing, negative, fractional and out-of-range indices. Verify invalid chunks never increase the count for object zero. Exercise missing object properties, string coercion, duplicate keys and identical local keys in different layers.
+[Render mesh tests](../../../autk-compute/test/render-mesh.test.ts) cover skipped rows, multipart features, invalid indices, layer scope, property fallback and collisions.

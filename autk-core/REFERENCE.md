@@ -62,6 +62,8 @@ The selection is independent of any map or database. `autk-db` turns one into a 
 (`selectionSql`), and `autk-map`'s `RegionDrawer` reports drawn regions and arrows to add to one. It is not
 `SelectionData`, the selection payload shared by map and plot. Public vector interactions use the session IDs stored in `feature.autkId`. Use `FeatureIndex` to convert between those IDs and source positions.
 
+`ensureAutkIds(collection)` assigns missing IDs in place. For partial DB updates, `validateSuppliedAutkIds(collection)` checks only supplied IDs without allocating any. `TriangulatorBuildingWithWindows.buildWindowLayout` enriches parent buildings and assigns a fresh ID to each window. Each layout entry and window's properties include the parent ID as `sourceAutkId`.
+
 ## Notes
 
 - Geometry helpers assume planar coordinates unless a function states otherwise.

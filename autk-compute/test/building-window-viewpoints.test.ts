@@ -12,7 +12,15 @@ describe('viewpoints on original building parts', () => {
         { type: 'Polygon', coordinates: [[[20, 0], [30, 0], [30, 10], [20, 10], [20, 0]]] },
       ] }, properties: { height: 12, parts: [{ geometryIndex: 1, height: 25 }] },
     }] };
+    Object.assign(collection.features[0], { autkId: 91 });
     const result = resolveRenderViewpoints({ collection, strategy: { type: 'building-windows', floors: 2 } });
+    const ids = result.collection.features.map(f => Reflect.get(f, 'autkId'));
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).not.toContain(91);
+    expect(result.collection.features.every(f => f.properties?.sourceAutkId === 91)).toBe(true);
+    collection.features.unshift(Object.assign({ ...collection.features[0], id: 'building-b' }, { autkId: 0 }));
+    const reordered = resolveRenderViewpoints({ collection, strategy: { type: 'building-windows', floors: 2 } });
+    expect(new Set(reordered.windows!.map(w => w.sourceFeatureIndex + ':' + w.sourceAutkId))).toEqual(new Set(['0:0', '1:91']));
     expect(result.windows?.length).toBeGreaterThan(0);
     expect(result.samples).toHaveLength(result.windows!.length * 3);
     result.windows!.forEach((window, index) => {

@@ -15,15 +15,20 @@ const input: FeatureCollection = {
 
 describe('windows and roofs use original building parts', () => {
   it('places windows on each part with its own height, base and unique IDs', () => {
-    const before = structuredClone(input);
-    const layout = TriangulatorBuildingWithWindows.buildWindowLayout(input, 2);
+    const source = structuredClone(input);
+    const layout = TriangulatorBuildingWithWindows.buildWindowLayout(source, 2);
     expect(new Set(layout.windows.map(w => w.geometryIndex))).toEqual(new Set([0, 1]));
     expect(new Set(layout.windows.map(w => w.windowId)).size).toBe(layout.windows.length);
     expect(layout.windows.every(w => w.sourceFeatureIndex === 0)).toBe(true);
     expect(layout.windows.filter(w => w.geometryIndex === 0).every(w => w.buildingHeight === 12 && w.center[2] < 12)).toBe(true);
     expect(layout.windows.filter(w => w.geometryIndex === 1).every(w => w.buildingHeight === 25 && w.center[2] > 5 && w.center[2] < 25)).toBe(true);
     expect(layout.windows.every(w => w.center[0] <= 10 || w.center[0] >= 20)).toBe(true);
-    expect(input).toEqual(before);
+    const parent = layout.windows[0].sourceAutkId;
+    expect(source.features[0]).toEqual({ ...input.features[0], autkId: parent });
+    const ids = layout.collection.features.map(feature => feature.autkId);
+    expect(new Set(ids).size).toBe(layout.windows.length);
+    expect(ids).not.toContain(parent);
+    expect(layout.collection.features.every(feature => feature.properties?.sourceAutkId === parent)).toBe(true);
   });
 
   it('triangulates separate roofs without filling the courtyard or the gap', () => {

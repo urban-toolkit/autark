@@ -174,6 +174,14 @@ Omit `groupBy` or pass `[]` to get one band counting nearby rows. Each explicit 
 
 Heatmap bands keep positional IDs (`band_1`, `band_2`, and so on) in `groupBy` order. A band with `normalize: true` is scaled independently to 0–1 across the grid and has `_norm` in its label. When bands of the same aggregate would share a label, the label includes the source column where applicable; any remaining duplicates receive a band-ID suffix. Use the returned `bands` metadata when selecting by label.
 
+## Feature identity in DuckDB
+
+Vector imports store the top-level `feature.autkId` in the reserved BIGINT column `__autk_feature_id`. This session ID is separate from SQL `id`, GeoJSON `feature.id`, and user properties. Existing vector tables acquire IDs on first access. Repeated exports, clipping, reprojection, and spatial joins that preserve root rows keep those IDs.
+
+A matched `updateTable` patch may omit `autkId`. A supplied ID must match the stored ID. Replacement treats the input as a new collection, so carry IDs for rows you want to preserve.
+
+Custom SQL projections must include `__autk_feature_id` to preserve identity, for example `SELECT __autk_feature_id, properties, geometry FROM autk.roads`. Omit the column when creating new entities such as split segments. Keep a separate parent key for provenance. Use a domain key to reconnect independent sessions.
+
 ## Querying rows in a named selection
 
 `selectionSql` turns a `NamedSelection` from `autk-core` (map features, drawn regions, and flows between them)

@@ -226,5 +226,5 @@ export type { ElevationValidationOptions, ElevationValidationStats, ResolvedElev
 export { NamedSelection, SelectionEvent, placeKey, samePlace, ringKey, pointInRing, pointInGeometry } from './selection';
 export type { LonLat, Ring, Place, Flow, NamedSelectionEvents } from './selection';
 
-export { allocateFeatureId, ensureAutkIds, FeatureIndex, reserveAutkIds } from './feature-identity';
+export { allocateFeatureId, ensureAutkIds, FeatureIndex, reserveAutkIds, validateSuppliedAutkIds } from './feature-identity';
 export type { AutkId } from './feature-identity';

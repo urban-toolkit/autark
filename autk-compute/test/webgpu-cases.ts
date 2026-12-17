@@ -44,6 +44,20 @@ export async function runWebGpuCases() {
         body: `return h + ${Object.keys(globals).map(name => `${name}[0]`).join(' + ')};`,
         expected: [1, 2].map(h => h + (limit - 2) * (limit - 1) / 2) });
     const passed: string[] = [];
+    const reordered = structuredClone(collection);
+    const ids = [2 ** 40 + 13, 0];
+    reordered.features.forEach((feature, i) => Object.assign(feature, { autkId: ids[i] }));
+    const pending = new ComputeGpgpu().run({
+        collection: reordered, variableMapping: { h: 'properties.h' }, wgslBody: 'return h * 3.0;', resultField: 'out',
+    });
+    reordered.features.reverse();
+    const dispatched = await pending;
+    dispatched.features.forEach((feature, i) => {
+        if (Reflect.get(feature, 'autkId') !== ids[i] || feature.properties?.compute.out !== 3 * (i + 1)) {
+            throw new Error('GPGPU results lost the association with the dispatched features');
+        }
+    });
+    passed.push('gpgpu-session-ids-after-reordering');
     for (const test of cases) {
         device.pushErrorScope('validation');
         let values: number[];

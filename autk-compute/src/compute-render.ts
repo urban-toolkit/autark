@@ -24,6 +24,7 @@ import {
     TriangulatorPolylines,
     computeOrigin,
     ensureAutkIds,
+    FeatureIndex,
 } from '@urban-toolkit/autk-core';
 
 import type { RenderAggregation, RenderLayer, RenderPipelineParams } from './api';
@@ -110,15 +111,13 @@ export class ComputeRender extends GpuPipeline {
             throw new Error('ComputeRender: tileSize must be a positive integer multiple of 8.');
         }
 
-        for (const layer of layers) ensureAutkIds(layer.collection);
-        ensureAutkIds(viewpoints.collection);
+        const metadata = this.buildRenderMetadata(layers, aggregation);
+        if (viewpoints.strategy?.type !== 'building-windows') ensureAutkIds(viewpoints.collection);
         const resolvedViewpoints = resolveRenderViewpoints({
             ...viewpoints, collection: { ...viewpoints.collection, features: [...viewpoints.collection.features] },
         });
-        ensureAutkIds(resolvedViewpoints.collection);
         const resolvedCollection = resolvedViewpoints.collection;
         const samples = resolvedViewpoints.samples;
-        const metadata = this.buildRenderMetadata(layers, aggregation);
         const sampleCount = samples.length;
 
         if (sampleCount === 0) {
@@ -382,6 +381,7 @@ export class ComputeRender extends GpuPipeline {
                 }
                 seenLayerIds?.add(layer.id);
 
+                const identities = new FeatureIndex(layer.collection);
                 const seenObjectKeys = layer.objectIdProperty ? new Set<string>() : null;
                 const featureMeta = layer.collection.features.map((feature, featureIndex) => {
                     const rawId = layer.objectIdProperty
@@ -389,7 +389,7 @@ export class ComputeRender extends GpuPipeline {
                         : undefined;
                     const objectKey =
                         rawId === undefined || rawId === null
-                            ? this.buildObjectKey(layer.id, featureIndex)
+                            ? this.buildObjectKey(layer.id, identities.idAt(featureIndex)!)
                             : this.buildObjectKey(layer.id, rawId);
 
                     if (seenObjectKeys?.has(objectKey)) {
@@ -405,6 +405,7 @@ export class ComputeRender extends GpuPipeline {
                 });
                 featureMetaByLayer.push(featureMeta);
             } else {
+                ensureAutkIds(layer.collection);
                 featureMetaByLayer.push([]);
             }
         });
@@ -494,11 +495,11 @@ export class ComputeRender extends GpuPipeline {
     ): GpuFeatureDraw[] {
         const dimension = layerMesh.layer.type === 'buildings' ? 3 : 2;
         const grouped = new Map<number, LayerGeometry[]>();
-        for (const geometry of layerMesh.geometries) {
+        for (const [chunk, geometry] of layerMesh.geometries.entries()) {
             if (!geometry.indices?.length) continue;
             const featureIndex = geometry.featureIndex;
             if (featureIndex === undefined || !Number.isInteger(featureIndex) || !featureMeta[featureIndex]) {
-                throw new Error(`ComputeRender: invalid mesh feature index in layer "${layerMesh.layer.id}".`);
+                throw new Error(`ComputeRender: invalid mesh feature index in layer "${layerMesh.layer.id}", chunk ${chunk}.`);
             }
             if (!grouped.has(featureIndex)) grouped.set(featureIndex, []);
             grouped.get(featureIndex)!.push(geometry);
@@ -507,7 +508,6 @@ export class ComputeRender extends GpuPipeline {
         const draws: GpuFeatureDraw[] = [];
         for (const [featureIndex, geometries] of grouped.entries()) {
             const meta = featureMeta[featureIndex];
-            if (!meta) continue;
 
             let totalVerts = 0;
             let totalIndices = 0;

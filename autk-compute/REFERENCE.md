@@ -69,7 +69,9 @@ For actual GPU regression tests, run `npm run test:webgpu --workspace=@urban-too
 
 * GPGPU inputs can use `variableMapping`, `attributeArrays`, `attributeMatrices`, `uniforms`, `uniformArrays`, and `uniformMatrices`.
 * Render aggregation supports `classes` for semantic layer shares and `objects` for per-object visibility.
-* Render layers use `id`, `collection`, `type`, and optional `objectIdProperty` values.
+* Render layers use `id`, `collection`, `type`, and optional `objectIdProperty` values. Object aggregation defaults to `layerId:autkId`. For example, feature 42 in layer `roads` keeps the key `roads:42` after sorting. A non-null property override replaces the ID. Both parts are stringified and URL-encoded separately. Duplicate keys within a layer cause an error.
+* GPGPU and render results follow the input order at dispatch. Resolve the returned `autkId` against the current collection if it has since been reordered.
+* Each generated building window gets its own `autkId`. Use `properties.sourceAutkId` to find the parent building. `sourceFeatureIndex` and `windowId` refer to the original layout.
 * Viewpoints can be derived using strategies such as centroids or building windows, with configurable direction sampling.
 
 ### Render geometry and map agreement

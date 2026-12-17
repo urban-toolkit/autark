@@ -25,7 +25,7 @@ export interface RenderLayer {
     /** Layer type used for triangulation and aggregation buckets. */
     type: LayerType;
 
-    /** Optional feature property used as a stable object identifier. */
+    /** Object key override. Missing or null values use the source feature’s session autkId. */
     objectIdProperty?: string;
 }
 

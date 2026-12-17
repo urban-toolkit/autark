@@ -23,8 +23,7 @@ export function allocateFeatureId(): AutkId {
     return reserveAutkIds(1);
 }
 
-/** Enriches source features in place after validating the entire collection. */
-export function ensureAutkIds(collection: Collection): void {
+function inspectIds(collection: Collection, assignMissing: boolean) {
     const missing = [];
     const seen = new Map<number, number>();
     const references = new Map<object, number>();
@@ -37,6 +36,7 @@ export function ensureAutkIds(collection: Collection): void {
         references.set(feature, position);
         const descriptor = Object.getOwnPropertyDescriptor(feature, 'autkId');
         if (!descriptor) {
+            if (!assignMissing) continue;
             if (!Object.isExtensible(feature)) throw new TypeError(`Cannot assign autkId at position ${position}.`);
             missing.push(feature);
             continue;
@@ -50,6 +50,17 @@ export function ensureAutkIds(collection: Collection): void {
         seen.set(id, position);
         highest = Math.max(highest, id);
     }
+    return { highest, missing };
+}
+
+/** Validates IDs on partial updates without allocating IDs or advancing the session counter. */
+export function validateSuppliedAutkIds(collection: Collection): void {
+    inspectIds(collection, false);
+}
+
+/** Enriches source features in place after validating the entire collection. */
+export function ensureAutkIds(collection: Collection): void {
+    const { highest, missing } = inspectIds(collection, true);
     if (highest > Number.MAX_SAFE_INTEGER - missing.length) throw new RangeError('Autark feature IDs exhausted.');
     allocator.last = highest;
     if (!missing.length) return;

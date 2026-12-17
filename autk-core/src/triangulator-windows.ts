@@ -6,6 +6,7 @@ import { Feature, FeatureCollection, GeoJsonProperties, Geometry, Point } from '
 import { LayerComponent, LayerGeometry } from './types-mesh';
 import { computeRingArea, normalizeRing } from './utils-geometry';
 import { getBuildingParts } from './building-feature';
+import { allocateFeatureId, FeatureIndex, type AutkId } from './feature-identity';
 import { flatRoof } from './triangulator-roofs';
 
 const BUILDING_WINDOW_TARGET_SPACING = 6;
@@ -15,6 +16,9 @@ const DEFAULT_FLOOR_HEIGHT = 3.4;
 /** Metadata for one facade window, associated with its original building component. */
 export interface BuildingWindowLayoutEntry {
     windowId: string;
+    /** Parent identity across reordered subsets of the source collection. */
+    sourceAutkId: AutkId;
+    /** Parent position in this mesh input. */
     sourceFeatureIndex: number;
     geometryIndex: number;
     polygonIndex: number;
@@ -30,7 +34,7 @@ export interface BuildingWindowLayoutEntry {
 }
 
 export interface BuildingWindowLayoutResult {
-    collection: FeatureCollection<Point>;
+    collection: Omit<FeatureCollection<Point>, 'features'> & { features: Array<Feature<Point> & { autkId: AutkId }> };
     windows: BuildingWindowLayoutEntry[];
 }
 
@@ -79,9 +83,11 @@ export class TriangulatorBuildingWithWindows {
     static buildWindowLayout(source: FeatureCollection, floors: number): BuildingWindowLayoutResult {
         if (!Number.isFinite(floors)) throw new Error('Window floors must be finite');
         const safeFloors = Math.max(1, Math.floor(floors));
-        const features: Array<Feature<Point>> = [];
+        const parents = new FeatureIndex(source);
+        const features: Array<Feature<Point> & { autkId: AutkId }> = [];
         const windows: BuildingWindowLayoutEntry[] = [];
         source.features.forEach((feature, sourceFeatureIndex) => {
+            const sourceAutkId = parents.idAt(sourceFeatureIndex)!;
             for (const part of this.footprints(feature)) {
                 const floorHeight = (part.height - part.base) / safeFloors;
                 part.rings.forEach((rawRing, ringIndex) => {
@@ -106,12 +112,12 @@ export class TriangulatorBuildingWithWindows {
                                     part.base + (floorIndex + 0.5) * floorHeight];
                                 const windowId = `${sourceFeatureIndex}:${part.geometryIndex}:${part.polygonIndex}:${ringIndex}:${edgeIndex}:${floorIndex}:${windowIndex}`;
                                 const entry: BuildingWindowLayoutEntry = {
-                                    windowId, sourceFeatureIndex, geometryIndex: part.geometryIndex, polygonIndex: part.polygonIndex,
+                                    windowId, sourceAutkId, sourceFeatureIndex, geometryIndex: part.geometryIndex, polygonIndex: part.polygonIndex,
                                     ringIndex, edgeIndex, floorIndex, windowIndex, center, normal,
                                     width: edgeStep, height: floorHeight, buildingHeight: part.height,
                                 };
                                 windows.push(entry);
-                                features.push({ type: 'Feature', id: windowId, geometry: { type: 'Point', coordinates: center }, properties: { ...entry } });
+                                features.push({ type: 'Feature', autkId: allocateFeatureId(), id: windowId, geometry: { type: 'Point', coordinates: center }, properties: { ...entry } });
                             }
                         }
                     }
