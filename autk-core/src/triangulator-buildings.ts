@@ -13,9 +13,10 @@ import type { FeatureCollection, Geometry } from 'geojson';
 import { LayerComponent, LayerGeometry } from "./types-mesh";
 
 import { BuildingMeshWriter } from './building-mesh-writer';
-import { buildBuildingPartMesh } from "./triangulator-roofs";
+import { buildBuildingCaps } from "./triangulator-roofs";
 import { GeometryDiagnostics } from './utils-layer';
-import { buildingPolygons, isBuildingCandidate, resolveBuildingParts } from './building-feature';
+import { buildingFacades } from './building-facades';
+import { isBuildingCandidate } from './building-feature';
 
 /**
  * Builds extruded mesh geometry for OSM-style buildings.
@@ -50,7 +51,8 @@ export class TriangulatorBuildings {
         return [mesh, components];
     }
 
-    /** Contiguous XYZ and rebased indices. Component counts define ranges in source order. */
+    /** Contiguous XYZ and rebased indices. Exact shared edges within each feature
+     * emit only exposed wall spans. Component counts define ranges in source order. */
     static buildPackedMesh(geojson: FeatureCollection<Geometry | null>, origin: number[], allowZeroHeightBuildings = false, layerId = 'buildings') {
         return TriangulatorBuildings.write(geojson, origin, allowZeroHeightBuildings, layerId);
     }
@@ -67,29 +69,15 @@ export class TriangulatorBuildings {
                 diagnostics.skip(fId, feature.geometry?.type ?? 'null geometry');
                 continue;
             }
-            const parts = resolveBuildingParts(feature);
-
             const start = writer.points;
             const first = writer.triangles;
-
-            for (const part of parts) {
-                const { wall, baseMeters } = part;
-                const topMeters = wall.status === 'valid' ? wall.topMeters
-                    : wall.status === 'missing' && allowZeroHeightBuildings ? (3 + 4 * Math.random()) * 3.4 : undefined;
-                if (topMeters === undefined || topMeters <= baseMeters) {
-                    diagnostics.skip(fId, wall.status === 'missing' ? 'missing building height' : 'invalid building height');
-                    continue;
-                }
-
-                for (const polygon of buildingPolygons(part.geometry)) {
-                    if (!polygon[0] || polygon[0].length < 3) continue;
-                    if ((part.properties?.['roof:shape'] ?? 'flat') === 'flat') {
-                        writer.flat(fId, polygon, origin, baseMeters, topMeters);
-                    } else {
-                        const rings = polygon.map(ring => ring.map(c => TriangulatorBuildings.toLocal(c, origin)));
-                        for (const chunk of buildBuildingPartMesh(rings, baseMeters, topMeters, part.properties)) {
-                            writer.append(fId, chunk.flatCoords, chunk.flatIds);
-                        }
+            for (const part of buildingFacades(feature, allowZeroHeightBuildings, diagnostics, fId)) {
+                const flat = (part.properties?.['roof:shape'] ?? 'flat') === 'flat';
+                writer.writePart(fId, part, origin, flat);
+                if (!flat) {
+                    const rings = part.rings.map(ring => ring.map(c => TriangulatorBuildings.toLocal(c, origin)));
+                    for (const chunk of buildBuildingCaps(rings, part.base, part.height, part.properties)) {
+                        writer.append(fId, chunk.flatCoords, chunk.flatIds);
                     }
                 }
             }

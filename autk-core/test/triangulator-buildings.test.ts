@@ -121,7 +121,7 @@ describe('building parts share one feature identity', () => {
 });
 
 describe('contiguous building geometry', () => {
-  it.each([0, 3])('retains cap winding, holes and wall order for base %i', base => {
+  it.each([0, 3])('keeps both caps and one set of duplicate walls with holes for base %i', base => {
     const outer = [[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]];
     const hole = [[2, 2], [4, 2], [4, 4], [2, 4], [2, 2]];
     const properties = { height: 12, min_height: base };
@@ -133,7 +133,10 @@ describe('contiguous building geometry', () => {
       const { geometry, components } = TriangulatorBuildings.buildPackedMesh(input, [100000, -200000]);
       const [legacy] = TriangulatorBuildings.buildMesh(input, [100000, -200000]);
       let vertex = 0, index = 0;
-      for (const [i, part] of [...expected, ...expected].entries()) {
+      // The second identical part retains its roof and optional floor only.
+      const chunks = [...expected, ...expected.slice(1)];
+      expect(legacy).toHaveLength(chunks.length);
+      for (const [i, part] of chunks.entries()) {
         const xyz = new Float32Array(part.flatCoords);
         expect(legacy[i].position).toEqual(xyz);
         expect(legacy[i].indices).toEqual(new Uint32Array(part.flatIds));

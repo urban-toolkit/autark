@@ -1,3 +1,4 @@
+import type { Footprint } from './building-facades';
 import earcut from 'earcut';
 import type { LayerGeometry } from './types-mesh';
 
@@ -56,7 +57,8 @@ export class BuildingMeshWriter {
     }
 
     /** Reuse double-precision XY scratch space for flat roofs and optional floors. */
-    flat(featureIndex: number, rings: number[][][], origin: number[], base: number, top: number) {
+    writePart(featureIndex: number, part: Footprint, origin: number[], flat: boolean) {
+        const { rings, base, height: top, exposed } = part;
         const { xy, holes, floor } = this;
         xy.length = holes.length = floor.length = 0;
         for (let r = 0; r < rings.length; r++) {
@@ -66,7 +68,12 @@ export class BuildingMeshWriter {
             let count = ring.length;
             if (count > 1 && ring[0][0] === ring[count - 1][0] && ring[0][1] === ring[count - 1][1]) count--;
             if (!count) continue;
-            this.reserve(count * 12, count * 6);
+            const clipped = exposed?.[r];
+            let quads = count;
+            if (clipped) {
+                for (const spans of clipped) if (spans) quads += spans.length - 1;
+            }
+            this.reserve(quads * 12, quads * 6);
             let area = 0;
             // Use the same local coordinates and summation order as computeRingArea.
             for (let j = 0; j < count; j++) {
@@ -79,7 +86,7 @@ export class BuildingMeshWriter {
             for (let j = 0; j < count; j++) {
                 const roofPoint = ring[reverseRoof ? count - 1 - j : j];
                 xy.push(roofPoint[0] - origin[0], roofPoint[1] - origin[1]);
-                if (base > 0) {
+                if (flat && base > 0) {
                     const floorPoint = ring[reverseFloor ? count - 1 - j : j];
                     floor.push(floorPoint[0] - origin[0], floorPoint[1] - origin[1]);
                 }
@@ -88,22 +95,34 @@ export class BuildingMeshWriter {
             for (let j = 0; j < count; j++) {
                 const a = 2 * (begin + (reverse ? count - j - 1 : j));
                 const b = 2 * (begin + (reverse ? count - 1 - (j + 1) % count : (j + 1) % count));
-                const v = this.p / 3;
-                this.vertex(xy[a], xy[a + 1], base);
-                this.vertex(xy[b], xy[b + 1], base);
-                this.vertex(xy[b], xy[b + 1], top);
-                this.vertex(xy[a], xy[a + 1], top);
-                this.ids[this.i++] = v;
-                this.ids[this.i++] = v + 1;
-                this.ids[this.i++] = v + 2;
-                this.ids[this.i++] = v;
-                this.ids[this.i++] = v + 2;
-                this.ids[this.i++] = v + 3;
+                // Reversing an open ring maps edge j to the original edge ending at n-1-j.
+                const edge = reverseRoof || reverse ? (count - 2 - j + count) % count : j;
+                const spans = clipped?.[edge];
+                if (!spans) {
+                    this.wall(xy[a], xy[a + 1], xy[b], xy[b + 1], base, top);
+                } else {
+                    for (const span of spans) this.wall(xy[a], xy[a + 1], xy[b], xy[b + 1], span.bottom, span.top);
+                }
             }
         }
-        this.finish(featureIndex);
+        if (this.i) this.finish(featureIndex);
+        if (!flat) return;
         if (base > 0) this.cap(featureIndex, floor, base);
         this.cap(featureIndex, xy, top);
+    }
+
+    private wall(x0: number, y0: number, x1: number, y1: number, base: number, top: number) {
+        const v = this.p / 3;
+        this.vertex(x0, y0, base);
+        this.vertex(x1, y1, base);
+        this.vertex(x1, y1, top);
+        this.vertex(x0, y0, top);
+        this.ids[this.i++] = v;
+        this.ids[this.i++] = v + 1;
+        this.ids[this.i++] = v + 2;
+        this.ids[this.i++] = v;
+        this.ids[this.i++] = v + 2;
+        this.ids[this.i++] = v + 3;
     }
 
     private cap(featureIndex: number, xy: number[], height: number) {

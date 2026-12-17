@@ -4,8 +4,9 @@
  */
 import { Feature, FeatureCollection, GeoJsonProperties, Geometry, Point } from 'geojson';
 import { LayerComponent, LayerGeometry } from './types-mesh';
-import { computeRingArea, normalizeRing } from './utils-geometry';
-import { buildingPolygons, resolveBuildingParts } from './building-feature';
+import { normalizeRing } from './utils-geometry';
+import { buildingFacades, buildingFootprints, wallOrientation } from './building-facades';
+import { resolveBuildingParts } from './building-feature';
 import { allocateFeatureId, FeatureIndex, type AutkId } from './feature-identity';
 import { flatRoof } from './triangulator-roofs';
 
@@ -47,7 +48,7 @@ export class TriangulatorBuildingWithWindows {
         const components: LayerComponent[] = [];
         for (let featureIndex = 0; featureIndex < geojson.features.length; featureIndex++) {
             const feature = geojson.features[featureIndex];
-            for (const part of this.footprints(feature)) {
+            for (const part of buildingFootprints(feature)) {
                 const rings = part.rings.map(ring => ring.map(p => [p[0] - origin[0], p[1] - origin[1]] as [number, number]));
                 const roof = flatRoof(rings, part.height);
                 geometry.push({ position: new Float32Array(roof.flatCoords), indices: new Uint32Array(roof.flatIds), featureIndex });
@@ -75,7 +76,8 @@ export class TriangulatorBuildingWithWindows {
 
     /**
      * Places windows on original outer and courtyard rings, at each part's height/base.
-     * IDs include component/ring indices, avoiding collisions between parts.
+     * Hidden floor bands are omitted. Additional exposed strips on the same floor
+     * append a fragment number to the original component/ring/window ID.
      * @throws If building geometry or part metadata is ambiguous or unsupported.
      */
     static buildWindowLayout(source: FeatureCollection<Geometry | null>, floors: number): BuildingWindowLayoutResult {
@@ -86,11 +88,11 @@ export class TriangulatorBuildingWithWindows {
         const windows: BuildingWindowLayoutEntry[] = [];
         source.features.forEach((feature, sourceFeatureIndex) => {
             const sourceAutkId = parents.idAt(sourceFeatureIndex)!;
-            for (const part of this.footprints(feature)) {
+            for (const part of buildingFacades(feature)) {
                 const floorHeight = (part.height - part.base) / safeFloors;
                 part.rings.forEach((rawRing, ringIndex) => {
                     const ring = normalizeRing(rawRing);
-                    const orientation = (computeRingArea(ring) >= 0 ? 1 : -1) * (ringIndex === 0 ? 1 : -1);
+                    const orientation = wallOrientation(ring, ringIndex);
                     for (let edgeIndex = 0; edgeIndex < ring.length; edgeIndex++) {
                         const start = ring[edgeIndex];
                         const end = ring[(edgeIndex + 1) % ring.length];
@@ -103,19 +105,33 @@ export class TriangulatorBuildingWithWindows {
                         const normal: [number, number, number] = [orientation * dirY, -orientation * dirX, 0];
                         const windowsOnEdge = Math.max(1, Math.floor(length / BUILDING_WINDOW_TARGET_SPACING));
                         const edgeStep = length / windowsOnEdge;
+                        const spans = part.exposed?.[ringIndex]?.[edgeIndex];
+                        if (spans && !spans.length) continue;
                         for (let floorIndex = 0; floorIndex < safeFloors; floorIndex++) {
-                            for (let windowIndex = 0; windowIndex < windowsOnEdge; windowIndex++) {
-                                const distance = edgeStep * (windowIndex + 0.5);
-                                const center: [number, number, number] = [start[0] + dirX * distance, start[1] + dirY * distance,
-                                    part.base + (floorIndex + 0.5) * floorHeight];
-                                const windowId = `${sourceFeatureIndex}:${part.geometryIndex}:${part.polygonIndex}:${ringIndex}:${edgeIndex}:${floorIndex}:${windowIndex}`;
-                                const entry: BuildingWindowLayoutEntry = {
-                                    windowId, sourceAutkId, sourceFeatureIndex, geometryIndex: part.geometryIndex, polygonIndex: part.polygonIndex,
-                                    ringIndex, edgeIndex, floorIndex, windowIndex, center, normal,
-                                    width: edgeStep, height: floorHeight, buildingHeight: part.height,
-                                };
-                                windows.push(entry);
-                                features.push({ type: 'Feature', autkId: allocateFeatureId(), id: windowId, geometry: { type: 'Point', coordinates: center }, properties: { ...entry } });
+                            const low = part.base + floorIndex * floorHeight;
+                            const high = floorIndex + 1 === safeFloors ? part.height : part.base + (floorIndex + 1) * floorHeight;
+                            let fragment = 0;
+                            for (let i = 0; i < (spans?.length ?? 1); i++) {
+                                const bottom = spans ? Math.max(low, spans[i].bottom) : low;
+                                const top = spans ? Math.min(high, spans[i].top) : high;
+                                if (top <= bottom) continue;
+                                const visibleHeight = spans ? top - bottom : floorHeight;
+                                const centerZ = spans ? bottom + visibleHeight / 2 : part.base + (floorIndex + 0.5) * floorHeight;
+                                const suffix = fragment ? `:${fragment}` : '';
+                                fragment++;
+                                for (let windowIndex = 0; windowIndex < windowsOnEdge; windowIndex++) {
+                                    const distance = edgeStep * (windowIndex + 0.5);
+                                    const center: [number, number, number] = [start[0] + dirX * distance, start[1] + dirY * distance,
+                                        centerZ];
+                                    const windowId = `${sourceFeatureIndex}:${part.geometryIndex}:${part.polygonIndex}:${ringIndex}:${edgeIndex}:${floorIndex}:${windowIndex}${suffix}`;
+                                    const entry: BuildingWindowLayoutEntry = {
+                                        windowId, sourceAutkId, sourceFeatureIndex, geometryIndex: part.geometryIndex, polygonIndex: part.polygonIndex,
+                                        ringIndex, edgeIndex, floorIndex, windowIndex, center, normal,
+                                        width: edgeStep, height: visibleHeight, buildingHeight: part.height,
+                                    };
+                                    windows.push(entry);
+                                    features.push({ type: 'Feature', autkId: allocateFeatureId(), id: windowId, geometry: { type: 'Point', coordinates: center }, properties: { ...entry } });
+                                }
                             }
                         }
                     }
@@ -129,24 +145,5 @@ export class TriangulatorBuildingWithWindows {
     static resolveHeight(feature: Feature<Geometry | null, GeoJsonProperties>): number {
         return resolveBuildingParts(feature).reduce((top, { wall }) =>
             wall.status === 'valid' ? Math.max(top, wall.topMeters) : top, 0);
-    }
-
-    /** Resolves polygon/ring components and effective heights without constructing new footprints. */
-    private static footprints(feature: Feature<Geometry | null>): Array<{
-        rings: number[][][];
-        geometryIndex: number;
-        polygonIndex: number;
-        height: number;
-        base: number;
-    }> {
-        const result: Array<{ rings: number[][][]; geometryIndex: number; polygonIndex: number; height: number; base: number }> = [];
-        for (const part of resolveBuildingParts(feature)) {
-            if (part.wall.status !== 'valid') continue;
-            const { topMeters: height, baseMeters: base } = part.wall;
-            buildingPolygons(part.geometry).forEach((rings, polygonIndex) => {
-                if (rings[0]?.length >= 3) result.push({ rings, geometryIndex: part.geometryIndex, polygonIndex, height, base });
-            });
-        }
-        return result;
     }
 }

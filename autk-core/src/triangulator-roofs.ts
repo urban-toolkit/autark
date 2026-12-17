@@ -1081,6 +1081,16 @@ export function buildBuildingPartMesh(
     maxH: number,
     props: GeoJsonProperties,
 ): MeshData[] {
+    return [buildWalls(rings, minH, maxH), ...buildBuildingCaps(rings, minH, maxH, props)];
+}
+
+/** Floor and roof chunks for callers that already emitted the exposed wall spans. */
+export function buildBuildingCaps(
+    rings: Vec2[][],
+    minH: number,
+    maxH: number,
+    props: GeoJsonProperties,
+): MeshData[] {
     const info = extractRoofInfo(props);
 
     let roofH = info.height;
@@ -1098,7 +1108,6 @@ export function buildBuildingPartMesh(
     const outer = normalizeRing(rings[0]) as Vec2[];
 
     const meshes: MeshData[] = [];
-    meshes.push(buildWalls(rings, minH, maxH));
 
     if (minH > 0) {
         meshes.push(flatFloor(rings, minH));
