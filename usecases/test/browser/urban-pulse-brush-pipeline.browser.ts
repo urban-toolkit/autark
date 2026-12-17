@@ -1,7 +1,8 @@
+import { allocateFeatureId, type AutkId } from '@urban-toolkit/autk-core';
+import { PulseIndex } from '../../src/urban-pulse/selection';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UrbanPulseApp } from '../../src/urban-pulse/app';
 import { initUi } from '../../src/urban-pulse/ui';
-import { IndexLookup } from '../../src/urban-pulse/selection';
 import type { PulseRecord } from '../../src/urban-pulse/data';
 
 let dispose: (() => void) | undefined;
@@ -28,7 +29,7 @@ describe('Urban Pulse one-way brush pipeline', () => {
         stylesheet.textContent = css;
         document.head.append(stylesheet);
         const pulses: PulseRecord[] = Array.from({ length: 6 }, (_, index) => ({
-            id: `${index < 3 ? 'nyc' : 'sf'}:${index}`, datasetId: index < 3 ? 'nyc' : 'sf', sourceId: String(index),
+            autkId: (400 + index * 7) as AutkId, id: `${index < 3 ? 'nyc' : 'sf'}:${index}`, datasetId: index < 3 ? 'nyc' : 'sf', sourceId: String(index),
             name: `Pulse ${index}`, lonLat: index === 0 ? [0, 0] : [10 + index, 10], overallRank: index + 1,
             rankByResolution: { hour: [0, 0, index + 1] },
             beats: { hour: { fn: Array(24).fill(index / 10), maxTime: Array(24).fill(1), sigMaxTime: Array(24).fill(0) } },
@@ -37,13 +38,13 @@ describe('Urban Pulse one-way brush pipeline', () => {
             const cityPulses = pulses.filter(pulse => pulse.datasetId === id);
             return {
                 dataset: { id, label: id.toUpperCase(), shortLabel: id.toUpperCase(), timeZone: 'UTC', coverage: { resolutions: ['hour'] } },
-                pulses: cityPulses, lookup: new IndexLookup(cityPulses.map(pulse => pulse.id)),
+                pulses: cityPulses,
                 map: { setVisiblePulses: vi.fn(), setHover: vi.fn(), hasBasemap: () => false },
                 overlay: { available: false, visible: false, busy: false, stale: false, requestedBin: { resolution: 'hour', bin: 0 } },
             };
         });
         const app = new UrbanPulseApp();
-        Object.assign(app, { views, manifest: { heatmap: { maxCountDomain: 10 } }, pulseById: new Map(pulses.map(pulse => [pulse.id, pulse])) });
+        Object.assign(app, { views, manifest: { heatmap: { maxCountDomain: 10 } }, pulseIndex: new PulseIndex(pulses) });
         dispose = initUi(app);
         const rankHost = document.getElementById('rankHostHour')!;
         const marks = [...rankHost.querySelectorAll<SVGElement>('.autkMark')].map(mark => mark.getBoundingClientRect());
@@ -69,8 +70,8 @@ describe('Urban Pulse one-way brush pipeline', () => {
         expect(state.selectedPulseIds.size).toBeGreaterThan(0);
         expect(state.selectedPulseIds.size).toBeLessThan(4);
         const visibleIds = new Set(views.flatMap(view => {
-            const indices = view.map.setVisiblePulses.mock.lastCall?.[0] as number[];
-            return indices.map(index => view.pulses[index].id);
+            const ids = view.map.setVisiblePulses.mock.lastCall?.[0] as number[];
+            return view.pulses.filter(pulse => ids.includes(pulse.autkId)).map(pulse => pulse.id);
         }));
         expect([...visibleIds].sort()).toEqual([...state.selectedPulseIds].sort());
         expect(document.querySelectorAll('#beatPlotHost .up-beat-row')).toHaveLength(state.selectedPulseIds.size);
@@ -102,5 +103,23 @@ describe('Urban Pulse one-way brush pipeline', () => {
         ['x', 'y', 'width', 'height'].forEach((attribute, index) =>
             expect(Number(restored.getAttribute(attribute)), attribute).toBeCloseTo(Number(originalRankBounds[index])),
         );
+
+        // Reopen the saved URL with a different input order and a fresh set of session IDs.
+        dispose();
+        document.body.replaceChildren(...[...page.body.children].map(element => document.importNode(element, true)));
+        const fresh = [...pulses].reverse().map(pulse => ({ ...pulse, autkId: allocateFeatureId() }));
+        const reopened = new UrbanPulseApp();
+        const freshViews = views.map(view => ({
+            ...view, pulses: fresh.filter(pulse => pulse.datasetId === view.dataset.id),
+            map: { setVisiblePulses: vi.fn(), setHover: vi.fn(), hasBasemap: () => false },
+        }));
+        Object.assign(reopened, { views: freshViews, manifest: { heatmap: { maxCountDomain: 10 } }, pulseIndex: new PulseIndex(fresh) });
+        history.replaceState(null, '', `#${params}`);
+        dispose = initUi(reopened);
+        expect([...reopened.getSnapshot().selectedPulseIds].sort()).toEqual([...state.overviewPulseIds].sort());
+        for (const view of freshViews) {
+            const expected = view.pulses.filter(pulse => state.overviewPulseIds.has(pulse.id));
+            expect(view.map.setVisiblePulses).toHaveBeenLastCalledWith(expected.map(pulse => pulse.autkId));
+        }
     });
 });

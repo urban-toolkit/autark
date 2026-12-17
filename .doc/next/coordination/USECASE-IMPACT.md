@@ -2,9 +2,43 @@
 
 [Coordination index](../02-COORDINATION.md) · [Session identity](AUTK-ID.md) · [Migration scope](AUTK-ID.md#migration-scope)
 
+## Step 4 results
+
+Urban Pulse replaced six view-specific `IndexLookup` instances (two maps, three ranks and one similarity result) with one [PulseIndex](../../../usecases/src/urban-pulse/selection.ts). It reuses the city-keyed record lookup and keeps one reverse map for translating events into saved keys. A similarity selection used to pass through result positions, city keys and rank positions. The current path converts session IDs to city keys and back, eliminating both position conversions. Beat bins still resolve their own IDs to row metadata.
+
+Compared with `572dc743`, Pulse removed 141 production TypeScript lines and added 109, a net reduction of 32. The three pilots together removed 156 and added 128. Relative to `e5c0a7b8`, immediately before the identity migration, Pulse shrank by 27 lines and the seven apps together added and removed 203 lines each. These counts use `git diff --numstat` under `usecases/src` and exclude tests and library code. The original prototype baseline `039baff1` also predates a six-line Chronicles decompression fix.
+
+### Local measurements
+
+The [Node benchmark](../../../usecases/test/pulse-identity-benchmark.mjs) uses the shipped 95 NYC and 95 SF pulses. It models the previous position adapters alongside the same six core indexes and compares them with the shared Pulse index. Each trial checks that the first 20 similarity results resolve to the expected hourly rank rows. Both configurations reuse parsed records. Setup includes construction of minimal feature objects, ID validation or allocation, and indexing. Heap measurements cover retained index structures only.
+
+| Measurement | Previous model | Shared IDs |
+| --- | ---: | ---: |
+| Median retained JS heap per six-view set | 52,071 bytes | 23,943 bytes |
+| Setup p50 / p95 | 156.1 / 170.2 µs | 93.0 / 105.9 µs |
+| Translate 20 selected keys p50 / p95 | 0.337 / 0.452 µs | 0.238 / 0.264 µs |
+
+Building a validated core index for the 190 reordered results took 15.4 µs at p50 and 16.1 µs at p95. Node 26.13.0 on Apple M4 Pro ran 10 warmups and 100 alternating paired samples, batching five setups, 500 translations and 100 validations per sample. Heap deltas use 10 alternating trials of 100 retained copies after forced garbage collection. The runner emits raw samples and the combined SHA-256 of the manifest and city files.
+
+The [Chrome benchmark](../../../usecases/test/identity-updates.webgpu.ts) alternated the first and last pulse across three rank plots and the first and last location across pages of a reversed 32-row, two-year matrix. It checked the rendered highlights on every trial. After 10 warmups, 100 updates in Chrome 159.0.8154.59 at 756 × 469 took **16.6 / 17.4 ms** (Pulse p50 / p95) and **16.6 / 17.3 ms** (Chronicles). Timing ends at the next animation frame and includes the frame interval. These are local observations of the migrated apps. The Node comparison measures the identity operations separately.
+
+### Reproduce the checks
+
+Run from the repository root with built workspace packages and the local use-case datasets.
+
+```sh
+npx vitest run usecases/test
+npm run test:browser -w usecases -- urban
+node autk-compute/test/run-webgpu.mjs /usecases/test/niteroi-identity.webgpu.ts
+node --expose-gc usecases/test/pulse-identity-benchmark.mjs
+node autk-compute/test/run-webgpu.mjs /usecases/test/identity-updates.webgpu.ts
+```
+
+## Earlier prototype estimates
+
 **Only Urban Pulse gets smaller in the proposed migration.** Sharing one session ID across its maps, rank rows and similarity results saves 50 lines. The other six apps add 17 lines in total, mostly to translate IDs into local array positions. Across seven apps that leaves **33 fewer lines out of 21,583 (0.15%)**.
 
-The strongest reason to adopt `autkId` is to keep a selection attached to the right feature when views filter or reorder data. The line savings depend on removing existing lookups. Treat the figures below as measurements of two temporary TypeScript prototypes against `039baff1` before the field was renamed to `autkId` for 5.1.0. No application or package source changed.
+The strongest reason to adopt `autkId` is to keep a selection attached to the right feature when views filter or reorder data. The line savings depend on removing existing lookups. Treat the figures below as measurements of two temporary TypeScript prototypes against `039baff1` before the field was renamed to `autkId` for 5.1.0. The prototypes ran on temporary copies.
 
 ## Two ways to migrate
 
@@ -67,8 +101,8 @@ This reuse applies to one feature per pulse in each collection. If several beat 
 - **Counting.** Use physical lines after trimming trailing whitespace, following the [app study](../../../usecases/scripts/study-paper-apps.mjs#L91). Compare temporary before and after files with `git diff --no-index --numstat`. Counting only lines where a TypeScript token starts gives 24 fewer lines in the consolidated model and 22 more in the first model.
 - **API used for sizing.** The prototypes used a branded numeric `AutkId`, a core allocator and view methods `idsAt`, `positionsOf` and `indexOfId`. The [agreed API](AUTK-ID.md#shared-featureindex) exposes one core `FeatureIndex` through `getFeatureIndex()`, with `indexOf()` for individual lookups. Apps retain their own data for feature access. Remeasure the migration with this API before using the line counts as release results.
 - **Type checks.** Current sources passed with current declarations. Substituting draft declarations in memory produced 31 TypeScript diagnostics across 13 files before migration. Both prototypes passed with the draft declarations. A numeric ID still works as an array subscript in TypeScript, so a clean type check cannot prove correct feature selection.
-- **Remaining cost.** The figures exclude the shared implementation, packaging, migration documentation and test rewrites. Pulse's [selection tests](../../../usecases/test/urban-pulse/urban-pulse-selection.test.ts), [search interaction tests](../../../usecases/test/urban-pulse/urban-pulse-search-interactions.test.ts) and [browser brush pipeline](../../../usecases/test/browser/urban-pulse-brush-pipeline.browser.ts) depend on the current lookup. Repository-wide savings and runtime performance remain unmeasured.
+- **Remaining cost.** The figures exclude the shared implementation, packaging, migration documentation and test rewrites. Pulse's [selection tests](../../../usecases/test/urban-pulse/urban-pulse-selection.test.ts), [search interaction tests](../../../usecases/test/urban-pulse/urban-pulse-search-interactions.test.ts) and [browser brush pipeline](../../../usecases/test/browser/urban-pulse-brush-pipeline.browser.ts) were subsequently migrated in step 4. The measurements above cover the three pilots.
 
-## Recommendation
+## Original pilot proposal
 
 Pilot **Urban Pulse and Urban Chronicles** together. Pulse tests whether shared IDs remove repeated lookups. Chronicles tests whether the API keeps positional work manageable. Use IDs larger than the collection length, reorder and filter each view independently, and include a feature with no renderable geometry. In Pulse, verify cross-city selection, an active empty brush and a saved search reopened in a fresh session. Repeat the line counts and [benchmark checks](../08-BENCHMARKS.md#a-concrete-first-experiment) against the working implementation before treating these figures as release results.

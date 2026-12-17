@@ -1,3 +1,4 @@
+import { allocateFeatureId, type AutkId } from '@urban-toolkit/autk-core';
 import type { FeatureCollection, Point, Polygon } from 'geojson';
 import { RESOLUTION_BIN_COUNT, RESOLUTION_ORDER } from './config';
 import type { PulseResolution } from './config';
@@ -46,6 +47,7 @@ export interface ResolutionBeats {
 export type RankComponents = [number, number, number];
 
 export interface PulseRecord {
+    readonly autkId: AutkId;
     /** Stable dataset-qualified ID (`<datasetId>:<sourceId>`). */
     id: string;
     datasetId: string;
@@ -355,6 +357,7 @@ export function parsePulseDataset(dataset: DatasetManifest, raw: unknown): Pulse
 
         return {
             id,
+            autkId: allocateFeatureId(),
             datasetId: dataset.id,
             sourceId: rawId,
             name,
@@ -372,6 +375,7 @@ export function pulsesToFeatureCollection(pulses: readonly PulseRecord[]): Featu
         features: pulses.map((pulse, index) => ({
             type: 'Feature',
             id: index,
+            autkId: pulse.autkId,
             geometry: {
                 type: 'Point',
                 coordinates: [pulse.lonLat[0], pulse.lonLat[1]],

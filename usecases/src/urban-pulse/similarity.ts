@@ -2,7 +2,6 @@ import type { FeatureCollection } from 'geojson';
 import { RESOLUTION_BIN_COUNT, RESOLUTION_LABELS, RESOLUTION_ORDER } from './config';
 import type { PulseResolution } from './config';
 import type { PulseRecord } from './data';
-import { IndexLookup } from './selection';
 
 export type SimilarityCityScope = 'both' | 'same' | 'other';
 
@@ -140,30 +139,25 @@ export function formatComparisonScope(resolutions: readonly PulseResolution[]): 
         .join(' + ');
 }
 
-export interface SimilarityCollectionResult {
-    collection: FeatureCollection<null>;
-    lookup: IndexLookup;
-}
-
 /**
  * Builds the feature collection for the similarity scatterplot:
  * Euclidean distance on x, assigned map reference ID on y.
  */
 export function buildSimilarityCollection(
     result: SimilaritySearchResult,
-): SimilarityCollectionResult {
+): FeatureCollection<null> {
     const points = [
         ...result.matches.map(match => ({ ...match, isReference: false })),
         ...result.references.map(pulse => ({
             pulse, distance: 0, matchOrder: 0, referenceId: pulse.id, isReference: true,
         })),
     ];
-    const lookup = new IndexLookup(points.map(point => point.pulse.id));
-    const collection: FeatureCollection<null> = {
+    return {
         type: 'FeatureCollection',
         features: points.map((match, index) => ({
             type: 'Feature',
             id: index,
+            autkId: match.pulse.autkId,
             geometry: null,
             properties: {
                 pulseId: match.pulse.id,
@@ -177,6 +171,4 @@ export function buildSimilarityCollection(
             },
         })),
     };
-
-    return { collection, lookup };
 }

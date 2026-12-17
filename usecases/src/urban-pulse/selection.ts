@@ -1,52 +1,42 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 import type { FeatureCollection } from 'geojson';
 import { RESOLUTION_BIN_COUNT } from './config';
 import type { PulseResolution } from './config';
 import type { PulseRecord, RankComponents } from './data';
 
-/**
- * Bidirectional lookup between dataset-qualified pulse IDs (`nyc:1`) and
- * renderer-local feature indices (`0..N-1`) for a single map or plot.
- */
-export class IndexLookup {
-    private readonly pulseIdByIndex: readonly string[];
-    private readonly indexByPulseId: Map<string, number>;
+// One domain-key boundary for both cities and every projection of their pulses.
+export class PulseIndex {
+    private readonly byKey = new Map<string, PulseRecord>();
+    private readonly bySession = new Map<AutkId, string>();
 
-    public constructor(pulseIds: readonly string[]) {
-        this.pulseIdByIndex = [...pulseIds];
-        this.indexByPulseId = new Map<string, number>();
-        pulseIds.forEach((id, index) => {
-            this.indexByPulseId.set(id, index);
-        });
+    constructor(pulses: readonly PulseRecord[]) {
+        for (const pulse of pulses) {
+            if (this.byKey.has(pulse.id) || this.bySession.has(pulse.autkId)) {
+                throw new Error(`Duplicate pulse identity for "${pulse.id}".`);
+            }
+            this.byKey.set(pulse.id, pulse);
+            this.bySession.set(pulse.autkId, pulse.id);
+        }
     }
 
-    public get size(): number {
-        return this.pulseIdByIndex.length;
-    }
+    get(key: string) { return this.byKey.get(key); }
 
-    public idAt(index: number): string | undefined {
-        return this.pulseIdByIndex[index];
-    }
-
-    public indexOf(pulseId: string): number | undefined {
-        return this.indexByPulseId.get(pulseId);
-    }
-
-    public indicesToIds(indices: readonly number[]): string[] {
-        const ids: string[] = [];
-        for (const index of indices) {
-            const id = this.pulseIdByIndex[index];
-            if (id !== undefined) ids.push(id);
+    sessionIds(keys: Iterable<string>): AutkId[] {
+        const ids: AutkId[] = [];
+        for (const key of keys) {
+            const pulse = this.get(key);
+            if (pulse) ids.push(pulse.autkId);
         }
         return ids;
     }
 
-    public idsToIndices(pulseIds: Iterable<string>): number[] {
-        const indices: number[] = [];
-        for (const id of pulseIds) {
-            const index = this.indexByPulseId.get(id);
-            if (index !== undefined) indices.push(index);
+    pulseIds(ids: readonly AutkId[]): string[] {
+        const keys: string[] = [];
+        for (const id of ids) {
+            const key = this.bySession.get(id);
+            if (key !== undefined) keys.push(key);
         }
-        return indices;
+        return keys;
     }
 }
 
@@ -88,11 +78,6 @@ export function computeResolutionRank(
     return Math.hypot(meanBs, meanBm, maxBf);
 }
 
-export interface RankCollectionResult {
-    collection: FeatureCollection<null>;
-    lookup: IndexLookup;
-}
-
 /**
  * Builds the feature collection for the linked rank scatterplot:
  * per-resolution rank on x, overall rank on y, colored by dataset.
@@ -101,7 +86,7 @@ export function buildRankCollection(
     pulses: readonly PulseRecord[],
     resolution: PulseResolution,
     datasetLabels: ReadonlyMap<string, string>,
-): RankCollectionResult {
+): FeatureCollection<null> {
     const eligible: Array<{ pulse: PulseRecord; resolutionRank: number }> = [];
     for (const pulse of pulses) {
         const resRank = computeResolutionRank(pulse, resolution);
@@ -110,12 +95,12 @@ export function buildRankCollection(
         }
     }
 
-    const lookup = new IndexLookup(eligible.map((item) => item.pulse.id));
-    const collection: FeatureCollection<null> = {
+    return {
         type: 'FeatureCollection',
         features: eligible.map(({ pulse, resolutionRank }, index) => ({
             type: 'Feature',
             id: index,
+            autkId: pulse.autkId,
             geometry: null,
             properties: {
                 pulseId: pulse.id,
@@ -127,8 +112,6 @@ export function buildRankCollection(
             },
         })),
     };
-
-    return { collection, lookup };
 }
 
 /**

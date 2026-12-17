@@ -56,6 +56,20 @@ function scatterAxis(min: number, max: number, low: number | null, high: number 
   return { full, focused, constant: low === null ? 1 : Math.max(1, Number(low)) };
 }
 
+export function restoreHistogramBrush(plot: AutkPlot, chart: HTMLElement, positions: number[]) {
+  const marks = chart.querySelectorAll<SVGRectElement>('rect.autkMark');
+  const selection = plot.getFeatureIndex().idsAt(positions);
+  const first = positions[0];
+  const last = positions[positions.length - 1];
+  if (marks[first] && marks[last] && positions.length === last - first + 1) {
+    const left = marks[first].x.baseVal.value;
+    const right = marks[last].x.baseVal.value + marks[last].width.baseVal.value;
+    plot.setBrushExtent({ pixels: { x: [left, right] } }, { selection });
+  } else {
+    plot.setSelection(selection);
+  }
+}
+
 export function lotFilterPlots(host: HTMLElement, onApply: (filters: PlotFilters) => void) {
   const cards: Card[] = [];
   let nextId = 1;
@@ -294,17 +308,7 @@ export function lotFilterPlots(host: HTMLElement, onApply: (filters: PlotFilters
           : Number(bin.range[0]) <= Number(range[1]) && Number(bin.range[1]) >= Number(range[0]);
         return contains ? [i] : [];
       });
-      const marks = card.chart.querySelectorAll<SVGRectElement>('rect.autkMark');
-      const selection = plot.getFeatureIndex().idsAt(positions);
-      const first = positions[0];
-      const last = positions[positions.length - 1];
-      if (marks[first] && marks[last] && positions.length === last - first + 1) {
-        const left = marks[first].x.baseVal.value;
-        const right = marks[last].x.baseVal.value + marks[last].width.baseVal.value;
-        plot.setBrushExtent({ pixels: { x: [left, right] } }, { selection });
-      } else {
-        plot.setSelection(selection);
-      }
+      restoreHistogramBrush(plot, card.chart, positions);
     }
     updateRange(card);
     plot.events.on(PlotEvent.BRUSH_X, ({ extent, source, phase }) => {

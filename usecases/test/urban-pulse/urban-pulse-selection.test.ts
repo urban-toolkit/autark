@@ -1,13 +1,14 @@
+import { FeatureIndex, reserveAutkIds } from '@urban-toolkit/autk-core';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { hasRegisteredPlot, registeredPlot } from '@urban-toolkit/autk-plot';
-import { parseManifest, parsePulseDataset } from '../../src/urban-pulse/data';
+import { parseManifest, parsePulseDataset, pulsesToFeatureCollection } from '../../src/urban-pulse/data';
 import type { PulseRecord } from '../../src/urban-pulse/data';
 import {
     buildRankCollection,
     computeResolutionRank,
-    IndexLookup,
+    PulseIndex,
     replaceDatasetSelection,
 } from '../../src/urban-pulse/selection';
 import {
@@ -29,30 +30,25 @@ function loadFixtures() {
 
 describe('Urban Pulse linked selection and rank projection', () => {
     it('keeps selection identity stable across duplicate numeric indices, reordered rows, and resolution switches', () => {
+        reserveAutkIds(100);
         const { nyc, sf } = loadFixtures();
+        const pulses = [nyc[0], sf[0]];
+        const index = new PulseIndex(pulses);
+        const map = new FeatureIndex(pulsesToFeatureCollection(pulses));
+        const selected = map.idsAt([0]);
         const labels = new Map([['nyc', 'NYC'], ['sf', 'SF']]);
-
-        // Both maps have feature index 0 -> nyc:1 and sf:1 respectively.
-        const nycMapLookup = new IndexLookup(nyc.map((p) => p.id));
-        const sfMapLookup = new IndexLookup(sf.map((p) => p.id));
-        expect(nycMapLookup.idAt(0)).toBe('nyc:1');
-        expect(sfMapLookup.idAt(0)).toBe('sf:1');
-
-        // Selecting index 0 on NYC map selects nyc:1; selecting index 0 on SF map preserves nyc:1 and adds sf:1.
-        let selected = replaceDatasetSelection(new Set(), 'nyc', nycMapLookup.indicesToIds([0]));
-        selected = replaceDatasetSelection(selected, 'sf', sfMapLookup.indicesToIds([0]));
-        expect(Array.from(selected).sort()).toEqual(['nyc:1', 'sf:1']);
-
-        // Rank plot combines both datasets; reordering or filtering rows still resolves back to the same IDs.
-        const original = buildRankCollection([...nyc, ...sf], 'hour', labels);
-        const reversed = buildRankCollection([...sf].reverse().concat([...nyc].reverse()), 'dayOfWeek', labels);
-
-        const indicesInOriginal = original.lookup.idsToIndices(selected);
-        const indicesInReversed = reversed.lookup.idsToIndices(selected);
-
-        expect(original.lookup.indicesToIds(indicesInOriginal).sort()).toEqual(['nyc:1', 'sf:1']);
-        expect(reversed.lookup.indicesToIds(indicesInReversed).sort()).toEqual(['nyc:1', 'sf:1']);
-        expect(indicesInOriginal).not.toEqual(indicesInReversed);
+        const rank = (rows: PulseRecord[]) => new FeatureIndex(buildRankCollection(rows, 'hour', labels));
+        expect(rank([...pulses].reverse()).positionsOf(selected)).toEqual([1]);
+        expect(rank([sf[0]]).positionsOf(selected)).toEqual([]);
+        const saved = index.pulseIds(selected);
+        expect(saved).toEqual(['nyc:1']);
+        const fresh = loadFixtures();
+        const reopened = [fresh.sf[0], fresh.nyc[0]];
+        const restored = new PulseIndex(reopened).sessionIds(saved);
+        expect(restored).not.toEqual(selected);
+        expect(rank(reopened).positionsOf(restored)).toEqual([1]);
+        expect(() => new PulseIndex([...pulses, fresh.nyc[0]])).toThrow(/duplicate/i);
+        expect([...replaceDatasetSelection(new Set(saved), 'sf', index.pulseIds(map.idsAt([1])))]).toEqual(['nyc:1', 'sf:1']);
     });
 
     it('derives per-resolution rank as the L2 norm of the three rank components', () => {

@@ -5,7 +5,7 @@ import {
     TILE_SOURCES,
 } from '@urban-toolkit/autk-map';
 import { ColorMapDomainStrategy } from '@urban-toolkit/autk-core';
-import type { Ring } from '@urban-toolkit/autk-core';
+import type { AutkId, Ring } from '@urban-toolkit/autk-core';
 import { applyCameraPose, readCameraPose, type CameraPose } from '../shared/camera-param';
 import {
     DATASET_ACCENT_RGB,
@@ -27,10 +27,10 @@ export interface MapAdapter {
     setHeatmapVisible(visible: boolean): void;
     setBasemapVisible(visible: boolean): boolean;
     hasBasemap(): boolean;
-    setVisiblePulses(indices: number[] | null): void;
-    setHover(indices: number[]): void;
-    onSelection(handler: (indices: number[]) => void): void;
-    onHover(handler: (indices: number[]) => void): void;
+    setVisiblePulses(ids: AutkId[] | null): void;
+    setHover(ids: AutkId[]): void;
+    onSelection(handler: (ids: AutkId[]) => void): void;
+    onHover(handler: (ids: AutkId[]) => void): void;
     onRegionsChanged(handler: (rings: Ring[]) => void): void;
     setRegions?(rings: readonly Ring[]): void;
     onCameraEnd?(handler: (cam: CameraPose) => void): void;
@@ -201,33 +201,39 @@ export class UrbanPulseMap implements MapAdapter {
     }
 
     /** Null shows every pulse; an empty array hides every pulse in this view. */
-    public setVisiblePulses(indices: number[] | null): void {
+    public setVisiblePulses(ids: AutkId[] | null): void {
         if (this.destroyed) return;
-        const visible = indices === null ? null : new Set(indices);
-        const hidden = Array.from({ length: this.pulseCount }, (_, index) => index)
-            .filter(index => visible !== null && !visible.has(index));
-        this.map.setSkipped(PULSE_LAYER_ID, this.map.getFeatureIndex(PULSE_LAYER_ID).idsAt(hidden));
+        const hidden: AutkId[] = [];
+        if (ids !== null) {
+            const visible = new Set(ids);
+            const index = this.map.getFeatureIndex(PULSE_LAYER_ID);
+            for (let i = 0; i < this.pulseCount; i++) {
+                const id = index.idAt(i)!;
+                if (!visible.has(id)) hidden.push(id);
+            }
+        }
+        this.map.setSkipped(PULSE_LAYER_ID, hidden);
         this.map.draw();
     }
 
-    public setHover(indices: number[]): void {
+    public setHover(ids: AutkId[]): void {
         if (this.destroyed) return;
-        this.map.setHover(PULSE_LAYER_ID, this.map.getFeatureIndex(PULSE_LAYER_ID).idsAt(indices));
+        this.map.setHover(PULSE_LAYER_ID, ids);
     }
 
-    public onSelection(handler: (indices: number[]) => void): void {
+    public onSelection(handler: (ids: AutkId[]) => void): void {
         this.map.events.on(MapEvent.CLICK, ({ layerId, selection }) => {
             if (layerId === PULSE_LAYER_ID) {
-                handler(this.map.getFeatureIndex(PULSE_LAYER_ID).positionsOf(selection));
+                handler(selection);
             }
         });
     }
 
-    public onHover(handler: (indices: number[]) => void): void {
+    public onHover(handler: (ids: AutkId[]) => void): void {
         this.map.events.on(MapEvent.HOVER, ({ layerId, selection, source }) => {
             if (source !== 'pointer') return;
             if (layerId === PULSE_LAYER_ID) {
-                handler(this.map.getFeatureIndex(PULSE_LAYER_ID).positionsOf(selection));
+                handler(selection);
             }
         });
     }

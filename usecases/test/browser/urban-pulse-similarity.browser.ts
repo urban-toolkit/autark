@@ -1,3 +1,5 @@
+import { allocateFeatureId } from '@urban-toolkit/autk-core';
+import { PulseIndex } from '../../src/urban-pulse/selection';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UrbanPulsePlots } from '../../src/urban-pulse/plot';
 import type { PulseRecord } from '../../src/urban-pulse/data';
@@ -11,14 +13,15 @@ describe('Urban Pulse map-reference similarity', () => {
         host.style.width = '700px';
         document.body.append(host);
         const onSimilaritySelection = vi.fn();
+        const reference: PulseRecord = {
+            autkId: allocateFeatureId(), id: 'sf:1', datasetId: 'sf', sourceId: '1', name: 'Test Park', lonLat: [0, 0], overallRank: 1,
+            rankByResolution: {}, beats: {},
+        };
+        const candidate = { ...reference, autkId: allocateFeatureId(), id: 'nyc:2', datasetId: 'nyc', name: 'Match' };
         plots = new UrbanPulsePlots({
             beatHost: document.createElement('div'), similarityHost: host,
             rankHosts: { hour: document.createElement('div'), dayOfWeek: document.createElement('div'), month: document.createElement('div') },
-        }, { onBeatClick: vi.fn(), onHover: vi.fn(), onRankSelection: vi.fn(), onSimilaritySelection });
-        const reference: PulseRecord = {
-            id: 'sf:1', datasetId: 'sf', sourceId: '1', name: 'Test Park', lonLat: [0, 0], overallRank: 1,
-            rankByResolution: {}, beats: {},
-        };
+        }, { onBeatClick: vi.fn(), onHover: vi.fn(), onRankSelection: vi.fn(), onSimilaritySelection }, new PulseIndex([reference, candidate]));
         plots.renderSimilarityPlot(undefined, new Set());
         expect(host.querySelector('svg')).not.toBeNull();
         expect(host.textContent).toContain('Beat distance (Euclidean)');
@@ -27,7 +30,6 @@ describe('Urban Pulse map-reference similarity', () => {
             expect(getComputedStyle(text).fill).not.toBe('none');
         }
         expect(host.querySelectorAll('.autkMark')).toHaveLength(0);
-        const candidate = { ...reference, id: 'nyc:2', datasetId: 'nyc', name: 'Match' };
         plots.renderSimilarityPlot({
             references: [reference], matches: [{ pulse: candidate, referenceId: reference.id, distance: 0.5, matchOrder: 1, comparedResolutions: [], comparedBinCount: 0 }],
             incomparableCount: 0, comparedResolutions: [], comparedBinCount: 0,
@@ -81,16 +83,16 @@ describe('Urban Pulse map-reference similarity', () => {
         host.style.width = '700px';
         document.body.append(host);
         const onBeatClick = vi.fn();
-        plots = new UrbanPulsePlots({
-            beatHost: host, similarityHost: document.createElement('div'),
-            rankHosts: { hour: document.createElement('div'), dayOfWeek: document.createElement('div'), month: document.createElement('div') },
-        }, { onBeatClick, onHover: vi.fn(), onRankSelection: vi.fn(), onSimilaritySelection: vi.fn() });
         const pulse: PulseRecord = {
-            id: 'sf:1', datasetId: 'sf', sourceId: '1', name: 'Test Park', lonLat: [0, 0], overallRank: 1,
+            autkId: allocateFeatureId(), id: 'sf:1', datasetId: 'sf', sourceId: '1', name: 'Test Park', lonLat: [0, 0], overallRank: 1,
             rankByResolution: {}, beats: { dayOfWeek: {
                 fn: Array(7).fill(0.5), maxTime: Array(7).fill(1), sigMaxTime: Array(7).fill(0),
             } },
         };
+        plots = new UrbanPulsePlots({
+            beatHost: host, similarityHost: document.createElement('div'),
+            rankHosts: { hour: document.createElement('div'), dayOfWeek: document.createElement('div'), month: document.createElement('div') },
+        }, { onBeatClick, onHover: vi.fn(), onRankSelection: vi.fn(), onSimilaritySelection: vi.fn() }, new PulseIndex([pulse]));
         plots.renderBeatPlot([pulse], 'dayOfWeek', 0, { useRawValues: false, searchReferenceIds: new Set([pulse.id]) });
         expect(host.querySelector('.up-beat-row')?.getAttribute('data-pulse-id')).toBe(pulse.id);
         expect(host.querySelector('.up-beat-pin')).toBeNull();

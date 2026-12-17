@@ -5,19 +5,19 @@ import { BAND_COUNT, NITEROI_AREA, NITEROI_PBF, ROADS_LAYER } from './config';
 export class NiteroiData {
     public readonly db = new AutkDb();
 
-    public async load(onProgress: (message: string, note?: string) => void): Promise<void> {
+    public async load(onProgress: (message: string, note?: string) => void, baseUrl = import.meta.env.BASE_URL): Promise<void> {
         onProgress('Initializing spatial database...');
         await initializeUseCaseDb(this.db);
         onProgress('Loading local OSM PBF...', 'Reading Niterói with Rio de Janeiro coastline coverage.');
         await this.db.loadOsm({
-            pbfFileUrl: `${import.meta.env.BASE_URL}data/${NITEROI_PBF}`,
+            pbfFileUrl: `${baseUrl}data/${NITEROI_PBF}`,
             queryArea: NITEROI_AREA,
             outputTableName: 'table_osm',
             autoLoadLayers: { layers: ['surface', 'parks', 'water', 'roads'] },
         });
         onProgress('Loading temperature dataset...', 'Importing 24 annual temperature bands.');
         await this.db.loadGeoTiff({
-            geotiffFileUrl: `${import.meta.env.BASE_URL}data/niteroi_lst_verao_2001_2024.tif`,
+            geotiffFileUrl: `${baseUrl}data/niteroi_lst_verao_2001_2024.tif`,
             outputTableName: 'lst',
         });
         onProgress('Joining LST to road segments...', 'Averaging bands within 1 km of each road.');
@@ -35,7 +35,7 @@ export class NiteroiData {
         ).join(', ');
         onProgress('Preparing temperature series...');
         await this.db.rawQuery({
-            query: `SELECT geometry,
+            query: `SELECT geometry, __autk_feature_id,
                 json_merge_patch(COALESCE(CAST(properties AS JSON), '{}'::JSON),
                     json_object('lst_timeseries', [${bands}])) AS properties
                 FROM ${ROADS_LAYER}`,

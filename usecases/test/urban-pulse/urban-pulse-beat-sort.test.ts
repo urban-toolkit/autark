@@ -1,3 +1,4 @@
+import { allocateFeatureId } from '@urban-toolkit/autk-core';
 import { describe, expect, it } from 'vitest';
 import { sortBeatPulses } from '../../src/urban-pulse/beat-plot';
 import type { PulseRecord } from '../../src/urban-pulse/data';
@@ -5,6 +6,7 @@ import type { SimilaritySearchResult } from '../../src/urban-pulse/similarity';
 
 function makePulse(id: string, datasetId: 'nyc' | 'sf', overallRank: number): PulseRecord {
     return {
+        autkId: allocateFeatureId(),
         id,
         datasetId,
         sourceId: id,

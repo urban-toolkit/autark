@@ -1,3 +1,5 @@
+import { allocateFeatureId } from '@urban-toolkit/autk-core';
+import { PulseIndex } from '../../src/urban-pulse/selection';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UrbanPulsePlots } from '../../src/urban-pulse/plot';
 import type { PulseRecord } from '../../src/urban-pulse/data';
@@ -15,7 +17,7 @@ describe('Urban Pulse rank brushes', () => {
             return [resolution, host];
         })) as Record<PulseResolution, HTMLElement>;
         const pulses: PulseRecord[] = Array.from({ length: 4 }, (_, i) => ({
-            id: `nyc:${i}`, sourceId: String(i), datasetId: 'nyc', name: `Pulse ${i}`, lonLat: [0, 0],
+            autkId: allocateFeatureId(), id: `nyc:${i}`, sourceId: String(i), datasetId: 'nyc', name: `Pulse ${i}`, lonLat: [0, 0],
             overallRank: i + 1, rankByResolution: { hour: [0, 0, i + 1], dayOfWeek: [0, 0, i + 1], month: [0, 0, i + 1] },
             beats: {},
         }));
@@ -24,7 +26,7 @@ describe('Urban Pulse rank brushes', () => {
         plots = new UrbanPulsePlots({ rankHosts: hosts, beatHost: document.createElement('div'), similarityHost: document.createElement('div') }, {
             onRankSelection: ids => { selected = new Set(ids); },
             onBeatClick: vi.fn(), onHover: vi.fn(), onSimilaritySelection: vi.fn(),
-        });
+        }, new PulseIndex(pulses));
         plots.renderRankPlots(pulses, labels, selected);
         for (const resolution of ['hour', 'dayOfWeek', 'month'] as const) {
             const host = hosts[resolution];

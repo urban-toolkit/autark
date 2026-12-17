@@ -159,7 +159,7 @@ A static scan found 30 use-case source files, 25 gallery files, three tutorial p
 - **Custom SQL.** Carry the reserved `__autk_feature_id` column through projections that preserve source rows. A projection that drops it produces new session IDs when its results are loaded as a layer.
 - **Packaging.** Update affected dependencies and peer ranges together. A consumer combining a positional plot with an ID-based map could highlight the wrong object. Exercise direct, subpath, umbrella and independently bundled builds together.
 
-The current app migration keeps the existing Pulse lookup adapters. The [impact report](USECASE-IMPACT.md) models consolidating those lookups as a separate change.
+Pulse now shares one [domain index](../../../usecases/src/urban-pulse/selection.ts) across its maps, ranks and similarity results. The [pilot measurements](USECASE-IMPACT.md#step-4-results) distinguish the implemented changes from the earlier estimates.
 
 ## Implementation roadmap
 
@@ -174,6 +174,14 @@ The current app migration keeps the existing Pulse lookup adapters. The [impact 
    - [Matched updates](../../../autk-db/test/building-roundtrip.test.ts) keep stored IDs and reject invalid or conflicting supplied IDs. Independent imports without IDs receive fresh identities in the same runtime. Separate runtimes have independent allocators, as verified by the Stage 1 worker fixture.
    - [Window viewpoints](../../../autk-compute/test/building-window-viewpoints.test.ts) have individual IDs and retain the parent’s `sourceAutkId`. [Object aggregation](COMPUTE-AGGREGATION.md) uses layer-qualified IDs by default and validates mesh ownership.
    - Run `npx vitest run --maxWorkers=1 autk-core/test autk-db/test autk-compute/test` and `node autk-compute/test/run-webgpu.mjs`. The Chrome tests reverse inputs during GPGPU and render dispatch and check output identity.
-3. **Map and plot boundaries.** Add the [A/B/C case](MAP-PICKING.md#where-positions-diverge) to [picking tests](../../../autk-map/test/picking-skipped.test.ts) and the browser harness. Exercise hover, tooltip, click, hidden masks, sorted marks, shares, grouped marks, brush restoration and clear. Reject stale results using the layer instance and picking revision. Verify failed replacements restore previous data and selection.
-4. **Application migration.** Run Niterói from DB through compute to a road pick and time series. Run the [Pulse and Chronicles pilots](../08-BENCHMARKS.md#a-concrete-first-experiment) with different source orders. Preserve each pulse's domain ID and each matrix row's observation year. Measure retained memory, validation, update latency and conversions removed.
+3. **Map and plot boundaries — Complete.** Verified locally on `feat/autkId`.
+   - The [A/B/C WebGPU test](../../../autk-map/test/render-order.webgpu.ts) links a map with a missing middle geometry to a plot ordered C/A. It checks hover, tooltip, click, direct hit, hiding, restoration and clearing in both views.
+   - [Picking tests](../../../autk-map/test/picking-skipped.test.ts) cover multipart points, the 24-bit limit and stale click and hover results after a layer or its picking revision changes. [Map update tests](../../../autk-map/test/on-demand-rendering.test.ts) verify that failed updates preserve the index, thematic values and selection.
+   - [Sorted marks](../../../autk-plot/test/feature-identity.browser.ts) retain the brush, hover and selection after a failed replacement. [Grouped marks](../../../autk-plot/test/grouped-line.browser.ts) carry shares keyed by session ID across reordered inputs and subsets.
+   - Run `npx vitest run autk-map/test autk-plot/test`, `npm run test:browser -w autk-plot` and `node autk-compute/test/run-webgpu.mjs /autk-map/test/render-order.webgpu.ts`.
+4. **Application migration — Complete.** Verified locally on `feat/autkId`.
+   - [Niterói](../../../usecases/test/niteroi-identity.webgpu.ts) preserves `__autk_feature_id` through its temperature projection. Chrome checked 8,603 road identities through GPU regression and all 24 chart values for a picked road against the spatial join.
+   - [Pulse](../../../usecases/test/browser/urban-pulse-brush-pipeline.browser.ts) carries one session ID per pulse into maps, ranks and similarity results. Saved brushes restore by city-qualified key after reordering and reallocation.
+   - [Chronicles](../../../usecases/test/browser/urban-chronicles-matrix.browser.ts) keeps the selected location across pages and identifies each cell by location and year. Histogram brush geometry follows consecutive bin positions even with sparse IDs.
+   - See [measurements and commands](USECASE-IMPACT.md#step-4-results) for the validation, memory, conversion and browser update trials.
 5. **Coordinated 5.1.0 release.** Publish migration examples for direct indexing, custom transforms, saved state and frozen data. Run `make verify`, `make package-validate`, `npm run test:browser -w autk-plot`, `npm run test:browser -w usecases` and the map and compute WebGPU fixtures. Verify packed consumers before release.

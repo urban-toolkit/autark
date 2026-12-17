@@ -1,3 +1,4 @@
+import { FeatureIndex } from '@urban-toolkit/autk-core';
 import { checkTransform } from '@urban-toolkit/autk-plot';
 import { expect, it } from 'vitest';
 import { matrixTransform } from '../src/urban-chronicles/matrix-plot';
@@ -9,22 +10,23 @@ const locations = [
 ];
 const collection = {
   type: 'FeatureCollection' as const,
-  features: locations.map((properties) => ({ type: 'Feature' as const, geometry: null, properties })),
+  features: locations.map((properties, i) => ({ autkId: [903, 75, 410][i], type: 'Feature' as const, geometry: null, properties })),
 };
-const rows = locations.map((location, index) => ({ ...location, autkIds: [index] }));
+const index = new FeatureIndex(collection);
+const rows = locations.map((location, i) => ({ ...location, autkIds: index.idsAt([i]) }));
 const options = { years: [2020, 2021], sortYear: null, ascending: true, page: 0, pageSize: 2 };
 
-it('expands a page of naturally sorted locations into cells with source feature positions', () => {
+it('expands a page of naturally sorted locations into cells with sparse session IDs', () => {
   const page = matrixTransform.run(rows, options, []);
 
   expect(checkTransform(matrixTransform, collection, options)).toEqual([]);
   expect(page.rows.map(({ y, x, value, autkIds }) => [y, x, value, autkIds])).toEqual([
-    ['a', '2020', 30, [1]],
-    ['a', '2021', 20, [1]],
-    ['b', '2020', null, [0]],
-    ['b', '2021', 50, [0]],
+    ['a', '2020', 30, [75]],
+    ['a', '2021', 20, [75]],
+    ['b', '2020', null, [903]],
+    ['b', '2021', 50, [903]],
   ]);
-  expect(page.provenance.rowIds).toEqual(['cell:1:2020', 'cell:1:2021', 'cell:0:2020', 'cell:0:2021']);
+  expect(page.provenance.rowIds).toEqual(['cell:75:2020', 'cell:75:2021', 'cell:903:2020', 'cell:903:2021']);
 });
 
 it('keeps missing values below numeric values and opens the page containing a linked location', () => {

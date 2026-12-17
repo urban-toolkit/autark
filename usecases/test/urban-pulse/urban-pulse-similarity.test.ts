@@ -1,3 +1,5 @@
+import { allocateFeatureId } from '@urban-toolkit/autk-core';
+import { PulseIndex } from '../../src/urban-pulse/selection';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -20,6 +22,7 @@ function makePulse(
 ): PulseRecord {
     const [datasetId, sourceId] = id.split(':');
     return {
+        autkId: allocateFeatureId(),
         id,
         datasetId,
         sourceId,
@@ -85,17 +88,17 @@ describe('Urban Pulse single-reference similarity search', () => {
         const app = Object.create(UrbanPulseApp.prototype) as UrbanPulseApp;
         Object.assign(app, {
             searchReferenceIds: new Set([reference.id]),
-            pulseById: new Map([[reference.id, reference]]),
+            pulseIndex: new PulseIndex([reference, local, otherCity]),
             views: [{ pulses: [reference, local] }, { pulses: [otherCity] }],
         });
         const result = (app as unknown as { computeCurrentSimilarity(): SimilaritySearchResult }).computeCurrentSimilarity();
         expect(result.matches.map(match => match.pulse.id)).toEqual(['nyc:local', 'sf:match']);
         expect(result.incomparableCount).toBe(0);
-        const { collection, lookup } = buildSimilarityCollection(result);
+        const collection = buildSimilarityCollection(result);
         expect(collection.features.map(feature => feature.properties?.dataset)).toEqual(['NYC', 'SF', 'NYC']);
         expect(collection.features.at(-1)?.properties).toMatchObject({ pulseId: reference.id, referenceId: reference.id, distance: 0, isReference: true });
-        expect(lookup.idAt(2)).toBe(reference.id);
-        expect(lookup.idAt(0)).toBe(local.id);
+        expect(collection.features[2]).toMatchObject({ autkId: reference.autkId });
+        expect(collection.features[0]).toMatchObject({ autkId: local.autkId });
     });
 
     it('assigns each candidate to its closest map reference with stable tie-breaking', () => {
@@ -111,7 +114,7 @@ describe('Urban Pulse single-reference similarity search', () => {
         expect(result.matches.find(match => match.pulse.id === nearA.id)?.referenceId).toBe(a.id);
         expect(result.matches.find(match => match.pulse.id === nearB.id)?.referenceId).toBe(b.id);
         expect(result.matches.find(match => match.pulse.id === tie.id)?.referenceId).toBe(a.id);
-        const { collection } = buildSimilarityCollection(result);
+        const collection = buildSimilarityCollection(result);
         expect(collection.features.every(feature => typeof feature.properties?.referenceId === 'string')).toBe(true);
         const sources = collection.features.filter(feature => feature.properties?.isReference);
         expect(sources.map(feature => feature.properties?.pulseId)).toEqual([a.id, b.id]);
@@ -192,8 +195,8 @@ describe('Urban Pulse single-reference similarity search', () => {
         const parkSearch = searchSimilarPulses(centralPark, sf);
         expect(parkSearch.matches[0].pulse.name).toBe('Golden Gate Park East');
 
-        const { collection, lookup } = buildSimilarityCollection(parkSearch);
+        const collection = buildSimilarityCollection(parkSearch);
         expect(collection.features).toHaveLength(sf.length + 1);
-        expect(lookup.idAt(0)).toBe(parkSearch.matches[0].pulse.id);
+        expect(collection.features[0]).toMatchObject({ autkId: parkSearch.matches[0].pulse.autkId });
     });
 });

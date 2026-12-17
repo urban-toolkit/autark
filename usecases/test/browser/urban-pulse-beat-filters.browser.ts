@@ -1,3 +1,5 @@
+import { allocateFeatureId } from '@urban-toolkit/autk-core';
+import { PulseIndex } from '../../src/urban-pulse/selection';
 import { afterEach, describe, expect, it } from 'vitest';
 import { initUi } from '../../src/urban-pulse/ui';
 import type { InteractionSource, UrbanPulseApp, UrbanPulseStateSnapshot } from '../../src/urban-pulse/app';
@@ -22,7 +24,7 @@ describe('Urban Pulse beat controls', () => {
         stylesheet.textContent = css;
         document.head.append(stylesheet);
         const pulses: PulseRecord[] = Array.from({ length: 8 }, (_, i) => ({
-            id: `${i < 4 ? 'nyc' : 'sf'}:${i}`, datasetId: i < 4 ? 'nyc' : 'sf', sourceId: String(i),
+            autkId: allocateFeatureId(), id: `${i < 4 ? 'nyc' : 'sf'}:${i}`, datasetId: i < 4 ? 'nyc' : 'sf', sourceId: String(i),
             name: `Pulse ${i}`, lonLat: [0, 0], overallRank: 8 - i, rankByResolution: {},
             beats: {
                 hour: {
@@ -43,6 +45,7 @@ describe('Urban Pulse beat controls', () => {
         let render: (snapshot: UrbanPulseStateSnapshot) => void = () => {};
         const hoveredCalls: Array<[string | undefined, InteractionSource | undefined]> = [];
         const app = {
+            pulseIndex: new PulseIndex(pulses),
             getSnapshot: () => state,
             setUseRawBeatValues() {},
             setSimilarityCityScope() {},

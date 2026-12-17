@@ -1,5 +1,5 @@
 import { pointInGeometry } from '@urban-toolkit/autk-core';
-import type { Ring } from '@urban-toolkit/autk-core';
+import type { AutkId, Ring } from '@urban-toolkit/autk-core';
 import { linked } from '@urban-toolkit/autk-ui';
 import {
     DATASET_DIRECTORY,
@@ -26,7 +26,7 @@ import { LatestBinRequester, UrbanPulseHeatmapEngine } from './heatmap';
 import type { HeatmapBinKey, HeatmapBuildResult } from './heatmap';
 import { UrbanPulseMap } from './map';
 import type { MapAdapter } from './map';
-import { IndexLookup, replaceDatasetSelection } from './selection';
+import { PulseIndex, replaceDatasetSelection } from './selection';
 import { searchSimilarPulses } from './similarity';
 import type { SimilarityCityScope, SimilaritySearchResult } from './similarity';
 
@@ -47,7 +47,6 @@ export interface ViewOverlaySnapshot {
 export interface UrbanPulseViewModel {
     dataset: DatasetManifest;
     pulses: PulseRecord[];
-    lookup: IndexLookup;
     map: MapAdapter;
     requester: LatestBinRequester<HeatmapBuildResult>;
     overlay: ViewOverlaySnapshot;
@@ -102,7 +101,7 @@ export class UrbanPulseApp {
     private manifest!: UrbanPulseManifest;
     private heatmapEngine!: UrbanPulseHeatmapEngine;
     private views: UrbanPulseViewModel[] = [];
-    private pulseById = new Map<string, PulseRecord>();
+    public pulseIndex = new PulseIndex([]);
     private resolution: PulseResolution = DEFAULT_RESOLUTION;
     private bin = DEFAULT_BIN_BY_RESOLUTION[DEFAULT_RESOLUTION];
     private selectedPulseIds = new Set<string>();
@@ -149,16 +148,13 @@ export class UrbanPulseApp {
 
         onProgress?.('Preparing maps…');
         this.views = [];
-        this.pulseById.clear();
+        this.pulseIndex = new PulseIndex(pulseSets.flat());
 
         for (let i = 0; i < primaryDatasets.length; i++) {
             const dataset = primaryDatasets[i];
             const pulses = pulseSets[i];
             const map = createMap(canvases[i], i);
             await map.init(dataset, pulsesToFeatureCollection(pulses), this.manifest.heatmap);
-
-            const lookup = new IndexLookup(pulses.map((p) => p.id));
-            pulses.forEach((pulse) => this.pulseById.set(pulse.id, pulse));
 
             const overlay: ViewOverlaySnapshot = {
                 datasetId: dataset.id,
@@ -198,12 +194,11 @@ export class UrbanPulseApp {
                 },
             );
 
-            map.onSelection((indices) => {
-                this.handleMapSelection(dataset.id, indices);
+            map.onSelection((ids) => {
+                this.handleMapSelection(dataset.id, ids);
             });
-            map.onHover((indices) => {
-                const ids = lookup.indicesToIds(indices);
-                this.setHoveredPulse(ids[0], 'map');
+            map.onHover((ids) => {
+                this.setHoveredPulse(this.pulseIndex.pulseIds(ids)[0], 'map');
             });
             const datasetIndex = this.views.length;
             map.onRegionsChanged((rings) => {
@@ -217,7 +212,6 @@ export class UrbanPulseApp {
             this.views.push({
                 dataset,
                 pulses,
-                lookup,
                 map,
                 requester,
                 overlay,
@@ -348,7 +342,7 @@ export class UrbanPulseApp {
         if (this.disposed) return;
         const next = new Set<string>();
         for (const id of pulseIds) {
-            if (this.pulseById.has(id)) next.add(id);
+            if (this.pulseIndex.get(id)) next.add(id);
         }
         if (source.startsWith('rank:')) {
             this.overviewFilterActive = brushActive ?? next.size > 0;
@@ -371,7 +365,7 @@ export class UrbanPulseApp {
     }
 
     public togglePulseSelection(pulseId: string): void {
-        if (this.disposed || !this.pulseById.has(pulseId)
+        if (this.disposed || !this.pulseIndex.get(pulseId)
             || (this.overviewFilterActive && !this.overviewPulseIds.has(pulseId))) return;
         this.similarityFilterActive = false;
         if (this.selectedPulseIds.has(pulseId)) {
@@ -397,14 +391,14 @@ export class UrbanPulseApp {
 
     public setHoveredPulse(pulseId: string | undefined, source: InteractionSource = 'ui'): void {
         if (this.disposed) return;
-        const resolved = pulseId && this.pulseById.has(pulseId) ? pulseId : undefined;
+        const resolved = pulseId && this.pulseIndex.get(pulseId) ? pulseId : undefined;
         this.lastHoverSource = source;
         this.hoverLink.publish(resolved, source);
     }
 
     public selectBeat(pulseId: string, resolution: PulseResolution, bin: number): void {
         if (this.disposed) return;
-        if (this.pulseById.has(pulseId) && !this.selectedPulseIds.has(pulseId)) {
+        if (this.pulseIndex.get(pulseId) && !this.selectedPulseIds.has(pulseId)) {
             this.selectedPulseIds.add(pulseId);
             this.selectionSource = 'beat';
             this.syncMapVisibility();
@@ -492,7 +486,7 @@ export class UrbanPulseApp {
 
     private computeCurrentSimilarity(): SimilaritySearchResult | undefined {
         const references = [...this.searchReferenceIds].flatMap(id => {
-            const pulse = this.pulseById.get(id);
+            const pulse = this.pulseIndex.get(id);
             return pulse ? [pulse] : [];
         });
         if (references.length === 0) return undefined;
@@ -520,10 +514,10 @@ export class UrbanPulseApp {
         }
     }
 
-    private handleMapSelection(datasetId: string, indices: number[]): void {
+    private handleMapSelection(datasetId: string, ids: AutkId[]): void {
         const view = this.views.find((v) => v.dataset.id === datasetId);
         if (!view) return;
-        const nextIds = view.lookup.indicesToIds(indices);
+        const nextIds = this.pulseIndex.pulseIds(ids).filter(key => this.pulseIndex.get(key)?.datasetId === datasetId);
         const previous = this.searchReferenceIds;
         this.searchReferenceIds = replaceDatasetSelection(previous, datasetId, nextIds);
         if (previous.size !== this.searchReferenceIds.size || [...previous].some(id => !this.searchReferenceIds.has(id))) {
@@ -560,15 +554,17 @@ export class UrbanPulseApp {
         const visibleIds = this.selectedPulseIds.size > 0 || this.overviewFilterActive || this.similarityFilterActive
             ? this.selectedPulseIds : null;
         for (const view of this.views) {
-            view.map.setVisiblePulses(visibleIds === null ? null : view.lookup.idsToIndices(visibleIds));
+            const ids = visibleIds === null ? null : view.pulses
+                .filter(pulse => visibleIds.has(pulse.id))
+                .map(pulse => pulse.autkId);
+            view.map.setVisiblePulses(ids);
         }
     }
 
     private syncMapHover(): void {
-        const hovered = this.hoverLink.value;
+        const hovered = this.hoverLink.value && this.pulseIndex.get(this.hoverLink.value);
         for (const view of this.views) {
-            const indices = hovered ? view.lookup.idsToIndices([hovered]) : [];
-            view.map.setHover(indices);
+            view.map.setHover(hovered && hovered.datasetId === view.dataset.id ? [hovered.autkId] : []);
         }
     }
 

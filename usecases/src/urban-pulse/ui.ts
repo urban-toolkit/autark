@@ -140,6 +140,7 @@ export function initUi(app: UrbanPulseApp): () => void {
                 app.setSelection(pulseIds, 'similarity', brushActive);
             },
         },
+        app.pulseIndex,
     );
 
     let beatHeaderResolution: PulseResolution | undefined;

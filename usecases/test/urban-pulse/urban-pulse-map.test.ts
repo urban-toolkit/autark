@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FeatureCollection, Point } from 'geojson';
 import type { UrbanPulseManifest } from '../../src/urban-pulse/data';
@@ -7,7 +8,7 @@ const fake = vi.hoisted(() => ({
     init: vi.fn(), loadCollection: vi.fn(), loadTiles: vi.fn(), getTileStats: vi.fn(),
     updateRenderInfo: vi.fn(), createNamedSelection: vi.fn(), events: { on: vi.fn() },
     fitBounds: vi.fn(), draw: vi.fn(), updateColorMap: vi.fn(), updateRaster: vi.fn(),
-    getFeatureIndex: () => ({ idsAt: (positions: number[]) => positions.map(position => position + 40) }),
+    getFeatureIndex: () => ({ idAt: (position: number) => position + 40 }),
     setLayerOrder: vi.fn(), destroy: vi.fn(), setSkipped: vi.fn(), setSelection: vi.fn(),
 }));
 const constructor = vi.hoisted(() => vi.fn());
@@ -45,13 +46,13 @@ describe('Urban Pulse map styling and layer order', () => {
         expect(fake.loadCollection.mock.calls.filter(([id]) => id === HEATMAP_LAYER_ID)).toHaveLength(1);
     });
 
-    it('hides unselected pulse indices without highlighting and restores all on clear', async () => {
+    it('hides unselected pulse IDs without highlighting and restores all on clear', async () => {
         const view = new UrbanPulseMap({} as HTMLCanvasElement);
         const pulses: FeatureCollection<Point> = { type: 'FeatureCollection', features: Array.from({ length: 3 }, (_, id) => ({
             type: 'Feature', id, geometry: { type: 'Point', coordinates: [0, 0] }, properties: {},
         })) };
         await view.init(manifest.datasets[0], pulses, manifest.heatmap);
-        view.setVisiblePulses([1]);
+        view.setVisiblePulses([41 as AutkId]);
         expect(fake.setSkipped).toHaveBeenLastCalledWith('pulses', [40, 42]);
         view.setVisiblePulses([]);
         expect(fake.setSkipped).toHaveBeenLastCalledWith('pulses', [40, 41, 42]);

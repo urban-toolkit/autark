@@ -1,3 +1,6 @@
+import { reserveAutkIds } from '@urban-toolkit/autk-core';
+import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
+import { restoreHistogramBrush } from '../../src/urban-chronicles/lot-filter-plots';
 import { expect, it, vi } from 'vitest';
 import { historyColorScale, missingColor } from '../../src/urban-chronicles/color';
 import { renderMatrix } from '../../src/urban-chronicles/matrix';
@@ -81,5 +84,70 @@ it('links SVG cells to the selected location and distinguishes years in plot eve
   } finally {
     matrix.dispose();
     viewport.remove();
+  }
+});
+
+it('keeps the selected location and year across sorting, paging and reopening', () => {
+  reserveAutkIds(1000);
+  const viewport = document.body.appendChild(document.createElement('div'));
+  viewport.style.cssText = 'width:540px;height:360px';
+  const host = viewport.appendChild(document.createElement('div'));
+  const rows = Array.from({ length: 32 }, (_, i) => ({
+    id: String(i), label: 'Block ' + i, history: [], open: vi.fn(),
+  })).reverse();
+  const select = vi.fn();
+  const draw = (year: number, ascending: boolean) => renderMatrix(host, rows, {
+    heading: 'Block', viewport, controls: host, note: document.createElement('div'), additionalResizeTarget: host,
+    years: [2020, 2021], year, selected: '0', sortYear: year, ascending,
+    value: row => Number(row.id), baseline: () => null, format: String,
+    colorMap: historyColorScale(true, [0, 31]).config, lineages: new Map(), groupColors: new Map(),
+    toggleSeries: vi.fn(), hover: vi.fn(), select, selectYear: vi.fn(), sort: vi.fn(),
+  });
+  const selected = () => host.querySelector<SVGRectElement>('.autkPartial')?.dataset.matrixKey;
+  let matrix = draw(2020, true);
+  try {
+    expect(selected()).toBe('cell:0:2020');
+    const page = host.querySelector<HTMLInputElement>('.pagination-page input')!;
+    const go = (value: string) => {
+      page.value = value;
+      page.dispatchEvent(new Event('change'));
+    };
+    go('2');
+    expect(selected()).toBeUndefined();
+    expect(host.querySelector('[data-row="0"]')).toBeNull();
+    go('1');
+    expect(selected()).toBe('cell:0:2020');
+    matrix.dispose();
+    matrix = draw(2021, false);
+    expect(selected()).toBe('cell:0:2021');
+    const last = host.querySelector<HTMLInputElement>('.pagination-page input')!;
+    expect(Number(last.value)).toBeGreaterThan(1);
+    host.querySelector('.autkMark[data-matrix-key="cell:0:2020"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(select).toHaveBeenLastCalledWith('0', 2020);
+  } finally {
+    matrix.dispose();
+    viewport.remove();
+  }
+});
+
+it('restores a histogram rectangle only for adjacent bins regardless of session ID order', () => {
+  const host = document.body.appendChild(document.createElement('div'));
+  const plot = new AutkPlot(host, {
+    type: 'barchart', attributes: { axis: ['bin', 'count'] }, events: [PlotEvent.BRUSH_X],
+    collection: { type: 'FeatureCollection', features: [401, 93, 402].map((autkId, i) => ({
+      type: 'Feature', geometry: null, autkId, properties: { bin: String(i), count: i + 1 },
+    })) },
+  });
+  try {
+    const brush = host.querySelector<SVGRectElement>('.autkBrush .selection')!;
+    restoreHistogramBrush(plot, host, [0, 1]);
+    expect(plot.selection).toEqual([401, 93]);
+    expect(brush.style.display).not.toBe('none');
+    restoreHistogramBrush(plot, host, [0, 2]);
+    expect(plot.selection).toEqual([401, 402]);
+    expect(brush.style.display).toBe('none');
+  } finally {
+    plot.destroy();
+    host.remove();
   }
 });

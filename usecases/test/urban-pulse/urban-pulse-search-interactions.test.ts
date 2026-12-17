@@ -1,25 +1,25 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
+import { PulseIndex } from '../../src/urban-pulse/selection';
 import { describe, expect, it, vi } from 'vitest';
 import type { Ring } from '@urban-toolkit/autk-core';
 import { UrbanPulseApp } from '../../src/urban-pulse/app';
-import { IndexLookup } from '../../src/urban-pulse/selection';
 import type { PulseRecord } from '../../src/urban-pulse/data';
 
 function fixture() {
     const pulses: PulseRecord[] = ['nyc:source', 'nyc:outside', 'sf:source', 'sf:result'].map((id, i) => ({
-        id, datasetId: id.split(':')[0], sourceId: id.split(':')[1], name: id,
+        autkId: (100 + i) as AutkId, id, datasetId: id.split(':')[0], sourceId: id.split(':')[1], name: id,
         lonLat: i % 2 === 0 ? [0, 0] : [10, 10], overallRank: 1, rankByResolution: {},
         beats: { dayOfWeek: { fn: Array(7).fill(i / 4), maxTime: Array(7).fill(1), sigMaxTime: Array(7).fill(0) } },
     }));
     const views = ['nyc', 'sf'].map(id => ({
         dataset: { id, shortLabel: id, coverage: { resolutions: ['dayOfWeek'] } },
         pulses: pulses.filter(pulse => pulse.datasetId === id),
-        lookup: new IndexLookup(pulses.filter(pulse => pulse.datasetId === id).map(pulse => pulse.id)),
         map: { setVisiblePulses: vi.fn(), setHover: vi.fn(), hasBasemap: () => false },
         requester: { request: vi.fn() },
         overlay: { available: true },
     }));
     const app = new UrbanPulseApp();
-    Object.assign(app, { views, manifest: { heatmap: {} }, pulseById: new Map(pulses.map(pulse => [pulse.id, pulse])) });
+    Object.assign(app, { views, manifest: { heatmap: {} }, pulseIndex: new PulseIndex(pulses) });
     const interaction = app as unknown as {
         handleMapSelection(datasetId: string, indices: number[]): void;
         handleRegionsChanged(datasetId: string, rings: Ring[]): void;
@@ -99,7 +99,7 @@ describe('Urban Pulse query sources versus result selection', () => {
         interaction.handleRegionsChanged('nyc', [ring]);
         app.setSelection(['sf:result'], 'similarity');
         expect(views[0].map.setVisiblePulses).toHaveBeenLastCalledWith([]);
-        expect(views[1].map.setVisiblePulses).toHaveBeenLastCalledWith([1]);
+        expect(views[1].map.setVisiblePulses).toHaveBeenLastCalledWith([103]);
         app.clearSelection();
         expect(views.every(view => view.map.setVisiblePulses.mock.lastCall?.[0] === null)).toBe(true);
         expect([...app.getSnapshot().searchReferenceIds]).toEqual(['nyc:source']);
@@ -130,14 +130,14 @@ describe('Urban Pulse query sources versus result selection', () => {
         interaction.handleRegionsChanged('nyc', [ring]);
         app.setSelection(['nyc:outside', 'sf:source', 'sf:result'], 'rank:hour', true);
         expect([...app.getSnapshot().selectedPulseIds].sort()).toEqual(['nyc:outside', 'sf:result', 'sf:source']);
-        expect(views[0].map.setVisiblePulses).toHaveBeenLastCalledWith([1]);
-        expect(views[1].map.setVisiblePulses).toHaveBeenLastCalledWith([0, 1]);
+        expect(views[0].map.setVisiblePulses).toHaveBeenLastCalledWith([101]);
+        expect(views[1].map.setVisiblePulses).toHaveBeenLastCalledWith([102, 103]);
         app.setSelection(['sf:result', 'nyc:source'], 'similarity', true);
         let state = app.getSnapshot();
         expect([...state.selectedPulseIds]).toEqual(['sf:result']); // A reference outside the overview cannot bypass it.
         expect([...state.overviewPulseIds].sort()).toEqual(['nyc:outside', 'sf:result', 'sf:source']);
         expect(views[0].map.setVisiblePulses).toHaveBeenLastCalledWith([]);
-        expect(views[1].map.setVisiblePulses).toHaveBeenLastCalledWith([1]);
+        expect(views[1].map.setVisiblePulses).toHaveBeenLastCalledWith([103]);
         app.setSelection([], 'similarity', true); // Active brush with no hits hides all, not the overview fallback.
         state = app.getSnapshot();
         expect(state.similarityFilterActive).toBe(true);
@@ -145,8 +145,8 @@ describe('Urban Pulse query sources versus result selection', () => {
         expect(views.every(view => view.map.setVisiblePulses.mock.lastCall?.[0].length === 0)).toBe(true);
         app.setSelection([], 'similarity', false);
         expect([...app.getSnapshot().selectedPulseIds].sort()).toEqual(['nyc:outside', 'sf:result', 'sf:source']);
-        expect(views[0].map.setVisiblePulses).toHaveBeenLastCalledWith([1]);
-        expect(views[1].map.setVisiblePulses).toHaveBeenLastCalledWith([0, 1]);
+        expect(views[0].map.setVisiblePulses).toHaveBeenLastCalledWith([101]);
+        expect(views[1].map.setVisiblePulses).toHaveBeenLastCalledWith([102, 103]);
         app.setSelection(['sf:result'], 'similarity', true);
         interaction.handleRegionsChanged('nyc', [ring]); // The same query must not reset the downstream brush.
         expect(app.getSnapshot().similarityFilterActive).toBe(true);
@@ -164,7 +164,7 @@ describe('Urban Pulse query sources versus result selection', () => {
 
     it('uses map point picking as a query reference rather than a beat selection', () => {
         const { app, interaction } = fixture();
-        interaction.handleMapSelection('nyc', [1]);
+        interaction.handleMapSelection('nyc', [101]);
         const state = app.getSnapshot();
         expect([...state.searchReferenceIds]).toEqual(['nyc:outside']);
         expect(state.selectedPulseIds.size).toBe(0);
