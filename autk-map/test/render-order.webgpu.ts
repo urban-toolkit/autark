@@ -546,6 +546,37 @@ export async function runWebGpuCases() {
         near(rgba(await pixels(terrainOverlays(), undefined, [], overlay), 64, 64), [0, 0, 255, 255], 'Default terrain overlay order');
         checks.push('terrain overlay plane and ordering');
 
+        // Adjacent OSM parts can share a facade with opposite winding and different heights.
+        const facade = new Camera();
+        facade.resetCamera([0, 0, 1], [0, 0, 2], [3, 11, 5]);
+        facade.resize(128, 128);
+        const wall = async (id: string, heights: number[]) => {
+            map.loadMesh(id, {
+                geometry: heights.map(h => ({
+                    position: new Float32Array([-5, 0, 0, 5, 0, 0, 5, 0, Math.abs(h), -5, 0, Math.abs(h)]),
+                    indices: new Uint32Array(h > 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 3, 1, 2, 3]),
+                })),
+                components: [{ nPoints: 4 * heights.length, nTriangles: 2 * heights.length, featureIndex: 0 }],
+            });
+            const target = layer(id) as Triangles3DLayer;
+            target.updateLayerRenderInfo({ color: { r: 40, g: 60, b: 112, alpha: 1 } });
+            const result = await pixels([], undefined, [target], facade);
+            map.removeLayer(id);
+            return result;
+        };
+        const single = await wall('single-wall', [7]);
+        const lit = rgba(single, 64, 64);
+        assert(lit[3] === 255 && lit[2] > 72, 'Expected a lit wall facing the camera');
+        for (const heights of [[7, -5], [-5, 7]]) {
+            const shared = await wall('shared-wall', heights);
+            for (let y = 55; y < 75; y++) {
+                for (let x = 48; x < 80; x++) {
+                    near(rgba(shared, x, y), lit, 'Opposite wall winding changed facade lighting');
+                }
+            }
+        }
+        checks.push('consistent lighting on coincident two-sided building walls');
+
         map.loadCollection('regional', { collection: square(200000), type: 'polygons' });
         map.updateRenderInfo('regional', { showBorders: false });
         map.fitBounds([-200000, -200000, 200000, 200000]);

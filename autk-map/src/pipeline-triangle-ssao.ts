@@ -469,7 +469,7 @@ export class PipelineBuildingSSAO extends Pipeline {
             targets: [{ format: 'rgba16float' }, { format: 'rgba16float' }],
         };
         const primitive: GPUPrimitiveState = {
-            frontFace: 'cw',
+            frontFace: 'ccw',
             cullMode: 'none',
             topology: 'triangle-list',
         };

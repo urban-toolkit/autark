@@ -14,7 +14,7 @@ struct BufferOut {
 }
 
 @fragment
-fn main(@builtin(position) fragPos: vec4f, @location(0) inNormal: vec3f, @location(1) inThematic: f32, @location(2) inHighlighted: f32, @location(3) inThematicValid: f32, @location(4) inSkipped: f32) -> BufferOut {
+fn main(@builtin(position) fragPos: vec4f, @builtin(front_facing) frontFacing: bool, @location(0) inNormal: vec3f, @location(1) inThematic: f32, @location(2) inHighlighted: f32, @location(3) inThematicValid: f32, @location(4) inSkipped: f32) -> BufferOut {
 
     if (inSkipped > 0.0) {
         discard;
@@ -25,7 +25,9 @@ fn main(@builtin(position) fragPos: vec4f, @location(0) inNormal: vec3f, @locati
     // Diffuse adds up to 40% on top/lit faces, giving a clear 60-100% range.
     var light: vec3f = normalize(vec3f(0.8, 0.5, 1.5));
 
-    var normal: vec3f = normalize(inNormal);
+    // Shared walls may be drawn from either side. Use the camera-facing
+    // normal for both lighting and ambient occlusion, regardless of depth ties.
+    let normal = normalize(select(-inNormal, inNormal, frontFacing));
 
     var diffuse: f32 = 0.28 * max(dot(normal, light), 0.0);
     var ambient: f32 = 0.62;
