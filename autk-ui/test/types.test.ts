@@ -64,8 +64,8 @@ describe('type safety and Node-only root boundary', () => {
   });
 
   it('runs the standalone search panel with the published root entry and no browser', () => {
-    const example = resolve(import.meta.dirname, '../../examples/analytical-workflows/04-late-read.mjs');
-    execFileSync(process.execPath, [example], { stdio: 'pipe' });
+    const fixture = resolve(import.meta.dirname, 'search-panel.node.mjs');
+    execFileSync(process.execPath, [fixture], { stdio: 'pipe' });
   });
 
   it('type-checks the built root entry in a Node consumer without DOM lib', () => {

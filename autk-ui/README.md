@@ -113,7 +113,7 @@ function closePanel() {
 
 A list that connects later receives the last published rows. Starting a new read aborts the old signal. The ticket still protects the view if the backend ignores cancellation. Keep independent panels on separate guards. Capture immutable query inputs before awaiting and serialize accepted writes separately.
 
-The [standalone example](https://github.com/urban-toolkit/autark/tree/main/examples/analytical-workflows) also handles repeated disposal, explicit cancellation and a listener that starts a new read during delivery.
+The [Node regression test](https://github.com/urban-toolkit/autark/blob/main/autk-ui/test/search-panel.node.mjs) also covers repeated disposal, explicit cancellation and a listener that starts a new read during delivery.
 
 ### Layouts & Panels (`@urban-toolkit/autk-ui/dom`)
 
