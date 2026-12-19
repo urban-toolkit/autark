@@ -183,6 +183,31 @@ A mark shows a selection from another view in one of three highlight modes: `boo
 
 A plot is interactive only with `events`: with none, it selects nothing, sorts no table and recolors no axis on click, but still shows the selections of other views and its tooltips.
 
+### Linking an axis color to another view
+
+Include `PlotEvent.STYLE_CHANGE` in the plot's `events` list to receive changes from chart interactions. A click, Enter or Space on a parallel coordinates axis label toggles its field. The event carries the current `selection`, the activated `dimension`, the `input` method (`pointer` or `keyboard`) and a Core `StyleChange` in `changes`. Two axes can have identical labels because the dimension is the field key.
+
+An application can connect views that use the same feature properties. This example assumes `collection` is already loaded on the map as `buildings` and the plot shows one row per feature.
+
+```ts
+plot.events.on(PlotEvent.STYLE_CHANGE, ({ changes }) => {
+    const field = changes.colorAttribute;
+    if (field === undefined) return;
+    if (field !== null) {
+        map.updateThematic('buildings', { collection, property: `properties.${field}` });
+    }
+    map.updateRenderInfo('buildings', { isColorMap: field !== null });
+});
+
+map.events.on(MapEvent.STYLE_CHANGE, ({ layerId, changes }) => {
+    if (layerId === 'buildings') plot.updateStyle(changes);
+});
+```
+
+`plot.updateStyle` silently repaints marks and axis controls in place. It preserves brushes, focus and selection. An omitted field keeps its current value. Use `{ colorAttribute: null }` to clear the field and `{ colorMap }` to replace the palette and domain policy. Each view computes its domain from its data. Use a common `USER` domain when the views show different populations and need identical colors for the same values.
+
+For transformed plots, translate incoming keys to fields on the rendered rows. A missing field raises an error on nonempty data. Plots using `attributes.series` keep their series colors and ignore these updates. Custom definitions can pass `{ dimension, input }` as the second argument to `colorBy` and return `showColorAttribute` from `draw` to refresh their controls.
+
 ### Hovering marks
 
 Enable `PlotEvent.HOVER` in `events` to temporarily color hovered marks with the map's default hover color (`#f4a261`). Hover does not change the plot's selection. Leaving the mark restores its normal or selected color.

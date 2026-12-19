@@ -215,7 +215,7 @@ export class AutkMap {
         components?: VectorLayer['components'];
         componentsByPosition?: Map<number, number[]>;
     }>;
-    private _thematicSources?: WeakMap<VectorLayer | SpriteLayer, UpdateThematicParams>;
+    private _thematicSources?: WeakMap<Layer, UpdateThematicParams>;
 
     /**
      * Creates an AutkMap instance bound to a canvas element.
@@ -1254,6 +1254,7 @@ export class AutkMap {
         if (!layer.loadThematic(thematicData)) {
             throw new Error(`Layer '${id}': failed to load thematic data.`);
         }
+        const previous = this.activeColorAttribute(layer);
         (this._thematicSources ??= new WeakMap()).set(layer, { collection, property });
 
         layer.updateLayerRenderInfo({
@@ -1264,6 +1265,29 @@ export class AutkMap {
             },
         });
         this._ui.refreshLegend(layer);
+        this.reportColorStyle(id, layer, { previous });
+    }
+
+    /** Only feature properties are portable to a chart row. A dormant binding stays on the layer. */
+    private activeColorAttribute(layer: Layer): string | null {
+        if (!layer.layerRenderInfo.isColorMap) return null;
+        const path = this._thematicSources?.get(layer)?.property;
+        return path?.startsWith('properties.') ? path.slice('properties.'.length) : null;
+    }
+
+    private reportColorStyle(id: string, layer: Layer, { previous, colorMap }: {
+        previous?: string | null;
+        colorMap?: ColorMapConfig;
+    }): void {
+        const colorAttribute = previous === undefined ? undefined : this.activeColorAttribute(layer);
+        if (colorAttribute === previous && !colorMap) return;
+        this.events?.emit(MapEvent.STYLE_CHANGE, {
+            layerId: id,
+            changes: {
+                ...(colorAttribute !== previous && { colorAttribute }),
+                ...(colorMap && { colorMap: structuredClone(colorMap) }),
+            },
+        });
     }
 
     /**
@@ -1431,6 +1455,8 @@ export class AutkMap {
             ColorMap.resolveDomainFromData([], mergedColorMap);
         }
 
+        // Publish the complete scale after a successful update, including any retained domain policy.
+        const reportScale = () => this.reportColorStyle(id, layer, { colorMap: mergedColorMap });
         const nextColormap = {
             ...layer.layerRenderInfo.colormap,
             config: mergedColorMap,
@@ -1455,6 +1481,7 @@ export class AutkMap {
                 rasterLayer.makeLayerDataDirty();
                 this._ui.refreshLegend(layer);
                 if (decoded) this._ui.refreshLayerList();
+                reportScale();
                 return;
             }
         } else {
@@ -1469,6 +1496,7 @@ export class AutkMap {
                 } else {
                     this._ui.refreshLegend(layer);
                 }
+                reportScale();
                 return;
             }
             const thematicValues = vectorLayer.thematic;
@@ -1486,6 +1514,7 @@ export class AutkMap {
 
         layer.updateLayerRenderInfo({ colormap: nextColormap });
         this._ui.refreshLegend(layer);
+        reportScale();
     }
 
     /** The layer currently targeted for hover highlighting and events. */
@@ -1687,7 +1716,7 @@ export class AutkMap {
         let needsLegend = false;
         let needsLayerList = false;
 
-        if ('isColorMap' in nextInfo) {
+        if ('isColorMap' in nextInfo || nextInfo.colormap) {
             needsLegend = true;
             needsLayerList = true;
         }
@@ -1712,6 +1741,7 @@ export class AutkMap {
             }
             needsLayerList = true;
         }
+        const previousColor = needsLegend ? this.activeColorAttribute(layer) : null;
         const prevSkip = Boolean(layer.layerRenderInfo.isSkip);
         if (this.tracksHover && (nextInfo.isSkip !== undefined || nextInfo.isClick !== undefined)) this.resetHover();
         layer.updateLayerRenderInfo(nextInfo);
@@ -1722,7 +1752,10 @@ export class AutkMap {
                 visible: !layer.layerRenderInfo.isSkip,
             });
         }
-        if (needsLegend) { this._ui.refreshLegend(layer); }
+        if (needsLegend) {
+            this._ui.refreshLegend(layer);
+            this.reportColorStyle(id, layer, { previous: previousColor, colorMap: nextInfo.colormap?.config });
+        }
         if (needsLayerList) { this._ui.refreshLayerList(); }
         if ('isSkip' in nextInfo && layer.layerInfo.typeLayer === 'tiles') { this.refreshAttribution(); }
     }

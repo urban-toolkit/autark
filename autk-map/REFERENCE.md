@@ -236,6 +236,20 @@ layer at a time; clicking the selected button switches thematic coloring off. On
 the selected layer uses its color map and displays a legend; other layers use their
 base colors. Explicit legend choices survive data refreshes and picking changes.
 
+### Sharing thematic colors
+
+`MapEvent.STYLE_CHANGE` carries `{ layerId, changes }`. The application chooses which views follow a layer. Core defines `StyleChange`, and Map and Plot each work independently.
+
+| Map operation | Contents of `changes` |
+| --- | --- |
+| `updateThematic` on a color-mapped vector layer | `colorAttribute` when the active field changes. For example, `properties.compute.score` becomes `compute.score`. |
+| Toggle `isColorMap` through the layer menu or `updateRenderInfo` | `colorAttribute: null` when a field is turned off, or the retained field when it is reenabled. |
+| `updateColorMap` | `colorMap` with the complete applied palette and domain policy, including retained settings. |
+
+Loading a field while coloring is disabled stores the binding until the layer is enabled. Refreshing values for the same field does not emit a field change. Only paths under `properties.` are portable to chart rows. A direct `updateRenderInfo` with a colormap also reports its configuration.
+
+For a two-way example, see [linking an axis color](../autk-plot/REFERENCE.md#linking-an-axis-color-to-another-view). [Urbane](../usecases/src/urbane/src/app.ts) also connects a dropdown and scopes changes to the active level.
+
 ## Layer order and elevation
 
 By default, tiles draw first, then surface, parks, water, and roads, then any other 2D layers in load order. Use `setLayerOrder(ids)` to change the stack without reloading:

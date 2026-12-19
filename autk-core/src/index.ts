@@ -41,6 +41,7 @@ export type {
     /** Full colormap configuration combining interpolator and domain strategy. */
     ColorMapConfig,
     ColorMapOptions,
+    StyleChange,
     CustomColorPalette,
 } from './types-colormap';
 

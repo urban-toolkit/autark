@@ -1,6 +1,6 @@
 import type { PlotType, UnifiedPlotConfig } from './api';
 
-import type { EventEmitter, FeatureIndex, AutkId } from '@urban-toolkit/autk-core';
+import type { EventEmitter, FeatureIndex, AutkId, StyleChange } from '@urban-toolkit/autk-core';
 
 import type { BrushExtent, PlotEventRecord } from './types-events';
 
@@ -150,6 +150,14 @@ export class AutkPlot {
      */
     public setHover(selection: readonly AutkId[]): void {
         this._plot.setHover(selection);
+    }
+
+    /**
+     * Recolors marks without replacing data, brushes or selection. Does not emit STYLE_CHANGE.
+     * Uses rendered row fields. Series plots own their colors and ignore these updates.
+     */
+    public updateStyle(changes: StyleChange): void {
+        this._plot.updateStyle(changes);
     }
 
     /**

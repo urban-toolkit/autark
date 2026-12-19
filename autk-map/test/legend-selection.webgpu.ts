@@ -26,6 +26,7 @@ export async function runWebGpuCases() {
     let ui: AutkMapUi;
     const map = {
         canvas,
+        selectionTool: 'none',
         layerManager: { layers, searchByLayerId: (id: string) => layers.find(layer => layer.layerInfo.id === id) },
         updateRenderInfo: (id: string, { renderInfo }: { renderInfo: Partial<LayerRenderInfo> }) => {
             const layer = layers.find(candidate => candidate.layerInfo.id === id)!;
@@ -41,8 +42,8 @@ export async function runWebGpuCases() {
     try {
         ui.buildUi();
         ui.refreshLegend(layers[0]);
-        host.querySelector<HTMLElement>('#autkMapUi')!.click();
-        const legend = host.querySelector<HTMLElement>('#autkMapLegend')!;
+        host.querySelector<HTMLElement>('[id^="autkMapUi-"]')!.click();
+        const legend = host.querySelector<HTMLElement>('[id^="autkMapLegend-"]')!;
         assert(selected().length === 1 && button('lines').getAttribute('aria-pressed') === 'true', 'Only the visible legend can have an active button');
         button('stations').click();
         assert(selected().length === 1 && ui.activeLayer === layers[1], 'Selecting a legend must deselect the previous one');

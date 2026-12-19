@@ -22,6 +22,8 @@ export enum MapEvent {
   CAMERA = 'camera',
   /** Layer visibility changed via `updateRenderInfo(..., { isSkip })`. */
   LAYER_VISIBILITY = 'layerVisibility',
+  /** The active thematic field or color scale changed on a layer. */
+  STYLE_CHANGE = 'styleChange',
 }
 
 /** Lifecycle phase of a camera navigation gesture. */
@@ -40,7 +42,7 @@ export enum MouseStatus {
   DRAG = 'mouseDrag',
 }
 
-import type { AutkId, CameraProjection, NamedSelection, SelectionData } from '@urban-toolkit/autk-core';
+import type { AutkId, CameraProjection, NamedSelection, SelectionData, StyleChange } from '@urban-toolkit/autk-core';
 
 /**
  * Payload emitted for feature picking and hover events.
@@ -117,5 +119,6 @@ export interface MapEventRecord extends Record<string, unknown> {
     [MapEvent.HOVER]: MapEventData;
     [MapEvent.NAMED_SELECTION]: NamedSelectionEventData;
     [MapEvent.CAMERA]: CameraEventData;
+    [MapEvent.STYLE_CHANGE]: { layerId: string; changes: StyleChange };
     [MapEvent.LAYER_VISIBILITY]: LayerVisibilityEventData;
 }

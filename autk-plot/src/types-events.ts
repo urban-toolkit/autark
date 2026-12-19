@@ -1,4 +1,4 @@
-import type { AutkId, SelectionData } from '@urban-toolkit/autk-core';
+import type { AutkId, SelectionData, StyleChange } from '@urban-toolkit/autk-core';
 
 import type { AutkDatum } from './types-plot';
 import type { SelectionShares } from './types-provenance';
@@ -27,7 +27,9 @@ export enum PlotEvent {
     /**
      * Emitted after horizontal brush interactions.
      */
-    BRUSH_X = 'brushX'
+    BRUSH_X = 'brushX',
+    /** A chart interaction changed its visual encoding. */
+    STYLE_CHANGE = 'styleChange'
 }
 
 /** Lifecycle phase of a brush interaction (`'start'`, `'brush'`, or `'end'`). */
@@ -83,6 +85,12 @@ export type BrushExtent = {
  * Each plot interaction event resolves to a `PlotEventData` payload.
  */
 export type PlotEventRecord<Id extends number = AutkId> = {
+    [PlotEvent.STYLE_CHANGE]: PlotEventData<Id> & {
+        changes: StyleChange;
+        /** The activated axis and input method, including on a toggle off. */
+        dimension?: string;
+        input?: 'pointer' | 'keyboard';
+    };
     [PlotEvent.CLICK]: PlotClickEventData<Id>;
     [PlotEvent.HOVER]: PlotHoverEventData<Id>;
 } & Record<PlotEvent.BRUSH | PlotEvent.BRUSH_X | PlotEvent.BRUSH_Y, PlotEventData<Id> & { extent: BrushExtent | null }>;

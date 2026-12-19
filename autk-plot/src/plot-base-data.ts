@@ -86,6 +86,8 @@ export abstract class PlotBaseData {
 
     /** Dot-path attribute used for color encoding on source rows, if any. */
     private _sourceColorAttribute: string | undefined = undefined;
+    /** An explicit interaction overrides the transform or plot default across redraws. */
+    protected _colorOverride?: string | null;
     /** Dot-path attribute used for color encoding on transformed rows, when applicable. */
     protected _transformColorAttribute: string | null | undefined = undefined;
 
@@ -436,8 +438,12 @@ export abstract class PlotBaseData {
             }
         }
 
-        const colorAttribute = this.renderColorAttribute;
-        if (colorAttribute && !this.hasAttribute(this._data, colorAttribute)) {
+        if (this.renderColorAttribute) this.validateColorAttribute(this.renderColorAttribute);
+    }
+
+    /** Color bindings use the rendered schema, which may differ from the source features. */
+    protected validateColorAttribute(colorAttribute: string | null | undefined): void {
+        if (colorAttribute != null && (!colorAttribute || !this.hasAttribute(this._data, colorAttribute))) {
             throw new Error(`PlotBaseData: attributes.color "${colorAttribute}" does not exist in the rendered data.`);
         }
     }
@@ -507,6 +513,7 @@ export abstract class PlotBaseData {
      * Returns the active color binding for rendered rows.
      */
     protected get renderColorAttribute(): string | undefined {
+        if (this._colorOverride !== undefined) return this._colorOverride ?? undefined;
         if (this._transformColorAttribute === null) {
             return undefined;
         }
@@ -519,12 +526,7 @@ export abstract class PlotBaseData {
      * @param attribute Dot-path attribute to use for color, or `undefined` to clear it.
      */
     protected setRenderColorAttribute(attribute: string | undefined): void {
-        if (this._transformAttributes) {
-            this._transformColorAttribute = attribute ?? null;
-            return;
-        }
-
-        this._sourceColorAttribute = attribute;
+        this._colorOverride = attribute ?? null;
     }
 
     /**
