@@ -15,7 +15,7 @@ const { applyScenarioEdits } = await load('shadows/engine/scenarios.ts');
 const { prepareShadowScene } = await load('shadows/engine/scene.ts');
 const { MANHATTAN_SHADOW_CRS } = await load('shadows/config.ts');
 
-const data = new URL('../public/data/urban-chronicles/MN17/shapes-0.json.gz', import.meta.url);
+const data = new URL('../public/data/chronicles/MN17/shapes-0.json.gz', import.meta.url);
 const { features } = JSON.parse(gunzipSync(readFileSync(data)));
 const candidates = features.filter(
   ({ geometry }) =>

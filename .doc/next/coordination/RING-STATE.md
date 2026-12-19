@@ -9,7 +9,7 @@ The [region codecs](../../../autk-ui/src/regions.ts) preserve point order and ex
 | App | Coordinates | Ring boundaries |
 | --- | --- | --- |
 | [TaxiVis](../../../usecases/src/taxivis/urlstate.ts) | Compact decimal pairs rounded to five places, separated by `/` | Each `poly` field is a closed query ring. |
-| [Urban Pulse](../../../usecases/src/urban-pulse/ui.ts) | Comma-separated values with four decimal places | Semicolons separate independent regions. |
+| [Urban Pulse](../../../usecases/src/pulse/ui.ts) | Comma-separated values with four decimal places | Semicolons separate independent regions. |
 | [Shadows](../../../usecases/src/shadows/ui.ts) | Comma-separated longitude and latitude with five decimal places | Each ROI or added building footprint holds one ring. |
 
 For new fields with holes, `polygonsParam` separates polygons with a pipe. Each polygon begins with its exterior and appends holes separated by semicolons. Existing Pulse links use `ringsParam` and retain independent regions.

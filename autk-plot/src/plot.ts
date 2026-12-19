@@ -2,7 +2,7 @@ import type { PlotType, UnifiedPlotConfig } from './api';
 
 import type { EventEmitter, FeatureIndex, AutkId, StyleChange } from '@urban-toolkit/autk-core';
 
-import type { BrushExtent, PlotEventRecord } from './types-events';
+import type { BrushExtent, DataBrushExtent, BrushReplayResult, PlotEventRecord } from './types-events';
 
 import type { PlotAnnotation } from './annotations';
 import type { PlotBaseInteractive } from './plot-base-interactive';
@@ -134,11 +134,16 @@ export class AutkPlot {
      * Programmatically positions or clears (`null`) the plot's brush rectangle and
      * updates the selected marks inside it without emitting brush events.
      *
-     * @param extent Brush extent in plot-local pixels or normalized coordinates, or `null` to clear.
+     * Pass only `data` and an optional `dimension` to project values through the current scales.
+     * Data replay reports clipping or failure. Failure preserves the current brush and selection.
+     * @param extent Data bounds, plot-local pixels, normalized coordinates, or `null` to clear.
      * @param options.selection Saved feature IDs to highlight while replaying the rectangle.
      */
-    public setBrushExtent(extent: BrushExtent | null, options: { selection?: readonly AutkId[] } = {}): void {
-        this._plot.setBrushExtent(extent, options);
+    public setBrushExtent(extent: DataBrushExtent, options?: { selection?: readonly AutkId[] }): BrushReplayResult;
+    public setBrushExtent(extent: BrushExtent | null, options?: { selection?: readonly AutkId[] }): void;
+    public setBrushExtent(extent: BrushExtent | DataBrushExtent | null, options?: { selection?: readonly AutkId[] }): void | BrushReplayResult;
+    public setBrushExtent(extent: BrushExtent | DataBrushExtent | null, options: { selection?: readonly AutkId[] } = {}): void | BrushReplayResult {
+        return this._plot.setBrushExtent(extent, options);
     }
 
     /**

@@ -27,15 +27,15 @@ The [UI recipe](../../../autk-ui/README.md#keep-a-search-panel-current) uses a s
 
 ### Which patterns stay local?
 
-- [Pulse](../../../usecases/src/urban-pulse/heatmap.ts) has one running job and one replaceable pending bin plus a separate workspace queue. Latest alone would still start every query. Keep this specialized scheduling in Pulse until another consumer needs the same semantics.
+- [Pulse](../../../usecases/src/pulse/heatmap.ts) has one running job and one replaceable pending bin plus a separate workspace queue. Latest alone would still start every query. Keep this specialized scheduling in Pulse until another consumer needs the same semantics.
 - [TaxiVis](../../../usecases/src/taxivis/navigation.ts) replays the latest workspace during startup. A queue for history, accepted writes or exports must not lose committed actions.
-- [Urban Pulse brushes](../../../usecases/src/urban-pulse/ui.ts) and [Shadows edits](../../../usecases/src/shadows/ui.ts) serialize domain-specific state. Keep validation of application keys and malformed saved selections with the app. A generic URL codec must never decide to execute a query.
+- [Urban Pulse brushes](../../../usecases/src/pulse/ui.ts) and [Shadows edits](../../../usecases/src/shadows/ui.ts) serialize domain-specific state. Keep validation of application keys and malformed saved selections with the app. A generic URL codec must never decide to execute a query.
 - An application with an existing store can consume Core values and subscribe directly. No UI setup is required.
 
 ## Verification
 
 Run `node autk-ui/test/search-panel.node.mjs` after building. The [headless test](../../../autk-ui/test/types.test.ts) runs this fixture against the built package. Deferred promises simulate A, B, A. The first A finishes last, B fails, and only the final A is displayed. The fixture also checks cancellation, disposal, reentrant refresh, late subscribers and busy transitions.
 
-[Linked views](../../../autk-ui/test/linked.test.ts), [opening resources](../../../autk-ui/test/latest.test.ts) and [history](../../../autk-ui/test/state.test.ts) cover replacement during failed replay, reopening after failed setup, and Back and Forward without echo. [TaxiVis navigation](../../../usecases/test/taxivis-navigation.test.ts) and [Pulse heatmap](../../../usecases/test/urban-pulse/urban-pulse-heatmap.test.ts) retain their scheduling tests.
+[Linked views](../../../autk-ui/test/linked.test.ts), [opening resources](../../../autk-ui/test/latest.test.ts) and [history](../../../autk-ui/test/state.test.ts) cover replacement during failed replay, reopening after failed setup, and Back and Forward without echo. [TaxiVis navigation](../../../usecases/test/taxivis-navigation.test.ts) and [Pulse heatmap](../../../usecases/test/pulse/urban-pulse-heatmap.test.ts) retain their scheduling tests.
 
 [Package validation](../../../.github/scripts/validate-packages.mjs) rejects UI runtime dependencies and checks published declarations, JS bundles and available source maps for other Autark modules.

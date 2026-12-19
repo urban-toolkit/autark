@@ -7,7 +7,7 @@ import {
   readPlotFilters,
   writePlotFilters,
   type LotCondition,
-} from '../src/urban-chronicles/lot-filter-model';
+} from '../src/chronicles/lot-filter-model';
 
 const conditions: LotCondition[] = [
   { id: 'F1', attribute: 'lotarea', range: [10, 20] },

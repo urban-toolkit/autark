@@ -1,11 +1,11 @@
 import { allocateFeatureId } from '@urban-toolkit/autk-core';
-import { PulseIndex } from '../../src/urban-pulse/selection';
+import { PulseIndex } from '../../src/pulse/selection';
 import { afterEach, describe, expect, it } from 'vitest';
-import { initUi } from '../../src/urban-pulse/ui';
-import type { InteractionSource, UrbanPulseApp, UrbanPulseStateSnapshot } from '../../src/urban-pulse/app';
-import { DEFAULT_BIN_BY_RESOLUTION } from '../../src/urban-pulse/config';
-import type { PulseRecord } from '../../src/urban-pulse/data';
-import { searchSimilarPulses } from '../../src/urban-pulse/similarity';
+import { initUi } from '../../src/pulse/ui';
+import type { InteractionSource, UrbanPulseApp, UrbanPulseStateSnapshot } from '../../src/pulse/app';
+import { DEFAULT_BIN_BY_RESOLUTION } from '../../src/pulse/config';
+import type { PulseRecord } from '../../src/pulse/data';
+import { searchSimilarPulses } from '../../src/pulse/similarity';
 
 let dispose: (() => void) | undefined;
 let stylesheet: HTMLStyleElement | undefined;
@@ -14,8 +14,8 @@ afterEach(() => { dispose?.(); stylesheet?.remove(); document.body.replaceChildr
 describe('Urban Pulse beat controls', () => {
     it('starts empty, shows selected pulses and keeps filters independent of map search references', async () => {
         const [html, css] = await Promise.all([
-            fetch('/usecases/src/urban-pulse/main.html').then(response => response.text()),
-            fetch('/usecases/src/urban-pulse/main.css?direct').then(response => response.text()),
+            fetch('/usecases/src/pulse/main.html').then(response => response.text()),
+            fetch('/usecases/src/pulse/main.css?direct').then(response => response.text()),
         ]);
         const page = new DOMParser().parseFromString(html, 'text/html');
         page.querySelectorAll('script, #loading-overlay').forEach(element => element.remove());

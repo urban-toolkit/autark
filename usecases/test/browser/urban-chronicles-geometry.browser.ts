@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import type { Footprint } from '../../src/urban-chronicles/parcel-history';
-import { paintFootprintOutlines, renderParcelHistory } from '../../src/urban-chronicles/parcel-history-plot';
-import '../../src/urban-chronicles/main.css';
+import type { Footprint } from '../../src/chronicles/parcel-history';
+import { paintFootprintOutlines, renderParcelHistory } from '../../src/chronicles/parcel-history-plot';
+import '../../src/chronicles/main.css';
 
 it('keeps the same blue outline above neighboring footprints after a Geometry click', () => {
   const host = document.createElement('div');

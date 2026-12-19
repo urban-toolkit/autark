@@ -10,7 +10,7 @@ if (!global.gc) throw new Error('Run with --expose-gc to measure retained heap.'
 const server = await createServer({ configFile: false, logLevel: 'error', server: { middlewareMode: true, watch: null, ws: false } });
 const hash = createHash('sha256');
 function input(file) {
-    const bytes = readFileSync(new URL('../public/data/urban-pulse/' + file, import.meta.url));
+    const bytes = readFileSync(new URL('../public/data/pulse/' + file, import.meta.url));
     hash.update(bytes);
     return JSON.parse(bytes);
 }
@@ -38,9 +38,9 @@ function retained(build) {
 }
 
 try {
-    const { parsePulseDataset } = await server.ssrLoadModule('/usecases/src/urban-pulse/data.ts');
-    const { PulseIndex, buildRankCollection } = await server.ssrLoadModule('/usecases/src/urban-pulse/selection.ts');
-    const { searchSimilarPulses } = await server.ssrLoadModule('/usecases/src/urban-pulse/similarity.ts');
+    const { parsePulseDataset } = await server.ssrLoadModule('/usecases/src/pulse/data.ts');
+    const { PulseIndex, buildRankCollection } = await server.ssrLoadModule('/usecases/src/pulse/selection.ts');
+    const { searchSimilarPulses } = await server.ssrLoadModule('/usecases/src/pulse/similarity.ts');
     reserveAutkIds(10000);
     const cities = input('manifest.json').datasets.map(dataset => parsePulseDataset(dataset, input(dataset.pulseFile)));
     const pulses = cities.flat();

@@ -79,8 +79,8 @@ describe('Brush phase, source, and linked views', () => {
         const x = committed[0].extent?.data?.x;
         expect(x?.kind).toBe('numeric');
         if (x?.kind === 'numeric') {
-            expect(x.range[0]).toBe(0);
-            expect(x.range[1]).toBeCloseTo(9, 1);
+            expect(x.domain[0]).toBe(0);
+            expect(x.domain[1]).toBeCloseTo(9, 1);
         }
         plot.destroy();
     });

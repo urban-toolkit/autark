@@ -26,7 +26,7 @@ The false-at-leaf condition has this form, omitting the generated type checks.
 
 - Bind every logical field to an own entry. Quote each column as one identifier. Reject missing mappings. A dotted alias is a literal name. Use explicit app-owned projections for derived values or JSON extraction.
 - Walk the validated tree exhaustively. Use `quoteSqlLiteral` for text, `sqlNumber` for finite numbers and fixed SQL tokens for operators. Parenthesize groups. Apply coalescing to ordinary comparisons only when requested. Reject unsupported nodes before running a query.
-- Preserve [Chronicles' parser](../../../usecases/src/urban-chronicles/lot-filter-model.ts) and migrate its output first. Begin TaxiVis with regular numeric ranges. Keep [time and bin logic](../../../usecases/src/taxivis/sql.ts) local. A last-bin selection must retain a fare of 99.
+- Preserve [Chronicles' parser](../../../usecases/src/chronicles/lot-filter-model.ts) and migrate its output first. Begin TaxiVis with regular numeric ranges. Keep [time and bin logic](../../../usecases/src/taxivis/sql.ts) local. A last-bin selection must retain a fare of 99.
 - Combine application-generated fragments with parentheses. Changing a WHERE condition must not change a join type or move a filter after LIMIT. Keep Urbane's EXISTS around nested matches.
 
 ### Identity and null handling

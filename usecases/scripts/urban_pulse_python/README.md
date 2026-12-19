@@ -19,7 +19,7 @@ To compare scalar fields directly, add `--reference <original-scalar-directory>`
 
 ## Original Flickr CSV import
 
-`import_original_flickr.py` converts the original headerless `latitude,longitude,epoch` files to the case study's event format, using UTC and the [published bounds](https://github.com/VIDA-NYU/urban-pulse#computing-the-pulses). It runs the unfiltered pipeline above and stages both cities' events, pulses, provenance, and a manifest. See the [case study setup](../../src/urban-pulse/README.md#original-urban-pulse-flickr-data).
+`import_original_flickr.py` converts the original headerless `latitude,longitude,epoch` files to the case study's event format, using UTC and the [published bounds](https://github.com/VIDA-NYU/urban-pulse#computing-the-pulses). It runs the unfiltered pipeline above and stages both cities' events, pulses, provenance, and a manifest. See the [case study setup](../../src/pulse/README.md#original-urban-pulse-flickr-data).
 
 ## Validation and limitations
 

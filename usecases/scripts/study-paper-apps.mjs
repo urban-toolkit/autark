@@ -9,7 +9,7 @@ import ts from 'typescript';
 import { build, normalizePath } from 'vite';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const apps = ['taxivis', 'urbane', 'urban-pulse', 'urban-chronicles', 'shadows'];
+const apps = ['taxivis', 'urbane', 'pulse', 'chronicles', 'shadows'];
 
 // Follow static imports once per page. Do not charge one page for another page's entry.
 async function measure(plugins = []) {
@@ -153,8 +153,8 @@ function apiIndex(source) {
   const titles = {
     taxivis: 'TaxiVis',
     urbane: 'Urbane',
-    'urban-pulse': 'Urban Pulse',
-    'urban-chronicles': 'Urban Chronicles',
+    'pulse': 'Urban Pulse',
+    'chronicles': 'Urban Chronicles',
     shadows: 'Shadows',
     shared: 'Shared helpers',
   };
@@ -221,19 +221,19 @@ if (process.argv.includes('--markdown')) {
     ),
   ]);
   const lazyDatabase = await measure([
-    substitute('urban-chronicles/data.ts', 'import { AutkDb }', 'import type { AutkDb }'),
+    substitute('chronicles/data.ts', 'import { AutkDb }', 'import type { AutkDb }'),
     substitute(
-      'urban-chronicles/data.ts',
+      'chronicles/data.ts',
       'const db = new AutkDb();',
       "const db = new (await import('@urban-toolkit/autk-db')).AutkDb();",
     ),
     // Remove the startup call to model opening the engine only for lot queries.
-    substitute('urban-chronicles/main.ts', '    initializeDatabase(),', '    Promise.resolve(true),'),
+    substitute('chronicles/main.ts', '    initializeDatabase(),', '    Promise.resolve(true),'),
   ]);
   assert(pages.shadows.initialPackages.includes('autk-compute'));
   assert(!lazyReference.pages.shadows.initialPackages.includes('autk-compute'));
-  assert(pages['urban-chronicles'].initialPackages.includes('autk-db'));
-  assert(!lazyDatabase.pages['urban-chronicles'].initialPackages.includes('autk-db'));
+  assert(pages['chronicles'].initialPackages.includes('autk-db'));
+  assert(!lazyDatabase.pages['chronicles'].initialPackages.includes('autk-db'));
 
   const summary = Object.fromEntries(
     apps.map((app) => {
@@ -249,7 +249,7 @@ if (process.argv.includes('--markdown')) {
         summary,
         commonBytes,
         lazyReferenceBytes: lazyReference.pages.shadows.gzipBytes,
-        lazyDatabaseBytes: lazyDatabase.pages['urban-chronicles'].gzipBytes,
+        lazyDatabaseBytes: lazyDatabase.pages['chronicles'].gzipBytes,
       },
       null,
       2,

@@ -2,8 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ColorMap, buildTransferContext, computeAlphaByte } from '@urban-toolkit/autk-core';
-import { HEATMAP_PALETTE, HEATMAP_TRANSFER_FUNCTION, MANIFEST_RELATIVE_PATH } from '../../src/urban-pulse/config';
-import { parseEventsCsv, parseManifest, parsePulseDataset } from '../../src/urban-pulse/data';
+import { HEATMAP_PALETTE, HEATMAP_TRANSFER_FUNCTION, MANIFEST_RELATIVE_PATH } from '../../src/pulse/config';
+import { parseEventsCsv, parseManifest, parsePulseDataset } from '../../src/pulse/data';
 
 const manifestPath = path.resolve(__dirname, '../../public', MANIFEST_RELATIVE_PATH);
 const assetDir = path.dirname(manifestPath);

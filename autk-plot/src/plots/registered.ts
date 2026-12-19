@@ -36,7 +36,8 @@ import { resolveSeries } from '../series';
 import type { PlotSeriesGroup } from '../series';
 import { featureId, sourceIdOf } from '../provenance/model';
 import { PlotEvent } from '../types-events';
-import type { BrushAxisExtent, BrushExtent } from '../types-events';
+import { brushAxis, projectBrush, type BrushAxis } from '../brush-axis';
+import type { DataBrushExtent, BrushExtent } from '../types-events';
 
 import { freezeDefinition, registeredTransform, transformOf } from '../transforms/registry';
 
@@ -1160,26 +1161,14 @@ export class RegisteredPlot extends PlotBaseInteractive {
     private _configuredMargins: PlotMargins | undefined;
     private readonly _ticks: PlotConfig['ticks'];
     private readonly _scales: PlotConfig['scales'];
-    private readonly _brushAxes = new Map<string, (range: [number, number]) => BrushAxisExtent | undefined>();
+    private readonly _brushAxes = new Map<string, BrushAxis>();
 
     private setBrushScale<Domain extends d3.AxisDomain>(side: 'x' | 'y', scale: d3.AxisScale<Domain>, dimension?: string): void {
-        this._brushAxes.set(`${side}:${dimension ?? ''}`, ([low, high]) => {
-            if ('invert' in scale && typeof scale.invert === 'function') {
-                const a: unknown = scale.invert(low);
-                const b: unknown = scale.invert(high);
-                if (typeof a === 'number' && typeof b === 'number' && Number.isFinite(a) && Number.isFinite(b)) {
-                    return { kind: 'numeric', range: [Math.min(a, b), Math.max(a, b)] };
-                }
-            } else if (typeof scale.bandwidth === 'function') {
-                const width = scale.bandwidth();
-                const keys = scale.domain().filter(key => {
-                    const position = scale(key);
-                    return position !== undefined && position <= high && position + width >= low;
-                }).map(String);
-                return { kind: 'categorical', keys };
-            }
-            return undefined;
-        });
+        this._brushAxes.set(`${side}:${dimension ?? ''}`, brushAxis(scale));
+    }
+
+    protected override projectBrush(extent: DataBrushExtent) {
+        return projectBrush(extent, this._brushAxes);
     }
 
     protected override brushExtent(pixels: BrushExtent['pixels'], dimension?: string): BrushExtent {
@@ -1187,7 +1176,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
         for (const side of ['x', 'y'] as const) {
             const range = pixels[side];
             if (!range) continue;
-            const data = this._brushAxes.get(`${side}:${dimension ?? ''}`)?.(range);
+            const data = this._brushAxes.get(`${side}:${dimension ?? ''}`)?.read(range);
             if (data) (extent.data ??= {})[side] = data;
         }
         return extent;

@@ -4,7 +4,7 @@ afterEach(() => document.body.replaceChildren());
 
 describe('shared use-case startup loader', () => {
     it('matches across Urban Pulse, Urbane, and Shadow Profiler and stays anchored as copy changes', async () => {
-        const appearances = await Promise.all(['urban-pulse', 'urbane', 'shadows'].map(async app => {
+        const appearances = await Promise.all(['pulse', 'urbane', 'shadows'].map(async app => {
             const path = `/usecases/src/${app}`;
             const html = await fetch(`${path}/main.html`).then(response => response.text());
             const page = new DOMParser().parseFromString(html, 'text/html');

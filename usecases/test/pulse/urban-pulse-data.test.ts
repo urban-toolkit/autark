@@ -10,9 +10,9 @@ import {
     parseManifest,
     parsePulseDataset,
     pulsesToFeatureCollection,
-} from '../../src/urban-pulse/data';
+} from '../../src/pulse/data';
 
-const FIXTURES_DIR = path.resolve(__dirname, '../fixtures/urban-pulse');
+const FIXTURES_DIR = path.resolve(__dirname, '../fixtures/pulse');
 
 function readJson(filename: string): unknown {
     return JSON.parse(fs.readFileSync(path.join(FIXTURES_DIR, filename), 'utf8'));
@@ -57,7 +57,7 @@ describe('Urban Pulse manifest and pulse fixtures', () => {
     });
 
     it('fetches dataset assets under the app base URL', async () => {
-        const dataUrl = '/demo/data/urban-pulse';
+        const dataUrl = '/demo/data/pulse';
         const responses = new Map([
             [`${dataUrl}/manifest.json`, readText('manifest.json')],
             [`${dataUrl}/nyc-features.json`, readText('nyc-features.json')],

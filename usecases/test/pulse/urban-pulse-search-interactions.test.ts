@@ -1,9 +1,9 @@
 import type { AutkId } from '@urban-toolkit/autk-core';
-import { PulseIndex } from '../../src/urban-pulse/selection';
+import { PulseIndex } from '../../src/pulse/selection';
 import { describe, expect, it, vi } from 'vitest';
 import type { Ring } from '@urban-toolkit/autk-core';
-import { UrbanPulseApp } from '../../src/urban-pulse/app';
-import type { PulseRecord } from '../../src/urban-pulse/data';
+import { UrbanPulseApp } from '../../src/pulse/app';
+import type { PulseRecord } from '../../src/pulse/data';
 
 function fixture() {
     const pulses: PulseRecord[] = ['nyc:source', 'nyc:outside', 'sf:source', 'sf:result'].map((id, i) => ({

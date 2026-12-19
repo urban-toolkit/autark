@@ -1,6 +1,6 @@
 import { hsl } from 'd3';
 import { expect, it } from 'vitest';
-import { geometryParentColors, historyColorScale, missingColor, lineageColors } from '../src/urban-chronicles/color';
+import { geometryParentColors, historyColorScale, missingColor, lineageColors } from '../src/chronicles/color';
 
 it('uses percentile limits and clamps the colors of outliers', () => {
   const values = [...Array.from({ length: 100 }, (_, index) => index), 20_000];

@@ -42,7 +42,7 @@ function urbanChroniclesLocalData(server: { middlewares: ViteDevServer['middlewa
   server.middlewares.use(async (request, response, next) => {
     if (request.method !== 'GET' && request.method !== 'HEAD') return next();
     const pathname = request.url?.split('?')[0] ?? '';
-    const file = /(?:^|\/)data\/urban-chronicles\/(manifest\.json|neighborhoods\.json\.gz|(?:(?:MN|BX|BK|QN|SI)(?:\d{2}|-unassigned)|unassigned)\/(?:index\.json|blocks\.json\.gz|shapes-\d+\.json\.gz|lots\.parquet))$/.exec(pathname)?.[1];
+    const file = /(?:^|\/)data\/chronicles\/(manifest\.json|neighborhoods\.json\.gz|(?:(?:MN|BX|BK|QN|SI)(?:\d{2}|-unassigned)|unassigned)\/(?:index\.json|blocks\.json\.gz|shapes-\d+\.json\.gz|lots\.parquet))$/.exec(pathname)?.[1];
     if (!file) return next();
     const source = new URL(`./.cache/urban-chronicles/citywide-2011-2025/${file}`, import.meta.url);
     const details = await stat(source).catch(() => null);
@@ -88,8 +88,8 @@ export default defineConfig({
         taxivis: fileURLToPath(new URL('./src/taxivis/main.html', import.meta.url)),
         shadows: fileURLToPath(new URL('./src/shadows/main.html', import.meta.url)),
         urbane: fileURLToPath(new URL('./src/urbane/main.html', import.meta.url)),
-        'urban-chronicles': fileURLToPath(new URL('./src/urban-chronicles/main.html', import.meta.url)),
-        'urban-pulse': fileURLToPath(new URL('./src/urban-pulse/main.html', import.meta.url)),
+        'chronicles': fileURLToPath(new URL('./src/chronicles/main.html', import.meta.url)),
+        'pulse': fileURLToPath(new URL('./src/pulse/main.html', import.meta.url)),
       },
     },
   },

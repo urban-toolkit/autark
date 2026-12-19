@@ -1,8 +1,8 @@
 import type { AutkId } from '@urban-toolkit/autk-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FeatureCollection, Point } from 'geojson';
-import type { UrbanPulseManifest } from '../../src/urban-pulse/data';
-import manifestJson from '../fixtures/urban-pulse/manifest.json';
+import type { UrbanPulseManifest } from '../../src/pulse/data';
+import manifestJson from '../fixtures/pulse/manifest.json';
 
 const fake = vi.hoisted(() => ({
     init: vi.fn(), loadCollection: vi.fn(), loadTiles: vi.fn(), getTileStats: vi.fn(),
@@ -17,7 +17,7 @@ vi.mock('@urban-toolkit/autk-map', () => ({
     MapEvent: { NAMED_SELECTION: 'namedSelection', CLICK: 'click', HOVER: 'hover' },
     TILE_SOURCES: { osmLight: {} },
 }));
-import { HEATMAP_LAYER_ID, UrbanPulseMap } from '../../src/urban-pulse/map';
+import { HEATMAP_LAYER_ID, UrbanPulseMap } from '../../src/pulse/map';
 
 const manifest = manifestJson as UrbanPulseManifest;
 const points: FeatureCollection<Point> = { type: 'FeatureCollection', features: [] };

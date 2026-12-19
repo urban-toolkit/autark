@@ -1,9 +1,9 @@
 import { reserveAutkIds } from '@urban-toolkit/autk-core';
-import { historyColorScale } from '../src/urban-chronicles/color';
-import { renderMatrix } from '../src/urban-chronicles/matrix';
-import { parseManifest, parsePulseDataset } from '../src/urban-pulse/data';
-import { UrbanPulsePlots } from '../src/urban-pulse/plot';
-import { PulseIndex } from '../src/urban-pulse/selection';
+import { historyColorScale } from '../src/chronicles/color';
+import { renderMatrix } from '../src/chronicles/matrix';
+import { parseManifest, parsePulseDataset } from '../src/pulse/data';
+import { UrbanPulsePlots } from '../src/pulse/plot';
+import { PulseIndex } from '../src/pulse/selection';
 
 const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 const noop = () => {};
@@ -25,7 +25,7 @@ async function measure(update: (i: number) => void, check: (i: number) => boolea
 
 export async function runWebGpuCases() {
     reserveAutkIds(10000);
-    const read = async (name: string) => (await fetch('/usecases/public/data/urban-pulse/' + name)).json();
+    const read = async (name: string) => (await fetch('/usecases/public/data/pulse/' + name)).json();
     const manifest = parseManifest(await read('manifest.json'));
     const pulses = (await Promise.all(manifest.datasets.map(async dataset =>
         parsePulseDataset(dataset, await read(dataset.pulseFile))))).flat();

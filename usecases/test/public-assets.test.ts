@@ -15,7 +15,7 @@ it('serves only datasets used by the examples, with no inactive extracts or mark
         'niteroi_lst_verao_2001_2024.tif', 'shadows_chicago.csv', 'mnt_neighs.geojson',
         ...DATASETS.map(dataset => `${dataset}_manhattan_clean.csv`),
         ...Object.values(PROVENANCE_DATA),
-        'urban-pulse', 'taxivis', 'urban-chronicles',
+        'pulse', 'taxivis', 'chronicles',
     ])].sort());
 });
 
@@ -28,7 +28,7 @@ it('includes the bundled TaxiVis sample and keeps optional CSVs outside public d
 });
 
 it('includes citywide neighborhood boundaries and details for the populated neighborhoods in Urban Chronicles', async () => {
-    const directory = new URL('../public/data/urban-chronicles/', import.meta.url);
+    const directory = new URL('../public/data/chronicles/', import.meta.url);
     const manifest = JSON.parse(await readFile(new URL('manifest.json', directory), 'utf8'));
     const neighborhoods = JSON.parse(gunzipSync(await readFile(new URL('neighborhoods.json.gz', directory))).toString());
     expect(manifest.schema).toBe(2);

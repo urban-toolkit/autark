@@ -1,6 +1,5 @@
 import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
 import { button, iconButton } from '@urban-toolkit/autk-ui/dom';
-import { scaleSymlog } from 'd3';
 import { metrics, queryLotFrequency, queryLotScatter, type LotScope } from './data';
 import {
   categoryFilterAttributes,
@@ -56,18 +55,11 @@ function scatterAxis(min: number, max: number, low: number | null, high: number 
   return { full, focused, constant: low === null ? 1 : Math.max(1, Number(low)) };
 }
 
-export function restoreHistogramBrush(plot: AutkPlot, chart: HTMLElement, positions: number[]) {
-  const marks = chart.querySelectorAll<SVGRectElement>('rect.autkMark');
+export function restoreHistogramBrush(plot: AutkPlot, positions: number[]) {
   const selection = plot.getFeatureIndex().idsAt(positions);
-  const first = positions[0];
-  const last = positions[positions.length - 1];
-  if (marks[first] && marks[last] && positions.length === last - first + 1) {
-    const left = marks[first].x.baseVal.value;
-    const right = marks[last].x.baseVal.value + marks[last].width.baseVal.value;
-    plot.setBrushExtent({ pixels: { x: [left, right] } }, { selection });
-  } else {
-    plot.setSelection(selection);
-  }
+  const x = { kind: 'categorical' as const, keys: positions.map(String) };
+  // Disjoint bins cannot share one rectangle. Keep the selected IDs in that case.
+  if (!plot.setBrushExtent({ data: { x } }, { selection }).applied) plot.setSelection(selection);
 }
 
 export function lotFilterPlots(host: HTMLElement, onApply: (filters: PlotFilters) => void) {
@@ -296,7 +288,7 @@ export function lotFilterPlots(host: HTMLElement, onApply: (filters: PlotFilters
           : Number(bin.range[0]) <= Number(range[1]) && Number(bin.range[1]) >= Number(range[0]);
         return contains ? [i] : [];
       });
-      restoreHistogramBrush(plot, card.chart, positions);
+      restoreHistogramBrush(plot, positions);
     }
     updateRange(card);
     plot.events.on(PlotEvent.BRUSH_X, ({ extent, source, phase }) => {
@@ -381,20 +373,11 @@ export function lotFilterPlots(host: HTMLElement, onApply: (filters: PlotFilters
       path.setAttribute('d', fullRange ? `${magnifier}M10 6.5v7` : magnifier);
 
       const range = card.range;
-      if (
-        range &&
-        range.x[0] <= xDomain[1] &&
-        range.x[1] >= xDomain[0] &&
-        range.y[0] <= yDomain[1] &&
-        range.y[1] >= yDomain[0]
-      ) {
-        const xPosition = scaleSymlog(xDomain, [0, 1]).constant(xAxis.constant);
-        const yPosition = scaleSymlog(yDomain, [1, 0]).constant(yAxis.constant);
+      if (range) {
         plot.setBrushExtent({
-          pixels: {},
-          normalized: {
-            x: [xPosition(range.x[0]), xPosition(range.x[1])],
-            y: [yPosition(range.y[1]), yPosition(range.y[0])],
+          data: {
+            x: { kind: 'numeric', domain: [...range.x] },
+            y: { kind: 'numeric', domain: [...range.y] },
           },
         });
       }
@@ -408,8 +391,8 @@ export function lotFilterPlots(host: HTMLElement, onApply: (filters: PlotFilters
         card.range =
           x?.kind === 'numeric' && y?.kind === 'numeric' && px && py
             ? {
-                x: [px[0] === 0 ? xDomain[0] : x.range[0], px[1] === 1 ? xDomain[1] : x.range[1]],
-                y: [py[1] === 1 ? yDomain[0] : y.range[0], py[0] === 0 ? yDomain[1] : y.range[1]],
+                x: [px[0] === 0 ? xDomain[0] : x.domain[0], px[1] === 1 ? xDomain[1] : x.domain[1]],
+                y: [py[1] === 1 ? yDomain[0] : y.domain[0], py[0] === 0 ? yDomain[1] : y.domain[1]],
               }
             : null;
         updateRange(card);

@@ -1,9 +1,9 @@
 import { reserveAutkIds } from '@urban-toolkit/autk-core';
 import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
-import { restoreHistogramBrush } from '../../src/urban-chronicles/lot-filter-plots';
+import { restoreHistogramBrush } from '../../src/chronicles/lot-filter-plots';
 import { expect, it, vi } from 'vitest';
-import { historyColorScale, missingColor } from '../../src/urban-chronicles/color';
-import { renderMatrix } from '../../src/urban-chronicles/matrix';
+import { historyColorScale, missingColor } from '../../src/chronicles/color';
+import { renderMatrix } from '../../src/chronicles/matrix';
 
 it('links SVG cells to the selected location and distinguishes years in plot events', () => {
   const viewport = document.createElement('div');
@@ -140,10 +140,10 @@ it('restores a histogram rectangle only for adjacent bins regardless of session 
   });
   try {
     const brush = host.querySelector<SVGRectElement>('.autkBrush .selection')!;
-    restoreHistogramBrush(plot, host, [0, 1]);
+    restoreHistogramBrush(plot, [0, 1]);
     expect(plot.selection).toEqual([401, 93]);
     expect(brush.style.display).not.toBe('none');
-    restoreHistogramBrush(plot, host, [0, 2]);
+    restoreHistogramBrush(plot, [0, 2]);
     expect(plot.selection).toEqual([401, 402]);
     expect(brush.style.display).toBe('none');
   } finally {

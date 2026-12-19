@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
-import { lotFilterPlots } from '../../src/urban-chronicles/lot-filter-plots';
-import { readPlotFilters, writePlotFilters } from '../../src/urban-chronicles/lot-filter-model';
+import { lotFilterPlots } from '../../src/chronicles/lot-filter-plots';
+import { readPlotFilters, writePlotFilters } from '../../src/chronicles/lot-filter-model';
 
 it('keeps the applied lot filter when an edited expression fails validation', () => {
   const saved = writePlotFilters({

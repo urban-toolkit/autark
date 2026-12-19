@@ -65,7 +65,7 @@ The [query tests](../../../usecases/test/urban-chronicles-query.test.ts) capture
 
 - Expect A, C, F under the current policy. Check C under single and double negation. Add a quoted building class such as `A'1` and verify only the exact category matches.
 - Expect block 7 to remain visible through A. In a separate assertion, sum all lots in retained block 7 and expect 10,500. Summing only matched rows must return 2,500.
-- Generate 4,001 eligible lots with distinct BBLs. Identify the last row by the same `ORDER BY hash(bbl), bbl` as the [scatter query](../../../usecases/src/urban-chronicles/data.ts). Give only that lot a matching category. Expect no matching scatter mark and one matching lot in the full query.
+- Generate 4,001 eligible lots with distinct BBLs. Identify the last row by the same `ORDER BY hash(bbl), bbl` as the [scatter query](../../../usecases/src/chronicles/data.ts). Give only that lot a matching category. Expect no matching scatter mark and one matching lot in the full query.
 - Keep the editor's existing invalid-reference, parentheses, URL round-trip and integer-bound checks. A compiler failure should leave the prior selection in place.
 
 ## Priority 2 — prototype the scalar compiler
@@ -132,7 +132,7 @@ For `membership('bldgclass', ["A'1"], 'sql')` expect `"bldgclass" IN ('A''1')`. 
 
 | Consumer | Proposed edit | Keep locally | Decision criterion |
 | --- | --- | --- | --- |
-| [Chronicles editor](../../../usecases/src/urban-chronicles/lot-filter-model.ts) | Have the parser build an expression for each F-number. A scatter rectangle becomes AND of two ranges. Compile using false-at-leaf semantics. | Editor syntax, default AND, validation messages, URL encoding and history scope | Old and candidate queries return identical lot, block and neighborhood IDs and totals. |
+| [Chronicles editor](../../../usecases/src/chronicles/lot-filter-model.ts) | Have the parser build an expression for each F-number. A scatter rectangle becomes AND of two ranges. Compile using false-at-leaf semantics. | Editor syntax, default AND, validation messages, URL encoding and history scope | Old and candidate queries return identical lot, block and neighborhood IDs and totals. |
 | [TaxiVis SQL](../../../usecases/src/taxivis/sql.ts) | Start with ordinary attribute ranges. Next compare scatter rectangles. Use a named projection for derived fields only if needed. | Region tables, flow direction, time, recurrence, clamped bins, sampling and view scope | All four populations and grouped counts agree. Compare DuckDB plans for extra scans. |
 | [Plot matcher](../../../autk-plot/src/transforms/filter.ts) | Exercise the proposed Core evaluator in tests. Compare the same rows against DuckDB. | Legacy coercion, unknown-field errors, transform order, top-k and provenance | Promote only for a real JS use case. Keep existing callers on legacy semantics. |
 
@@ -157,8 +157,8 @@ These checks belong in the baseline phase even when a consumer keeps its current
 | Case | Fixture and expected outcome | Proposed ownership |
 | --- | --- | --- |
 | [Urbane nested matches](../../../usecases/src/urbane/src/db.ts) | Run the [building query](LIBRARY-INVENTORY.md#a-spatial-join-can-change-the-meaning-of-a-filter) with zero, one and two matching names. Add an apostrophe in a name. Each eligible building appears once. | Keep EXISTS and JSON traversal in Urbane. Consider extracting shared scalar membership only if it simplifies a real query. |
-| [Pulse temporal bins](../../../usecases/src/urban-pulse/heatmap.ts) | Three events have local hours 0, 0 and 23. Expect two, zero and one event for requests 0, 12 and 23. Reject 24 before SQL. Check the selected city and raster extent. | Pulse maps hour, day of week and month to trusted columns. DB builds the heatmap. A single equality does not justify migration by itself. |
-| [Pulse linked brushes](../../../usecases/src/urban-pulse/app.ts) | An overview containing A and B and a similarity selection containing B and C yield B. Clearing similarity restores A and B. An active empty brush yields no pulses. | Keep reference selection, city scope, distance and ranking in Pulse. |
+| [Pulse temporal bins](../../../usecases/src/pulse/heatmap.ts) | Three events have local hours 0, 0 and 23. Expect two, zero and one event for requests 0, 12 and 23. Reject 24 before SQL. Check the selected city and raster extent. | Pulse maps hour, day of week and month to trusted columns. DB builds the heatmap. A single equality does not justify migration by itself. |
+| [Pulse linked brushes](../../../usecases/src/pulse/app.ts) | An overview containing A and B and a similarity selection containing B and C yield B. Clearing similarity restores A and B. An active empty brush yields no pulses. | Keep reference selection, city scope, distance and ranking in Pulse. |
 | [Shadows deltas](../../../usecases/src/shadows/engine/scenarios.ts) | In accumulated mode, four valid in-region cells have deltas 30, 31, 60 and 61 minutes. Three exceed 30 and one exceeds 60. Add an invalid cell and an out-of-region cell. Display changes must preserve the metrics. | Retain the raster mask, strict thresholds, valid-area denominator and attribution in Shadows. |
 
 **Later work.** Compare shared quoting needs after the scalar trial. Revisit temporal types only with a defined time zone and calendar policy. Keep TaxiVis grid assignment separate from Pulse neighborhood smoothing. Defer a generic dashboard coordinator, GPU predicate execution and automatic lineage or scoring rules until equivalent use cases justify them.

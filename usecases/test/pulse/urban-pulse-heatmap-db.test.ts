@@ -2,14 +2,14 @@ import { readFileSync } from 'node:fs';
 import type { AsyncDuckDB } from '@duckdb/duckdb-wasm';
 import { expect, it, vi } from 'vitest';
 import { loadDb } from '../../../autk-db/src/duckdb-node';
-import { parseManifest } from '../../src/urban-pulse/data';
-import { UrbanPulseHeatmapEngine } from '../../src/urban-pulse/heatmap';
+import { parseManifest } from '../../src/pulse/data';
+import { UrbanPulseHeatmapEngine } from '../../src/pulse/heatmap';
 
 const native = vi.hoisted(() => ({ db: undefined as AsyncDuckDB | undefined }));
 vi.mock('../../../autk-db/src/duckdb', () => ({ loadDb: async () => native.db }));
 vi.mock('@urban-toolkit/autk-db', () => import('../../../autk-db/src/index'));
 
-const manifest = parseManifest(JSON.parse(readFileSync(new URL('../fixtures/urban-pulse/manifest.json', import.meta.url), 'utf8')));
+const manifest = parseManifest(JSON.parse(readFileSync(new URL('../fixtures/pulse/manifest.json', import.meta.url), 'utf8')));
 const nyc = `event_id,timestamp,latitude,longitude
 1,2025-01-01T05:00:00Z,40.75,-73.98
 2,2025-01-01T05:15:00Z,40.75,-73.98

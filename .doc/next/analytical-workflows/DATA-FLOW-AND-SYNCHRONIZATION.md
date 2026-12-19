@@ -118,7 +118,7 @@ The application defines these dependencies. A property named `height` can alter 
 | DB rejects a batch | Keep the prior committed version. Preserve the draft and surface the error. Re-read if write status is uncertain. |
 | Source changes while a score is pending | Reject or recompute against the new version. No stale result may overwrite it. |
 | DB commits but a view fails | Retry only that view from the committed snapshot. |
-| A second city requests the same DB connection | Serialize the entire workspace-dependent sequence. Pulse already [queues these steps](../../../usecases/src/urban-pulse/heatmap.ts). |
+| A second city requests the same DB connection | Serialize the entire workspace-dependent sequence. Pulse already [queues these steps](../../../usecases/src/pulse/heatmap.ts). |
 | A view closes mid-request | Disconnect, invalidate and release the resource. Accepted writes need a separate completion policy. |
 
 An application version is an example of a coordination mechanism. It supplies no cross-process concurrency guarantee. A multi-writer database would require appropriate database-level conflict checks.

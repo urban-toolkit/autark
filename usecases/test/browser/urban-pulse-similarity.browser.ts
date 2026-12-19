@@ -1,8 +1,8 @@
 import { allocateFeatureId } from '@urban-toolkit/autk-core';
-import { PulseIndex } from '../../src/urban-pulse/selection';
+import { PulseIndex } from '../../src/pulse/selection';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { UrbanPulsePlots } from '../../src/urban-pulse/plot';
-import type { PulseRecord } from '../../src/urban-pulse/data';
+import { UrbanPulsePlots } from '../../src/pulse/plot';
+import type { PulseRecord } from '../../src/pulse/data';
 
 let plots: UrbanPulsePlots | undefined;
 afterEach(() => { plots?.destroy(); document.body.replaceChildren(); });

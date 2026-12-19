@@ -21,7 +21,8 @@ import { PlotStyle } from './plot-style';
 import { PlotEvent } from './types-events';
 import { PlotBaseData } from './plot-base-data';
 
-import type { BrushExtent, BrushPhase, PlotEventData, PlotEventSource } from './types-events';
+import type { BrushProjection } from './brush-axis';
+import type { DataBrushExtent, BrushReplayResult, BrushExtent, BrushPhase, PlotEventData, PlotEventSource } from './types-events';
 import type { FeatureShare, MarkContribution, ProvenanceId, ProvenancePath, SelectionShares } from './types-provenance';
 import { markId } from './provenance';
 import { renderProvenancePathView } from './provenance/path-view';
@@ -350,14 +351,35 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
         this.renderSelection();
     }
 
+    /** Registered plots supply scale projections for data-space replay. */
+    protected projectBrush(_extent: DataBrushExtent): BrushProjection {
+        return { applied: false, reason: 'no-scale' };
+    }
+
     /**
      * Programmatically positions (or clears with `null`) the active D3 brush rectangle
      * and recomputes the selected marks inside it without emitting brush events.
      *
-     * @param extent Brush extent in plot-local pixels or normalized bounds, or `null` to clear.
+     * @param extent Brush extent in data coordinates, plot-local pixels or normalized bounds, or `null` to clear.
      * @param options.selection Keep these saved feature IDs when replaying the rectangle.
      */
-    setBrushExtent(extent: BrushExtent | null, options: { selection?: readonly AutkId[] } = {}): void {
+    setBrushExtent(extent: BrushExtent | DataBrushExtent | null, options: { selection?: readonly AutkId[] } = {}): void | BrushReplayResult {
+        if (extent && extent.pixels === undefined) {
+            const twoDimensional = this._enabledEvents.includes(PlotEvent.BRUSH);
+            if (!this._brushBehaviors.has(extent.dimension ?? '0')) return { applied: false, reason: 'no-scale' };
+            if (!twoDimensional && ((extent.data?.x && !this._enabledEvents.includes(PlotEvent.BRUSH_X))
+                || (extent.data?.y && !this._enabledEvents.includes(PlotEvent.BRUSH_Y)))) {
+                return { applied: false, reason: 'invalid' };
+            }
+            const projected = this.projectBrush(extent);
+            if (!projected.applied) return projected;
+            this.moveBrush({ pixels: projected.pixels, dimension: extent.dimension }, options);
+            return { applied: true, clipped: projected.clipped };
+        }
+        this.moveBrush(extent, options);
+    }
+
+    private moveBrush(extent: BrushExtent | null, options: { selection?: readonly AutkId[] }): void {
         if (!extent) {
             this._activeBrushes.clear();
             this._selectedMarkDatums.clear();

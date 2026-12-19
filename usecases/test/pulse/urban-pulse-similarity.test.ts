@@ -1,20 +1,20 @@
 import { allocateFeatureId } from '@urban-toolkit/autk-core';
-import { PulseIndex } from '../../src/urban-pulse/selection';
+import { PulseIndex } from '../../src/pulse/selection';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parseManifest, parsePulseDataset } from '../../src/urban-pulse/data';
-import { UrbanPulseApp } from '../../src/urban-pulse/app';
-import type { SimilaritySearchResult } from '../../src/urban-pulse/similarity';
-import type { PulseRecord } from '../../src/urban-pulse/data';
+import { parseManifest, parsePulseDataset } from '../../src/pulse/data';
+import { UrbanPulseApp } from '../../src/pulse/app';
+import type { SimilaritySearchResult } from '../../src/pulse/similarity';
+import type { PulseRecord } from '../../src/pulse/data';
 import {
     buildSimilarityCollection,
     computePulseDistance,
     formatComparisonScope,
     searchSimilarPulses,
-} from '../../src/urban-pulse/similarity';
+} from '../../src/pulse/similarity';
 
-const FIXTURES_DIR = path.resolve(__dirname, '../fixtures/urban-pulse');
+const FIXTURES_DIR = path.resolve(__dirname, '../fixtures/pulse');
 
 function makePulse(
     id: string,
@@ -148,7 +148,7 @@ describe('Urban Pulse single-reference similarity search', () => {
     });
 
     it('keeps reference selection out of Similarity Search and gives its plot an unsplit host', () => {
-        const html = fs.readFileSync(path.resolve(__dirname, '../../src/urban-pulse/main.html'), 'utf8');
+        const html = fs.readFileSync(path.resolve(__dirname, '../../src/pulse/main.html'), 'utf8');
         expect(html).not.toContain('referencePulseSelect');
         expect(html).not.toContain('similarityMatchesList');
         expect(html).not.toContain('similarity-grid');

@@ -10,7 +10,7 @@ Use one Core filter tree for session identity and attribute conditions. An `{ op
 
 ## Audit and compatibility
 
-[Core valueAtPath](../../../autk-core/src/utils-data.ts) already resolves nested and literal dotted keys. [Plot](../../../autk-plot/src/transforms/filter.ts) combines conditions with AND, stringifies equality operands and converts ordered operands with Number. [Chronicles](../../../usecases/src/urban-chronicles/lot-filter-model.ts) supports nested logic, while [TaxiVis](../../../usecases/src/taxivis/sql.ts) uses derived attributes and clamped bins. These preexisting paths remain unchanged.
+[Core valueAtPath](../../../autk-core/src/utils-data.ts) already resolves nested and literal dotted keys. [Plot](../../../autk-plot/src/transforms/filter.ts) combines conditions with AND, stringifies equality operands and converts ordered operands with Number. [Chronicles](../../../usecases/src/chronicles/lot-filter-model.ts) supports nested logic, while [TaxiVis](../../../usecases/src/taxivis/sql.ts) uses derived attributes and clamped bins. These preexisting paths remain unchanged.
 
 Keep Plot's current filter path. For example, explicit null can satisfy `<= 0` in Plot. In the typed API it is unknown in SQL mode and false in false-at-leaf mode. Do not reinterpret saved Plot configurations or coerce numeric-looking category codes.
 

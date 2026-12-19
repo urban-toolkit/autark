@@ -36,7 +36,7 @@ FROM lots ORDER BY id
 
 A WHERE clause retains only true rows. Chronicles keeps **A, C, F**. SQL keeps **A, F**. Applying `coalesce` to the entire expression would still lose C.
 
-There is a second decision. A qualifies block 7. If the chart shows the full area of retained blocks, it displays **10,500** for block 7. Summing only the qualifying lots gives **2,500**. The [location query](../../../usecases/src/urban-chronicles/data.ts) selects distinct parent keys. The [application](../../../usecases/src/urban-chronicles/main.ts) uses them to select histories. A predicate alone cannot choose the measure.
+There is a second decision. A qualifies block 7. If the chart shows the full area of retained blocks, it displays **10,500** for block 7. Summing only the qualifying lots gives **2,500**. The [location query](../../../usecases/src/chronicles/data.ts) selects distinct parent keys. The [application](../../../usecases/src/chronicles/main.ts) uses them to select histories. A predicate alone cannot choose the measure.
 
 ## Core — resolve fields and identities
 
@@ -85,10 +85,10 @@ The resulting condition tests `"pu_nbhd" IN (7)`. [TaxiVis](../../../usecases/sr
 
 ### Attribute filters currently come from the app
 
-The [Chronicles editor](../../../usecases/src/urban-chronicles/lot-filter-model.ts) can express the opening example today. This snippet runs from the repository root with TypeScript support.
+The [Chronicles editor](../../../usecases/src/chronicles/lot-filter-model.ts) can express the opening example today. This snippet runs from the repository root with TypeScript support.
 
 ```ts
-import { plotFilterPredicate } from './usecases/src/urban-chronicles/lot-filter-model.ts'
+import { plotFilterPredicate } from './usecases/src/chronicles/lot-filter-model.ts'
 
 const where = plotFilterPredicate({
   expression: 'F1 AND NOT F2',

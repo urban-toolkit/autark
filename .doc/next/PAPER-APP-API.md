@@ -54,34 +54,34 @@ This table records the original audit. The links point to the reorganized files.
 
 | File · TS lines | Runtime imports by package | Method calls by declaring type |
 | --- | --- | --- |
-| [app.ts](../../usecases/src/urban-pulse/app.ts) · 581 | **core** pointInGeometry<br>**ui** linked | – |
-| [beat-plot.ts](../../usecases/src/urban-pulse/beat-plot.ts) · 572 | **plot** hasRegisteredPlot, registerPlot | – |
-| [config.ts](../../usecases/src/urban-pulse/config.ts) · 88 | – | – |
-| [data.ts](../../usecases/src/urban-pulse/data.ts) · 550 | – | – |
-| [heatmap.ts](../../usecases/src/urban-pulse/heatmap.ts) · 328 | **db** AutkDb | **HeatmapDbAdapter** buildHeatmap, destroy, getRaster, loadCsv, loadGeojson, rawQuery, removeLayer, setWorkspace ×2 |
-| [main.ts](../../usecases/src/urban-pulse/main.ts) · 38 | – | – |
-| [map.ts](../../usecases/src/urban-pulse/map.ts) · 279 | **core** ColorMapDomainStrategy<br>**map** AutkMap, MapEvent, TILE_SOURCES | **EventEmitter** on ×4<br>**NamedSelection** addPlace, removePlace<br>**AutkMap** createNamedSelection ×2, destroy, draw ×7, fitBounds ×2, getTileStats ×2, init, loadCollection ×3, loadTiles ×2, setHover, setLayerOrder ×2, setSkipped, updateColorMap, updateRaster ×2, updateRenderInfo ×6 |
-| [plot.ts](../../usecases/src/urban-pulse/plot.ts) · 412 | **core** ColorMapDomainStrategy<br>**plot** AutkPlot, PlotEvent | **EventEmitter** on ×6<br>**AutkPlot** destroy ×6, setBrushExtent ×4, setHover ×2, setSelection ×4 |
-| [selection.ts](../../usecases/src/urban-pulse/selection.ts) · 154 | – | – |
-| [similarity-plot.ts](../../usecases/src/urban-pulse/similarity-plot.ts) · 54 | **plot** hasRegisteredPlot, registerPlot | – |
-| [similarity.ts](../../usecases/src/urban-pulse/similarity.ts) · 182 | – | – |
-| [ui.ts](../../usecases/src/urban-pulse/ui.ts) · 761 | **ui** bindUrl, choice, choices, custom, flag, integer, numbers, omitDefault | **Choices** onChange, set ×10, update ×8 |
+| [app.ts](../../usecases/src/pulse/app.ts) · 581 | **core** pointInGeometry<br>**ui** linked | – |
+| [beat-plot.ts](../../usecases/src/pulse/beat-plot.ts) · 572 | **plot** hasRegisteredPlot, registerPlot | – |
+| [config.ts](../../usecases/src/pulse/config.ts) · 88 | – | – |
+| [data.ts](../../usecases/src/pulse/data.ts) · 550 | – | – |
+| [heatmap.ts](../../usecases/src/pulse/heatmap.ts) · 328 | **db** AutkDb | **HeatmapDbAdapter** buildHeatmap, destroy, getRaster, loadCsv, loadGeojson, rawQuery, removeLayer, setWorkspace ×2 |
+| [main.ts](../../usecases/src/pulse/main.ts) · 38 | – | – |
+| [map.ts](../../usecases/src/pulse/map.ts) · 279 | **core** ColorMapDomainStrategy<br>**map** AutkMap, MapEvent, TILE_SOURCES | **EventEmitter** on ×4<br>**NamedSelection** addPlace, removePlace<br>**AutkMap** createNamedSelection ×2, destroy, draw ×7, fitBounds ×2, getTileStats ×2, init, loadCollection ×3, loadTiles ×2, setHover, setLayerOrder ×2, setSkipped, updateColorMap, updateRaster ×2, updateRenderInfo ×6 |
+| [plot.ts](../../usecases/src/pulse/plot.ts) · 412 | **core** ColorMapDomainStrategy<br>**plot** AutkPlot, PlotEvent | **EventEmitter** on ×6<br>**AutkPlot** destroy ×6, setBrushExtent ×4, setHover ×2, setSelection ×4 |
+| [selection.ts](../../usecases/src/pulse/selection.ts) · 154 | – | – |
+| [similarity-plot.ts](../../usecases/src/pulse/similarity-plot.ts) · 54 | **plot** hasRegisteredPlot, registerPlot | – |
+| [similarity.ts](../../usecases/src/pulse/similarity.ts) · 182 | – | – |
+| [ui.ts](../../usecases/src/pulse/ui.ts) · 761 | **ui** bindUrl, choice, choices, custom, flag, integer, numbers, omitDefault | **Choices** onChange, set ×10, update ×8 |
 
 ## Urban Chronicles
 
 | File · TS lines | Runtime imports by package | Method calls by declaring type |
 | --- | --- | --- |
-| [color.ts](../../usecases/src/urban-chronicles/color.ts) · 123 | **core** ColorMap, ColorMapDomainStrategy, ColorMapInterpolator | **ColorMap** getColorArray, getColorFunction |
-| [data.ts](../../usecases/src/urban-chronicles/data.ts) · 289 | **db** AutkDb<br>**ui** Opening | **AutkDb** destroy ×2, rawQuery ×2<br>**Opening** open |
-| [lineage-timeline.ts](../../usecases/src/urban-chronicles/lineage-timeline.ts) · 126 | **plot** hasRegisteredPlot, registerPlot | – |
-| [lot-filter-model.ts](../../usecases/src/urban-chronicles/lot-filter-model.ts) · 221 | – | – |
-| [lot-filter-plots.ts](../../usecases/src/urban-chronicles/lot-filter-plots.ts) · 487 | **plot** AutkPlot, PlotEvent<br>**ui** button, iconButton | **EventEmitter** on ×2<br>**AutkPlot** destroy ×2, setBrushExtent ×3, setSelection |
-| [main.ts](../../usecases/src/urban-chronicles/main.ts) · 1546 | **core** ColorMapDomainStrategy<br>**plot** AutkPlot<br>**ui** bindUrl, choice, choices, custom, flag, integer, Latest, omitDefault, bar, button, checkbox, drawer, floatingLayout, loadingOverlay, panel, progressBanner, select | **AutkPlot** destroy ×6<br>**Choices** onChange, same ×3, set ×7, update ×7<br>**Latest** cancel ×5, start ×3<br>**Opening** close ×2 |
-| [map.ts](../../usecases/src/urban-chronicles/map.ts) · 373 | **core** ColorMap, lonLatToCrs, reprojectBounds<br>**map** AutkMap, MapEvent, TILE_SOURCES | **Camera** getModelViewMatrix, restoreState ×4, saveState ×3, update ×2<br>**ColorMap** rgbToHex ×2<br>**EventEmitter** on ×3<br>**AutkMap** destroy, draw ×4, fitBounds, init, loadCollection ×4, loadTiles, removeLayer ×3, screenToLonLat, setHover, setLayerOrder ×2, setSelection, setTooltip, updateColorMap, updateRenderInfo ×3, updateThematic<br>**MapStyle** getHighlightColor, getHoverColor, getInvalidValueColor, setInvalidValueColor |
-| [matrix-plot.ts](../../usecases/src/urban-chronicles/matrix-plot.ts) · 298 | **plot** featureId, hasRegisteredPlot, registerPlot, registerTransform<br>**ui** button | – |
-| [matrix.ts](../../usecases/src/urban-chronicles/matrix.ts) · 394 | **plot** AutkPlot, PlotEvent<br>**ui** button | **EventEmitter** on ×2<br>**AutkPlot** destroy ×2, setHover, setSelection |
-| [parcel-history-plot.ts](../../usecases/src/urban-chronicles/parcel-history-plot.ts) · 333 | **plot** AutkPlot, featureId, hasRegisteredPlot, registerPlot, registerTransform | – |
-| [parcel-history.ts](../../usecases/src/urban-chronicles/parcel-history.ts) · 121 | – | – |
+| [color.ts](../../usecases/src/chronicles/color.ts) · 123 | **core** ColorMap, ColorMapDomainStrategy, ColorMapInterpolator | **ColorMap** getColorArray, getColorFunction |
+| [data.ts](../../usecases/src/chronicles/data.ts) · 289 | **db** AutkDb<br>**ui** Opening | **AutkDb** destroy ×2, rawQuery ×2<br>**Opening** open |
+| [lineage-timeline.ts](../../usecases/src/chronicles/lineage-timeline.ts) · 126 | **plot** hasRegisteredPlot, registerPlot | – |
+| [lot-filter-model.ts](../../usecases/src/chronicles/lot-filter-model.ts) · 221 | – | – |
+| [lot-filter-plots.ts](../../usecases/src/chronicles/lot-filter-plots.ts) · 487 | **plot** AutkPlot, PlotEvent<br>**ui** button, iconButton | **EventEmitter** on ×2<br>**AutkPlot** destroy ×2, setBrushExtent ×3, setSelection |
+| [main.ts](../../usecases/src/chronicles/main.ts) · 1546 | **core** ColorMapDomainStrategy<br>**plot** AutkPlot<br>**ui** bindUrl, choice, choices, custom, flag, integer, Latest, omitDefault, bar, button, checkbox, drawer, floatingLayout, loadingOverlay, panel, progressBanner, select | **AutkPlot** destroy ×6<br>**Choices** onChange, same ×3, set ×7, update ×7<br>**Latest** cancel ×5, start ×3<br>**Opening** close ×2 |
+| [map.ts](../../usecases/src/chronicles/map.ts) · 373 | **core** ColorMap, lonLatToCrs, reprojectBounds<br>**map** AutkMap, MapEvent, TILE_SOURCES | **Camera** getModelViewMatrix, restoreState ×4, saveState ×3, update ×2<br>**ColorMap** rgbToHex ×2<br>**EventEmitter** on ×3<br>**AutkMap** destroy, draw ×4, fitBounds, init, loadCollection ×4, loadTiles, removeLayer ×3, screenToLonLat, setHover, setLayerOrder ×2, setSelection, setTooltip, updateColorMap, updateRenderInfo ×3, updateThematic<br>**MapStyle** getHighlightColor, getHoverColor, getInvalidValueColor, setInvalidValueColor |
+| [matrix-plot.ts](../../usecases/src/chronicles/matrix-plot.ts) · 298 | **plot** featureId, hasRegisteredPlot, registerPlot, registerTransform<br>**ui** button | – |
+| [matrix.ts](../../usecases/src/chronicles/matrix.ts) · 394 | **plot** AutkPlot, PlotEvent<br>**ui** button | **EventEmitter** on ×2<br>**AutkPlot** destroy ×2, setHover, setSelection |
+| [parcel-history-plot.ts](../../usecases/src/chronicles/parcel-history-plot.ts) · 333 | **plot** AutkPlot, featureId, hasRegisteredPlot, registerPlot, registerTransform | – |
+| [parcel-history.ts](../../usecases/src/chronicles/parcel-history.ts) · 121 | – | – |
 
 ## Shadows
 

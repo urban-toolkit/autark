@@ -264,7 +264,42 @@ If two plots group the same features differently, forward only the feature-level
 
 `PlotEvent.BRUSH`, `BRUSH_X`, and `BRUSH_Y` include `extent` alongside `selection` and optional provenance `shares`. An active brush always reports `extent.pixels` in the brush group's local SVG coordinates. A cleared brush reports `extent: null`, even if another brush still contributes to the selection.
 
-Where axis scales are available, `extent.data` provides numeric `range` values (low to high) or categorical `keys` in axis order. Bar brushes report overlapping category bands; line and area brushes report raw bucket keys at positions inside the interval, independent of the displayed tick labels. A gap can return `keys: []`. Parallel coordinates also report the axis field in `extent.dimension`. Plots without a matching axis still report pixels. Registered plots get data bounds from `axisX` and `axisY` and can override a brush scale with `setBrushScale` after drawing the axis.
+Where axis scales are available, `extent.data` provides numeric `domain` values (low to high) or categorical `keys` in axis order. Bar brushes report overlapping category bands; line and area brushes report raw bucket keys at positions inside the interval, independent of the displayed tick labels. A gap can return `keys: []`. Parallel coordinates also report the axis field in `extent.dimension`. Plots without a matching axis still report pixels. Registered plots get data bounds from `axisX` and `axisY` and can override a brush scale with `setBrushScale` after drawing the axis.
+
+### Restoring a brush
+
+A numeric `domain` describes the selected interval in data units. The scale maps it to a visual range in pixels. When migrating from earlier versions, rename `range` to `domain` on numeric brush axes in event handlers and saved extents.
+
+Use `setBrushExtent` with only `data` and an optional `dimension` to project saved values through the current axes. Enable the corresponding brush event when creating the chart. Replay is silent.
+
+```ts
+const result = plot.setBrushExtent({
+    data: {
+        x: { kind: 'numeric', domain: [20, 50] },
+        y: { kind: 'numeric', domain: [1000, 5000] },
+    },
+});
+if (!result.applied) console.warn(result.reason);
+```
+
+For a bar chart, pass adjacent raw category keys. To restore a specific cohort, pass the source session IDs separately. An empty selection keeps the rectangle visible with no selected marks.
+
+```ts
+const result = bars.setBrushExtent({
+    data: { x: { kind: 'categorical', keys: ['A', 'B'] } },
+}, { selection: ids });
+if (!result.applied) bars.setSelection(ids);
+```
+
+For parallel coordinates, supply the axis field as `dimension` and its bounds in `data.y`. On a two-dimensional chart an omitted axis spans the full plot. Numeric endpoints must be finite and ordered low to high, including on reversed axes.
+
+| Input | Behavior |
+| --- | --- |
+| `{ data, dimension }` | Returns a `BrushReplayResult`. Success reports `{ applied: true, clipped }`. Partial numeric overlap clips to the domain. |
+| `{ pixels, normalized, ... }` or a complete brush event extent | Existing behavior and void return. Each axis uses normalized bounds when present, then pixels. Data included in an event does not override them. |
+| `null` | Clears the brush and selection. |
+
+Data replay failure returns `{ applied: false, reason }` and preserves the current brush and selection. Reasons are `outside` for no numeric overlap, `disjoint` for noncontiguous categories, `invalid` for malformed ranges, wrong axes or unknown keys, and `no-scale` for unavailable dimensions, brushes or projections. Keep the original bounds in application state when restoring onto another domain. Plot selects marks by geometric intersection unless explicit IDs are supplied.
 
 ### Transform API summary
 

@@ -108,17 +108,17 @@ See the [classification definitions](../AUTARK-TAKEAWAYS.md#how-to-read-the-clas
 
 ## Why the same selection can move to another object
 
-Pulse builds [separate city maps](../../../usecases/src/urban-pulse/app.ts#L154) and a [combined similarity result](../../../usecases/src/urban-pulse/similarity.ts#L152). Suppose the New York map holds `[nyc:4, nyc:7]` and the result holds `[nyc:7, sf:12]`. Picking result zero means position one on the New York map and no match on the San Francisco map. The search sorted the results before the plot received them, so plot provenance must preserve the identity of the pulse at result zero.
+Pulse builds [separate city maps](../../../usecases/src/pulse/app.ts#L154) and a [combined similarity result](../../../usecases/src/pulse/similarity.ts#L152). Suppose the New York map holds `[nyc:4, nyc:7]` and the result holds `[nyc:7, sf:12]`. Picking result zero means position one on the New York map and no match on the San Francisco map. The search sorted the results before the plot received them, so plot provenance must preserve the identity of the pulse at result zero.
 
 | Existing implementation | Key and lifetime | What the package can absorb |
 | --- | --- | --- |
 | [TaxiVis](../../../usecases/src/taxivis/main.ts#L85) | Neighborhood code shared by original and projected geometry | Detect duplicate or missing codes and look up positions. The app still checks agreement between the two inputs. |
 | [Urbane](../../../usecases/src/urbane/src/app.ts#L319) | Building ID across subsets, road ID within a segmented dataset | Reverse lookups against the right collection. Rebuild when segmentation changes. |
-| [Pulse](../../../usecases/src/urban-pulse/selection.ts#L10) | City-qualified pulse key within one map or plot | Replace both conversion loops and their private maps. |
-| [Chronicles](../../../usecases/src/urban-chronicles/matrix.ts#L70) | Source row ID, with the observation year tracked separately | Index original rows. A sorted or paged mark still maps through transform provenance. |
+| [Pulse](../../../usecases/src/pulse/selection.ts#L10) | City-qualified pulse key within one map or plot | Replace both conversion loops and their private maps. |
+| [Chronicles](../../../usecases/src/chronicles/matrix.ts#L70) | Source row ID, with the observation year tracked separately | Index original rows. A sorted or paged mark still maps through transform provenance. |
 | [Shadows](../../../usecases/src/shadows/map.ts#L145) | Building source ID before and after a scenario edit | Replace linear searches and report which keys disappeared. |
 
-For the new API, carry each pulse's session ID into [similarity points](../../../usecases/src/urban-pulse/similarity.ts#L152) and rank rows. If a pulse appears in several beat bins, each bin needs a distinct identity and a link to its pulse. Keep the city-qualified key for saved searches. Keep observation years and parcel lineage explicit in Chronicles.
+For the new API, carry each pulse's session ID into [similarity points](../../../usecases/src/pulse/similarity.ts#L152) and rank rows. If a pulse appears in several beat bins, each bin needs a distinct identity and a link to its pulse. Keep the city-qualified key for saved searches. Keep observation years and parcel lineage explicit in Chronicles.
 
 ## Package impact
 
@@ -154,12 +154,12 @@ The [use-case impact report](USECASE-IMPACT.md) compares two migration prototype
 
 A static scan found 30 use-case source files, 25 gallery files, three tutorial pages and 59 test files referencing selection events, interaction setters, `autkIds` or `SelectionShares`. These counts indicate review scope. Some handlers simply forward IDs. The scan covered TypeScript and HTML and excluded the generated built-in plot templates. Review feature constructors and SQL separately.
 
-- **Array access.** Migrate [Niterói time series](../../../usecases/src/niteroi/plot.ts#L37), [Urbane building picks](../../../usecases/src/urbane/src/app.ts#L319), [Pulse beat rows](../../../usecases/src/urban-pulse/plot.ts#L219), [Chronicles map picks](../../../usecases/src/urban-chronicles/map.ts#L124), [TaxiVis neighborhood codes](../../../usecases/src/taxivis/state.ts#L97), [Shadows building picks](../../../usecases/src/shadows/app.ts#L129) and [gallery tooltips](../../../gallery/src/autk-map/building-picking.ts#L87).
-- **State and custom plots.** Inspect [saved brush URLs](../../../gallery/src/autk-ui/reproducible-view.ts#L123), [Provenance shares](../../../usecases/src/provenance/app.ts#L156), [matrix cells](../../../usecases/src/urban-chronicles/matrix-plot.ts#L101) and [custom transforms](../../../usecases/src/provenance/moving-average.ts#L48). Convert legacy positions only when the original dataset and order are known. Otherwise clear the obsolete selection.
+- **Array access.** Migrate [Niterói time series](../../../usecases/src/niteroi/plot.ts#L37), [Urbane building picks](../../../usecases/src/urbane/src/app.ts#L319), [Pulse beat rows](../../../usecases/src/pulse/plot.ts#L219), [Chronicles map picks](../../../usecases/src/chronicles/map.ts#L124), [TaxiVis neighborhood codes](../../../usecases/src/taxivis/state.ts#L97), [Shadows building picks](../../../usecases/src/shadows/app.ts#L129) and [gallery tooltips](../../../gallery/src/autk-map/building-picking.ts#L87).
+- **State and custom plots.** Inspect [saved brush URLs](../../../gallery/src/autk-ui/reproducible-view.ts#L123), [Provenance shares](../../../usecases/src/provenance/app.ts#L156), [matrix cells](../../../usecases/src/chronicles/matrix-plot.ts#L101) and [custom transforms](../../../usecases/src/provenance/moving-average.ts#L48). Convert legacy positions only when the original dataset and order are known. Otherwise clear the obsolete selection.
 - **Custom SQL.** Carry the reserved `__autk_feature_id` column through projections that preserve source rows. A projection that drops it produces new session IDs when its results are loaded as a layer.
 - **Packaging.** Update affected dependencies and peer ranges together. A consumer combining a positional plot with an ID-based map could highlight the wrong object. Exercise direct, subpath, umbrella and independently bundled builds together.
 
-Pulse now shares one [domain index](../../../usecases/src/urban-pulse/selection.ts) across its maps, ranks and similarity results. The [pilot measurements](USECASE-IMPACT.md#step-4-results) distinguish the implemented changes from the earlier estimates.
+Pulse now shares one [domain index](../../../usecases/src/pulse/selection.ts) across its maps, ranks and similarity results. The [pilot measurements](USECASE-IMPACT.md#step-4-results) distinguish the implemented changes from the earlier estimates.
 
 ## Implementation roadmap
 

@@ -61,7 +61,7 @@ export type LotScope =
   | { kind: 'block'; region: string; block: number };
 
 const base = new URL(import.meta.env.BASE_URL, location.href);
-const dataRoot = new URL(import.meta.env.VITE_URBAN_CHRONICLES_DATA_URL ?? 'data/urban-chronicles/', base);
+const dataRoot = new URL(import.meta.env.VITE_URBAN_CHRONICLES_DATA_URL ?? 'data/chronicles/', base);
 if (!dataRoot.pathname.endsWith('/')) dataRoot.pathname += '/';
 
 export const database = new Opening<AutkDb>((db) => void db.destroy());

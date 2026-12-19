@@ -22,8 +22,8 @@ See the [classification definitions](AUTARK-TAKEAWAYS.md#how-to-read-the-classif
 | --- | --- | --- |
 | [TaxiVis](../../usecases/src/taxivis/analysis.ts) | `Latest`, two analyses and optional camera synchronization | A closed analysis updates the other pane or a restored camera creates a new history entry. |
 | [Urbane](../../usecases/src/urbane/src/app-scenario.ts) | Separate `Latest` guards for spatial lookups and measurements | A proposal edit invalidates pending results while preserving the original site search. |
-| [Pulse](../../usecases/src/urban-pulse/heatmap.ts) | A pending bin per view and a shared DB queue | Too many intermediate heatmaps run, or a city switch changes the active schema during a query. |
-| [Chronicles](../../usecases/src/urban-chronicles/data.ts) | `Opening` and guarded reads | Rapid drill-downs create multiple DB instances or late lot shapes replace the current block. |
+| [Pulse](../../usecases/src/pulse/heatmap.ts) | A pending bin per view and a shared DB queue | Too many intermediate heatmaps run, or a city switch changes the active schema during a query. |
+| [Chronicles](../../usecases/src/chronicles/data.ts) | `Opening` and guarded reads | Rapid drill-downs create multiple DB instances or late lot shapes replace the current block. |
 | [Shadows](../../usecases/src/shadows/ui.ts) | `Latest` and application scenario state | An old computation writes to the new scenario's cache or resets the progress display. |
 
 These are failure cases to test. The presence of a guard is evidence the app handles a concern, and does not establish that the failure currently occurs.
@@ -64,7 +64,7 @@ Capture the key and all inputs before the first await. A fetch can observe the s
 
 ## Proposed scheduling API
 
-[Pulse's requester](../../usecases/src/urban-pulse/heatmap.ts#L270) provides the reference behavior. Extract its policy only after checking it against another consumer with equally disposable intermediate requests.
+[Pulse's requester](../../usecases/src/pulse/heatmap.ts#L270) provides the reference behavior. Extract its policy only after checking it against another consumer with equally disposable intermediate requests.
 
 ```ts
 interface Requests<K> {
@@ -106,12 +106,12 @@ A queue per city cannot protect the DB against the other city. A proposed `db.wi
 Group C added [camera](coordination/CAMERA-STATE.md) and [region](coordination/RING-STATE.md) codecs to the DOM-free UI entry. The [map adapter](../../usecases/src/shared/camera-param.ts) applies poses in a compatible workspace. See [selection restoration](coordination/SELECTION-RESTORATION.md) for replay during startup and navigation.
 
 - Preserve six- and nine-number cameras and the current versioned format. Validate finite vectors, projection and nondegenerate poses before applying them. Drive history from completed user gestures and avoid republishing restoration events.
-- Preserve [TaxiVis' closed query regions](../../usecases/src/taxivis/urlstate.ts), [Pulse's multiple rings](../../usecases/src/urban-pulse/ui.ts) and [Shadows' five-decimal edits](../../usecases/src/shadows/ui.ts). Revalidate after rounding. A collapsed polygon must never silently become an unrestricted analytical query.
+- Preserve [TaxiVis' closed query regions](../../usecases/src/taxivis/urlstate.ts), [Pulse's multiple rings](../../usecases/src/pulse/ui.ts) and [Shadows' five-decimal edits](../../usecases/src/shadows/ui.ts). Revalidate after rounding. A collapsed polygon must never silently become an unrestricted analytical query.
 - Compare the [shared feedback helper](../../usecases/src/shared/ui.ts) with [DOM controls](../../autk-ui/src/dom.ts) for loading, error and retry behavior. Continue using built-in map tools where supported. Keep proposal and research-specific forms local.
 
 ## Implementation roadmap
 
-1. Add delayed promises to [guard tests](../../autk-ui/test/latest.test.ts) and [Pulse tests](../../usecases/test/urban-pulse/urban-pulse-heatmap.test.ts). Include rejection, repeated keys, reentrant requests and disposal.
+1. Add delayed promises to [guard tests](../../autk-ui/test/latest.test.ts) and [Pulse tests](../../usecases/test/pulse/urban-pulse-heatmap.test.ts). Include rejection, repeated keys, reentrant requests and disposal.
 2. Compare executed query counts, final bin identity and busy transitions with the current requester. Introduce the DB coordinator in a separate pilot that deliberately interleaves two cities and injects a query failure.
 3. Capture legacy URL fixtures from all five consumers. Test back/forward, invalid values, restored camera changes and [scenario edits](../../usecases/test/shadows/scenario-chips-and-camera.test.ts).
 4. Promote only mechanisms that remove local logic without changing visible behavior. Verify disconnect and cancellation on teardown, and keep the base UI import usable in a headless process.

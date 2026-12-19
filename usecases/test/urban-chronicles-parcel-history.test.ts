@@ -5,7 +5,7 @@ import {
   parcelLineages,
   parcelHistory,
   type Footprint,
-} from '../src/urban-chronicles/parcel-history';
+} from '../src/chronicles/parcel-history';
 
 function footprint(year: number, lot: string, version = lot): Footprint {
   return {

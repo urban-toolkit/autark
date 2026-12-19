@@ -2,7 +2,7 @@
 
 Explore annual changes in land use, floor area, and assessed values with MapPLUTO. The dataset covers all five boroughs from 2011 through 2025, with one official release per year.
 
-Open the case from the use-case catalog, or run `make dev APP=usecases OPEN=/src/urban-chronicles/main.html`. The bundled package covers the city from the neighborhood overview down to individual lots.
+Open the case from the use-case catalog, or run `make dev APP=usecases OPEN=/src/chronicles/main.html`. The bundled package covers the city from the neighborhood overview down to individual lots.
 
 - Use the **Borough** dropdown at the bottom of the map to choose a borough. Its neighborhoods drive the map colors, matrix, and trend selections. Other boroughs stay visible in gray. Use matrix row labels to drill down from borough to neighborhood, block, and lot. Select any earlier level in the drawer footer to jump directly to it.
 - Turn on **Show lots** in the Borough bar to overlay parcel outlines across the selected borough or the open neighborhood. The outlines follow the map year and active lot filters. Borough outlines load neighborhood by neighborhood, with a progress indicator above the bar. The map keeps its current colors and selection level. Open a block to explore individual lot histories and colors.
@@ -34,7 +34,7 @@ usecases/.cache/urban-chronicles/venv/bin/python \
   usecases/scripts/urban_chronicles/prepare.py --download
 ```
 
-The script caches about 3.71 GB of ZIP archives and the original NTA GeoJSON under `usecases/.cache/urban-chronicles/source`. The extracted layers temporarily use another 14.74 GB. The script verifies the SHA-256 checksums and citywide row counts pinned in [sources.json](../../scripts/urban_chronicles/sources.json). If the city updates the NTA service, use the cached snapshot matching that hash or review and pin the new snapshot. Use `--source-dir` to supply cached sources, `--out` for a fresh output directory, and `--jobs` to process boroughs in parallel. The bundled copy lives in `usecases/public/data/urban-chronicles`. When the full build is at the default output path, Vite serves it automatically for local development and preview.
+The script caches about 3.71 GB of ZIP archives and the original NTA GeoJSON under `usecases/.cache/urban-chronicles/source`. The extracted layers temporarily use another 14.74 GB. The script verifies the SHA-256 checksums and citywide row counts pinned in [sources.json](../../scripts/urban_chronicles/sources.json). If the city updates the NTA service, use the cached snapshot matching that hash or review and pin the new snapshot. Use `--source-dir` to supply cached sources, `--out` for a fresh output directory, and `--jobs` to process boroughs in parallel. The bundled copy lives in `usecases/public/data/chronicles`. When the full build is at the default output path, Vite serves it automatically for local development and preview.
 
 For separate static hosting, build the app with `VITE_URBAN_CHRONICLES_DATA_URL` pointing to the directory containing `manifest.json`. Use CORS for a separate origin and serve Parquet with byte range support. Serve `.json.gz` files either as raw binary or with `Content-Encoding: gzip`. On a separate origin, expose `Content-Encoding` through CORS when using HTTP compression so the app can use the browser-decoded response.
 

@@ -6,8 +6,8 @@ afterEach(() => { stylesheet?.remove(); document.body.replaceChildren(); });
 describe('Urban Pulse monitor tab layout', () => {
     it('preserves the 60/40 desktop split and stacks the workspace at narrow widths', async () => {
         const [html, css] = await Promise.all([
-            fetch('/usecases/src/urban-pulse/main.html').then(response => response.text()),
-            fetch('/usecases/src/urban-pulse/main.css?direct').then(response => response.text()),
+            fetch('/usecases/src/pulse/main.html').then(response => response.text()),
+            fetch('/usecases/src/pulse/main.css?direct').then(response => response.text()),
         ]);
         const page = new DOMParser().parseFromString(html, 'text/html');
         page.querySelectorAll('script, link').forEach(element => element.remove());
@@ -58,8 +58,8 @@ describe('Urban Pulse monitor tab layout', () => {
     });
     it('keeps every tab the same height with short or overflowing content', async () => {
         const [html, css] = await Promise.all([
-            fetch('/usecases/src/urban-pulse/main.html').then(response => response.text()),
-            fetch('/usecases/src/urban-pulse/main.css?direct').then(response => response.text()),
+            fetch('/usecases/src/pulse/main.html').then(response => response.text()),
+            fetch('/usecases/src/pulse/main.css?direct').then(response => response.text()),
         ]);
         stylesheet = document.createElement('style');
         stylesheet.textContent = css;

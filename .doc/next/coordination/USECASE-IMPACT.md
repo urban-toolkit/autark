@@ -4,7 +4,7 @@
 
 ## Step 4 results
 
-Urban Pulse replaced six view-specific `IndexLookup` instances (two maps, three ranks and one similarity result) with one [PulseIndex](../../../usecases/src/urban-pulse/selection.ts). It reuses the city-keyed record lookup and keeps one reverse map for translating events into saved keys. A similarity selection used to pass through result positions, city keys and rank positions. The current path converts session IDs to city keys and back, eliminating both position conversions. Beat bins still resolve their own IDs to row metadata.
+Urban Pulse replaced six view-specific `IndexLookup` instances (two maps, three ranks and one similarity result) with one [PulseIndex](../../../usecases/src/pulse/selection.ts). It reuses the city-keyed record lookup and keeps one reverse map for translating events into saved keys. A similarity selection used to pass through result positions, city keys and rank positions. The current path converts session IDs to city keys and back, eliminating both position conversions. Beat bins still resolve their own IDs to row metadata.
 
 Compared with `572dc743`, Pulse removed 141 production TypeScript lines and added 109, a net reduction of 32. The three pilots together removed 156 and added 128. Relative to `e5c0a7b8`, immediately before the identity migration, Pulse shrank by 27 lines and the seven apps together added and removed 203 lines each. These counts use `git diff --numstat` under `usecases/src` and exclude tests and library code. The original prototype baseline `039baff1` also predates a six-line Chronicles decompression fix.
 
@@ -74,13 +74,13 @@ If `nyc:7` has session ID 43, both constructors carry 43 into their features. Th
 
 | Pulse file | Removed | Added | Change |
 | --- | ---: | ---: | --- |
-| [selection.ts](../../../usecases/src/urban-pulse/selection.ts#L10) | 50 | 2 | Remove `IndexLookup` and copy the pulse ID into rank features. |
-| [plot.ts](../../../usecases/src/urban-pulse/plot.ts) | 39 | 25 | Drop separate rank and similarity lookups. Resolve beat-row metadata by position and restore brushes using IDs. |
-| [app.ts](../../../usecases/src/urban-pulse/app.ts#L154) | 15 | 25 | Reuse the domain-keyed record map and add one reverse map from session ID to city-qualified key. |
-| [map.ts](../../../usecases/src/urban-pulse/map.ts) | 15 | 14 | Use session IDs for visibility and hover. |
-| [similarity.ts](../../../usecases/src/urban-pulse/similarity.ts#L152) | 4 | 2 | Copy each match's session ID into its result feature. |
-| [data.ts](../../../usecases/src/urban-pulse/data.ts) | 0 | 4 | Allocate once per parsed pulse and carry the ID into map GeoJSON. |
-| [ui.ts](../../../usecases/src/urban-pulse/ui.ts) | 0 | 1 | Give plots access to the shared conversion methods. |
+| [selection.ts](../../../usecases/src/pulse/selection.ts#L10) | 50 | 2 | Remove `IndexLookup` and copy the pulse ID into rank features. |
+| [plot.ts](../../../usecases/src/pulse/plot.ts) | 39 | 25 | Drop separate rank and similarity lookups. Resolve beat-row metadata by position and restore brushes using IDs. |
+| [app.ts](../../../usecases/src/pulse/app.ts#L154) | 15 | 25 | Reuse the domain-keyed record map and add one reverse map from session ID to city-qualified key. |
+| [map.ts](../../../usecases/src/pulse/map.ts) | 15 | 14 | Use session IDs for visibility and hover. |
+| [similarity.ts](../../../usecases/src/pulse/similarity.ts#L152) | 4 | 2 | Copy each match's session ID into its result feature. |
+| [data.ts](../../../usecases/src/pulse/data.ts) | 0 | 4 | Allocate once per parsed pulse and carry the ID into map GeoJSON. |
+| [ui.ts](../../../usecases/src/pulse/ui.ts) | 0 | 1 | Give plots access to the shared conversion methods. |
 
 This reuse applies to one feature per pulse in each collection. If several beat bins represent the same pulse, each bin needs its own identity and a link to the parent pulse. The model leaves that relationship in place.
 
@@ -92,7 +92,7 @@ This reuse applies to one feature per pulse in each collection. If several beat 
 | Provenance · [map](../../../usecases/src/provenance/map.ts) | Forward typed IDs. Keep plot transform lineage for marks with multiple source rows. | Select an aggregate and verify its contributors and [selection shares](../../../usecases/src/provenance/app.ts#L156). |
 | Shadows · [map](../../../usecases/src/shadows/map.ts#L139) | Resolve picks and highlights. Preserve building source IDs across scenario edits. | Edit a scenario and verify a surviving building stays selected and a deleted one clears. |
 | TaxiVis · [mapview](../../../usecases/src/taxivis/mapview.ts#L69), [wire](../../../usecases/src/taxivis/wire.ts#L34) | Translate picks, tooltips and hidden rows. Neighborhood codes still join SQL results and separately loaded geometry. | Reorder neighborhoods and verify counts, tooltip and filter agree. |
-| Urban Chronicles · [map](../../../usecases/src/urban-chronicles/map.ts#L124), [matrix](../../../usecases/src/urban-chronicles/matrix.ts#L153), [lot filters](../../../usecases/src/urban-chronicles/lot-filter-plots.ts#L291) | Keep the observation year, parcel lineage and bin positions. Brush contiguity depends on position. | Sort the matrix, change year and restore a brush with nonconsecutive IDs. |
+| Urban Chronicles · [map](../../../usecases/src/chronicles/map.ts#L124), [matrix](../../../usecases/src/chronicles/matrix.ts#L153), [lot filters](../../../usecases/src/chronicles/lot-filter-plots.ts#L291) | Keep the observation year, parcel lineage and bin positions. Brush contiguity depends on position. | Sort the matrix, change year and restore a brush with nonconsecutive IDs. |
 | Urbane · [map](../../../usecases/src/urbane/src/map.ts#L134), [plot](../../../usecases/src/urbane/src/plot.ts#L98) | Convert at view boundaries while keeping existing positional app state. Building subsets and road segments still need their source relationships. | Test a reordered subset, the first site feature and clearing a highlight. |
 
 ## Measurement and limits
@@ -101,7 +101,7 @@ This reuse applies to one feature per pulse in each collection. If several beat 
 - **Counting.** Use physical lines after trimming trailing whitespace, following the [app study](../../../usecases/scripts/study-paper-apps.mjs#L91). Compare temporary before and after files with `git diff --no-index --numstat`. Counting only lines where a TypeScript token starts gives 24 fewer lines in the consolidated model and 22 more in the first model.
 - **API used for sizing.** The prototypes used a branded numeric `AutkId`, a core allocator and view methods `idsAt`, `positionsOf` and `indexOfId`. The [agreed API](AUTK-ID.md#shared-featureindex) exposes one core `FeatureIndex` through `getFeatureIndex()`, with `indexOf()` for individual lookups. Apps retain their own data for feature access. Remeasure the migration with this API before using the line counts as release results.
 - **Type checks.** Current sources passed with current declarations. Substituting draft declarations in memory produced 31 TypeScript diagnostics across 13 files before migration. Both prototypes passed with the draft declarations. A numeric ID still works as an array subscript in TypeScript, so a clean type check cannot prove correct feature selection.
-- **Remaining cost.** The figures exclude the shared implementation, packaging, migration documentation and test rewrites. Pulse's [selection tests](../../../usecases/test/urban-pulse/urban-pulse-selection.test.ts), [search interaction tests](../../../usecases/test/urban-pulse/urban-pulse-search-interactions.test.ts) and [browser brush pipeline](../../../usecases/test/browser/urban-pulse-brush-pipeline.browser.ts) were subsequently migrated in step 4. The measurements above cover the three pilots.
+- **Remaining cost.** The figures exclude the shared implementation, packaging, migration documentation and test rewrites. Pulse's [selection tests](../../../usecases/test/pulse/urban-pulse-selection.test.ts), [search interaction tests](../../../usecases/test/pulse/urban-pulse-search-interactions.test.ts) and [browser brush pipeline](../../../usecases/test/browser/urban-pulse-brush-pipeline.browser.ts) were subsequently migrated in step 4. The measurements above cover the three pilots.
 
 ## Original pilot proposal
 

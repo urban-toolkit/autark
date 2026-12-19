@@ -8,7 +8,7 @@
 
 - [Core SelectionData](../../../autk-core/src/event-emitter.ts) carries a generic ID array. [FeatureIndex](../../../autk-core/src/feature-identity.ts) translates positions and session IDs. [NamedSelection](../../../autk-core/src/selection.ts) carries semantic place IDs, rings and directed flows. A neighborhood key of 7 can be a DB value even when its feature has a different session ID.
 - [Map](../../../autk-map/src/map.ts) accepts session IDs for selection, hover and skipping. Explicit component operations address rendering components. [Plot](../../../autk-plot/src/plot.ts) accepts session IDs, optional shares and separate brush extents. [Plot provenance](../../../autk-plot/src/types-provenance.ts) retains contributions of grouped marks.
-- [Pulse](../../../usecases/src/urban-pulse/app.ts) already distinguishes an active filter with zero matches from a cleared filter. [Chronicles](../../../usecases/src/urban-chronicles/data.ts) evaluates predicates over a larger population than the scatter sample. A plain array cannot communicate either distinction.
+- [Pulse](../../../usecases/src/pulse/app.ts) already distinguishes an active filter with zero matches from a cleared filter. [Chronicles](../../../usecases/src/chronicles/data.ts) evaluates predicates over a larger population than the scatter sample. A plain array cannot communicate either distinction.
 
 ## Unified filtering
 

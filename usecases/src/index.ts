@@ -24,7 +24,7 @@ const useCases: UseCaseEntry[] = [
         group: 'paper-systems',
         title: 'Urban Chronicles — NYC tax lot history',
         description: 'Explore changes in New York City land use and assessed values across annual MapPLUTO releases, from neighborhoods to individual tax lots.',
-        path: './src/urban-chronicles/main.html',
+        path: './src/chronicles/main.html',
         modules: ['autk-map', 'autk-db', 'autk-plot', 'autk-ui'],
     },
     {
@@ -72,7 +72,7 @@ const useCases: UseCaseEntry[] = [
         group: 'paper-systems',
         title: 'Urban Pulse — Cross-city rhythm explorer',
         description: 'Compare multi-resolution urban activity pulses across New York City and San Francisco with linked rank, beat, and similarity views.',
-        path: './src/urban-pulse/main.html',
+        path: './src/pulse/main.html',
         modules: ['autk-map', 'autk-db', 'autk-plot', 'autk-ui'],
     },
 ];

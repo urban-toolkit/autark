@@ -5,10 +5,10 @@ import type { AutkDb } from '@urban-toolkit/autk-db';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { loadDb } from '../../autk-db/src/duckdb-node';
 import { evaluateFilter } from '@urban-toolkit/autk-core';
-import { emptyPlotFilters, plotFilterPredicate, type PlotFilters } from '../src/urban-chronicles/lot-filter-model';
+import { emptyPlotFilters, plotFilterPredicate, type PlotFilters } from '../src/chronicles/lot-filter-model';
 
 vi.mock('../src/shared/duckdb', () => ({ initializeUseCaseDb: vi.fn() }));
-let data: typeof import('../src/urban-chronicles/data');
+let data: typeof import('../src/chronicles/data');
 let db: AsyncDuckDB;
 let conn: AsyncDuckDBConnection;
 const scope = { kind: 'neighborhood', region: 'BK09' } as const;
@@ -23,7 +23,7 @@ const filters: PlotFilters = {
 
 beforeAll(async () => {
   vi.stubGlobal('location', { href: 'https://example.test/' });
-  data = await import('../src/urban-chronicles/data');
+  data = await import('../src/chronicles/data');
   db = await loadDb();
   conn = await db.connect();
   // Keep the production WHERE, projection, sampling and scope. Replace only the remote file.
@@ -81,7 +81,7 @@ it('selects a parent even when the only matching building class is outside the s
 });
 
 it('matches the previous SQL on the shipped BK09 Parquet partition', async () => {
-  const bytes = readFileSync(new URL('../public/data/urban-chronicles/BK09/lots.parquet', import.meta.url));
+  const bytes = readFileSync(new URL('../public/data/chronicles/BK09/lots.parquet', import.meta.url));
   await conn.query('INSTALL parquet; LOAD parquet;');
   await db.registerFileBuffer('bk09.parquet', new Uint8Array(bytes));
   const comparisons: [PlotFilters, string][] = [

@@ -18,7 +18,7 @@ See the [classification definitions](AUTARK-TAKEAWAYS.md#how-to-read-the-classif
 
 ## Distance is part of the question
 
-[Urbane joins](../../usecases/src/urbane/src/db.ts) use the [default radius of 300](../../usecases/src/urbane/src/config.ts). [Pulse](../../usecases/src/urban-pulse/heatmap.ts#L226) passes its manifest's `nearDistanceMeters` value of 650 to a heatmap. [NearConfig](../../autk-db/src/use-cases/spatial-join/interfaces.ts#L21) defines distances in workspace units. The default workspace is EPSG:3395. [Urbane's sky analysis](../../usecases/src/urbane/src/db.ts) independently projects road samples and footprint vertices into EPSG:32618 before measuring their separation.
+[Urbane joins](../../usecases/src/urbane/src/db.ts) use the [default radius of 300](../../usecases/src/urbane/src/config.ts). [Pulse](../../usecases/src/pulse/heatmap.ts#L226) passes its manifest's `nearDistanceMeters` value of 650 to a heatmap. [NearConfig](../../autk-db/src/use-cases/spatial-join/interfaces.ts#L21) defines distances in workspace units. The default workspace is EPSG:3395. [Urbane's sky analysis](../../usecases/src/urbane/src/db.ts) independently projects road samples and footprint vertices into EPSG:32618 before measuring their separation.
 
 **Current API example.** Reproduce the local effect with the same core transforms used in the [study script](../../usecases/scripts/study-paper-apps.mjs).
 
@@ -101,7 +101,7 @@ The renderer currently uses numeric-prefix parsing. Sharing it should not silent
 
 ## Time needs a policy before an API
 
-[TaxiVis](../../usecases/src/taxivis/sql.ts) encodes floating civil timestamps through UTC arithmetic. [Pulse](../../usecases/src/urban-pulse/data.ts) bins timestamped events and aligns the distributed beats to UTC. [Shadows](../../usecases/src/shadows/engine/time.ts) resolves local civil times, chooses the earlier repeated occurrence and handles gaps. PLUTO's annual releases are observation labels.
+[TaxiVis](../../usecases/src/taxivis/sql.ts) encodes floating civil timestamps through UTC arithmetic. [Pulse](../../usecases/src/pulse/data.ts) bins timestamped events and aligns the distributed beats to UTC. [Shadows](../../usecases/src/shadows/engine/time.ts) resolves local civil times, chooses the earlier repeated occurrence and handles gaps. PLUTO's annual releases are observation labels.
 
 Start with test fixtures for a repeated hour, a nonexistent hour, local midnight and a half-open end boundary. Store zone, recurrence and ambiguity policy alongside a time range. Changing the Pulse time basis would require regenerating the offline analysis. Avoid silently reinterpreting historical URLs.
 

@@ -3,23 +3,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { hasRegisteredPlot, registeredPlot } from '@urban-toolkit/autk-plot';
-import { parseManifest, parsePulseDataset, pulsesToFeatureCollection } from '../../src/urban-pulse/data';
-import type { PulseRecord } from '../../src/urban-pulse/data';
+import { parseManifest, parsePulseDataset, pulsesToFeatureCollection } from '../../src/pulse/data';
+import type { PulseRecord } from '../../src/pulse/data';
 import {
     buildRankCollection,
     computeResolutionRank,
     PulseIndex,
     replaceDatasetSelection,
-} from '../../src/urban-pulse/selection';
+} from '../../src/pulse/selection';
 import {
     BEAT_PLOT_DEFINITION,
     buildBeatCollection,
     visibleBeatPulses,
     ensureBeatPlotRegistered,
     URBAN_PULSE_BEAT_PLOT_TYPE,
-} from '../../src/urban-pulse/beat-plot';
+} from '../../src/pulse/beat-plot';
 
-const FIXTURES_DIR = path.resolve(__dirname, '../fixtures/urban-pulse');
+const FIXTURES_DIR = path.resolve(__dirname, '../fixtures/pulse');
 
 function loadFixtures() {
     const manifest = parseManifest(JSON.parse(fs.readFileSync(path.join(FIXTURES_DIR, 'manifest.json'), 'utf8')));

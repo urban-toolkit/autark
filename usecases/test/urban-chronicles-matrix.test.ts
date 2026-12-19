@@ -1,7 +1,7 @@
 import { FeatureIndex } from '@urban-toolkit/autk-core';
 import { checkTransform } from '@urban-toolkit/autk-plot';
 import { expect, it } from 'vitest';
-import { matrixTransform } from '../src/urban-chronicles/matrix-plot';
+import { matrixTransform } from '../src/chronicles/matrix-plot';
 
 const locations = [
   { location: 'b', label: 'Block 2', values: [null, 50] },

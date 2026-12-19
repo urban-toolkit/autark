@@ -84,5 +84,5 @@ export const DATASET_ACCENT_RGB: Record<string, { r: number; g: number; b: numbe
 
 export const DEFAULT_ACCENT_RGB = { r: 201, g: 59, b: 43, alpha: 1 };
 
-export const DATASET_DIRECTORY = 'data/urban-pulse';
+export const DATASET_DIRECTORY = 'data/pulse';
 export const MANIFEST_RELATIVE_PATH = `${DATASET_DIRECTORY}/manifest.json`;

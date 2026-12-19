@@ -2,15 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { FeatureCollection } from 'geojson';
 import { describe, expect, it, vi } from 'vitest';
-import { UrbanPulseApp } from '../../src/urban-pulse/app';
-import { parseManifest } from '../../src/urban-pulse/data';
+import { UrbanPulseApp } from '../../src/pulse/app';
+import { parseManifest } from '../../src/pulse/data';
 import {
     LatestBinRequester,
     UrbanPulseHeatmapEngine,
-} from '../../src/urban-pulse/heatmap';
-import type { HeatmapBinKey, HeatmapDbAdapter } from '../../src/urban-pulse/heatmap';
+} from '../../src/pulse/heatmap';
+import type { HeatmapBinKey, HeatmapDbAdapter } from '../../src/pulse/heatmap';
 
-const FIXTURES_DIR = path.resolve(__dirname, '../fixtures/urban-pulse');
+const FIXTURES_DIR = path.resolve(__dirname, '../fixtures/pulse');
 
 function createMockDbAdapter() {
     const ops: string[] = [];

@@ -1,9 +1,9 @@
 import { allocateFeatureId, type AutkId } from '@urban-toolkit/autk-core';
-import { PulseIndex } from '../../src/urban-pulse/selection';
+import { PulseIndex } from '../../src/pulse/selection';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { UrbanPulseApp } from '../../src/urban-pulse/app';
-import { initUi } from '../../src/urban-pulse/ui';
-import type { PulseRecord } from '../../src/urban-pulse/data';
+import { UrbanPulseApp } from '../../src/pulse/app';
+import { initUi } from '../../src/pulse/ui';
+import type { PulseRecord } from '../../src/pulse/data';
 
 let dispose: (() => void) | undefined;
 let stylesheet: HTMLStyleElement | undefined;
@@ -19,8 +19,8 @@ function brush(host: HTMLElement, start: [number, number], end: [number, number]
 describe('Urban Pulse one-way brush pipeline', () => {
     it('uses the overview then similarity brush for both beat rows and map markers without changing the overview brush', async () => {
         const [html, css] = await Promise.all([
-            fetch('/usecases/src/urban-pulse/main.html').then(response => response.text()),
-            fetch('/usecases/src/urban-pulse/main.css?direct').then(response => response.text()),
+            fetch('/usecases/src/pulse/main.html').then(response => response.text()),
+            fetch('/usecases/src/pulse/main.css?direct').then(response => response.text()),
         ]);
         const page = new DOMParser().parseFromString(html, 'text/html');
         page.querySelectorAll('script, #loading-overlay').forEach(element => element.remove());
