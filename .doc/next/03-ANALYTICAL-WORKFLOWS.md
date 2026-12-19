@@ -2,9 +2,11 @@
 
 [Takeaways](AUTARK-TAKEAWAYS.md) · [Coordination](02-COORDINATION.md) · [Next — plots](04-PLOT-INTERACTIONS.md)
 
-**Groups A–C and the property workflows in D–E implemented.** Core exports `parseFilter` and `evaluateFilter`. DB accepts a parsed filter in `getLayer` and exports `filterSql` for custom queries. The lot explorer uses an application-local selection adapter. Core now applies validated property edits. [Group E](analytical-workflows/GROUP-E-APPLICATION.md) covers persistence and refresh. Group F is complete with existing UI APIs. All five Group G pilots are complete. Geometry and membership edits remain separate follow-ups.
+**Closed for this cycle.** Groups A–G delivered the agreed scope on `feat/analytical-integration`. Groups D and E cover property edits. Structural changes remain [future work](#future-work). All five application pilots are complete.
 
-The objective of this cycle is to improve **interoperability between independent Autark modules**, making analytical applications simpler to implement, more consistent, and more robust.
+The final implementation at `2d1cb366` passed `make verify` with 2,253 tests passing and 3 skipped, including workspace type checks and package validation. The [integration review](analytical-workflows/GROUP-G-INTEGRATION.md) records the pilot results and query costs. Release review and publication remain separate.
+
+The objective of this cycle was to improve **interoperability between independent Autark modules**, making analytical applications simpler to implement, more consistent, and more robust.
 
 The main architectural decision is that **Autark provides the infrastructure for communication, while applications control synchronization and analytical behavior.**
 
@@ -18,13 +20,13 @@ Follow the [data flow guide](analytical-workflows/DATA-FLOW-AND-SYNCHRONIZATION.
 | --- | --- | --- |
 | 1. Architecture | Complete | [Module boundaries](analytical-workflows/MODULE-INTEROPERABILITY.md), [application data flow](analytical-workflows/DATA-FLOW-AND-SYNCHRONIZATION.md) and [repository conventions](../../AGENTS.md#module-interoperability) |
 | 2. Infrastructure audit | Complete | [Five applications](analytical-workflows/ANALYTICAL-INVENTORY.md), [library examples](analytical-workflows/LIBRARY-INVENTORY.md), [predicate semantics](analytical-workflows/PREDICATE-CONTRACT.md) and the seven group proposals below |
-| 3. Implementation | Pilots complete | Groups A–C and D–E property workflows implemented. Group F is complete with existing UI APIs. All five Group G pilots are complete. Each group needs a separate review before shipping. |
+| 3. Implementation | Complete within scope | Groups A–C and D–E property workflows implemented. Group F is complete with existing UI APIs. All five Group G pilots are complete. Each group needs a separate review before shipping. |
 
-The audit describes revision `c9663de3`. The [reference fixtures](analytical-workflows/PRIORITIES-AND-OWNERSHIP.md#priority-1--prove-what-each-view-should-contain) define expected results for testing. The runnable lot explorer uses a different synthetic dataset.
+The audit describes revision `c9663de3`. The [reference fixtures](analytical-workflows/PRIORITIES-AND-OWNERSHIP.md#priority-1--prove-what-each-view-should-contain) define expected results for testing. The original lot explorer used a different synthetic dataset. Its standalone examples were retired in `615b3511`. References to those experiments below describe historical evidence.
 
 ## Architectural principles
 
-These principles will guide all implementation groups.
+These principles apply across all seven groups.
 
 - Every library must remain independently useful.
 - Core owns shared data structures, protocols, and general-purpose utilities.
@@ -58,12 +60,12 @@ Each group page records the current implementation, missing capability, proposed
 | [A. Predicates](analytical-workflows/GROUP-A-PREDICATES.md) | Core | Typed expressions, runtime validation and pure JS evaluation | Explicit missing-value semantics on the same six lots |
 | [B. SQL compilation](analytical-workflows/GROUP-B-SQL.md) | DB | Bind a Core predicate to trusted columns | DuckDB and JS agree on each row and aggregate |
 | [C. Selections](analytical-workflows/GROUP-C-SELECTIONS.md) | Core, Map, Plot | Separate concrete IDs, spatial intent and attribute criteria | Reordered views and empty brushes retain meaning |
-| [D. Collection changes](analytical-workflows/GROUP-D-CHANGES.md) | Core | Validated property edits and a change summary, followed by geometry and membership | One score update preserves ID, geometry and unrelated properties |
+| [D. Collection changes](analytical-workflows/GROUP-D-CHANGES.md) | Core | Validated property edits and a change summary | One score update preserves ID, geometry and unrelated properties |
 | [E. Applying changes](analytical-workflows/GROUP-E-APPLICATION.md) | DB, Map, Plot, Compute | Explicit local updates and measured fallbacks | Compare incremental and full refresh, including failed writes |
-| [F. Optional helpers](analytical-workflows/GROUP-F-UI.md) | UI | Recipes and justified additions for replay, cancellation and disposal | Late reads cannot overwrite newer state |
+| [F. Optional helpers](analytical-workflows/GROUP-F-UI.md) | UI | Existing helpers for replay, cancellation and disposal | Late reads cannot overwrite newer state |
 | [G. Integration](analytical-workflows/GROUP-G-INTEGRATION.md) | Applications | Baselines, individual migrations and parity checks | Compare sorted keys, measures, context and failure recovery |
 
-The roadmap tracks the first proof for each group. The [implementation order](#implementation-order) lists proposed branches and dependencies. The group pages own the detailed contracts and acceptance tests. API names and signatures remain subject to review.
+The group pages record the detailed contracts, exceptions and acceptance tests.
 
 ### Group A — Unified filtering representation
 
@@ -493,11 +495,11 @@ Demonstrate that the new infrastructure provides real benefits in existing appli
 | **Urban Pulse** | Selection representation, asynchronous coordination, and temporal filtering |
 | **Shadows** | Scenario isolation, collection modifications, and result invalidation |
 
-We will preserve specialized analytical functionality in each application.
+Applications retain their specialized analytical behavior.
 
 #### Validation criteria
 
-| Criterion | What we will measure |
+| Criterion | Review criteria |
 |---|---|
 | Simplicity | Application code and duplicated logic removed |
 | Structure | Separation of analytical and infrastructure responsibilities |
@@ -557,8 +559,10 @@ For TaxiVis' final fare bin, clipping the upper predicate to the chart maximum w
 
 For PLUTO, a location with lots of 2,500 and 8,000 square feet passes a 2,000–5,000 filter through the first lot. If its displayed measure is total lot area, the retained location still shows 10,500. An aggregate over matching lots would show 2,500. Both are valid analytical operations. Make the choice explicit at the query layer.
 
-## What we will leave for future cycles
+## Future work
 
+- Geometry edits, insertion, removal and collection replacement through incremental change protocols. Use full snapshots for structural updates today.
+- Broader instance-level appearance and style notifications, tracked in the [deferred visualization proposal](12-VISUALIZATION-STYLE-API.md).
 - General-purpose GPU predicate compilation.
 - Automatic dependency tracking.
 - Advanced temporal expression languages.
@@ -568,35 +572,8 @@ For PLUTO, a location with lots of 2,500 and 8,000 square feet passes a 2,000–
 - Unified spatial and attribute expression trees beyond the initial supported scope.
 - Specialized incremental optimizations without demonstrated performance benefits.
 
-We will also avoid introducing a mandatory global state manager, centralized dataset registry, automatic database synchronization, or cross-module dependencies.
+Applications retain control of synchronization. A mandatory global state manager, centralized dataset registry and automatic database synchronization remain outside the architecture.
 
-## Implementation order
+## Next review
 
-| Order | Group | Proposed branch |
-|---|---|---|
-| 1 | A — Unified filtering | `feat/core-filters` |
-| 2 | B — Database filtering | `feat/db-filters` |
-| 3 | C — Selection consistency | `feat/selection-protocol` |
-| 4 | D — Collection modifications | `feat/collection-changes` |
-| 5 | E — Efficient updates | `feat/incremental-updates` |
-| 6 | F — UI helpers | `feat/ui-coordination` |
-| 7 | G — Application integration | `feat/analytical-integration` |
-
-1. Capture [the reference results](analytical-workflows/PRIORITIES-AND-OWNERSHIP.md) before changing either executor. Start A with session IDs, typed scalar fields, validation and a standalone JS test. Keep current Plot semantics available.
-2. Implement B against A. Verify SQL parity before migrating Chronicles and then TaxiVis. C can reuse A for criteria and existing Core selections for identity and geography.
-3. Begin D with property edits. Use E to test explicit application of those edits, with existing full-snapshot operations as controls. Keep geometry changes and inserts separate from the first experiment.
-4. Use F recipes throughout. Promote an additional UI primitive only after confirming repeated needs. G starts with baselines and closes with integration evidence across all five apps.
-
-Use a dedicated branch for each implementation group. Record actual tests, compatible migrations, remaining exceptions and performance evidence. Verify public exports and packed consumers. Follow [repository Git rules](../../AGENTS.md#git) for commits, pushes and merges. Publication is separate.
-
-Each group includes regression tests, applicable gallery validation, documentation, and review. Track adoption, exceptions, and measurements here as work lands.
-
-## The most important success criterion
-
-At the end of this cycle, we should be able to demonstrate the following.
-
-> A developer can build an analytical application using any combination of Autark modules, exchange data, selections, filters, and modifications through standardized protocols, and retain complete control over the application's behavior.
-
-**The libraries should make applications simpler, better structured, and more robust, while preserving their independence.**
-
-This will be the guiding principle for all seven implementation groups.
+[Plot interactions](04-PLOT-INTERACTIONS.md) covers restoring brushes in data coordinates. Urbane already uses the public style events for axis actions.
