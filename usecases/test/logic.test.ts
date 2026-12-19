@@ -5,7 +5,7 @@ vi.mock('@urban-toolkit/autk-compute', () => ({ ComputeGpgpu: class {}, ComputeR
 
 import { yearBand } from '../src/niteroi/config';
 import { prepareLstTimeseries } from '../src/niteroi/compute';
-import { decorateSkyExposureFields, computeScore } from '../src/urbane/compute';
+import { decorateSkyExposureFields, computeScore } from '../src/urbane/src/compute-score';
 
 const collection = (properties: Feature['properties']): FeatureCollection => ({
     type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [0, 0] }, properties }],

@@ -37,7 +37,7 @@ The [Core tests](../../../autk-core/test/predicate.test.ts) run without DB, DOM,
 
 - **Validation.** `parseFilter(input, fields, { nulls })` snapshots and freezes the expression and referenced field kinds. Validation reports the failing tree path. The limits are 64 levels, 4,096 nodes, and 1,000,000 literals across the tree. Tests cover the boundaries and a translated [Chronicles URL fixture](../../../usecases/test/urban-chronicles-lot-filters.test.ts).
 - **Evaluation.** `evaluateFilter(filter, { read, autkId })` returns `true | false | null`. Supply a valid session ID whenever `filter.usesIds` is true. Membership lists are indexed lazily. Keep only true at the selection boundary. See the [filter contract](PREDICATE-CONTRACT.md#unified-filter-contract).
-- **Collections.** The [local example](../../../examples/analytical-workflows/01-local.mjs) selects existing features, maps them to IDs, and resolves positions with `FeatureIndex`. The [shared example adapter](../../../examples/analytical-workflows/ranges.mjs) preserves input order and references without assigning IDs. No additional collection helpers are exported.
+- **Collections.** Keep matching features in input order and preserve their references. Use [FeatureIndex](../../../autk-core/src/feature-identity.ts) to translate between IDs and positions.
 - **Compatibility.** Existing Plot filters retain their conversion rules. The [six-lot fixture](LIBRARY-INVENTORY.md#a-reproducible-example) selects A, C, F under false-at-leaf and A, F under SQL semantics. Group B must compare DuckDB results against the same fixture, including per-row unknowns.
 
 ### Verification
@@ -48,4 +48,4 @@ npm run test:browser -w autk-plot -- filter-topk
 make verify
 ```
 
-Run the [headless and browser examples](../../../examples/analytical-workflows/README.md#verify) after rebuilding the packages. Keep validation limits under review as larger saved expressions and selections become available.
+Run the [Core predicate tests](../../../autk-core/test/predicate.test.ts) and [DB predicate tests](../../../autk-db/test/predicate-sql.test.ts) after rebuilding the packages. Keep validation limits under review as larger saved expressions and selections become available.

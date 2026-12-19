@@ -18,7 +18,7 @@ A linked channel ignores synchronous echoes during delivery. After an await the 
 
 ## Implementation
 
-The [UI recipe](../../../autk-ui/README.md#keep-a-search-panel-current) uses a separate `Latest` guard for each independent read and a `linked` channel for the last accepted result. The [standalone panel](../../../examples/analytical-workflows/search-panel.mjs) accepts an immutable search term. The caller supplies a lookup, error handling and a busy indicator. No Core values, DOM or database are required.
+The [UI recipe](../../../autk-ui/README.md#keep-a-search-panel-current) uses a separate `Latest` guard for each independent read and a `linked` channel for the last accepted result. The [Node test fixture](../../../autk-ui/test/search-panel.node.mjs) accepts an immutable search term. The caller supplies a lookup, error handling and a busy indicator. No Core values, DOM or database are required.
 
 - Starting another request aborts the old signal. Only the current request can publish results, display errors or clear the busy indicator.
 - Cancel invalidates pending work and leaves the panel reusable. Dispose also blocks future reads. The application disconnects its own subscribers.
@@ -34,7 +34,7 @@ The [UI recipe](../../../autk-ui/README.md#keep-a-search-panel-current) uses a s
 
 ## Verification
 
-Run `node examples/analytical-workflows/04-late-read.mjs` after building. The [headless test](../../../autk-ui/test/types.test.ts) runs this example against the built package. Deferred promises simulate A, B, A. The first A finishes last, B fails, and only the final A is displayed. The example also checks cancellation, disposal, reentrant refresh, late subscribers and busy transitions.
+Run `node autk-ui/test/search-panel.node.mjs` after building. The [headless test](../../../autk-ui/test/types.test.ts) runs this fixture against the built package. Deferred promises simulate A, B, A. The first A finishes last, B fails, and only the final A is displayed. The fixture also checks cancellation, disposal, reentrant refresh, late subscribers and busy transitions.
 
 [Linked views](../../../autk-ui/test/linked.test.ts), [opening resources](../../../autk-ui/test/latest.test.ts) and [history](../../../autk-ui/test/state.test.ts) cover replacement during failed replay, reopening after failed setup, and Back and Forward without echo. [TaxiVis navigation](../../../usecases/test/taxivis-navigation.test.ts) and [Pulse heatmap](../../../usecases/test/urban-pulse/urban-pulse-heatmap.test.ts) retain their scheduling tests.
 

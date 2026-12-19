@@ -16,7 +16,7 @@ A concrete selection can become a Core filter leaf with `{ op: 'ids', values: id
 
 ## Application adapter
 
-The [lot explorer adapter](../../../examples/analytical-workflows/selection-intent.mjs) snapshots two facts at brush end. Plot supplies the IDs of marks it selected. The application maps the data bounds to area and height and validates the rectangle with Core. Changing the population reuses this snapshot. A cleared extent is `null`. Missing numeric axes on an active brush are invalid.
+An application adapter can capture two facts at brush end. Plot supplies the IDs of marks it selected. The application maps the data bounds to area and height and validates the rectangle with Core. Changing the population reuses this snapshot. A cleared extent is `null`. Missing numeric axes on an active brush are invalid.
 
 | Intent | Representation | Effect |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ The [lot explorer adapter](../../../examples/analytical-workflows/selection-inte
 | Full source | `{ kind: 'predicate', filter }` | Evaluate the rectangle over the eligible source, including unplotted lots. |
 | Spatial | Existing `NamedSelection` | Bind places and directed flows to a table layout through `selectionSql`. |
 
-The first three cases are local to [the browser example](../../../examples/analytical-workflows/selection.mjs) and [the DB example](../../../examples/analytical-workflows/02-query.mjs). Spatial requests already have a distinct type. Keep them separate from the lot adapter. Compile spatial intent before awaiting a query, or copy the places and flows to isolate an outstanding request from later edits.
+The application defines the first three cases. Spatial requests already have a distinct type. Keep them separate from the lot adapter. Compile spatial intent before awaiting a query, or copy the places and flows to isolate an outstanding request from later edits.
 
 ```js
 const snapshot = brushSnapshot(event)
@@ -43,5 +43,5 @@ Do not replace positional APIs silently or reinterpret a semantic place key as a
 ## Verification
 
 - [Map picking](../../../autk-map/test/picking-skipped.test.ts) and [Plot identity](../../../autk-plot/test/feature-identity.browser.ts) cover reordered subsets, skipped geometry and absent IDs. No highlight can move to a neighbor.
-- [Browser coverage](../../../examples/analytical-workflows/selection.browser.ts) draws a rectangle around unplotted F. It checks zero sample matches, one full-source match, a preserved rectangle, and no extra brush events. The DB example verifies that clearing restores all six lots.
+- Check [brush extents](../../../autk-plot/test/brush-extent.browser.ts) and [DB predicates](../../../autk-db/test/predicate-sql.test.ts). For a sampled view, verify that a brush matching no visible marks can still match records in the full source. Clearing the brush should restore the eligible population.
 - Check [Pulse brush restoration](../../../usecases/test/browser/urban-pulse-brush-pipeline.browser.ts) and [TaxiVis directed flows](../../../usecases/test/taxivis-selection.test.ts). No extra history entry or echo. Existing callers require no new imports.

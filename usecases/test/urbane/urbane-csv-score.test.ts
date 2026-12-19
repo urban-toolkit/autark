@@ -1,11 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { FeatureCollection } from 'geojson';
-import { applyCsvIndicators } from '../../src/urbane/csv-indicators';
-import type { CsvIndicator } from '../../src/urbane/csv-indicators';
+import { applyCsvIndicators } from '../../src/urbane/src/data';
+import type { CsvIndicator } from '../../src/urbane/src/data';
 
 const run = vi.hoisted(() => vi.fn());
 vi.mock('@urban-toolkit/autk-compute', () => ({ ComputeGpgpu: class { run = run; }, ComputeRender: class {} }));
-import { computeScore, SKY_EXPOSURE_FIELD } from '../../src/urbane/compute';
+import { computeScore, SKY_EXPOSURE_FIELD } from '../../src/urbane/src/compute-score';
 
 beforeEach(() => {
     run.mockImplementation(async ({ collection }: { collection: FeatureCollection }) => ({

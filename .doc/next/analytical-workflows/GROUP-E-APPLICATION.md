@@ -2,7 +2,7 @@
 
 [Roadmap](../03-ANALYTICAL-WORKFLOWS.md) · [Core change proposal](GROUP-D-CHANGES.md) · [Recovery examples](DATA-FLOW-AND-SYNCHRONIZATION.md)
 
-**Implemented for property edits on `feat/incremental-updates`.** The application chooses what to refresh and when to persist. The only new public entry point is [DB property editing](../../../autk-db/src/use-cases/patch-properties/use-case.ts). See the [executable comparison](../../../examples/analytical-workflows/03-write.mjs).
+**Implemented for property edits on `feat/incremental-updates`.** The application chooses what to refresh and when to persist. The only new public entry point is [DB property editing](../../../autk-db/src/use-cases/patch-properties/use-case.ts). See the [property update tests](../../../autk-db/test/update-layer-by-property.test.ts).
 
 ```ts
 const { collection: preview, summary } = applyCollectionChanges(base, changes)
@@ -49,7 +49,7 @@ Use [Group D’s summary](GROUP-D-CHANGES.md#property-edit-api) to collect compl
 
 ## Measurements
 
-Run `node --expose-gc examples/analytical-workflows/benchmark-updates.mjs` after building. One local Node 26.13 run on 1,000 points used one warm-up and three measured writes per method. The median covers the DB call. Each keyed update sends complete changed rows. Each patch sends edits for the same keys. The benchmark alternates scores and checks all reloaded features against Core after each write.
+The following measurements used the update benchmark preserved in commit `cc8304f7`. One local Node 26.13 run on 1,000 points used one warm-up and three measured writes per method. The median covers the DB call. Each keyed update sends complete changed rows. Each patch sends edits for the same keys. The benchmark alternates scores and checks all reloaded features against Core after each write.
 
 | Rows changed by each method | Complete / patch ms | Complete / patch heap growth KiB | Complete / patch JSON bytes | Full / subset Compute input bytes |
 |---:|---:|---:|---:|---:|
@@ -57,4 +57,4 @@ Run `node --expose-gc examples/analytical-workflows/benchmark-updates.mjs` after
 | 10 | 8.88 / 2.90 | 413 / 190 | 1,571 / 571 | 8,000 / 80 |
 | 1,000 | 11.84 / 7.65 | 943 / 4,530 | 162,491 / 58,891 | 8,000 / 8,000 |
 
-Heap growth after a forced pre-run GC approximates JS allocation and excludes WASM memory. Dense patches consumed more JS heap. JSON sizes describe application inputs. The separate [Chrome WebGPU test](../../../examples/analytical-workflows/volume.browser.ts) counts actual input buffer data for two float32 columns and compares every output after reversing subset results. These numbers do not establish a GPU latency improvement or a general crossover threshold.
+Heap growth after a forced pre-run GC approximates JS allocation and excludes WASM memory. Dense patches consumed more JS heap. JSON sizes describe application inputs. The separate Chrome WebGPU test at `cc8304f7` counted actual input buffer data for two float32 columns and compared every output after reversing subset results. These numbers do not establish a GPU latency improvement or a general crossover threshold.

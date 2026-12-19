@@ -8,8 +8,8 @@ vi.mock('@urban-toolkit/autk-db', () => ({ AutkDb: class {
     spatialQuery = calls.spatialQuery;
 } }));
 
-import { UrbaneData } from '../../src/urbane/data';
-import { DATASETS, DEFAULT_SKY_WEIGHT, DEFAULT_WEIGHTS } from '../../src/urbane/config';
+import { UrbaneData } from '../../src/urbane/src/db';
+import { DATASETS, DEFAULT_SKY_WEIGHT, DEFAULT_WEIGHTS } from '../../src/urbane/src/config';
 
 it('starts built-in datasets and sky exposure with equal weights totaling one', () => {
     expect(DEFAULT_WEIGHTS).toHaveLength(DATASETS.length);

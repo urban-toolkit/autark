@@ -21,7 +21,7 @@ See the [classification definitions](AUTARK-TAKEAWAYS.md#how-to-read-the-classif
 | Consumer | Existing mechanism | Failure a developer must still prevent |
 | --- | --- | --- |
 | [TaxiVis](../../usecases/src/taxivis/analysis.ts) | `Latest`, two analyses and optional camera synchronization | A closed analysis updates the other pane or a restored camera creates a new history entry. |
-| [Urbane](../../usecases/src/urbane/app.ts) | Busy flags and an impact revision | A proposal edited mid-computation receives an old score. |
+| [Urbane](../../usecases/src/urbane/src/app-scenario.ts) | Separate `Latest` guards for spatial lookups and measurements | A proposal edit invalidates pending results while preserving the original site search. |
 | [Pulse](../../usecases/src/urban-pulse/heatmap.ts) | A pending bin per view and a shared DB queue | Too many intermediate heatmaps run, or a city switch changes the active schema during a query. |
 | [Chronicles](../../usecases/src/urban-chronicles/data.ts) | `Opening` and guarded reads | Rapid drill-downs create multiple DB instances or late lot shapes replace the current block. |
 | [Shadows](../../usecases/src/shadows/ui.ts) | `Latest` and application scenario state | An old computation writes to the new scenario's cache or resets the progress display. |

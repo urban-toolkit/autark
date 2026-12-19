@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest';
-import { initUi } from '../../src/urbane/ui';
-import { defaultBlocks } from '../../src/urbane/impact';
-import type { UrbaneApp } from '../../src/urbane/app';
+import { initUi } from '../../src/urbane/src/ui';
+import { defaultBlocks } from '../../src/urbane/src/compute-impact';
+import type { UrbaneApp } from '../../src/urbane/src/app';
 
 let stylesheet: HTMLLinkElement;
 afterEach(() => { stylesheet?.remove(); document.body.replaceChildren(); });

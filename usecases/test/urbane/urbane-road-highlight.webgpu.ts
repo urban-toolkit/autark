@@ -1,6 +1,6 @@
 import type { AutkMap } from '@urban-toolkit/autk-map';
 import type { FeatureCollection } from 'geojson';
-import { IMPACT_CONTEXT, IMPACT_ROADS, UrbaneMap } from '../../src/urbane/map';
+import { IMPACT_CONTEXT, IMPACT_ROADS, UrbaneMap } from '../../src/urbane/src/map';
 
 /** Checks visible pixels, not just selection state, through Urbane's production map wrapper. */
 export async function runWebGpuCases() {

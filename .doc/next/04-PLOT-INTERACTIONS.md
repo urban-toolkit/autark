@@ -11,7 +11,7 @@ See the [classification definitions](AUTARK-TAKEAWAYS.md#how-to-read-the-classif
 | Finding | Classification | Owner and action |
 | --- | --- | --- |
 | Plot emits data extents but replay requires screen coordinates | Missing library capability | Add data-space replay to `autk-plot`. Chronicles' scale reconstruction and SVG reads are workarounds. |
-| Urbane reads D3-bound data from axis labels | Missing library capability | Add a public axis activation event. Urbane continues to own the recoloring action. |
+| Urbane links axis colors and the map | Implemented | `PlotEvent.STYLE_CHANGE` and `MapEvent.STYLE_CHANGE` share the field, palette and domain policy through Core. |
 | Pulse restores a screen-relative rectangle and an exact cohort | Application responsibility · supported workflow | Keep the existing normalized replay API and saved-ID path. The app decides which representation to restore. |
 | Paged navigation and changing chart configuration require local work | Library usability gap · candidate | Try existing extension and update APIs first. Gather evidence from multiple consumers before adding a generic navigation or update API. |
 
@@ -23,7 +23,7 @@ See the [classification definitions](AUTARK-TAKEAWAYS.md#how-to-read-the-classif
 | [Pulse](../../usecases/src/urban-pulse/plot.ts) | Similarity and beats | Preserve an exact selection alongside a box | Rank components, binary beats and time-bin actions |
 | [Chronicles](../../usecases/src/urban-chronicles/matrix-plot.ts) | Matrix, [lineage](../../usecases/src/urban-chronicles/lineage-timeline.ts) and [footprints](../../usecases/src/urban-chronicles/parcel-history-plot.ts) | Stable provenance, keyboard focus and selection across redraws | Missing observations, parcel links and hierarchy |
 
-The clearest gaps also affect built-in charts. [Chronicles' bar chart](../../usecases/src/urban-chronicles/lot-filter-plots.ts#L297) measures SVG rectangles. Its scatterplot [rebuilds D3 symlog scales](../../usecases/src/urban-chronicles/lot-filter-plots.ts#L398). [Urbane](../../usecases/src/urbane/plot.ts#L62) reads a private D3 field on an SVG label. All three operations depend on implementation details the plot already knows.
+The clearest gaps also affect built-in charts. [Chronicles' bar chart](../../usecases/src/urban-chronicles/lot-filter-plots.ts#L297) measures SVG rectangles. Its scatterplot [rebuilds D3 symlog scales](../../usecases/src/urban-chronicles/lot-filter-plots.ts#L398). [Urbane](../../usecases/src/urbane/src/plot.ts#L122) now listens for color changes through the public event emitter.
 
 ## Three meanings of restoration
 
@@ -73,7 +73,7 @@ export function restoreArea(plot: ProposedPlot) {
 }
 ```
 
-Prefer integrating the axis callback with the existing `PlotEvent` emitter when adding the typed event. The sketch shows the event payload and unsubscribe obligation. Send the dimension key even when two axes have the same visible label. Support click, Enter and Space, retain focus through redraw, and emit once per action.
+The implemented [color change event](../../autk-plot/REFERENCE.md#linking-an-axis-color-to-another-view) uses the existing `PlotEvent` emitter. Plot sends the dimension key even when two axes share a visible label. Click, Enter and Space each emit once. `updateStyle` applies incoming changes silently. [Urbane’s WebGPU test](../../usecases/test/urbane/urbane-colors.webgpu.ts) covers both directions.
 
 ### Rules for brush replay
 
@@ -87,6 +87,6 @@ Prefer integrating the axis callback with the existing `PlotEvent` emitter when 
 1. **Extend scale registration.** The [registered plot host](../../autk-plot/src/plots/registered.ts#L1155) keeps pixel-to-data functions keyed by side and dimension. Store the forward projection alongside each inverse, rebuild both on redraw and keep scale objects private.
 2. **Add the public method.** Validate every axis before mutating state. Delegate the final pixel move to the [interactive base](../../autk-plot/src/plot-base-interactive.ts#L326). Route the public [wrapper](../../autk-plot/src/plot.ts) through the same implementation.
 3. **Verify in the browser.** Extend [brush extent tests](../../autk-plot/test/brush-extent.browser.ts) with round trips at two sizes, changed domains, reversed y, symlog crossing zero, missing categories and unsupported custom scales. Require identical selected IDs on unchanged data and no emitted replay events.
-4. **Remove one workaround per pilot.** Replace Chronicles' scale reconstruction first. Try its categorical bars next, preserving the existing noncontiguous fallback. Retain [Pulse's normalized replay tests](../../usecases/test/browser/urban-pulse-rank-brush.browser.ts). Add axis activation independently and remove Urbane's label query only after keyboard and resize checks pass.
+4. **Remove one workaround per pilot.** Replace Chronicles' scale reconstruction first. Try its categorical bars next, preserving the existing noncontiguous fallback. Retain [Pulse's normalized replay tests](../../usecases/test/browser/urban-pulse-rank-brush.browser.ts). Urbane's label query has been removed. [Browser coverage](../../usecases/test/browser/urbane-axis.browser.ts) includes keyboard input and resizing.
 
 **Defer broader chart APIs.** Exercise `checkPlot` and `checkTransform` on the registrations and `updateCollection` for data-only changes. Seek a second paged-view consumer before promoting matrix navigation. Count external SVG reads and reconstructed scales eliminated, alongside selection correctness.

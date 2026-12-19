@@ -8,9 +8,9 @@ The objective of this cycle is to improve **interoperability between independent
 
 The main architectural decision is that **Autark provides the infrastructure for communication, while applications control synchronization and analytical behavior.**
 
-## Runnable examples
+## Guides and regression tests
 
-[Try the small systems](../../examples/analytical-workflows/README.md) to compare a brush over sampled and complete data, run the same condition in JS and DuckDB, preview or save an edit, and discard a delayed result. The examples use local prototypes alongside existing package APIs. They include a [comparison of application complexity](../../examples/analytical-workflows/README.md#does-the-proposal-simplify-application-code).
+Follow the [data flow guide](analytical-workflows/DATA-FLOW-AND-SYNCHRONIZATION.md) for selection, persistence and delayed results. The [integration review](analytical-workflows/GROUP-G-INTEGRATION.md) compares the application code before and after migration. The [UI gallery](../../gallery/src/autk-ui) contains runnable interactions.
 
 ## Review status
 
@@ -119,7 +119,7 @@ const filter = parseFilter(expression, fields, { nulls: 'sql' });
 
 #### Core API
 
-Use `parseFilter` to validate an expression and `evaluateFilter` to test one record. Evaluate the same validated filter repeatedly. The [lot explorer](../../examples/analytical-workflows/ranges.mjs) uses an application-local adapter. `matchingIds` and `filterCollection` in later sketches are illustrative helpers outside the published API. Preserve the original IDs and input order.
+Use `parseFilter` to validate an expression and `evaluateFilter` to test one record. Evaluate the same validated filter repeatedly. `matchingIds` and `filterCollection` in later sketches are illustrative helpers outside the published API. Preserve the original IDs and input order.
 
 An omitted filter leaves the population unrestricted. An active `ids` leaf with no values matches nothing. Session IDs are meaningful only in the corresponding population. Persist stable keys or attribute conditions for replay. See the [filter contract](analytical-workflows/PREDICATE-CONTRACT.md) for missing values and validation.
 
@@ -138,7 +138,7 @@ A filter can be defined once and interpreted consistently by different modules.
 
 ### Group B — Database filtering and SQL compilation
 
-[Implementation and tests](analytical-workflows/GROUP-B-SQL.md) · [Runnable query example](../../examples/analytical-workflows/02-query.mjs)
+[Implementation and tests](analytical-workflows/GROUP-B-SQL.md) · [DB predicate tests](../../autk-db/test/predicate-sql.test.ts)
 
 #### Objective
 
@@ -236,9 +236,9 @@ Applications can perform database-side filtering and aggregation without manuall
 
 ### Group C — Selection protocol consistency
 
-[Implementation and tests](analytical-workflows/GROUP-C-SELECTIONS.md) · [Lot explorer adapter](../../examples/analytical-workflows/selection-intent.mjs)
+[Implementation and tests](analytical-workflows/GROUP-C-SELECTIONS.md)
 
-**Implemented on `feat/selection-protocol`.** The browser and Node examples share an application-local adapter. The public APIs remain unchanged. Map and Plot retain their ID methods, grouped Plot selections retain shares, and spatial requests use `NamedSelection`. A brush with no sample matches can still select a source record.
+**Implemented on `feat/selection-protocol`.** The application adapter translates brush bounds and selected IDs into query intent. The public APIs remain unchanged. Map and Plot retain their ID methods, grouped Plot selections retain shares, and spatial requests use `NamedSelection`. A brush with no sample matches can still select a source record.
 
 #### Objective
 
@@ -295,7 +295,7 @@ Applications can intentionally choose whether an interaction should highlight sp
 
 ### Group D — Collection modification protocols
 
-[Implementation and measurements](analytical-workflows/GROUP-D-CHANGES.md) · [Runnable preview and save](../../examples/analytical-workflows/03-write.mjs)
+[Implementation and measurements](analytical-workflows/GROUP-D-CHANGES.md) · [DB property update tests](../../autk-db/test/update-layer-by-property.test.ts)
 
 #### Objective
 
@@ -412,7 +412,7 @@ Performance improvements must be demonstrated through benchmarks.
 
 [Implementation and tests](analytical-workflows/GROUP-F-UI.md)
 
-**Completed on `feat/ui-coordination`.** The [standalone search panel](../../examples/analytical-workflows/search-panel.mjs) combines `Latest` and `linked`. Application code owns refresh, cancellation, busy state and disposal. No public API changes or new dependencies were needed.
+**Completed on `feat/ui-coordination`.** The [search panel test](../../autk-ui/test/search-panel.node.mjs) combines `Latest` and `linked`. Application code owns refresh, cancellation, busy state and disposal. No public API changes or new dependencies were needed.
 
 #### Objective
 
@@ -540,7 +540,7 @@ plot.setSelection(ids);
 const filtered = await db.getLayer('buildings', { filter });
 ```
 
-For a preview, stop before persistence and render the draft separately. If a redraw fails after commit, retry the view from saved data. See [failure and recovery scenarios](analytical-workflows/DATA-FLOW-AND-SYNCHRONIZATION.md#failure-and-recovery-scenarios) and the [runnable write example](../../examples/analytical-workflows/03-write.mjs).
+For a preview, stop before persistence and render the draft separately. If a redraw fails after commit, retry the view from saved data. See [failure and recovery scenarios](analytical-workflows/DATA-FLOW-AND-SYNCHRONIZATION.md#failure-and-recovery-scenarios) and the [property update tests](../../autk-db/test/update-layer-by-property.test.ts).
 
 ## Keep view scope separate from predicate semantics
 

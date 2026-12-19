@@ -1,12 +1,24 @@
 import type { Feature, FeatureCollection } from 'geojson';
-import { computeRoadSkyView } from '../../src/urbane/compute';
-import { computeSkyImpact, nearbyRoads } from '../../src/urbane/sky-impact';
-import { segmentRoadNetwork } from '../../src/urbane/roads';
+import { computeRoadSkyView, computeSkyImpact } from '../../src/urbane/src/compute-sky';
+import { AutkDb } from '@urban-toolkit/autk-db';
+import { initializeUseCaseDb } from '../../src/shared/duckdb';
+import { RoadSearch } from '../../src/urbane/src/db';
+import { segmentRoadNetwork } from '../../src/urbane/src/data';
 
 /** End-to-end road comparison using the same GPU path as Urbane startup. */
 export async function runWebGpuCases() {
     const adapter = await navigator.gpu?.requestAdapter();
     if (!adapter) throw new Error('WebGPU is required for the road sky-exposure regression.');
+    const db = new AutkDb();
+    await initializeUseCaseDb(db);
+    try {
+        return await compareRoads(db, adapter);
+    } finally {
+        await db.destroy();
+    }
+}
+
+async function compareRoads(db: AutkDb, adapter: GPUAdapter) {
     const ox = -8230000, oy = 4940000;
     const site: Feature = { type: 'Feature', properties: { building_id: 'site', height: 40 }, geometry: {
         type: 'Polygon', coordinates: [[[20, -40], [40, -40], [40, 40], [20, 40], [20, -40]].map(([x, y]) => [ox + x, oy + y])],
@@ -17,7 +29,8 @@ export async function runWebGpuCases() {
     })) };
     const baseline = await computeRoadSkyView(buildings, roads);
     const original = JSON.stringify(baseline);
-    const nearby = nearbyRoads(baseline, site);
+    const nearby = await new RoadSearch(db, baseline).nearbyRoads(site);
+    if (nearby.features.length !== 2) throw new Error('Expected one road on each side of the site.');
     const same = await computeSkyImpact(buildings, 'site', site, nearby);
     if (same.some(row => Math.abs(row.delta) > 1e-8)) throw new Error('An identical scene changed road exposure.');
     const tall: Feature = { ...site, properties: { ...site.properties, height: 100 } };
@@ -31,7 +44,7 @@ export async function runWebGpuCases() {
         geometry: { type: 'LineString', coordinates: [[ox - 800, oy - 60], [ox + 800, oy - 60]] },
     }] });
     const networkBaseline = await computeRoadSkyView(buildings, network);
-    const local = await computeSkyImpact(buildings, 'site', tall, nearbyRoads(networkBaseline, site));
+    const local = await computeSkyImpact(buildings, 'site', tall, await new RoadSearch(db, networkBaseline).nearbyRoads(site));
     if (network.features.length < 5 || new Set(local.map(row => row.delta)).size < 2) {
         throw new Error('A long road must produce separate segment-level exposure changes, not one way-wide color.');
     }
@@ -45,7 +58,7 @@ export async function runWebGpuCases() {
             geometry: { type: 'Polygon', coordinates: [ring.map(([x, y]) => [cx + x, cy + y])] } };
     })] };
     const wideBaseline = await computeRoadSkyView(dense, wideRoads);
-    const unchangedSubset = await computeSkyImpact(dense, 'site', site, nearbyRoads(wideBaseline, site));
+    const unchangedSubset = await computeSkyImpact(dense, 'site', site, await new RoadSearch(db, wideBaseline).nearbyRoads(site));
     if (unchangedSubset.some(row => Math.abs(row.delta) > 1e-8)) {
         throw new Error(`An identical scene changed when using a subset of the startup roads: ${JSON.stringify(unchangedSubset)}`);
     }

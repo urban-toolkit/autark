@@ -18,7 +18,7 @@ See the [classification definitions](AUTARK-TAKEAWAYS.md#how-to-read-the-classif
 
 ## Distance is part of the question
 
-[Urbane joins](../../usecases/src/urbane/data.ts#L98) use the [default radius of 300](../../usecases/src/urbane/config.ts). [Pulse](../../usecases/src/urban-pulse/heatmap.ts#L226) passes its manifest's `nearDistanceMeters` value of 650 to a heatmap. [NearConfig](../../autk-db/src/use-cases/spatial-join/interfaces.ts#L21) defines distances in workspace units. The default workspace is EPSG:3395. [Urbane's sky analysis](../../usecases/src/urbane/sky-impact.ts) independently projects road samples and footprint vertices into EPSG:32618 before measuring their separation.
+[Urbane joins](../../usecases/src/urbane/src/db.ts) use the [default radius of 300](../../usecases/src/urbane/src/config.ts). [Pulse](../../usecases/src/urban-pulse/heatmap.ts#L226) passes its manifest's `nearDistanceMeters` value of 650 to a heatmap. [NearConfig](../../autk-db/src/use-cases/spatial-join/interfaces.ts#L21) defines distances in workspace units. The default workspace is EPSG:3395. [Urbane's sky analysis](../../usecases/src/urbane/src/db.ts) independently projects road samples and footprint vertices into EPSG:32618 before measuring their separation.
 
 **Current API example.** Reproduce the local effect with the same core transforms used in the [study script](../../usecases/scripts/study-paper-apps.mjs).
 
@@ -66,7 +66,7 @@ This is a **proposed extension**. The current API does not implement the additio
 
 ## Heights should agree with the mesh
 
-[Core normalization](../../autk-core/src/building-feature.ts) preserves each part's geometry index. Its internal `getBuildingParts` resolves inherited attributes by tag group. A [private triangulator method](../../autk-core/src/triangulator-buildings.ts#L139) then applies the 3.4-meter floor conversion. [Urbane](../../usecases/src/urbane/impact.ts#L37), [Shadows](../../usecases/src/shadows/engine/heights.ts) and [shared massing](../../usecases/src/shared/building-massing.ts#L39) independently repeat portions of those rules.
+[Core](../../autk-core/src/building-feature.ts) now exports `resolveBuildingParts`. [Urbane](../../usecases/src/urbane/src/compute-impact.ts) and [shared massing](../../usecases/src/shared/building-massing.ts) use it to resolve wall elevations and ground contact.
 
 **Proposed core API.** Return one record for every normalized part, even when a wall cannot be built. Expose effective values and provenance before applying any fallback.
 
@@ -93,7 +93,7 @@ export function wallSpans(feature: Feature) {
 | --- | --- |
 | Building height 30, part levels 4 | Part override wins across the tag group. Top is 13.6 m. |
 | Height 18, minimum level 2 | Base is 6.8 m. Wall span is 11.2 m. |
-| Height 12, minimum level −1, no other minimum tag | Current triangulator falls back to base zero. Urbane's local conversion can yield −3.4 m. |
+| Height 12, minimum level −1, no other minimum tag | Core and Urbane use a base of zero. |
 | Explicit zero with base zero | Invalid wall. Distinguish from an absent height tag. |
 | No height tags | Mark missing and let the caller decide whether to skip or estimate. |
 

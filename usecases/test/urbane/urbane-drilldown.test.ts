@@ -3,14 +3,13 @@ import type { FeatureCollection } from 'geojson';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { loadDb } from '../../../autk-db/src/duckdb-node';
 import { applyCollectionChanges, crsToLonLat } from '@urban-toolkit/autk-core';
-import { applyCsvIndicators, csvFeatureIdentity, parseIndicatorCsv, prepareCsvPoints } from '../../src/urbane/csv-indicators';
+import { applyCsvIndicators, csvFeatureIdentity, parseIndicatorCsv, prepareCsvPoints, segmentRoadNetwork } from '../../src/urbane/src/data';
 
 const native = vi.hoisted(() => ({ db: undefined as AsyncDuckDB | undefined }));
 vi.mock('../../../autk-db/src/duckdb', () => ({ loadDb: async () => native.db }));
 vi.mock('@urban-toolkit/autk-db', () => import('../../../autk-db/src/index'));
-import { scoreEdits } from '../../src/urbane/compute';
-import { UrbaneData } from '../../src/urbane/data';
-import { segmentRoadNetwork } from '../../src/urbane/roads';
+import { scoreEdits } from '../../src/urbane/src/compute-score';
+import { UrbaneData } from '../../src/urbane/src/db';
 
 let data: UrbaneData;
 let workspace = 0;
@@ -73,6 +72,29 @@ it('persists segmented roads as the baseline network used by neighborhood sky-ex
     expect(chelsea.properties?.sjoin.avg['table_osm_roads.compute.skyViewFactor']).toBeCloseTo(0.8);
 });
 
+it('bounds the view by the target envelope across neighborhood boundaries and retains the site for validation', async () => {
+    const all = await data.getVectorLayer('table_osm_buildings');
+    const nearby = await data.nearbyBuildings(all, '104', '100');
+    expect(nearby.features.map(f => f.properties?.name).sort()).toEqual(['east','other','shared','west']);
+    expect(nearby.features.every(feature => all.features.includes(feature))).toBe(true);
+});
+
+it('keeps empty numeric cells missing when all nearby values are blank', async () => {
+    const [lon, lat] = crsToLonLat('EPSG:3395', 150, 150);
+    const {values,report} = await data.joinCsvIndicator('upload7', [[lat,lon,1,null]], 'avg', 1, 300);
+    expect(report.neighborhoods.matchedFeatures).toBe(1);
+    expect(values.neighborhoods.get('Chelsea')).toBeNull();
+    expect(values.active_buildings.get('100')).toBeNull();
+});
+
+it('keeps zero and excludes missing observations from an uploaded average', async () => {
+    const [lon, lat] = crsToLonLat('EPSG:3395',150,150);
+    const rows = [0, null, 10].map((value, i) => [lat,lon,i+1,value]);
+    const {values} = await data.joinCsvIndicator('upload8', rows, 'avg', 1, 300);
+    expect(values.neighborhoods.get('Chelsea')).toBe(5);
+    expect(values.active_buildings.get('100')).toBe(5);
+});
+
 it('spatially joins uploaded observations to both levels without changing source tables', async () => {
     const originalNeighborhoods = await data.getLayer('neighborhoods');
     const originalBuildings = await data.getLayer('table_osm_buildings');
@@ -81,7 +103,7 @@ it('spatially joins uploaded observations to both levels without changing source
         return `${lat},${lon},${value}`;
     }).join('\n');
     const prepared = prepareCsvPoints(parseIndicatorCsv(`latitude,longitude,value\n${csv}`), 'avg', 'value');
-    const joined = await data.joinCsvIndicator('upload1', prepared.collection, 'avg', 0, 300);
+    const joined = await data.joinCsvIndicator('upload1', prepared.rows, 'avg', 0, 300);
     const chelsea = originalNeighborhoods.features.find(feature => feature.properties?.ntaname === 'Chelsea')!;
     const west = originalBuildings.features.find(feature => feature.properties?.name === 'west')!;
     expect(joined.values.neighborhoods.get(csvFeatureIdentity(chelsea, 'neighborhoods'))).toBe(20);
@@ -93,11 +115,11 @@ it('spatially joins uploaded observations to both levels without changing source
     expect(await data.getLayer('neighborhoods')).toEqual(originalNeighborhoods);
     expect(await data.getLayer('table_osm_buildings')).toEqual(originalBuildings);
     expect(data.getLayersMetadata().some(layer => layer.name.startsWith('urbane_csv_'))).toBe(false);
-    const counts = await data.joinCsvIndicator('upload2', prepared.collection, 'count', 0, 300);
+    const counts = await data.joinCsvIndicator('upload2', prepared.rows, 'count', 0, 300);
     expect(counts.values.neighborhoods.get(csvFeatureIdentity(chelsea, 'neighborhoods'))).toBe(2);
     expect(counts.values.active_buildings.get(csvFeatureIdentity(west, 'active_buildings'))).toBe(2);
     expect(counts.values.active_buildings.get(csvFeatureIdentity(distant, 'active_buildings'))).toBe(0);
-    const sums = await data.joinCsvIndicator('upload3', prepared.collection, 'sum', 0, 300);
+    const sums = await data.joinCsvIndicator('upload3', prepared.rows, 'sum', 0, 300);
     expect(sums.values.active_buildings.get(csvFeatureIdentity(west, 'active_buildings'))).toBe(40);
     const subset = await data.loadActiveBuildings(['school'], ['Chelsea'], 300);
     const decorated = applyCsvIndicators(subset, [{ id: 'upload2', label: 'Observations', weight: 0, lowerIsBetter: false, values: counts.values }], 'active_buildings');
@@ -112,7 +134,7 @@ it('cleans temporary spatial tables when the building join fails without alterin
     const spatialQuery = data.db.spatialQuery.bind(data.db);
     const failure = vi.spyOn(data.db, 'spatialQuery').mockImplementationOnce(spatialQuery).mockRejectedValueOnce(new Error('Building join failed'));
     try {
-        await expect(data.joinCsvIndicator('upload9', prepared.collection, 'count', 0, 300)).rejects.toThrow('Building join failed');
+        await expect(data.joinCsvIndicator('upload9', prepared.rows, 'count', 0, 300)).rejects.toThrow('Building join failed');
     } finally { failure.mockRestore(); }
     expect(await data.getLayer('neighborhoods')).toEqual(originalNeighborhoods);
     expect(await data.getLayer('table_osm_buildings')).toEqual(originalBuildings);

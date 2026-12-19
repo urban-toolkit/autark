@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
-import { initUi } from '../../src/urbane/ui';
-import type { UrbaneApp } from '../../src/urbane/app';
+import { initUi } from '../../src/urbane/src/ui';
+import type { UrbaneApp } from '../../src/urbane/src/app';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -59,9 +59,11 @@ it('lets road sky exposure run without a landmark and shows segment changes and 
     expect(runs).toBe(1);
     expect(document.querySelector('#impactResults')!.textContent).toContain('Broadway · segment 1');
     expect(document.querySelector('#impactResults')!.textContent).toContain('-25.0 percentage points');
-    expect(document.querySelector('#impactMetrics .lost strong')!.textContent).toBe('2');
-    expect(document.querySelector('#impactMetrics .unchanged strong')!.textContent).toBe('5');
-    expect(document.querySelector('#impactMetrics .gained strong')!.textContent).toBe('24');
+    const metric = (label: string) => Array.from(document.querySelectorAll('#impactMetrics span'))
+        .find(node => node.textContent === label)?.parentElement?.querySelector('strong')?.textContent;
+    expect(metric('Loss')).toBe('2');
+    expect(metric('No change')).toBe('5');
+    expect(metric('Gain')).toBe('24');
     expect(document.querySelector<HTMLElement>('.legend .target')!.hidden).toBe(true);
     expect(document.querySelector('#impactMeasure')!.textContent).toContain('Sky-exposure');
     expect(document.querySelector<HTMLButtonElement>('[data-view="difference"]')!.disabled).toBe(false);
@@ -81,12 +83,12 @@ it('lets road sky exposure run without a landmark and shows segment changes and 
     const result = document.querySelector<HTMLButtonElement>('#impactResults button')!;
     expect(result.textContent).toContain('Building neighbor');
     expect(document.querySelector('#impactResults')!.textContent).not.toContain('Development site');
-    expect(document.querySelector('#impactMetrics .lost strong')!.textContent).toBe('0');
-    expect(document.querySelector('#impactMetrics .analyzed strong')!.textContent).toBe('1');
+    expect(metric('Loss')).toBe('0');
+    expect(metric('Analyzed')).toBe('1');
     result.click();
     expect(selected).toBe('neighbor');
     scenario.changes = scenario.changes.slice(0, 1);
     app.onChange();
     expect(document.querySelectorAll('#impactResults li')).toHaveLength(0);
-    expect(document.querySelector('#impactMetrics .analyzed strong')!.textContent).toBe('0');
+    expect(metric('Analyzed')).toBe('0');
 });

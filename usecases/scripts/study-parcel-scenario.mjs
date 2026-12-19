@@ -10,7 +10,7 @@ async function load(path) {
   const file = fileURLToPath(new URL('../src/' + path, import.meta.url));
   return (await runnerImport(file, { configFile: false })).module;
 }
-const { buildProposal } = await load('urbane/impact.ts');
+const { buildProposal } = await load('urbane/src/compute-impact.ts');
 const { applyScenarioEdits } = await load('shadows/engine/scenarios.ts');
 const { prepareShadowScene } = await load('shadows/engine/scene.ts');
 const { MANHATTAN_SHADOW_CRS } = await load('shadows/config.ts');

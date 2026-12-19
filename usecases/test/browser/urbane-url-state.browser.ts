@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
-import { initUi } from '../../src/urbane/ui';
-import type { UrbaneApp } from '../../src/urbane/app';
+import { initUi } from '../../src/urbane/src/ui';
+import type { UrbaneApp } from '../../src/urbane/src/app';
 
 const originalUrl = location.href;
 afterEach(() => {

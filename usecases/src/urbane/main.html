@@ -77,26 +77,20 @@
                 </section>
 
                 <div id="dataPanel" class="drawer-tabs-shell">
-                    <div class="drawer-tabs" role="tablist" aria-label="Inspector views">
-                        <button type="button" id="tableTab" role="tab" aria-selected="true" aria-controls="tablePanel" data-panel="tablePanel">Table</button>
-                        <button type="button" id="activeTab" role="tab" aria-selected="false" aria-controls="axisMenu" data-panel="axisMenu" tabindex="-1">Indicators</button>
-                        <button type="button" id="csvTab" role="tab" aria-selected="false" aria-controls="csvMenu" data-panel="csvMenu" tabindex="-1">Import CSV</button>
-                    </div>
-
                     <div class="drawer-tab-panels">
-                        <section id="tablePanel" class="dock-table" role="tabpanel" aria-labelledby="tableTab">
+                        <section id="tablePanel" class="dock-table">
                             <p id="tableHint" class="chart-note"></p>
                             <div id="plotBodyTable"></div>
                         </section>
 
-                        <div id="axisMenu" role="tabpanel" aria-labelledby="activeTab" hidden>
+                        <div id="axisMenu" hidden>
                             <section id="weightsPanel" aria-label="Active indicators and score weights">
                                 <div id="axisChoices"><div id="weightsSliders"></div></div>
                                 <p id="scoreStatus" class="chart-note" role="status"></p>
                             </section>
                         </div>
 
-                        <div id="csvMenu" role="tabpanel" aria-labelledby="csvTab" hidden>
+                        <div id="csvMenu" hidden>
                             <section id="csvPanel" aria-label="Import numeric indicators">
                                 <label>
                                     <span class="csv-file-caption">CSV file <span id="csvFileHint" class="chart-note">Requires latitude and longitude in WGS84.</span></span>
@@ -124,7 +118,7 @@
 
             <!-- Step 3: Impact Analysis Inspector -->
             <div id="impactContent" class="drawer-body impact-body" hidden>
-                <section id="designPanel" class="drawer-section" aria-labelledby="designTitle" hidden>
+                <section id="designPanel" class="drawer-section" aria-labelledby="designTitle">
                     <div class="section-head">
                         <h3 id="designTitle" class="section-heading">1. Edit Site</h3>
                         <button type="button" id="resetFootprint" class="compact-btn" hidden>Reset</button>
@@ -158,7 +152,7 @@
                     </div>
                 </section>
 
-                <section id="impactPanel" class="drawer-section" aria-labelledby="impactTitle" hidden>
+                <section id="impactPanel" class="drawer-section" aria-labelledby="impactTitle">
                     <h3 id="impactTitle" class="section-heading">2. Impact analysis</h3>
                     <div class="control-row">
                         <label for="impactAnalysis">Analysis</label>
@@ -178,11 +172,11 @@
                         <div class="impact-metrics" id="impactMetrics"></div>
                         <p id="impactLegend" class="legend" aria-label="Map legend">
                             <span class="site">Site</span>
-                            <span class="target">Target</span>
+                            <span id="impactTargetKey" class="target">Target</span>
                             <span class="loss">Loss</span>
                             <span class="gain">Gain</span>
-                            <span class="neutral">No change</span>
-                            <span class="unmeasured">Not analyzed</span>
+                            <span id="impactNeutralKey" class="neutral">Other buildings</span>
+                            <span id="impactUnmeasuredKey" class="unmeasured" hidden>Not analyzed</span>
                         </p>
                         <p id="impactMeasure" class="chart-note">Sampled visibility change, in percentage points.</p>
                     </div>

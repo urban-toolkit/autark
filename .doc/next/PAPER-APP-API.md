@@ -33,20 +33,22 @@ Constructors, free functions, object properties, callbacks and anonymous return 
 
 ## Urbane
 
+This table records the original audit. The links point to the reorganized files. See the [current file guide](../../usecases/src/urbane/README.md#reading-the-code) for the split between scoring, sky sampling and proposal analysis.
+
 | File · TS lines | Runtime imports by package | Method calls by declaring type |
 | --- | --- | --- |
-| [app.ts](../../usecases/src/urbane/app.ts) · 452 | **core** createCoordinateTransform | **AutkDb** getWorkspaceConfiguration |
-| [compute.ts](../../usecases/src/urbane/compute.ts) · 142 | **compute** ComputeGpgpu, ComputeRender<br>**core** computeOrigin | **ComputeGpgpu** run<br>**ComputeRender** run |
-| [config.ts](../../usecases/src/urbane/config.ts) · 9 | – | – |
-| [csv-indicators.ts](../../usecases/src/urbane/csv-indicators.ts) · 85 | – | – |
-| [data.ts](../../usecases/src/urbane/data.ts) · 183 | **db** AutkDb, isVectorFeatureCollection | **AutkDb** getLayer ×3, getLayersMetadata, loadCsv, loadGeojson ×2, loadOsm, rawQuery ×2, removeLayer ×2, spatialQuery ×6, updateTable |
-| [impact.ts](../../usecases/src/urbane/impact.ts) · 135 | **compute** ComputeRender<br>**core** computeBoundingBox, computeGeometryCentroid, normalizeBuildingFeature | **ComputeRender** run |
+| [app.ts](../../usecases/src/urbane/src/app.ts) · 452 | **core** createCoordinateTransform | **AutkDb** getWorkspaceConfiguration |
+| [compute-score.ts](../../usecases/src/urbane/src/compute-score.ts) · 142 | **compute** ComputeGpgpu, ComputeRender<br>**core** computeOrigin | **ComputeGpgpu** run<br>**ComputeRender** run |
+| [config.ts](../../usecases/src/urbane/src/config.ts) · 9 | – | – |
+| [CSV preparation](../../usecases/src/urbane/src/data.ts) · 85 | – | – |
+| [db.ts](../../usecases/src/urbane/src/db.ts) · 183 | **db** AutkDb, isVectorFeatureCollection | **AutkDb** getLayer ×3, getLayersMetadata, loadCsv, loadGeojson ×2, loadOsm, rawQuery ×2, removeLayer ×2, spatialQuery ×6, updateTable |
+| [compute-impact.ts](../../usecases/src/urbane/src/compute-impact.ts) · 135 | **compute** ComputeRender<br>**core** computeBoundingBox, computeGeometryCentroid, normalizeBuildingFeature | **ComputeRender** run |
 | [main.ts](../../usecases/src/urbane/main.ts) · 26 | – | – |
-| [map.ts](../../usecases/src/urbane/map.ts) · 246 | **core** ColorMapDomainStrategy, computeBoundingBox, valueAtPath<br>**map** AutkMap, MapEvent, RegionDrawer, RegionDrawerEvent, TILE_SOURCES | **EventEmitter** on ×3<br>**AutkMap** draw ×14, fitBounds ×3, getTileStats, init, loadCollection ×5, loadTiles, removeLayer ×6, setSelection ×8, updateColorMap ×4, updateRenderInfo ×22, updateThematic ×4<br>**RegionDrawer** setTool ×2 |
-| [plot.ts](../../usecases/src/urbane/plot.ts) · 85 | **plot** AutkPlot, PlotEvent | **EventEmitter** on ×2<br>**AutkPlot** destroy ×3, setSelection ×5 |
-| [roads.ts](../../usecases/src/urbane/roads.ts) · 84 | **core** createCoordinateTransform, DEFAULT_WORKSPACE_CRS | – |
-| [sky-impact.ts](../../usecases/src/urbane/sky-impact.ts) · 77 | **core** computeOrigin, createCoordinateTransform, DEFAULT_WORKSPACE_CRS, normalizeBuildingFeature | – |
-| [ui.ts](../../usecases/src/urbane/ui.ts) · 577 | **ui** bindUrl, choice, choices, custom, flag, omitDefault | **Choices** onChange, set ×10 |
+| [map.ts](../../usecases/src/urbane/src/map.ts) · 246 | **core** ColorMapDomainStrategy, computeBoundingBox, valueAtPath<br>**map** AutkMap, MapEvent, RegionDrawer, RegionDrawerEvent, TILE_SOURCES | **EventEmitter** on ×3<br>**AutkMap** draw ×14, fitBounds ×3, getTileStats, init, loadCollection ×5, loadTiles, removeLayer ×6, setSelection ×8, updateColorMap ×4, updateRenderInfo ×22, updateThematic ×4<br>**RegionDrawer** setTool ×2 |
+| [plot.ts](../../usecases/src/urbane/src/plot.ts) · 85 | **plot** AutkPlot, PlotEvent | **EventEmitter** on ×2<br>**AutkPlot** destroy ×3, setSelection ×5 |
+| [Road geometry](../../usecases/src/urbane/src/data.ts) · 84 | **core** createCoordinateTransform, DEFAULT_WORKSPACE_CRS | – |
+| [compute-sky.ts](../../usecases/src/urbane/src/compute-sky.ts) · 77 | **core** computeOrigin, createCoordinateTransform, DEFAULT_WORKSPACE_CRS, normalizeBuildingFeature | – |
+| [ui.ts](../../usecases/src/urbane/src/ui.ts) · 577 | **ui** bindUrl, choice, choices, custom, flag, omitDefault | **Choices** onChange, set ×10 |
 
 ## Urban Pulse
 

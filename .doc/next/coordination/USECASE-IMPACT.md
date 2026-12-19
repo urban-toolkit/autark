@@ -93,7 +93,7 @@ This reuse applies to one feature per pulse in each collection. If several beat 
 | Shadows · [map](../../../usecases/src/shadows/map.ts#L139) | Resolve picks and highlights. Preserve building source IDs across scenario edits. | Edit a scenario and verify a surviving building stays selected and a deleted one clears. |
 | TaxiVis · [mapview](../../../usecases/src/taxivis/mapview.ts#L69), [wire](../../../usecases/src/taxivis/wire.ts#L34) | Translate picks, tooltips and hidden rows. Neighborhood codes still join SQL results and separately loaded geometry. | Reorder neighborhoods and verify counts, tooltip and filter agree. |
 | Urban Chronicles · [map](../../../usecases/src/urban-chronicles/map.ts#L124), [matrix](../../../usecases/src/urban-chronicles/matrix.ts#L153), [lot filters](../../../usecases/src/urban-chronicles/lot-filter-plots.ts#L291) | Keep the observation year, parcel lineage and bin positions. Brush contiguity depends on position. | Sort the matrix, change year and restore a brush with nonconsecutive IDs. |
-| Urbane · [map](../../../usecases/src/urbane/map.ts#L109), [plot](../../../usecases/src/urbane/plot.ts#L45) | Convert at view boundaries while keeping existing positional app state. Building subsets and road segments still need their source relationships. | Test a reordered subset, the first site feature and clearing a highlight. |
+| Urbane · [map](../../../usecases/src/urbane/src/map.ts#L134), [plot](../../../usecases/src/urbane/src/plot.ts#L98) | Convert at view boundaries while keeping existing positional app state. Building subsets and road segments still need their source relationships. | Test a reordered subset, the first site feature and clearing a highlight. |
 
 ## Measurement and limits
 

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FeatureCollection } from 'geojson';
-import { initUi } from '../../src/urbane/ui';
-import type { UrbaneApp } from '../../src/urbane/app';
-import { applyCsvIndicators, prepareCsvPoints } from '../../src/urbane/csv-indicators';
-import type { CsvAggregation, CsvIndicator, CsvTable } from '../../src/urbane/csv-indicators';
+import { initUi } from '../../src/urbane/src/ui';
+import type { UrbaneApp } from '../../src/urbane/src/app';
+import { applyCsvIndicators, prepareCsvPoints } from '../../src/urbane/src/data';
+import type { CsvAggregation, CsvIndicator, CsvTable } from '../../src/urbane/src/data';
 
 const source: FeatureCollection = { type: 'FeatureCollection', features: [{
     type: 'Feature', geometry: { type: 'Point', coordinates: [0, 0] }, properties: { nta2020: 'MN01' },
@@ -39,7 +39,7 @@ describe('Urbane CSV controls', () => {
             },
             updateThematic(column: string) { this.thematicColumn = column; },
             async importCsv(table: CsvTable, aggregation: CsvAggregation, value: string, label: string) {
-                expect(prepareCsvPoints(table, aggregation, value).collection.features).toHaveLength(2);
+                expect(prepareCsvPoints(table, aggregation, value).rows).toHaveLength(2);
                 uploaded.push({ id: 'upload1', label, weight: 0, lowerIsBetter: false,
                     values: { neighborhoods: new Map([['MN01', 2]]), active_buildings: new Map([['b0', 1]]) } });
                 this.dimensions.push('csv.upload1');

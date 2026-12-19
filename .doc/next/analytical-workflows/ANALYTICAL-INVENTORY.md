@@ -35,9 +35,9 @@ Four apps issue SQL. Only TaxiVis and Chronicles build substantial Boolean filte
 
 ### Urbane
 
-- [Data preparation](../../../usecases/src/urbane/data.ts) associates buildings with neighborhoods, counts dataset points by neighborhood and averages road sky view. Active buildings pass an SQL `EXISTS` over `json_each` of spatial matches with a neighborhood name in the requested list. A building matching two requested neighborhoods still contributes one building row.
+- [Data preparation](../../../usecases/src/urbane/src/db.ts) associates buildings with neighborhoods, counts dataset points by neighborhood and averages road sky view. Active buildings pass an SQL `EXISTS` over `json_each` of spatial matches with a neighborhood name in the requested list. A building matching two requested neighborhoods still contributes one building row.
 - Centroid proximity joins count nearby points at a configured distance and average road sky view within 300 meters. Uploaded CSV indicators use temporary relations, counts, optional value aggregation and coverage checks. Keep missing coverage distinct from a measured zero.
-- [Scoring](../../../usecases/src/urbane/compute.ts) combines active indicators, weights and direction choices in ComputeGpgpu. ComputeRender measures sky visibility by class. [Visibility impact](../../../usecases/src/urbane/impact.ts) and [road impacts](../../../usecases/src/urbane/sky-impact.ts) select local geometry and compare baseline and proposal. [Table and parallel-coordinate selection](../../../usecases/src/urbane/plot.ts) links features by identity.
+- [Scoring](../../../usecases/src/urbane/src/compute-score.ts) combines active indicators, weights and direction choices in ComputeGpgpu. [ComputeRender](../../../usecases/src/urbane/src/compute-sky.ts) measures sky visibility by class. [Visibility impact](../../../usecases/src/urbane/src/compute-impact.ts) and [road impacts](../../../usecases/src/urbane/src/compute-sky.ts) select local geometry and compare baseline and proposal. [Table and parallel-coordinate selection](../../../usecases/src/urbane/src/plot.ts) links features by identity.
 - Scalar membership could eventually handle the inner name test. Replacing the outer existential test with a join can duplicate buildings and distort downstream aggregates.
 
 ### Urban Pulse

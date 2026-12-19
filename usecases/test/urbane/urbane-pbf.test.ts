@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import type { AsyncDuckDB } from '@duckdb/duckdb-wasm';
 import { expect, it, vi } from 'vitest';
 import { loadDb } from '../../../autk-db/src/duckdb-node';
-import { MANHATTAN_AREA, MANHATTAN_PBF } from '../../src/urbane/config';
+import { MANHATTAN_AREA, MANHATTAN_PBF } from '../../src/urbane/src/config';
 
 const native = vi.hoisted(() => ({ db: undefined as AsyncDuckDB | undefined }));
 vi.mock('../../../autk-db/src/duckdb', () => ({ loadDb: async () => native.db }));

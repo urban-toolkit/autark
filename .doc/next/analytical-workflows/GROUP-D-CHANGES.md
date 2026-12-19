@@ -6,7 +6,7 @@
 
 ## Audit
 
-[Core identity](../../../autk-core/src/feature-identity.ts) validates supplied session IDs and can assign missing ones. [Core property reads](../../../autk-core/src/utils-data.ts) support fallback for dotted keys. [Compute output](../../../autk-compute/src/compute-gpgpu.ts) preserves existing compute fields. [Shadows scenarios](../../../usecases/src/shadows/engine/scenarios.ts) add, remove and replace structures by source ID. [Urbane](../../../usecases/src/urbane/app.ts) writes a complete segmented road collection before a new spatial join. These operations have different meanings. The new helper covers property edits to a fixed population. Continue using full snapshots for structural changes.
+[Core identity](../../../autk-core/src/feature-identity.ts) validates supplied session IDs and can assign missing ones. [Core property reads](../../../autk-core/src/utils-data.ts) support fallback for dotted keys. [Compute output](../../../autk-compute/src/compute-gpgpu.ts) preserves existing compute fields. [Shadows scenarios](../../../usecases/src/shadows/engine/scenarios.ts) add, remove and replace structures by source ID. [Urbane](../../../usecases/src/urbane/src/app.ts) writes a complete segmented road collection before a new spatial join. These operations have different meanings. The new helper covers property edits to a fixed population. Continue using full snapshots for structural changes.
 
 ## Property edit API
 
@@ -38,7 +38,7 @@ The summary uses `affectedIds`, `changedProperties`, `geometryChanged`, and `mem
 
 ### Measurements
 
-The [benchmark](../../../examples/analytical-workflows/benchmark-changes.mjs) compares a validated score edit with a direct rebuild of every feature, properties object, and score container. Both retain geometry. The direct rebuild assumes valid inputs. The test checks equal results and uses one warm-up followed by five runs per case. These are local medians on Node 26.13.0, macOS arm64 with 20,000 synthetic points. Retained heap is approximate and excludes temporary allocations.
+The benchmark at `cc8304f7` compares a validated score edit with a direct rebuild of every feature, properties object, and score container. Both retain geometry. The direct rebuild assumes valid inputs. The test checks equal results and uses one warm-up followed by five runs per case. These are local medians on Node 26.13.0, macOS arm64 with 20,000 synthetic points. Retained heap is approximate and excludes temporary allocations.
 
 | Edits | Apply time | Rebuild time | Apply retained | Rebuild retained | Features copied by Core |
 | --- | --- | --- | --- | --- | --- |
@@ -61,4 +61,4 @@ Raster bands, tiles and relational rows require their own semantics. Keep their 
 
 ## Verification
 
-[Property edit tests](../../../autk-core/test/collection-changes.test.ts) cover frozen and shared inputs, sparse IDs including zero and the maximum safe integer, missing and null properties, nested and literal dotted paths, invalid payloads, conflicts, no-ops, and failed batches. The [score example](../../../examples/analytical-workflows/03-write.mjs) checks both preview and explicit save against DuckDB.
+[Property edit tests](../../../autk-core/test/collection-changes.test.ts) cover frozen and shared inputs, sparse IDs including zero and the maximum safe integer, missing and null properties, nested and literal dotted paths, invalid payloads, conflicts, no-ops, and failed batches. The [DB tests](../../../autk-db/test/update-layer-by-property.test.ts) cover explicit property updates.

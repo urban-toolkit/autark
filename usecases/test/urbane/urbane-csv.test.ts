@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FeatureCollection } from 'geojson';
-import { applyCsvIndicators, parseIndicatorCsv, prepareCsvPoints } from '../../src/urbane/csv-indicators';
-import type { CsvIndicator } from '../../src/urbane/csv-indicators';
+import { applyCsvIndicators, parseIndicatorCsv, prepareCsvPoints } from '../../src/urbane/src/data';
+import type { CsvIndicator } from '../../src/urbane/src/data';
 
 const indicator: CsvIndicator = { id: 'upload1', label: 'Income', weight: 0, lowerIsBetter: false,
     values: { neighborhoods: new Map([['001', 10], ['002', 30]]), active_buildings: new Map([['b0', 20], ['b1', 80]]) } };
@@ -12,15 +12,14 @@ const neighborhoods: FeatureCollection = { type: 'FeatureCollection', features: 
 describe('Urbane spatial CSV indicators', () => {
     it('automatically reads latitude/longitude and counts observations, including repeated record keys', () => {
         const table = parseIndicatorCsv('\uFEFFkey,Latitude,Longitude,Income\nx,40.7,-74,10\nx,40.8,-73.9,30\n');
-        const { collection } = prepareCsvPoints(table, 'count');
-        expect(collection.features.map(feature => feature.geometry.coordinates)).toEqual([[-74, 40.7], [-73.9, 40.8]]);
-        expect(collection.features.map(feature => feature.properties)).toEqual([{ key: 1, value: 1 }, { key: 2, value: 1 }]);
+        const { rows } = prepareCsvPoints(table, 'count');
+        expect(rows).toEqual([[40.7, -74, 1, 1], [40.8, -73.9, 2, 1]]);
     });
 
     it('keeps blank numeric observations missing for averages and sums', () => {
         const table = parseIndicatorCsv('latitude,longitude,value\n40.7,-74,0\n40.8,-74,');
-        const { collection, missingValues } = prepareCsvPoints(table, 'avg', 'value');
-        expect(collection.features.map(feature => feature.properties?.value)).toEqual([0, null]);
+        const { rows, missingValues } = prepareCsvPoints(table, 'avg', 'value');
+        expect(rows.map(row => row[3])).toEqual([0, null]);
         expect(missingValues).toBe(1);
     });
 

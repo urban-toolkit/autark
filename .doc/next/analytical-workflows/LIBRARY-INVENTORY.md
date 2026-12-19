@@ -103,7 +103,7 @@ The application parses condition IDs and parentheses, validates numeric attribut
 
 ### A spatial join can change the meaning of a filter
 
-[Urbane](../../../usecases/src/urbane/data.ts) first joins buildings to neighborhoods. Its SQL then examines the list of matches. This reduced query demonstrates why an ordinary join can inflate totals.
+[Urbane](../../../usecases/src/urbane/src/db.ts) first joins buildings to neighborhoods. Its SQL then examines the list of matches. This reduced query demonstrates why an ordinary join can inflate totals.
 
 ```sql
 WITH buildings(id, matches) AS (
@@ -181,7 +181,7 @@ To show only matches, pass the complement to `setSkipped`. Passing the matching 
 
 ## Compute — measure a scene or derive a score
 
-[ComputeRender](../../../autk-compute/src/api.ts) offers two reductions. These fragments correspond to [road sky exposure](../../../usecases/src/urbane/compute.ts) and [building visibility](../../../usecases/src/urbane/impact.ts).
+[ComputeRender](../../../autk-compute/src/api.ts) offers two reductions. These fragments correspond to [road sky exposure](../../../usecases/src/urbane/src/compute-sky.ts) and [building visibility](../../../usecases/src/urbane/src/compute-impact.ts).
 
 ```ts
 const sky = { type: 'classes', includeBackground: true, backgroundLayerType: 'sky' } as const

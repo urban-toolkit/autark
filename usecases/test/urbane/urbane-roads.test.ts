@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FeatureCollection, LineString } from 'geojson';
 import { createCoordinateTransform, DEFAULT_WORKSPACE_CRS } from '@urban-toolkit/autk-core';
-import { roadViewpoints, segmentRoadNetwork } from '../../src/urbane/roads';
+import { roadViewpoints, segmentRoadNetwork } from '../../src/urbane/src/data';
 
 const toMap = createCoordinateTransform('EPSG:32618', DEFAULT_WORKSPACE_CRS);
 const toMeters = createCoordinateTransform(DEFAULT_WORKSPACE_CRS, 'EPSG:32618');

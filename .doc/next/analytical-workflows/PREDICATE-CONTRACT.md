@@ -11,7 +11,7 @@
 | [Plot](../../../autk-plot/src/transforms/filter.ts) | AND over `==`, `!=`, `>`, `>=`, `<`, `<=`, `in`, `not-in` | Equality compares string forms. Membership checks for a non-null, defined value before comparing string forms. Ordering converts both operands with `Number` and requires finite results. |
 | [Chronicles](../../../usecases/src/urban-chronicles/lot-filter-model.ts) | Inclusive integer histogram ranges, finite scatter rectangles, string lists and nested logic | Each condition uses `coalesce(..., false)` before negation. A rectangle is one condition over both axes. |
 | [TaxiVis](../../../usecases/src/taxivis/sql.ts) | Numeric ranges, binned and rectangular brushes, derived values and time | SQL comparisons propagate unknown. Histograms and mean series explicitly exclude null measures. A fare-per-mile value can be absent even on a valid trip. |
-| [Urbane](../../../usecases/src/urbane/data.ts) | Any spatial match whose neighborhood name belongs to a list | A missing name cannot satisfy the inner membership test. One passing match suffices. |
+| [Urbane](../../../usecases/src/urbane/src/db.ts) | Any spatial match whose neighborhood name belongs to a list | A missing name cannot satisfy the inner membership test. One passing match suffices. |
 | [Pulse](../../../usecases/src/urban-pulse/heatmap.ts) | Integer equality in a validated temporal column | Null bins fail the SQL WHERE condition. Empty valid bins and invalid indices have different outcomes. |
 
 ### Cases that distinguish the semantics

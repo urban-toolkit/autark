@@ -17,7 +17,7 @@ See the [classification definitions](AUTARK-TAKEAWAYS.md#how-to-read-the-classif
 
 ## What already works
 
-[Urbane](../../usecases/src/urbane/compute.ts) delegates weighted scoring to `ComputeGpgpu` and sampled rendering to `ComputeRender`. The app selects the inputs and interpretation. The toolkit handles data binding and execution. [Shadows](../../usecases/src/shadows/engine/scene.ts) reuses core meshes but [runs depth](../../usecases/src/shadows/engine/area.ts) in both live area branches. Its [instant comparison](../../usecases/src/shadows/engine/instant.ts) uses `ComputeGpgpu`. The reference import in the initial bundle overstates live adoption.
+[Urbane](../../usecases/src/urbane/src/compute-score.ts) delegates weighted scoring to `ComputeGpgpu` and [sky sampling](../../usecases/src/urbane/src/compute-sky.ts) to `ComputeRender`. The app selects the inputs and interpretation. The toolkit handles data binding and execution. [Shadows](../../usecases/src/shadows/engine/scene.ts) reuses core meshes but [runs depth](../../usecases/src/shadows/engine/area.ts) in both live area branches. Its [instant comparison](../../usecases/src/shadows/engine/instant.ts) uses `ComputeGpgpu`. The reference import in the initial bundle overstates live adoption.
 
 **Current API example.** This reduced Urbane configuration assumes a unique `urbaneId` on every input building and prepared viewpoint features. The app supplies eight heights, and the renderer samples 36 directions at each.
 
@@ -76,7 +76,7 @@ Only interpret absence as zero for an object known to have been included in a su
 1. Pin the current hit metric, encoded object keys and sparse output with [render tests](../../autk-compute/test/render-webgpu-cases.ts). Add known visible, hidden and partially clipped fixtures.
 2. In coverage mode, increment the existing per-sample object slot for each passing pixel. Preserve binary flags on the default path. Retain positive-sample counting and accumulate pixel totals separately across batches. Check per-tile counter bounds and use a sufficiently wide host accumulator for totals.
 3. Verify that each sample's summed visible object pixels never exceeds its area. Compare single-batch and split-batch totals. Test duplicate identifiers, multiple layers and zero samples. Measure atomic contention and readback cost.
-4. Show both metrics on fixed [Urbane viewpoints](../../usecases/src/urbane/impact.ts#L104) in a pilot. Keep labels and baselines distinct. Switching the default metric requires separate scientific validation.
+4. Show both metrics on fixed [Urbane viewpoints](../../usecases/src/urbane/src/compute-impact.ts) in a pilot. Keep labels and baselines distinct. Switching the default metric requires separate scientific validation.
 
 ## Track B. Which depth resources can survive multiple directions?
 

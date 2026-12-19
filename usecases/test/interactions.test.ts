@@ -4,13 +4,13 @@ import type { FeatureCollection } from 'geojson';
 const mocks = vi.hoisted(() => ({
     niteroiMap: { init: vi.fn(), onSelection: vi.fn(), highlight: vi.fn(), updateThematic: vi.fn() },
     niteroiPlot: { onSelection: vi.fn(), setSelection: vi.fn(), updateTimeseries: vi.fn() },
-    urbaneData: { init: vi.fn(), loadBaseData: vi.fn(), getLayer: vi.fn(), getVectorLayer: vi.fn(), updateLayer: vi.fn(),
+    urbaneData: { nearbyBuildings: vi.fn(async buildings => buildings), nearbyRoads: vi.fn(), init: vi.fn(), loadBaseData: vi.fn(), getLayer: vi.fn(), getVectorLayer: vi.fn(), updateLayer: vi.fn(),
         joinNeighborhoodSkyExposure: vi.fn(), joinCsvIndicator: vi.fn(), getLayersMetadata: vi.fn(() => []), loadActiveBuildings: vi.fn(), removeLayer: vi.fn() },
     score: vi.fn(), impact: vi.fn(), skyImpact: vi.fn(),
-    urbaneMap: { init: vi.fn(), onSelection: vi.fn(), highlight: vi.fn(), updateThematic: vi.fn(), showBuildings: vi.fn(), showNeighborhoods: vi.fn(),
+    urbaneMap: { init: vi.fn(), onStyleChange: vi.fn(), onSelection: vi.fn(), highlight: vi.fn(), updateThematic: vi.fn(), showBuildings: vi.fn(), showNeighborhoods: vi.fn(),
         enableFootprintDrawing: vi.fn(), setFootprintTool: vi.fn(),
         beginImpact: vi.fn(), showImpact: vi.fn(), showSkyImpact: vi.fn(), highlightSkyImpact: vi.fn(), endImpact: vi.fn(), highlightImpact: vi.fn(), highlightImpactSite: vi.fn() },
-    urbanePlots: { show: vi.fn(), setSelection: vi.fn(), setColor: vi.fn() },
+    urbanePlots: { show: vi.fn(), updateScores: vi.fn(), setSelection: vi.fn(), setColor: vi.fn(), setColorMap: vi.fn() },
 }));
 
 vi.mock('../src/niteroi/data', () => ({ NiteroiData: class {
@@ -21,17 +21,17 @@ vi.mock('../src/niteroi/data', () => ({ NiteroiData: class {
 vi.mock('../src/niteroi/compute', () => ({ computeLstRegression: async (data: FeatureCollection) => data }));
 vi.mock('../src/niteroi/map', () => ({ NiteroiMap: class { constructor() { return mocks.niteroiMap; } } }));
 vi.mock('../src/niteroi/plot', () => ({ NiteroiPlots: class { constructor() { return mocks.niteroiPlot; } } }));
-vi.mock('../src/urbane/data', () => ({ UrbaneData: class { constructor() { return mocks.urbaneData; } } }));
-vi.mock('../src/urbane/compute', () => ({ computeRoadSkyView: async (_buildings: FeatureCollection, roads: FeatureCollection) => roads, computeScore: mocks.score, SCORE_FIELD: 'compute.score',
+vi.mock('../src/urbane/src/db', () => ({ UrbaneData: class { constructor() { return mocks.urbaneData; } } }));
+vi.mock('../src/urbane/src/compute-score', () => ({ computeScore: mocks.score, SCORE_FIELD: 'compute.score',
     SKY_EXPOSURE_FIELD: 'sjoin.avg.skyExposure', DEFAULT_INVERTED_FIELDS: new Set(['sjoin.count.arrest', 'sjoin.count.noise']) }));
-vi.mock('../src/urbane/map', () => ({ IMPACT_CONTEXT: 'impact_context', UrbaneMap: class { constructor() { return mocks.urbaneMap; } } }));
-vi.mock('../src/urbane/impact', async importOriginal => ({ ...await importOriginal<typeof import('../src/urbane/impact')>(), computeImpact: mocks.impact }));
-vi.mock('../src/urbane/sky-impact', async importOriginal => ({ ...await importOriginal<typeof import('../src/urbane/sky-impact')>(), computeSkyImpact: mocks.skyImpact }));
-vi.mock('../src/urbane/plot', () => ({ UrbanePlots: class { constructor() { return mocks.urbanePlots; } } }));
+vi.mock('../src/urbane/src/map', () => ({ IMPACT_CONTEXT: 'impact_context', UrbaneMap: class { constructor() { return mocks.urbaneMap; } } }));
+vi.mock('../src/urbane/src/compute-impact', async importOriginal => ({ ...await importOriginal<typeof import('../src/urbane/src/compute-impact')>(), computeImpact: mocks.impact }));
+vi.mock('../src/urbane/src/compute-sky', async importOriginal => ({ ...await importOriginal<typeof import('../src/urbane/src/compute-sky')>(), computeRoadSkyView: async (_buildings: FeatureCollection, roads: FeatureCollection) => roads, computeSkyImpact: mocks.skyImpact }));
+vi.mock('../src/urbane/src/plot', () => ({ UrbanePlots: class { constructor() { return mocks.urbanePlots; } } }));
 
 import { NiteroiApp } from '../src/niteroi/app';
-import { UrbaneApp } from '../src/urbane/app';
-import { parseIndicatorCsv } from '../src/urbane/csv-indicators';
+import { UrbaneApp } from '../src/urbane/src/app';
+import { parseIndicatorCsv } from '../src/urbane/src/data';
 
 const canvas = {} as HTMLCanvasElement;
 const host = {} as HTMLElement;
@@ -39,7 +39,8 @@ const onProgress = vi.fn();
 const roads = (): FeatureCollection => ({ type: 'FeatureCollection', features: [{
     type: 'Feature', geometry: { type: 'LineString', coordinates: [[0, 0], [20, 0]] }, properties: { name: 'road' },
 }] });
-const buildings = (): FeatureCollection => ({ type: 'FeatureCollection', features: [10, 20].map((height) => ({
+const buildings = (): FeatureCollection => ({ type: 'FeatureCollection', features: [10, 20].map((height, autkId) => ({
+    autkId,
     type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[0, 0], [10, 0], [10, 10], [0, 0]]] }, properties: { height },
 })) });
 
@@ -64,10 +65,13 @@ describe('Niterói linked selection', () => {
 describe('Urbane operation state', () => {
     async function init(city = buildings()) {
         const neighborhoods: FeatureCollection = { type: 'FeatureCollection', features: [{
-            type: 'Feature', geometry: { type: 'Point', coordinates: [0, 0] }, properties: { ntaname: 'Neighborhood' },
+            type: 'Feature', autkId: 0, geometry: { type: 'Point', coordinates: [0, 0] }, properties: { ntaname: 'Neighborhood' },
         }] };
         const loadLayer = async (name: string) => name === 'table_osm_buildings' ? city : name === 'table_osm_roads' ? roads() : neighborhoods;
         mocks.urbaneData.getLayer.mockImplementation(loadLayer);
+        mocks.urbaneData.nearbyRoads.mockResolvedValue({type:'FeatureCollection', features: [
+            {...roads().features[0], properties: {urbaneRoadId: '0'}},
+        ]});
         mocks.urbaneData.getVectorLayer.mockImplementation(loadLayer);
         mocks.score.mockImplementation(async (data: FeatureCollection) => data);
         const app = new UrbaneApp();
@@ -75,6 +79,53 @@ describe('Urbane operation state', () => {
         app.selectedNeighIds = [0];
         return app;
     }
+
+    it('links the active map layer, axes and controls without feeding style changes back to their source', async () => {
+        const app = await init();
+        app.onChange = vi.fn();
+        const fromMap = mocks.urbaneMap.onStyleChange.mock.calls[0][0];
+        const fromPlot = mocks.urbanePlots.show.mock.calls[0][6];
+        const map = mocks.urbaneMap.updateThematic.mockClear();
+        const plot = mocks.urbanePlots.setColor.mockClear();
+        const field = 'sjoin.avg.skyExposure';
+        fromMap('table_osm_roads', { colorAttribute: null });
+        fromMap('neighborhoods', { colorAttribute: 'unknown' });
+        expect(app.onChange).not.toHaveBeenCalled();
+        fromMap('neighborhoods', { colorAttribute: field });
+        expect(app.thematicColumn).toBe(field);
+        expect(plot).toHaveBeenCalledWith(field);
+        expect(map).not.toHaveBeenCalled();
+        fromMap('neighborhoods', { colorAttribute: null });
+        expect(app.thematicColumn).toBe('none');
+        const colorMap = { interpolator: 'interpolateReds', domainSpec: { type: 'minMax' } };
+        map.mockImplementationOnce(() => {
+            fromMap('neighborhoods', { colorMap });
+            fromMap('neighborhoods', { colorAttribute: field });
+        });
+        fromPlot(field);
+        expect(map).toHaveBeenCalledTimes(1);
+        expect(mocks.urbanePlots.setColorMap).toHaveBeenCalledWith(colorMap);
+        expect(plot).toHaveBeenCalledTimes(2);
+        app.updateThematic('compute.score');
+        expect(map).toHaveBeenCalledTimes(2);
+        expect(plot).toHaveBeenLastCalledWith('compute.score');
+        expect(app.onChange).toHaveBeenCalledTimes(4);
+    });
+
+    it('passes session IDs between views and resolves a reordered drill-down by building key', async () => {
+        const city = buildings();
+        city.features.forEach((f,i) => { f.id = 'city-' + i; });
+        const app = await init(city);
+        const subset = {...city, features: [...city.features].reverse().map((f,i) => ({...f, autkId: 900+i}))};
+        mocks.urbaneData.loadActiveBuildings.mockResolvedValueOnce(subset);
+        await app.drillDown('none');
+        mocks.urbaneMap.onSelection.mock.calls[0][0]('active_buildings', [900]);
+        expect(mocks.urbanePlots.setSelection).toHaveBeenLastCalledWith([900]);
+        mocks.urbanePlots.show.mock.calls.at(-1)![3]([901]);
+        expect(mocks.urbaneMap.highlight).toHaveBeenLastCalledWith('active_buildings', [901]);
+        app.openProposal();
+        expect(app.scenario?.siteId).toBe('city-0');
+    });
 
     it('computes road impact without a view target and invalidates results after design edits', async () => {
         const city = buildings();
@@ -84,7 +135,7 @@ describe('Urbane operation state', () => {
         await app.drillDown('none');
         app.selectedBuildingIds = [0];
         app.openProposal();
-        app.setImpactAnalysis('sky');
+        await app.setImpactAnalysis('sky');
         const changes = [{ id: '0', existing: 50, proposed: 25, delta: -25 }];
         mocks.skyImpact.mockResolvedValueOnce(changes);
         await app.runImpact();
@@ -100,12 +151,31 @@ describe('Urbane operation state', () => {
         app.highlightImpactResult('1');
         expect(mocks.urbaneMap.highlightImpact).toHaveBeenLastCalledWith(0);
         expect(mocks.urbaneMap.showSkyImpact).toHaveBeenLastCalledWith(undefined, changes, 'proposed', true);
-        app.setImpactAnalysis('sky');
+        await app.setImpactAnalysis('sky');
         expect(app.scenario?.view).toBe('difference');
         app.updateProposal([{ height: 9, width: 100, depth: 100 }]);
         expect(app.scenario).toMatchObject({ skyComputed: false, skyChanges: [], view: 'proposed' });
         app.setImpactView('difference');
         expect(app.scenario?.view).toBe('proposed');
+    });
+
+    it('defers the DB search and ignores a late response after leaving sky analysis', async () => {
+        const city = buildings();
+        city.features[0].id = 'site';
+        const app = await init(city);
+        mocks.urbaneData.loadActiveBuildings.mockResolvedValueOnce(city);
+        await app.drillDown('none');
+        app.selectedBuildingIds = [0];
+        app.openProposal();
+        expect(mocks.urbaneData.nearbyRoads).not.toHaveBeenCalled();
+        let resolve!: (value: FeatureCollection) => void;
+        mocks.urbaneData.nearbyRoads.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+        const pending = app.setImpactAnalysis('sky');
+        await app.setImpactAnalysis('view');
+        resolve(roads());
+        await pending;
+        expect(app.scenario?.roads.features).toHaveLength(0);
+        expect(app.scenario?.analysis).toBe('view');
     });
 
     it('discards stale road runs after edits, mode switches, or closing, and permits retry after failure', async () => {
@@ -117,7 +187,7 @@ describe('Urbane operation state', () => {
         app.selectedBuildingIds = [0];
         for (const change of ['edit', 'switch', 'close']) {
             if (!app.scenario) app.openProposal();
-            app.setImpactAnalysis('sky');
+            await app.setImpactAnalysis('sky');
             let finish!: (rows: []) => void;
             mocks.skyImpact.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
             const pending = app.runImpact();
@@ -130,7 +200,7 @@ describe('Urbane operation state', () => {
             expect(app.scenario?.running ?? false).toBe(false);
         }
         app.openProposal();
-        app.setImpactAnalysis('sky');
+        await app.setImpactAnalysis('sky');
         mocks.skyImpact.mockRejectedValueOnce(new Error('GPU failed'));
         await expect(app.runImpact()).rejects.toThrow('GPU failed');
         expect(app.scenario).toMatchObject({ skyComputed: false, running: false });
@@ -279,6 +349,8 @@ describe('Urbane operation state', () => {
         let finish!: (rows: []) => void;
         mocks.impact.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
         const pending = app.runImpact();
+        await vi.waitFor(() => expect(mocks.impact).toHaveBeenCalledTimes(1));
+        expect(mocks.urbaneData.nearbyBuildings).toHaveBeenCalledWith(city, '0', '1');
         expect(mocks.impact).toHaveBeenCalledWith(city, '0', '1', expect.anything());
         app.setImpactTarget('2');
         finish([]);
@@ -326,6 +398,7 @@ describe('Urbane operation state', () => {
         await expect(app.updateWeights([0, 0, 0, 0, 0, 0, 1, 0], 'none')).rejects.toThrow('GPU failed');
         expect(app.weights).toEqual(original);
         await app.updateWeights([...original, 0], 'none');
-        expect(mocks.urbanePlots.show).toHaveBeenCalledTimes(2);
+        expect(mocks.urbanePlots.show).toHaveBeenCalledTimes(1);
+        expect(mocks.urbanePlots.updateScores).toHaveBeenCalledTimes(1);
     });
 });

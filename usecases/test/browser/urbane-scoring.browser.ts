@@ -1,7 +1,7 @@
 import type { FeatureCollection } from 'geojson';
 import { expect, it } from 'vitest';
 import { applyCollectionChanges } from '@urban-toolkit/autk-core';
-import { computeScore, scoreEdits } from '../../src/urbane/compute';
+import { computeScore, scoreEdits } from '../../src/urbane/src/compute-score';
 
 it('reweights the same buildings without losing their geometry or other measurements', async () => {
     const source: FeatureCollection = {

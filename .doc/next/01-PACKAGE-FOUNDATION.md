@@ -24,7 +24,7 @@ The five apps all use core, DB, map, plot and UI. A developer can take geometry 
 | --- | --- | --- |
 | Core data and selection types work across packages | [TaxiVis](../../usecases/src/taxivis/selection.ts) edits the same selection that [DB](../../autk-db/src/selection-sql.ts) reads. | Compile a consumer against built declarations and verify selected IDs. |
 | Database startup and data reads have separate lifetimes | [Chronicles](../../usecases/src/urban-chronicles/main.ts) initializes DB while loading its overview. | Verify the worker starts on the overview and that parcel partitions load only when needed. |
-| Specialized compute stays optional | [Urbane](../../usecases/src/urbane/compute.ts) needs GPU compute. Pulse draws a WebGPU map without importing compute. | Detect new transitive dependencies in initial bundles. |
+| Specialized compute stays optional | [Urbane](../../usecases/src/urbane/src/compute-score.ts) needs GPU compute. Pulse draws a WebGPU map without importing compute. | Detect new transitive dependencies in initial bundles. |
 | State is usable outside a DOM | [UI](../../autk-ui/src/index.ts) exposes codecs and linked state separately from [DOM controls](../../autk-ui/src/dom.ts). | Keep state imports usable in a headless test. |
 
 The [controlled build comparison](PAPER-APPS.md#production-javascript-and-two-controlled-build-comparisons) measured a 142,865-byte increase in initial gzipped JS when Chronicles imported DB eagerly. Deferring Shadows' reference implementation saved only 10,667 bytes. These are whole-page differences. Neither experiment estimates the download cost of WASM or data.
