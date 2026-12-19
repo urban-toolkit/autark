@@ -16,11 +16,20 @@
 - `@urban-toolkit/autk-ui`: View state, shareable URLs, linked views, async guards, and opt-in DOM controls.
 - `@urban-toolkit/autk`: Aggregated convenience package that re-exports the published modules.
 
+## Module interoperability
+- Keep Core independent of all other Autark packages. DB, Map, Plot, Compute and UI may depend on Core only among Autark packages. The umbrella package re-exports modules. Applications compose them.
+- Define shared data formats, identity, selection and change protocols in Core. Use compatible FeatureCollections and top-level session `autkId` values for feature interactions. Resolve durable domain keys explicitly when loading or restoring data.
+- Keep execution inside the responsible module. UI provides optional, generic state and interaction helpers. Preserve independent use of every module without a required database, UI, global registry or automatic cross-module subscriptions.
+- Applications own authoritative data, propagation, synchronization, persistence, ordering, invalidation and analytical scope. Expose explicit operations and results so applications can apply those policies.
+- See [Module interoperability](.doc/next/analytical-workflows/MODULE-INTEROPERABILITY.md) for protocol boundaries and [data flow](.doc/next/analytical-workflows/DATA-FLOW-AND-SYNCHRONIZATION.md) for examples. Proposed APIs require implementation and verification before use.
+
 ## Key Package Conventions
 - Import shared core APIs from `@urban-toolkit/autk-core`, not from local symlinks or copied sources.
 - Treat `@urban-toolkit/autk-core` as a first-class workspace dependency during development and as a published dependency for npm consumers.
 - When changing shared core APIs, check the dependent packages (`autk-map`, `autk-db`, `autk-compute`, `autk-plot`) for type, build, and packaging impact.
-- Prefer built-in `autk-map` controls for map interactions when they support the required behavior. Use `autk-ui` for workspace composition and application-specific controls. Document any custom map control and the interaction it supports.
+- Prefer built-in `autk-map` controls for map interactions when they support the required behavior.
+- Use `autk-ui` for workspace composition and application-specific controls.
+- Document any custom map control and the interaction it supports.
 
 ## Development Commands
 

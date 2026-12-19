@@ -6,6 +6,7 @@ Detailed API contracts, behavior notes, and edge cases for `@urban-toolkit/autk-
 
 `@urban-toolkit/autk-core` groups its exports around a few responsibilities:
 
+- **Property edits** — [`applyCollectionChanges`, `PropertyEdit`, `ChangeSummary`](./README.md#editing-identified-features)
 - **Color mapping**: `ColorMap`, `ColorMapDomainStrategy`, `ColorMapInterpolator`, `ColorMapConfig`, `ResolvedDomain`
 - **Transfer functions**: `DEFAULT_TRANSFER_FUNCTION`, `buildTransferContext`, `computeAlphaByte`
 - **Camera utilities**: `Camera`, `CameraMotion`, `CameraData`, `CameraProjection`, `CameraState`, `ViewProjectionParams`

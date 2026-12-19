@@ -36,6 +36,7 @@ import { PipelineTrianglePicking } from './pipeline-triangle-picking';
  * highlight/skip state, and issuing draw passes.
  */
 export abstract class VectorLayer extends Layer {
+    private _thematicIsDirty = false;
     /** Vertex dimension used by the position buffer. */
     protected _dimension: number;
 
@@ -69,7 +70,10 @@ export abstract class VectorLayer extends Layer {
     protected _skippedVertices!: Float32Array;
 
     /** Primary triangle-rendering pipeline. */
-    protected _pipeline!: Pipeline & { updateFeatureState(layer: VectorLayer, highlight: boolean, skip: boolean): void };
+    protected _pipeline!: Pipeline & {
+        updateFeatureState(layer: VectorLayer, highlight: boolean, skip: boolean): void;
+        updateThematicBuffers(layer: VectorLayer): void;
+    };
 
     /** Off-screen triangle-picking pipeline. */
     protected _pipelinePicking!: Pipeline & { updateFeatureState(layer: VectorLayer): void };
@@ -310,6 +314,8 @@ export abstract class VectorLayer extends Layer {
 
         this._thematic = thematic;
         this._thematicValidity = thematicValidity;
+        // Pipeline creation already uploads the initial values.
+        this._thematicIsDirty = !!this._pipeline;
         return true;
     }
 
@@ -375,10 +381,17 @@ export abstract class VectorLayer extends Layer {
 
     /** Synchronizes geometry for both passes, regardless of which pass runs first. */
     protected syncGeometry(): void {
-        if (!this._dataIsDirty) return;
+        if (!this._dataIsDirty) {
+            if (this._thematicIsDirty) {
+                this._pipeline.updateThematicBuffers(this);
+                this._thematicIsDirty = false;
+            }
+            return;
+        }
         this._pipeline.updateVertexBuffers(this);
         this._pipelinePicking.updateVertexBuffers(this);
         this._dataIsDirty = false;
+        this._thematicIsDirty = false;
         this._highlightIsDirty = false;
         this._visibleSkipIsDirty = false;
         this._pickingSkipIsDirty = false;

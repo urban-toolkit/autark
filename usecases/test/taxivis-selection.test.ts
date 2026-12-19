@@ -293,8 +293,10 @@ test('attribute ranges join the query filter', () => {
   q.sel.addPlace(hood(3));
   assert.equal(sql.querySql(q), '("pu_nbhd" IN (3))');
   q.ranges = { fare: [10, 50], fare_per_mile: [2, 1e9] };
-  assert.equal(sql.querySql(q),
-    '("pu_nbhd" IN (3)) AND (fare >= 10 AND fare <= 50 AND CASE WHEN distance >= 0.1 THEN fare / distance END >= 2 AND CASE WHEN distance >= 0.1 THEN fare / distance END <= 1000000000)');
+  const where = sql.querySql(q);
+  assert.ok(where.startsWith('("pu_nbhd" IN (3)) AND ('));
+  assert.ok(where.includes('"fare"') && where.includes('BETWEEN 10 AND 50'));
+  assert.ok(where.includes('CASE WHEN distance >= 0.1 THEN fare / distance END BETWEEN 2 AND 1000000000'));
   q.ranges = { nonsense: [1, 2] };      // an attribute the page does not know is ignored, never written into SQL
   assert.equal(sql.querySql(q), '("pu_nbhd" IN (3))');
 });

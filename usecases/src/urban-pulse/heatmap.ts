@@ -94,7 +94,9 @@ export class UrbanPulseHeatmapEngine {
     }
 
     private workspaceName(datasetId: string): string {
-        return `up_${datasetId.replace(/[^a-zA-Z0-9_]/g, '_')}`;
+        // DuckDB identifiers are case insensitive. Encode other IDs in a separate namespace.
+        if (/^[a-z0-9_]+$/.test(datasetId)) return `up_${datasetId}`;
+        return `upx_${Array.from(datasetId, c => c.codePointAt(0)!.toString(16)).join('_')}`;
     }
 
     private enqueue<T>(task: () => Promise<T>): Promise<T> {
@@ -188,6 +190,7 @@ export class UrbanPulseHeatmapEngine {
         bin: number,
     ): Promise<HeatmapBuildResult> {
         const maxBins = RESOLUTION_BIN_COUNT[resolution];
+        if (!Number.isSafeInteger(maxBins)) throw new Error(`Invalid resolution "${resolution}".`);
         if (!Number.isSafeInteger(bin) || bin < 0 || bin >= maxBins) {
             throw new Error(`Invalid ${resolution} bin ${bin} (expected 0..${maxBins - 1}).`);
         }
@@ -271,9 +274,8 @@ export interface LatestRequestCallbacks<T> {
  * only the newest requested bin is ever applied. Older results are discarded.
  */
 export class LatestBinRequester<T> {
-    private inFlight = false;
+    private running?: Promise<void>;
     private pending: HeatmapBinKey | undefined;
-    private latestSeq = 0;
     private disposed = false;
 
     public constructor(
@@ -281,48 +283,48 @@ export class LatestBinRequester<T> {
         private readonly callbacks: LatestRequestCallbacks<T>,
     ) {}
 
-    public request(key: HeatmapBinKey): void {
-        if (this.disposed) return;
-        this.latestSeq += 1;
-        this.pending = key;
-        if (!this.inFlight) {
-            void this.drain();
-        }
+    /** Startup waits for the same queue that handles subsequent bin changes. */
+    public request(key: HeatmapBinKey): Promise<void> {
+        if (this.disposed) return Promise.resolve();
+        this.pending = { ...key };
+        if (this.running) return this.running;
+
+        // Publish the promise before busy listeners can request another bin.
+        let begin!: () => void;
+        const running = new Promise<void>(resolve => {
+            begin = () => resolve(this.drain());
+        });
+        this.running = running;
+        begin();
+        return running;
     }
 
     public dispose(): void {
         this.disposed = true;
         this.pending = undefined;
-        this.latestSeq += 1;
     }
 
     private async drain(): Promise<void> {
-        this.inFlight = true;
-        this.callbacks.onBusyChange?.(true);
-
         try {
+            this.callbacks.onBusyChange?.(true);
             while (!this.disposed && this.pending) {
                 const key = this.pending;
-                const seq = this.latestSeq;
                 this.pending = undefined;
 
+                // Only this loop consumes pending, so any queued key supersedes this read.
                 try {
                     const result = await this.execute(key);
-                    if (!this.disposed && seq === this.latestSeq) {
-                        this.callbacks.onApplied(result);
-                    }
+                    if (!this.disposed && !this.pending) this.callbacks.onApplied(result);
                 } catch (error) {
-                    if (!this.disposed && seq === this.latestSeq) {
+                    if (!this.disposed && !this.pending) {
                         const normalized = error instanceof Error ? error : new Error(String(error));
                         this.callbacks.onError(normalized, key);
                     }
                 }
             }
         } finally {
-            this.inFlight = false;
-            if (!this.disposed) {
-                this.callbacks.onBusyChange?.(false);
-            }
+            this.running = undefined;
+            if (!this.disposed) this.callbacks.onBusyChange?.(false);
         }
     }
 }

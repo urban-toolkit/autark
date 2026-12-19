@@ -135,6 +135,7 @@ export class UrbanPulseApp {
         onProgress?.('Loading datasets…');
         const dataUrl = resolveAssetUrl(baseUrl, DATASET_DIRECTORY);
         this.manifest = await fetchManifest(baseUrl, MANIFEST_RELATIVE_PATH);
+        if (this.disposed) return;
         const primaryDatasets = this.manifest.datasets.slice(0, 2);
 
         this.heatmapEngine = heatmapEngine ?? new UrbanPulseHeatmapEngine(this.manifest.heatmap);
@@ -143,6 +144,7 @@ export class UrbanPulseApp {
         const pulseSets = await Promise.all(
             primaryDatasets.map((dataset) => fetchPulseDataset(dataUrl, dataset)),
         );
+        if (this.disposed) return;
 
         const initialKey: HeatmapBinKey = { resolution: this.resolution, bin: this.bin };
 
@@ -155,6 +157,11 @@ export class UrbanPulseApp {
             const pulses = pulseSets[i];
             const map = createMap(canvases[i], i);
             await map.init(dataset, pulsesToFeatureCollection(pulses), this.manifest.heatmap);
+
+            if (this.disposed) {
+                map.destroy();
+                return;
+            }
 
             const overlay: ViewOverlaySnapshot = {
                 datasetId: dataset.id,
@@ -225,10 +232,13 @@ export class UrbanPulseApp {
         for (const view of this.views) {
             try {
                 const csvText = await fetchEventsCsvText(dataUrl, view.dataset);
+                if (this.disposed) return;
                 const state = await this.heatmapEngine.loadDatasetEvents(view.dataset, csvText);
+                if (this.disposed) return;
                 view.overlay.available = state.available;
                 view.overlay.disabledReason = state.disabledReason;
             } catch (error) {
+                if (this.disposed) return;
                 const reason = error instanceof Error ? error.message : String(error);
                 const state = this.heatmapEngine.markDatasetUnavailable(view.dataset.id, reason);
                 view.overlay.available = state.available;
@@ -237,27 +247,8 @@ export class UrbanPulseApp {
         }
 
         onProgress?.('Building heatmaps…');
-        await Promise.all(
-            this.views.map(async (view) => {
-                if (!view.overlay.available) return;
-                try {
-                    const result = await this.heatmapEngine.buildBinHeatmap(
-                        view.dataset.id,
-                        this.resolution,
-                        this.bin,
-                    );
-                    view.map.applyHeatmap(result.raster);
-                    view.overlay.displayedBin = { resolution: result.resolution, bin: result.bin };
-                    view.overlay.eventCount = result.eventCount;
-                    view.overlay.durationMs = result.durationMs;
-                    view.overlay.stale = false;
-                } catch (error) {
-                    view.overlay.errorMessage = error instanceof Error ? error.message : String(error);
-                }
-            }),
-        );
-
-        this.emit();
+        await this.requestHeatmapsForCurrentBin();
+        if (!this.disposed) this.emit();
     }
 
     public subscribe(listener: UrbanPulseListener): () => void {
@@ -314,7 +305,7 @@ export class UrbanPulseApp {
         if (this.disposed || resolution === this.resolution) return;
         this.resolution = resolution;
         this.bin = DEFAULT_BIN_BY_RESOLUTION[resolution];
-        this.requestHeatmapsForCurrentBin();
+        void this.requestHeatmapsForCurrentBin();
         this.emit();
     }
 
@@ -324,7 +315,7 @@ export class UrbanPulseApp {
         const clamped = ((Math.trunc(bin) % maxBins) + maxBins) % maxBins;
         if (clamped === this.bin) return;
         this.bin = clamped;
-        this.requestHeatmapsForCurrentBin();
+        void this.requestHeatmapsForCurrentBin();
         this.emit();
     }
 
@@ -409,7 +400,7 @@ export class UrbanPulseApp {
         this.resolution = resolution;
         this.bin = clamped;
         if (changed) {
-            this.requestHeatmapsForCurrentBin();
+            void this.requestHeatmapsForCurrentBin();
         }
         this.emit();
     }
@@ -509,13 +500,12 @@ export class UrbanPulseApp {
         return Array.from(set);
     }
 
-    private requestHeatmapsForCurrentBin(): void {
+    private async requestHeatmapsForCurrentBin(): Promise<void> {
         const key: HeatmapBinKey = { resolution: this.resolution, bin: this.bin };
-        for (const view of this.views) {
+        await Promise.all(this.views.map(view => {
             view.overlay.requestedBin = key;
-            if (!view.overlay.available) continue;
-            view.requester.request(key);
-        }
+            if (view.overlay.available) return view.requester.request(key);
+        }));
     }
 
     private handleMapSelection(datasetId: string, ids: AutkId[]): void {

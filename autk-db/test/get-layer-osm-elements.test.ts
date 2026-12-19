@@ -1,3 +1,4 @@
+import { parseFilter } from '@urban-toolkit/autk-core';
 import type { AsyncDuckDB } from '@duckdb/duckdb-wasm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { LoadOsmFromOverpassApiUseCase } from '../src/use-cases/load-osm-overpass/use-case';
@@ -62,9 +63,23 @@ describe('OSM element export (#108)', () => {
     expect(normal.features).toHaveLength(4);
     const first = elements.features.find(feature => feature.id === 'way/201')!;
     const second = elements.features.find(feature => feature.id === 'way/202')!;
+    const parent = normal.features.find(feature => feature.properties?.building_id === 201)!;
+    const byId = (values: number[]) => parseFilter({ op: 'ids', values }, {}, { nulls: 'sql' });
+    const filter = byId([Reflect.get(parent, 'autkId')]);
+    for (const osmElements of [false, true]) {
+      const read = (ids: number[]) => db.getLayer('table_osm_buildings', { filter: byId(ids), osmElements });
+      expect((await read([])).features).toEqual([]);
+      expect((await read([Reflect.get(first, 'autkId')])).features).toEqual([]);
+      const result = await db.getLayer('table_osm_buildings', { filter, osmElements });
+      expect(result.features).toEqual(osmElements ? [first, second] : [parent]);
+    }
+    // The relation name is absent from the source way tags, including way 502.
+    const named = parseFilter({ op: '==', field: 'name', value: 'Parent' }, { name: 'string' }, { nulls: 'sql' });
+    const members = await db.getLayer('table_osm_buildings', { filter: named, osmElements: true });
+    expect(members.features.map(feature => feature.id)).toEqual(['way/501', 'way/502']);
     expect(first.properties).toMatchObject({ osm_type: 'way', osm_id: 201, building_id: 201, height: '10', name: 'NaN', id: 'own-tag', geometryIndex: 'own-tag' });
     expect(second.properties).toMatchObject({ building_id: 201, height: '15' });
-    expect(elements.features.find(feature => feature.id === 'relation/301')?.geometry.type).toBe('MultiPolygon');
+    expect(elements.features.find(feature => feature.id === 'relation/301')?.geometry?.type).toBe('MultiPolygon');
     const member = elements.features.find(feature => feature.id === 'way/502')!;
     expect(member.properties).not.toHaveProperty('height');
     expect(member.properties).not.toHaveProperty('name');
@@ -73,7 +88,7 @@ describe('OSM element export (#108)', () => {
     for (const feature of elements.features) {
       const building = normal.features.find(parent => parent.properties?.building_id === feature.properties?.building_id)!;
       const part = building.properties!.parts.find((part: any) => part.id === feature.properties?.osm_id
-        && building.geometry.type === 'GeometryCollection' && JSON.stringify(building.geometry.geometries[part.geometryIndex]) === JSON.stringify(feature.geometry));
+        && building.geometry?.type === 'GeometryCollection' && JSON.stringify(building.geometry.geometries[part.geometryIndex]) === JSON.stringify(feature.geometry));
       expect(part).toBeDefined();
       expect(feature.properties).not.toHaveProperty('parts');
       expect(feature.properties).not.toHaveProperty('__autk_layer');
@@ -95,6 +110,9 @@ describe('OSM element export (#108)', () => {
     expect(await db.getLayer('without_building_id', { osmElements: true })).toEqual(await db.getLayer('without_building_id'));
     await db.updateTable({ tableName: 'table_osm_buildings', data: normal, strategy: 'update', idColumn: 'id' });
     expect(await db.getLayer('table_osm_buildings', { osmElements: true })).toEqual(await db.getLayer('table_osm_buildings'));
+    const fallback = await db.getLayer('table_osm_buildings', { osmElements: true, filter });
+    expect(fallback).toEqual(await db.getLayer('table_osm_buildings', { filter }));
+    expect(fallback.features.map(f => f.properties?.building_id)).toEqual([201]);
     await db.loadOsm({ queryArea: { bbox: [0, 0, 10, 10] }, ...(source === 'pbf' ? { pbfFileUrl: '/elements.pbf' } : {}),
       autoLoadLayers: { layers: ['buildings', 'parks', 'roads'] } });
     const reimported = await db.getLayer('table_osm_buildings', { osmElements: true });

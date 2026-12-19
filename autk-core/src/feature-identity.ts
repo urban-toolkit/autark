@@ -23,20 +23,22 @@ export function allocateFeatureId(): AutkId {
     return reserveAutkIds(1);
 }
 
-function inspectIds(collection: Collection, assignMissing: boolean) {
+function inspectIds(collection: Collection, mode: 'assign' | 'optional' | 'required') {
     const missing = [];
     const seen = new Map<number, number>();
-    const references = new Map<object, number>();
+    // When every ID is required, the ID lookup already catches repeated features.
+    const references = mode === 'required' ? undefined : new Map<object, number>();
     let highest = allocator.last;
     for (const [position, feature] of collection.features.entries()) {
-        const previousReference = references.get(feature);
+        const previousReference = references?.get(feature);
         if (previousReference !== undefined) {
             throw new TypeError(`Repeated feature reference at positions ${previousReference} and ${position}.`);
         }
-        references.set(feature, position);
+        references?.set(feature, position);
         const descriptor = Object.getOwnPropertyDescriptor(feature, 'autkId');
         if (!descriptor) {
-            if (!assignMissing) continue;
+            if (mode === 'required') throw new TypeError(`Missing autkId at position ${position}.`);
+            if (mode === 'optional') continue;
             if (!Object.isExtensible(feature)) throw new TypeError(`Cannot assign autkId at position ${position}.`);
             missing.push(feature);
             continue;
@@ -50,17 +52,22 @@ function inspectIds(collection: Collection, assignMissing: boolean) {
         seen.set(id, position);
         highest = Math.max(highest, id);
     }
-    return { highest, missing };
+    return { highest, missing, seen };
 }
 
 /** Validates IDs on partial updates without allocating IDs or advancing the session counter. */
 export function validateSuppliedAutkIds(collection: Collection): void {
-    inspectIds(collection, false);
+    inspectIds(collection, 'optional');
+}
+
+/** @internal Index an identified snapshot without assigning IDs or advancing the allocator. */
+export function identifiedPositions(collection: Collection): ReadonlyMap<number, number> {
+    return inspectIds(collection, 'required').seen;
 }
 
 /** Enriches source features in place after validating the entire collection. */
 export function ensureAutkIds(collection: Collection): void {
-    const { highest, missing } = inspectIds(collection, true);
+    const { highest, missing } = inspectIds(collection, 'assign');
     if (highest > Number.MAX_SAFE_INTEGER - missing.length) throw new RangeError('Autark feature IDs exhausted.');
     allocator.last = highest;
     if (!missing.length) return;

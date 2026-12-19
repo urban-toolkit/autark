@@ -17,7 +17,6 @@ import {
 import { buildPreviewGrid, gridSunDirection } from './engine/preview';
 import { buildDailySampleInstants } from './engine/time';
 import {
-    defaultMassingBlocks,
     totalMassingHeight,
     type MassingBlock,
 } from '../shared/building-massing';
@@ -67,9 +66,7 @@ export class ShadowsApp {
     private previewScene?: ReturnType<typeof prepareShadowScene>;
     private baselineScene?: ReturnType<typeof prepareShadowScene>;
     private scenarioEdits: BuildingEdit[] = [];
-    private nextAddedTowerId = 1;
-    private drawMode: 'roi' | 'lot' = 'roi';
-    private pendingLotBlocks: MassingBlock[] = defaultMassingBlocks(80);
+    private pendingLotBlocks?: MassingBlock[];
     private roiPolygon: RoiPolygon | null = null;
     private maskDisplayToRoi = true;
     private roiMaskCache?: { gridSize: number; mask: RoiMask };
@@ -81,7 +78,7 @@ export class ShadowsApp {
     private monthlyWeights: number[] = [...DEFAULT_MONTHLY_WEIGHTS];
     private onMetricsChange?: (metrics: RoiMetrics | null, hasRoi: boolean) => void;
     private onMonthlyChange?: (samples: MonthlyShadowSample[], totalScore: number) => void;
-    private onScenarioChange?: (edits: readonly BuildingEdit[], selectedSourceId: string | null) => void;
+    private onScenarioChange?: (edits: readonly BuildingEdit[], selectedSourceId: string | null, geometryChanged: boolean) => void;
     private onRoiChange?: (ring: RoiPolygon | null) => void;
     private onCameraEnd?: (cam: import('../shared/camera-param').CameraPose) => void;
     private selectedBuildingSourceId: string | null = null;
@@ -107,14 +104,19 @@ export class ShadowsApp {
         this.map = new ShadowsMap(args.canvas);
         await this.map.init(this.data.db.getLayersMetadata(), (name) => this.data.db.getLayer(name), this.roads, this.buildings);
         this.map.enableRoiDrawing((ring) => {
-            if (this.drawMode === 'lot') {
-                this.drawMode = 'roi';
+            const blocks = this.pendingLotBlocks;
+            if (blocks) {
+                this.pendingLotBlocks = undefined;
+                const occupied = new Set(this.buildings.features.map(f => String(f.properties?.building_id ?? f.id)));
+                for (const edit of this.scenarioEdits) occupied.add(edit.sourceId);
+                let tower = 1;
+                while (occupied.has(`proposed-tower-${tower}`)) tower++;
                 this.addScenarioEdit({
                     kind: 'add',
-                    sourceId: `proposed-tower-${this.nextAddedTowerId++}`,
+                    sourceId: `proposed-tower-${tower}`,
                     footprint: ring,
-                    heightMeters: totalMassingHeight(this.pendingLotBlocks),
-                    blocks: this.pendingLotBlocks,
+                    heightMeters: totalMassingHeight(blocks),
+                    blocks,
                 });
             } else {
                 this.setRoiPolygon(ring);
@@ -130,14 +132,14 @@ export class ShadowsApp {
                 this.selectedBuildingSourceId = feature ? String(feature.properties?.building_id ?? feature.id ?? '') : null;
             }
             this.map.highlightBuilding(index);
-            this.onScenarioChange?.(this.scenarioEdits, this.selectedBuildingSourceId);
+            this.onScenarioChange?.(this.scenarioEdits, this.selectedBuildingSourceId, false);
         });
     }
 
     public setCallbacks(callbacks: {
         onMetricsChange?: (metrics: RoiMetrics | null, hasRoi: boolean) => void;
         onMonthlyChange?: (samples: MonthlyShadowSample[], totalScore: number) => void;
-        onScenarioChange?: (edits: readonly BuildingEdit[], selectedSourceId: string | null) => void;
+        onScenarioChange?: (edits: readonly BuildingEdit[], selectedSourceId: string | null, geometryChanged: boolean) => void;
         onRoiChange?: (ring: RoiPolygon | null) => void;
         onCameraEnd?: (cam: import('../shared/camera-param').CameraPose) => void;
     }): void {
@@ -153,20 +155,19 @@ export class ShadowsApp {
     }
 
     public setRoiTool(tool: DrawTool): void {
-        this.drawMode = 'roi';
+        this.pendingLotBlocks = undefined;
         this.map.setBuildingPicking(false);
         this.map.setRoiTool(tool);
     }
 
     public startVacantLotDraw(blocks: readonly MassingBlock[]): void {
-        this.drawMode = 'lot';
         this.pendingLotBlocks = blocks.map((b) => ({ ...b }));
         this.map.setBuildingPicking(false);
         this.map.setRoiTool('polygon');
     }
 
     public setBuildingEditPickMode(enabled: boolean): void {
-        this.drawMode = 'roi';
+        this.pendingLotBlocks = undefined;
         this.map.setRoiTool('none');
         this.map.setBuildingPicking(enabled);
     }
@@ -185,16 +186,25 @@ export class ShadowsApp {
     }
 
     public addScenarioEdit(edit: BuildingEdit): void {
-        const workspaceCrs = this.data.db.getWorkspaceConfiguration().crs;
-        const nextEdits = [...this.scenarioEdits, edit];
-        const proposed = applyScenarioEdits(this.baselineBuildings, nextEdits, workspaceCrs);
-        this.scenarioEdits = nextEdits;
+        this.commitScenario([...this.scenarioEdits, structuredClone(edit)]);
+    }
+
+    /** Validate the full proposal before replacing the scene or invalidating its results. */
+    private commitScenario(edits: BuildingEdit[]): void {
+        const buildings = edits.length
+            ? applyScenarioEdits(this.baselineBuildings, edits, this.data.db.getWorkspaceConfiguration().crs)
+            : this.baselineBuildings;
+        this.map.updateBuildingsGeometry(buildings);
+        this.scenarioEdits = edits;
         this.scenarioRevision++;
-        this.buildings = proposed;
+        this.buildings = buildings;
         this.previewScene = undefined;
+        this.lastScenarioDiff = undefined;
+        this.lastPreview = undefined;
+        this.monthlyRawGrids = undefined;
+        this.monthlyAreasM2 = undefined;
         this.selectedBuildingSourceId = null;
-        this.map.updateBuildingsGeometry(this.buildings);
-        this.onScenarioChange?.(this.scenarioEdits, null);
+        this.onScenarioChange?.(edits, null, true);
     }
 
     /**
@@ -202,7 +212,6 @@ export class ShadowsApp {
      * that do not exist in the loaded baseline buildings.
      */
     public setScenarioEdits(edits: readonly BuildingEdit[]): { applied: readonly BuildingEdit[]; skippedIds: string[] } {
-        const workspaceCrs = this.data.db.getWorkspaceConfiguration().crs;
         const knownIds = new Set(
             this.baselineBuildings.features.map((f) => String(f.properties?.building_id ?? f.id ?? '')),
         );
@@ -217,33 +226,12 @@ export class ShadowsApp {
                 skippedIds.push(edit.sourceId);
             }
         }
-        const buildings = validEdits.length
-            ? applyScenarioEdits(this.baselineBuildings, validEdits, workspaceCrs)
-            : this.baselineBuildings;
-        this.scenarioEdits = validEdits;
-        this.scenarioRevision++;
-        this.lastScenarioDiff = undefined;
-        this.map.clearScenarioDiff();
-        this.buildings = buildings;
-        this.previewScene = undefined;
-        this.selectedBuildingSourceId = null;
-        this.nextAddedTowerId = this.scenarioEdits.filter((e) => e.kind === 'add').length + 1;
-        this.map.updateBuildingsGeometry(this.buildings);
-        this.onScenarioChange?.(this.scenarioEdits, null);
+        this.commitScenario(structuredClone(validEdits));
         return { applied: this.scenarioEdits, skippedIds };
     }
 
     public resetScenarioEdits(): void {
-        if (!this.scenarioEdits.length) return; // nothing to undo, and a run in progress stays valid
-        this.scenarioEdits = [];
-        this.scenarioRevision++;
-        this.lastScenarioDiff = undefined;
-        this.map.clearScenarioDiff();
-        this.buildings = this.baselineBuildings;
-        this.previewScene = undefined;
-        this.selectedBuildingSourceId = null;
-        this.map.updateBuildingsGeometry(this.buildings);
-        this.onScenarioChange?.(this.scenarioEdits, null);
+        if (this.scenarioEdits.length) this.commitScenario([]);
     }
 
     /**
@@ -380,6 +368,10 @@ export class ShadowsApp {
     }
 
     public setRoiPolygon(ring: RoiPolygon | null): void {
+        if (this.lastScenarioDiff) {
+            this.lastScenarioDiff = undefined;
+            this.map.clearScenarioDiff();
+        }
         this.roiPolygon = ring;
         this.roiMaskCache = undefined;
         this.map.showRoiPolygon(ring);

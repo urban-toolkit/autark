@@ -123,6 +123,12 @@ describe('Urban Pulse one-way brush pipeline', () => {
         }
         reopened.setHoveredPulse(fresh[0].id);
         const historyLength = history.length;
+        params.set('ranked', `nyc:missing,${fresh[0].id}`);
+        history.replaceState(null, '', `#${params}`);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+        expect([...reopened.getSnapshot().overviewPulseIds]).toEqual([fresh[0].id]);
+        expect(history.length).toBe(historyLength);
+        reopened.setHoveredPulse(fresh[0].id);
         params.set('ranked', 'nyc:missing');
         history.replaceState(null, '', `#${params}`);
         window.dispatchEvent(new PopStateEvent('popstate'));

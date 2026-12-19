@@ -7,6 +7,7 @@ import {
   custom,
   flag,
   integer,
+  linked,
   list,
   numbers,
   omitDefault,
@@ -309,5 +310,35 @@ it('restores one camera per history step even when both browser events fire', as
   await Promise.resolve();
   expect(restored).toEqual([[0, 0, 0, 0, 0, 10, 0, 1, 0], [0, 0, 0, 0, 0, 20, 1, 0, 0]]);
   expect(writes).toEqual(before);
+  stop();
+});
+
+it('replays navigation to a replaced panel once without echoing history', async () => {
+  const { browser, go, writes } = makeBrowser('https://example.test/#frame=1');
+  const settings = choices({ frame });
+  const stop = bindUrl(settings, { part: 'hash' }, browser);
+  const frames = linked({ initial: settings.value.frame });
+  const unwatch = settings.onChange(next => frames.publish(next.frame, 'history'));
+  const old: Array<number | null> = [];
+  const off = frames.connect('chart', value => old.push(value));
+  settings.set('frame', 2, { history: 'push' });
+  await Promise.resolve();
+
+  const seen: Array<number | null> = [];
+  const detach = frames.connect('chart', value => {
+    seen.push(value);
+    frames.publish(42, 'chart');
+  });
+  frames.connect('history', value => settings.set('frame', value, { history: 'push' }), { replay: false });
+  off();
+  go(-1);
+  await Promise.resolve();
+  go(1);
+  await Promise.resolve();
+  expect(old).toEqual([1, 2]);
+  expect(seen).toEqual([2, 1, 2]);
+  expect(writes).toEqual(['push']);
+  detach();
+  unwatch();
   stop();
 });

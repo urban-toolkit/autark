@@ -1122,8 +1122,8 @@ export class AutkMap {
         if (components.length === 0) { return; }
 
         const propertyResolver = (item: unknown) => valueAtPath(item, property);
-        const sample = features
-            .map(f => propertyResolver(f))
+        const values = features.map(propertyResolver);
+        const sample = values
             .find(v => v !== undefined && v !== null);
 
         if (sample === undefined || sample === null) {
@@ -1172,8 +1172,7 @@ export class AutkMap {
         };
 
         if (dataType === 'number') {
-            const rawValues = features.map((feature) => {
-                const resolved = propertyResolver(feature);
+            const rawValues = values.map(resolved => {
                 if (colorMap.type && (resolved === undefined || resolved === null)) return undefined;
                 const numeric = Number(resolved);
                 return Number.isFinite(numeric) ? numeric : undefined;
@@ -1202,8 +1201,7 @@ export class AutkMap {
             }
         }
         else if (dataType === 'string') {
-            const rawValues = features.map((feature) => {
-                const resolved = propertyResolver(feature);
+            const rawValues = values.map(resolved => {
                 return resolved === undefined || resolved === null ? undefined : String(resolved);
             });
             const validValues = rawValues.filter((value): value is string => value !== undefined);
@@ -1266,8 +1264,6 @@ export class AutkMap {
             },
         });
         this._ui.refreshLegend(layer);
-
-        layer.makeLayerDataDirty();
     }
 
     /**

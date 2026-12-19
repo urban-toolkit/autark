@@ -1,7 +1,7 @@
 import type { Feature, FeatureCollection, GeoJsonProperties, Geometry } from 'geojson';
 
 import { ComputeGpgpu, ComputeRender } from '@urban-toolkit/autk-compute';
-import { computeOrigin } from '@urban-toolkit/autk-core';
+import { applyCollectionChanges, computeOrigin, ensureAutkIds, type PropertyEdit } from '@urban-toolkit/autk-core';
 import scoreShader from './shaders/score.wgsl?raw';
 import { roadViewpoints } from './roads';
 
@@ -31,7 +31,6 @@ type UrbaneProperties = GeoJsonProperties & {
         count?: Record<string, number>,
         avg?: Record<string, number>,
     },
-    scoreInputs?: number[],
 };
 
 function getProperties(feature: UrbaneFeature): UrbaneProperties {
@@ -102,6 +101,34 @@ export function decorateSkyExposureFields(geojson: UrbaneFeatureCollection): Urb
     return geojson;
 }
 
+// Assign missing session IDs and materialize sky aliases without writing into the displayed snapshot.
+function scoreSource(collection: UrbaneFeatureCollection): UrbaneFeatureCollection {
+    // Subsequent weight changes already have both aliases and an identified population.
+    if (collection.features.every(feature => Object.prototype.hasOwnProperty.call(feature, 'autkId')
+        && feature.properties?.sjoin?.avg?.skyExposure != null
+        && feature.properties.sjoin.avg.skyExposure_norm != null)) return collection;
+
+    const source = { ...collection, features: collection.features.map(feature => {
+        const join = feature.properties?.sjoin;
+        return { ...feature, properties: { ...feature.properties, sjoin: { ...join, avg: { ...join?.avg } } } };
+    }) };
+    ensureAutkIds(source);
+    return decorateSkyExposureFields(source);
+}
+
+function scoreValue(feature: Feature): number {
+    const value = feature.properties?.compute?.score;
+    if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error('Missing or invalid computed score.');
+    return value;
+}
+
+/** Carry back only the measured score, using the session identity of each result. */
+export function scoreEdits(result: FeatureCollection): PropertyEdit[] {
+    return result.features.map(feature => ({
+        op: 'set', id: Reflect.get(feature, 'autkId'), path: ['compute', 'score'], value: scoreValue(feature),
+    }));
+}
+
 export async function computeScore(
     geojson: UrbaneFeatureCollection,
     datasets: string[],
@@ -114,11 +141,12 @@ export async function computeScore(
     if (weights.length !== datasets.length || [...weights, skyExposureWeight, ...csvIndicators.map(indicator => indicator.weight)].some((weight) => !Number.isFinite(weight) || weight < 0)) {
         throw new Error('Provide one finite, non-negative weight per dataset and for sky exposure.');
     }
-    decorateSkyExposureFields(geojson);
+    const source = scoreSource(geojson);
     const inputLength = datasets.length + 1 + csvIndicators.length;
     const input = (field: string, value: number) => invertedFields.has(field) ? 1 - value : value;
 
-    for (const feature of geojson.features) {
+    // Keep scratch inputs and any previous score out of the returned measurements.
+    const features = source.features.map(feature => {
         const properties = getProperties(feature);
         const values = datasets.map(dataset => input(`sjoin.count.${dataset}`, properties.sjoin?.count?.[`${dataset}_norm`] ?? 0));
         values.push(input(SKY_EXPOSURE_FIELD, properties?.sjoin?.avg?.skyExposure_norm ?? 0));
@@ -126,17 +154,38 @@ export async function computeScore(
             const normalized = properties.csvNormalized as Record<string, number> | undefined;
             values.push(normalized?.[indicator.id] ?? 0);
         }
-        properties.scoreInputs = values;
-    }
+        return { ...feature, properties: { scoreInputs: values } };
+    });
 
     const scoreFields = [...datasets.map(dataset => `sjoin.count.${dataset}`), SKY_EXPOSURE_FIELD, ...csvIndicators.map(indicator => `csv.${indicator.id}`)];
     const scoreWeights = [...weights, skyExposureWeight, ...csvIndicators.map(indicator => indicator.weight)];
-    return new ComputeGpgpu().run({
-        collection: geojson,
+    const result = await new ComputeGpgpu().run({
+        collection: { ...source, features },
         variableMapping: { vals: 'scoreInputs' },
         attributeArrays: { vals: inputLength },
         uniformArrays: { weights: scoreWeights.map((weight, index) => !activeFields || activeFields.includes(scoreFields[index]) ? weight : 0) },
         resultField: 'score',
         wgslBody: scoreShader,
     });
+    if (result.features.length !== features.length) throw new Error('Incomplete score results.');
+    // Compute validates the input IDs and normally returns one result in input order.
+    // Use Core's full target validation and alignment if that order changes.
+    if (result.features.some((row, i) => Reflect.get(row, 'autkId') !== Reflect.get(source.features[i], 'autkId'))) {
+        return applyCollectionChanges(source, scoreEdits(result)).collection;
+    }
+    let scored = source;
+    result.features.forEach((row, i) => {
+        const value = scoreValue(row);
+        const feature = source.features[i];
+        const properties = feature.properties;
+        if (properties && 'compute' in properties && (!properties.compute || typeof properties.compute !== 'object' || Array.isArray(properties.compute))) {
+            throw new TypeError('Cannot store a score under a non-object compute property.');
+        }
+        if (properties?.compute?.score === value) return;
+        if (scored === source) scored = { ...source, features: source.features.slice() };
+        scored.features[i] = { ...feature, properties: {
+            ...properties, compute: { ...properties?.compute, score: value },
+        } };
+    });
+    return scored;
 }

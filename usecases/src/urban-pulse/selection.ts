@@ -4,6 +4,14 @@ import { RESOLUTION_BIN_COUNT } from './config';
 import type { PulseResolution } from './config';
 import type { PulseRecord, RankComponents } from './data';
 
+/** An empty brush stays active. A nonempty brush with no surviving keys is stale. */
+export function restorePulseKeys(saved: readonly string[], available: Iterable<string>): string[] | null {
+    if (!saved.length) return [];
+    const keys = new Set(available);
+    const found = saved.filter(id => keys.has(id));
+    return found.length ? found : null;
+}
+
 // One domain-key boundary for both cities and every projection of their pulses.
 export class PulseIndex {
     private readonly byKey = new Map<string, PulseRecord>();

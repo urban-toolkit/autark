@@ -106,8 +106,8 @@ async function main(): Promise<void> {
                 ? `Committed brush end: ${ids.length} neighborhoods selected.`
                 : 'Brush cleared: showing all neighborhoods.';
         } catch (error) {
-            if (error instanceof DOMException && error.name === 'AbortError') return;
-            throw error;
+            if (!current()) return;
+            status.textContent = error instanceof Error ? error.message : 'Unable to load the brush summary.';
         } finally {
             if (current()) banner.hide();
         }

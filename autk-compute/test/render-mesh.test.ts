@@ -1,3 +1,4 @@
+import { applyCollectionChanges } from '@urban-toolkit/autk-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LayerGeometry } from '@urban-toolkit/autk-core';
 import { ComputeRender } from '../src/compute-render';
@@ -169,8 +170,13 @@ describe('render object identity', () => {
 
     it('keeps object slots when the middle feature produces no triangles', () => {
         const render = new ComputeRender();
-        const a = layer();
+        const base = layer();
+        base.collection.features.reverse();
+        const a = { ...base, collection: applyCollectionChanges(base.collection, [
+            { op: 'set', id: 41 as import('@urban-toolkit/autk-core').AutkId, path: ['score'], value: 1 },
+        ]).collection };
         const metadata = render['buildRenderMetadata']([a], { type: 'objects' });
+        expect(metadata.objectKeys).toEqual(['city%3Aa:41', 'city%3Aa:0', 'city%3Aa:1099511627776']);
         const encode = vi.spyOn(render as any, 'encodeIds');
         vi.spyOn(render as any, 'createBuffer').mockReturnValue({});
         const geometries = [0, 2, 2].map(featureIndex => ({

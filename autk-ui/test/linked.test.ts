@@ -58,3 +58,15 @@ it('continues delivering to healthy views before reporting a subscriber failure'
   expect(() => channel.publish(1)).toThrow('render failed');
   expect(observed).toBe(1);
 });
+
+it('keeps a replacement installed during a failed replay to a late subscriber', () => {
+  const results = linked({ initial: 'initial' });
+  results.publish('current');
+  const seen: string[] = [];
+  expect(() => results.connect('summary', () => {
+    results.connect('summary', value => seen.push(value));
+    throw new Error('old mount failed');
+  })).toThrow('old mount failed');
+  results.publish('next');
+  expect(seen).toEqual(['current', 'next']);
+});

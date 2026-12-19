@@ -123,6 +123,8 @@ export function computeRoiMetrics(
     roiMask: RoiMask,
     mode: ShadowMetricMode,
     windowMinutes: number,
+    // Scenario comparisons require a finite delta so both sides cover the same ground.
+    comparisonDelta?: Float32Array,
 ): RoiMetrics {
     const denom = mode === 'instant' ? 1 : Math.max(windowMinutes, 1);
     let validCells = 0;
@@ -134,7 +136,7 @@ export function computeRoiMetrics(
     for (let i = 0; i < values.length; i++) {
         if (roiMask.mask[i] !== 1) continue;
         const v = values[i];
-        if (!Number.isFinite(v)) {
+        if (!Number.isFinite(v) || (comparisonDelta && !Number.isFinite(comparisonDelta[i]))) {
             noDataCells++;
             continue;
         }

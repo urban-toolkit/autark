@@ -1,3 +1,4 @@
+import { applyCollectionChanges } from '@urban-toolkit/autk-core';
 import type { FeatureCollection, Geometry } from 'geojson';
 import type { Mock, MockInstance } from 'vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1370,6 +1371,42 @@ describe('programmatic hover', () => {
 
         map.setHover('parks', []);
         expect(events.at(-1)).toEqual({ layerId: 'parks', selection: [], source: 'api' });
+        map.destroy();
+    });
+
+    it('rescales every instance after a reordered edit without replacing geometry or picking buffers', async () => {
+        const { map } = await createMap();
+        vi.spyOn(SpriteLayer.prototype, 'createPipeline').mockImplementation(() => {});
+        const collection: FeatureCollection<import('geojson').Geometry | null> = {
+            type: 'FeatureCollection',
+            features: [0, 1, 2].map(i => ({
+                type: 'Feature', autkId: 400 + i, properties: { value: i },
+                geometry: i === 1 ? null : { type: 'MultiPoint', coordinates: [[i, 0], [i, 2]] },
+            })),
+        };
+        map.loadCollection('lots', { collection, type: 'points' });
+        const layer = map.layerManager.searchByLayerId('lots') as SpriteLayer;
+        const geometry = vi.fn(), thematic = vi.fn();
+        Object.assign(layer, {
+            _pipeline: { updateVertexBuffers: geometry, updateThematicBuffers: thematic, destroy: vi.fn() },
+            _pipelinePicking: { updateVertexBuffers: geometry, destroy: vi.fn() },
+        });
+        layer['syncGeometry']();
+        geometry.mockClear();
+        const [id] = map.getFeatureIndex('lots').idsAt([2]);
+        map.setSelection('lots', [id]);
+        const edited = applyCollectionChanges(collection, [
+            { op: 'set', id, path: ['value'], value: 100 },
+        ]).collection;
+        map.updateThematic('lots', { collection: { ...edited, features: [...edited.features].reverse() },
+            property: 'properties.value' });
+        layer['syncGeometry']();
+        layer['syncGeometry']();
+        expect(Array.from(layer.thematic)).toEqual([0, 0, 100, 100]);
+        expect(layer.layerRenderInfo.colormap.computedDomain).toContain(100);
+        expect(layer.highlightedIds.length).toBeGreaterThan(0);
+        expect(thematic).toHaveBeenCalledOnce();
+        expect(geometry).not.toHaveBeenCalled();
         map.destroy();
     });
 

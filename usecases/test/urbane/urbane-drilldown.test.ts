@@ -2,12 +2,13 @@ import type { AsyncDuckDB } from '@duckdb/duckdb-wasm';
 import type { FeatureCollection } from 'geojson';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { loadDb } from '../../../autk-db/src/duckdb-node';
-import { crsToLonLat } from '@urban-toolkit/autk-core';
+import { applyCollectionChanges, crsToLonLat } from '@urban-toolkit/autk-core';
 import { applyCsvIndicators, csvFeatureIdentity, parseIndicatorCsv, prepareCsvPoints } from '../../src/urbane/csv-indicators';
 
 const native = vi.hoisted(() => ({ db: undefined as AsyncDuckDB | undefined }));
 vi.mock('../../../autk-db/src/duckdb', () => ({ loadDb: async () => native.db }));
 vi.mock('@urban-toolkit/autk-db', () => import('../../../autk-db/src/index'));
+import { scoreEdits } from '../../src/urbane/compute';
 import { UrbaneData } from '../../src/urbane/data';
 import { segmentRoadNetwork } from '../../src/urbane/roads';
 
@@ -62,7 +63,7 @@ it('persists segmented roads as the baseline network used by neighborhood sky-ex
     }] });
     expect(network.features.length).toBeGreaterThan(1);
     await data.updateLayer('table_osm_roads', network);
-    const saved = await data.getLayer('table_osm_roads');
+    const saved = await data.getVectorLayer('table_osm_roads');
     expect(saved.features).toHaveLength(network.features.length);
     expect(new Set(saved.features.map(feature => feature.id)).size).toBe(network.features.length);
     expect(saved.features.every(feature => feature.geometry.type === 'LineString')).toBe(true);
@@ -123,6 +124,7 @@ it.each([
     { names: ["Hell's Kitchen"], expected: ['east', 'shared'] },
     { names: ['Chelsea', "Hell's Kitchen"], expected: ['east', 'shared', 'west'] },
     { names: ['Missing neighborhood'], expected: [] },
+    { names: [], expected: [] },
 ])('selects buildings from nested neighborhood matches for $names', async ({ names, expected }) => {
     const source = await data.getLayer('table_osm_buildings');
     expect(source.features.find(feature => feature.properties?.name === 'shared')?.properties?.sjoin.matches).toHaveLength(2);
@@ -157,4 +159,31 @@ it('populates building plot inputs and replaces the previous drill-down subset',
     expect(west.properties?.sjoin.avg['table_osm_roads.compute.skyViewFactor']).toBeCloseTo(0.8);
     const second = await data.loadActiveBuildings(['school'], ["Hell's Kitchen"], 300);
     expect(second.features.map(feature => feature.properties?.name).sort()).toEqual(['east', 'shared']);
+});
+
+it('can explicitly save just the scores of a fixed building population twice', async () => {
+    const names = ['Chelsea', "Hell's Kitchen"];
+    const source = await data.getLayer('table_osm_buildings');
+    const base = await data.loadActiveBuildings(['school'], names, 300);
+    const tableName = 'active_buildings';
+    expect(base.features).toHaveLength(3);
+    let current = base;
+    for (const weight of [0.25, 0.75]) {
+        // Simulate reordered GPU output with no source attributes in the result.
+        const result: FeatureCollection = {
+            type: 'FeatureCollection',
+            features: base.features.map((feature, i) => ({
+                ...feature, properties: { compute: { score: weight * (i + 1) / 4 } },
+            })).reverse(),
+        };
+        const changes = scoreEdits(result);
+        const preview = applyCollectionChanges(current, changes).collection;
+        expect(await data.getVectorLayer(tableName)).toEqual(current);
+        expect(await data.db.patchProperties({ tableName, changes })).toEqual({ matched: 3, changed: 3 });
+        const saved = await data.getVectorLayer(tableName);
+        expect(saved).toEqual(preview);
+        expect(saved.features.map(f => f.properties?.compute.score)).toEqual([weight / 4, weight / 2, weight * 3 / 4]);
+        current = saved;
+    }
+    expect(await data.getLayer('table_osm_buildings')).toEqual(source);
 });

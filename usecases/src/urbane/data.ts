@@ -77,7 +77,7 @@ export class UrbaneData {
     ): Promise<FeatureCollection> {
         const inList = neighborhoodNames
             .map((name) => `'${name.replace(/'/g, "''")}'`)
-            .join(', ');
+            .join(', ') || 'NULL';
 
         await this.db.rawQuery({
             query: `

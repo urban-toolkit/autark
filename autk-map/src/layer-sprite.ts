@@ -7,6 +7,7 @@ import { PipelineSpritePicking } from './pipeline-sprite-picking';
 import { validatePickingComponentCount } from './picking-color';
 
 export class SpriteLayer extends Layer {
+    private _thematicIsDirty = false;
     protected _pointInstances: Float32Array = new Float32Array(0);
     protected _components: LayerComponent[] = [];
     protected _thematic: Float32Array = new Float32Array(0);
@@ -141,6 +142,8 @@ export class SpriteLayer extends Layer {
 
         this._thematic = thematic;
         this._thematicValidity = thematicValidity;
+        // Pipeline creation already uploads the initial values.
+        this._thematicIsDirty = !!this._pipeline;
         return true;
     }
 
@@ -179,10 +182,17 @@ export class SpriteLayer extends Layer {
     }
 
     private syncGeometry(): void {
-        if (!this._dataIsDirty) return;
+        if (!this._dataIsDirty) {
+            if (this._thematicIsDirty) {
+                this._pipeline.updateThematicBuffers(this);
+                this._thematicIsDirty = false;
+            }
+            return;
+        }
         this._pipeline.updateVertexBuffers(this);
         this._pipelinePicking.updateVertexBuffers(this);
         this._dataIsDirty = false;
+        this._thematicIsDirty = false;
         this._highlightIsDirty = false;
         this._visibleSkipIsDirty = false;
         this._pickingSkipIsDirty = false;

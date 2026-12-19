@@ -8,7 +8,11 @@ vi.mock('@urban-toolkit/autk-compute', () => ({ ComputeGpgpu: class { run = run;
 import { computeScore, SKY_EXPOSURE_FIELD } from '../../src/urbane/compute';
 
 beforeEach(() => {
-    run.mockImplementation(async ({ collection }) => collection);
+    run.mockImplementation(async ({ collection }: { collection: FeatureCollection }) => ({
+        ...collection, features: collection.features.map(feature => ({
+            ...feature, properties: { compute: { score: feature.properties?.scoreInputs[0] } },
+        })).reverse(),
+    }));
 });
 
 it('sends imported normalized values and weights into the existing GPU score calculation', async () => {
@@ -40,4 +44,30 @@ it('applies configured inversions to built-in score inputs', async () => {
     expect(run.mock.calls.at(-1)![0].collection.features[0].properties.scoreInputs).toEqual([0.75, 0.2, 0.7]);
     await computeScore(source, ['tree', 'noise'], [0.5, 0.5], 0, [], undefined, new Set());
     expect(run.mock.calls.at(-1)![0].collection.features[0].properties.scoreInputs).toEqual([0.25, 0.2, 0.3]);
+});
+
+it('isolates score inputs and resolves reordered results against session IDs', async () => {
+    const source: FeatureCollection = { type: 'FeatureCollection', features: [0.25, 0.75].map((tree_norm, index) => ({
+        type: 'Feature', id: 'building-' + index, autkId: index ? 0 : 2000,
+        geometry: { type: 'Point', coordinates: [index, 0] },
+        properties: { compute: { score: 0, sun: 2 }, sjoin: { count: { tree_norm } }, scoreInputs: 'source data' },
+    })) };
+    const before = structuredClone(source);
+    const score = () => computeScore(source, ['tree'], [1], 0);
+    run.mockRejectedValueOnce(new Error('GPU failed'));
+    await expect(score()).rejects.toThrow('GPU failed');
+    expect(source).toEqual(before);
+    const result = await score();
+    expect(source).toEqual(before);
+    expect(result.features.map(f => f.properties?.compute)).toEqual([{ score: 0.25, sun: 2 }, { score: 0.75, sun: 2 }]);
+    expect(result.features[0].properties?.scoreInputs).toBe('source data');
+    expect(result.features[0].geometry).toBe(source.features[0].geometry);
+    expect(await computeScore(result, ['tree'], [1], 0)).toBe(result);
+    run.mockResolvedValueOnce({ features: [result.features[0], result.features[0]] });
+    await expect(score()).rejects.toThrow(/overlap/i);
+    run.mockResolvedValueOnce({ features: [] });
+    await expect(score()).rejects.toThrow(/Incomplete/);
+    run.mockImplementationOnce(async ({ collection }) => collection);
+    await expect(score()).rejects.toThrow(/invalid computed score/);
+    expect(source).toEqual(before);
 });

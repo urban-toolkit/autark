@@ -1,3 +1,4 @@
+import { applyCollectionChanges } from '@urban-toolkit/autk-core';
 import { describe, expect, it } from 'vitest';
 import type { FeatureCollection, Geometry } from 'geojson';
 import { AutkPlot, PlotEvent, checkTransform, registeredTransform } from '../src';
@@ -119,6 +120,48 @@ describe('public plot feature identities', () => {
             target.destroy();
             sourceHost.remove();
             targetHost.remove();
+        }
+    });
+
+    it('replays grouped shares by ID after reordering and drops absent IDs without emitting clicks', () => {
+        const collection: FeatureCollection<null> = {
+            type: 'FeatureCollection',
+            features: [88, 0, 1].map((autkId, value) => ({
+                type: 'Feature', autkId, geometry: null, properties: { value },
+            })),
+        };
+        const host = document.body.appendChild(document.createElement('div'));
+        const plot = new AutkPlot(host, {
+            type: 'scatterplot', collection, attributes: { axis: ['value', 'value'] }, events: [PlotEvent.CLICK],
+        });
+        try {
+            let clicks = 0;
+            plot.events.on(PlotEvent.CLICK, () => { clicks++; });
+            const selected = plot.getFeatureIndex().idsAt([0, 2]);
+            const shares = Object.fromEntries(selected.map(id => [id, { feature: { selectedUnits: 1, totalUnits: 4 } }]));
+            plot.setSelection(selected, shares);
+            const partial = () => host.querySelector('.autkPartial[data-autk-provenance="mark:feature:88"]');
+            const radius = partial()?.getAttribute('r');
+            expect(Number(radius)).toBeGreaterThan(0);
+            expect(() => plot.updateCollection({ ...collection, features: [
+                { ...collection.features[0], properties: {} },
+            ] })).toThrow();
+            expect(plot.selection).toEqual(selected);
+            expect(partial()?.getAttribute('r')).toBe(radius);
+            const edited = applyCollectionChanges(collection, [
+                { op: 'set', id: selected[0], path: ['value'], value: 100 },
+            ]).collection;
+            plot.updateCollection({ ...edited, features: [edited.features[1], edited.features[0]] });
+            expect(plot.selection).toEqual([88]);
+            expect(partial()?.getAttribute('r')).toBe(radius);
+            expect(host.querySelectorAll('.autkPartial')).toHaveLength(1);
+            plot.setSelection([selected[1]], shares);
+            expect(plot.selection).toEqual([]);
+            expect(host.querySelectorAll('.autkPartial')).toHaveLength(0);
+            expect(clicks).toBe(0);
+        } finally {
+            plot.destroy();
+            host.remove();
         }
     });
 

@@ -101,6 +101,16 @@ GeoJSON building import/update rejects invalid geometry without repair. OSM buil
 
 Tests from the repository root: `npm test -- autk-db/test` (real DuckDB-WASM in Node; spatial extension access required, no Playwright).
 
+### Filtering stored features
+
+`getLayer(name, { filter })` accepts the `ParsedFilter` returned by Core’s `parseFilter`. The option applies to vector layers. An omitted filter preserves the existing export. Filtered exports keep the original workspace or layer bounds and the stored session IDs. Raster inputs reject feature filters.
+
+- For JSON-backed features, bind logical fields relative to `properties`. For example, `compute.score` tries the nested property first, followed by a literal dotted key. Paths support up to 64 segments. Missing and explicit null values follow the filter policy. A numeric string remains a string, including an OSM height tag such as `'30'`. Use an explicit projection to convert units or types.
+- For column-backed features, use the exact exported attribute names. Geometry and private session-ID columns are excluded. Identity leaves address top-level session IDs through the internal DB mapping.
+- `osmElements` controls only the output. Filter by the stored parent’s session ID to export all its elements. Resolve exported element selections to stored parents before reusing them in a query. Missing provenance falls back to the same filtered parents.
+
+`filterSql(filter, columns, { idColumn }?)` produces a parenthesized DuckDB condition for custom queries. Bind each logical field to a trusted column name, with a separate integer session-ID column for identity leaves. DB quotes each name as one identifier, so `'t.height'` is a literal dotted column. Project joins, JSON extraction and derived values under explicit aliases first. The caller owns eligibility, grouping, ordering, and sampling. See the [filter example](README.md#filter-stored-vector-features).
+
 ### Exporting individual OSM elements
 
 The default `getLayer(name)` is unchanged: buildings remain consolidated GeometryCollections. For an analytical download with one feature per retained OSM element, request the opt-in mode:
@@ -159,9 +169,10 @@ console.log(parcels.type); // 'polygons'
 * `loadCsv(params)`, `loadJson(params)`: Imports tabular or JSON data.
 * `loadGeojson(params)`: Imports custom GeoJSON layers.
 * `loadGeoTiff(params)`, `getGeoTiffLayer(tableName)`: Imports and exports GeoTIFF-derived raster layers. For color-coded RGB GeoTIFFs, pass `categoricalRgb: { type: 'categorical', domainSpec: { type: ColorMapDomainStrategy.USER, params: [...] }, colors: [...] }` with one distinct hex color per class name. The import uses exact RGB matches and nearest-neighbor downsampling and returns `band_1` with category names in its band metadata. Unmatched colors become NoData with a warning; an import with no matches fails.
-* `getLayer(layerTableName, options?)`: Exports a layer table as a GeoJSON `FeatureCollection`; `GetLayerOptions.osmElements` opts into individual OSM elements when preserved provenance is available.
+* `getLayer(layerTableName, options?)`: Exports a layer table as a GeoJSON `FeatureCollection`; `GetLayerOptions.filter` restricts stored features before optional `osmElements` expansion.
 * `getBoundingBoxFromLayer(layerName)`: Computes a layer bounding box.
 * `getTableData(params)`: Reads table data for inspection or UI display.
+* `patchProperties({ tableName, changes })` applies [property edits](#property-edits) by session ID.
 * `updateTable(params)`: Updates a table using the supported update strategies.
 * `spatialQuery(params)`: Runs spatial joins and aggregations from a vector root against vector features or compact raster cell centers.
 * `rawQuery(params)`: Executes one `SELECT` or `WITH` query against the current workspace. SQL strings, quoted identifiers, comments, and a trailing semicolon are supported; multiple statements and mutation keywords outside quoted text are rejected. `CREATE_TABLE` output names use the same quoted-name contract as loaders. **This is not a security sandbox:** SELECT expressions and table functions can access external resources or have side effects. Never pass SQL from an untrusted user; control DuckDB extensions, filesystem/network access, and database permissions separately.
@@ -237,3 +248,13 @@ All existing aggregates, simple matches, column collections and numeric normaliz
 Only requested bands cross into DuckDB, as one row of packed numeric arrays. Candidate row/column ranges come from the implicit grid index; no per-pixel geometry table or spatial index is persisted. Inverse-bbox pruning supports identical CRSs and axis-monotone WGS84/Mercator transformations within their domains. Other CRS transformations conservatively scan the full grid to avoid excluding valid centers; these can be more expensive. GeoTIFF grids must be axis-aligned; rotated/sheared grids are rejected rather than incorrectly sampled as their bbox. Resampled rasters use the decoded grid's centers and resolution.
 
 Join keys include literal dots: JavaScript reads `properties.sjoin.avg['lst.band_1']`; SQL uses `json_extract(properties, '$.sjoin.avg."lst.band_1"')`. Autark's shared `valueAtPath` also resolves `sjoin.avg.lst.band_1` for map, plot and compute bindings.
+
+## Property edits
+
+`db.patchProperties({ tableName, changes })` accepts Core `PropertyEdit[]`. Each edit supplies an `id`, an `op` of `set` or `unset`, and a nonempty path of literal property keys. Supply a JSON value for `set`. Arrays are atomic. Setting `null` keeps the key. Unsetting removes it.
+
+Read a JSON-backed vector layer with `getLayer` first. Use its current stored `autkId` values in the same workspace and table. IDs from `osmElements` exports, other tables or previous sessions cannot identify these rows reliably. The application must validate the source and serialize related writes. Numeric IDs alone cannot detect a stale snapshot or a change to the same property.
+
+The transaction reads only targeted properties, applies Core edits, then updates changed rows. `matched` counts distinct targets and `changed` counts distinct modified features. Missing or duplicate targets, conflicting paths and failed writes abort the batch. Geometry, session IDs, metadata and OSM provenance remain intact. Values should be representable as JavaScript JSON. Store precision-sensitive identifiers as strings.
+
+Use complete feature updates for changes to geometry or building associations (`parts` and `building_id`). The internal `__autk_layer` marker is reserved. Raster and ordinary relational tables are unsupported. `updateTable` retains its existing behavior.

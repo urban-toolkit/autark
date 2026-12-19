@@ -202,3 +202,20 @@ it('shares the pending initialization with a synchronous nested open', async () 
   expect(nested).toBe(first);
   await expect(first).resolves.toBe(1);
 });
+
+it('keeps a reopened panel alive when the old setup closes itself and fails', async () => {
+  const released: string[] = [];
+  const panel = new Opening<string>(item => released.push(item));
+  let reopened!: Promise<string | null>;
+  const first = panel.open(async () => 'old', () => {
+    panel.close();
+    reopened = panel.open(async () => 'new', () => {});
+    throw new Error('old setup failed');
+  });
+  await expect(first).rejects.toThrow('old setup failed');
+  await expect(reopened).resolves.toBe('new');
+  expect(released).toEqual(['old']);
+  panel.close();
+  panel.close();
+  expect(released).toEqual(['old', 'new']);
+});

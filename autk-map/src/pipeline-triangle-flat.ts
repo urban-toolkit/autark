@@ -209,10 +209,15 @@ export class PipelineTriangleFlat extends Pipeline {
     updateVertexBuffers(mesh: VectorLayer): void {
 
         this.uploadView(this._positionBuffer, mesh.position);
-        this.uploadView(this._thematicBuffer, mesh.thematic);
-        this.uploadView(this._thematicValidityBuffer, mesh.thematicValidity);
+        this.updateThematicBuffers(mesh);
         this.uploadView(this._indicesBuffer, mesh.indices);
         this.updateFeatureState(mesh, true, true);
+    }
+
+    /** Uploads aligned values without replacing geometry or interaction masks. */
+    updateThematicBuffers(mesh: VectorLayer): void {
+        this.uploadView(this._thematicBuffer, mesh.thematic);
+        this.uploadView(this._thematicValidityBuffer, mesh.thematicValidity);
     }
 
     /** Refreshes only the interaction masks that changed. */

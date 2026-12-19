@@ -6,6 +6,8 @@ import { GetLayerUseCase } from '../src/use-cases/get-layer/use-case';
 import { LoadGeojsonUseCase } from '../src/use-cases/load-geojson/use-case';
 import { SpatialJoinUseCase } from '../src/use-cases/spatial-join/use-case';
 import { UpdateTableUseCase } from '../src/use-cases/update-table/use-case';
+import { patchProperties } from '../src/use-cases/patch-properties/use-case';
+import type { AutkId } from '@urban-toolkit/autk-core';
 import { getColumnsFromDuckDbTableDescribe } from '../src/utils';
 
 let db: AsyncDuckDB;
@@ -73,6 +75,23 @@ describe('session identity across DuckDB operations', () => {
     expect(first.a).not.toBe(first.b);
     expect(identities(await new GetLayerUseCase(conn).exec(table))).toEqual(first);
     expect(table.columns.filter(column => column.name === '__autk_feature_id')).toHaveLength(1);
+  });
+
+  it('rejects ambiguous patch targets and preserves large IDs and ID zero', async () => {
+    await conn.query(`CREATE TABLE autk.patch_ids AS
+      SELECT sid::BIGINT __autk_feature_id, ST_Point(0,0) geometry, '{"score":1}'::JSON properties
+      FROM (VALUES (0), (0), (9007199254740991)) ids(sid)`);
+    const columns = getColumnsFromDuckDbTableDescribe((await conn.query('DESCRIBE autk.patch_ids')).toArray());
+    const table = { name: 'patch_ids', type: 'points' as const, source: 'user' as const, columns };
+    const changes = [0, Number.MAX_SAFE_INTEGER].map(id => ({
+      op: 'set' as const, id: id as AutkId, path: ['score'] as const, value: id ? 7 : 3,
+    }));
+    await expect(patchProperties(db, 'autk', table, changes)).rejects.toThrow(/duplicate/i);
+    expect((await conn.query("SELECT * FROM autk.patch_ids WHERE (properties->>'score') = '1'")).numRows).toBe(3);
+    await conn.query('DELETE FROM autk.patch_ids WHERE rowid = 0');
+    expect(await patchProperties(db, 'autk', table, changes)).toEqual({ matched: 2, changed: 2 });
+    const saved = (await conn.query("SELECT properties->>'score' AS score FROM autk.patch_ids ORDER BY __autk_feature_id")).toArray();
+    expect(saved.map(row => row.score)).toEqual(['3', '7']);
   });
 
   it('shares the allocator across connections and preserves explicitly copied IDs', async () => {

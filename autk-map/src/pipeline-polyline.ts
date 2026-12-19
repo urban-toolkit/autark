@@ -118,6 +118,11 @@ export class PipelinePolyline extends Pipeline {
         this.updateWidth(layer);
     }
 
+    /** Lines pack thematic values and masks together in the visible state buffer. */
+    updateThematicBuffers(layer: PolylineLayer): void {
+        this.updateFeatureState(layer);
+    }
+
     /** Uploads feature state without touching geometry or widths. */
     updateFeatureState(layer: PolylineLayer): void {
         const count = layer.position.length / 2;

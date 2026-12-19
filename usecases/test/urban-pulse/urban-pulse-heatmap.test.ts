@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { FeatureCollection } from 'geojson';
 import { describe, expect, it, vi } from 'vitest';
+import { UrbanPulseApp } from '../../src/urban-pulse/app';
 import { parseManifest } from '../../src/urban-pulse/data';
 import {
     LatestBinRequester,
@@ -96,6 +97,23 @@ function createMockDbAdapter() {
 }
 
 describe('UrbanPulseHeatmapEngine', () => {
+    it('rejects invalid bins before DB work and recovers after a failed build', async () => {
+        const manifest = parseManifest(JSON.parse(fs.readFileSync(path.join(FIXTURES_DIR, 'manifest.json'), 'utf8')));
+        const mock = createMockDbAdapter();
+        const engine = new UrbanPulseHeatmapEngine(manifest.heatmap, mock.adapter);
+        await engine.loadDatasetEvents(manifest.datasets[0], fs.readFileSync(path.join(FIXTURES_DIR, 'nyc-events.csv'), 'utf8'));
+        const before = [...mock.ops];
+        for (const bin of [-1, 0.5, 24, NaN]) {
+            await expect(engine.buildBinHeatmap('nyc', 'hour', bin)).rejects.toThrow(/Invalid hour bin/);
+        }
+        await expect(engine.buildBinHeatmap('nyc', 'unknown' as 'hour', 0)).rejects.toThrow(/Invalid resolution/);
+        expect(mock.ops).toEqual(before);
+        mock.setFailNextBuild(true);
+        await expect(engine.buildBinHeatmap('nyc', 'hour', 14)).rejects.toThrow(/Simulated/);
+        await expect(engine.buildBinHeatmap('nyc', 'hour', 14)).resolves.toMatchObject({ bin: 14 });
+        await engine.destroy();
+    });
+
     it('initializes fixed extents before raw CSVs, serializes workspace switches, handles empty bins, and never caches revisited bins', async () => {
         const manifest = parseManifest(JSON.parse(fs.readFileSync(path.join(FIXTURES_DIR, 'manifest.json'), 'utf8')));
         const nycCsv = fs.readFileSync(path.join(FIXTURES_DIR, 'nyc-events.csv'), 'utf8');
@@ -193,4 +211,67 @@ describe('LatestBinRequester', () => {
         await vi.waitFor(() => expect(applied).toEqual(['bin-12']));
         expect(errors).toEqual([]);
     });
+});
+
+
+it.each(['change', 'close'])('handles %s during the initial heatmap read', async action => {
+    vi.stubGlobal('fetch', async (url: string) =>
+        new Response(fs.readFileSync(path.join(FIXTURES_DIR, path.basename(url)), 'utf8')));
+    const manifest = parseManifest(JSON.parse(fs.readFileSync(path.join(FIXTURES_DIR, 'manifest.json'), 'utf8')));
+    const mock = createMockDbAdapter();
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const read = mock.adapter.getRaster.bind(mock.adapter);
+    const first = vi.spyOn(mock.adapter, 'getRaster').mockImplementationOnce(async (...args) => {
+        await gate;
+        return read(...args);
+    });
+    const app = new UrbanPulseApp();
+    const applyHeatmap = vi.fn();
+    try {
+        const ready = app.init({
+            canvases: [{} as HTMLCanvasElement, {} as HTMLCanvasElement],
+            heatmapEngine: new UrbanPulseHeatmapEngine(manifest.heatmap, mock.adapter),
+            createMap: () => ({
+                init: async () => {}, applyHeatmap, onSelection: vi.fn(), onHover: vi.fn(),
+                onRegionsChanged: vi.fn(), hasBasemap: () => false, setHeatmapVisible: vi.fn(),
+                setBasemapVisible: () => false, setVisiblePulses: vi.fn(), setHover: vi.fn(), destroy: vi.fn(),
+            }),
+        });
+        await vi.waitFor(() => expect(first).toHaveBeenCalledOnce());
+        app.setBin(12);
+        app.setBin(0);
+        const closing = action === 'close' ? app.destroy() : undefined;
+        release();
+        await Promise.all([ready, closing]);
+        if (action === 'close') {
+            expect(applyHeatmap).not.toHaveBeenCalled();
+        } else {
+            expect(applyHeatmap).toHaveBeenCalledTimes(2);
+            for (const { overlay } of app.getSnapshot().views) {
+                expect(overlay).toMatchObject({ displayedBin: { bin: 0 }, busy: false });
+            }
+        }
+    } finally {
+        release();
+        await app.destroy();
+        vi.unstubAllGlobals();
+    }
+});
+
+it('ignores obsolete failures even when the user returns to the initial bin', async () => {
+    const onError = vi.fn();
+    const onApplied = vi.fn();
+    const onBusyChange = vi.fn();
+    const requester = new LatestBinRequester(
+        vi.fn().mockRejectedValueOnce(new Error('obsolete')).mockResolvedValueOnce('fresh'),
+        { onError, onApplied, onBusyChange },
+    );
+    const ready = requester.request({ resolution: 'hour', bin: 0 });
+    requester.request({ resolution: 'hour', bin: 12 });
+    requester.request({ resolution: 'hour', bin: 0 });
+    await ready;
+    expect(onError).not.toHaveBeenCalled();
+    expect(onApplied).toHaveBeenCalledExactlyOnceWith('fresh');
+    expect(onBusyChange.mock.calls).toEqual([[true], [false]]);
 });

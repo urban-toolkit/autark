@@ -155,6 +155,11 @@ export class ShadowsMap {
     }
 
     public updateBuildingsGeometry(buildings: FeatureCollection): void {
+        // Both preview and impact rasters belong to the previous geometry.
+        if (this.activeRasterLayerId) {
+            this.map.removeLayer(this.activeRasterLayerId);
+            this.activeRasterLayerId = null;
+        }
         this.map.removeLayer(BUILDINGS_LAYER);
         this.map.loadCollection(BUILDINGS_LAYER, {
             collection: buildings,

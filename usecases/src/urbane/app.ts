@@ -396,11 +396,7 @@ export class UrbaneApp {
         }
         this.busy = true;
         try {
-            const source = this.getCurrentCollection();
-            const copy: FeatureCollection = { ...source, features: source.features.map(feature => ({ ...feature, properties: {
-                ...feature.properties, sjoin: { ...feature.properties?.sjoin, avg: { ...feature.properties?.sjoin?.avg } },
-            } })) };
-            const scored = await computeScore(copy, this.datasets, this.weights, this.skyExposureWeight, this.uploadedIndicators, dimensions, this.invertedFields);
+            const scored = await computeScore(this.getCurrentCollection(), this.datasets, this.weights, this.skyExposureWeight, this.uploadedIndicators, dimensions, this.invertedFields);
             this.dimensions = [...new Set(dimensions)];
             if (this.currentLevel === 'neighborhoods') this.neighborhoods = scored;
             else this.activeBuildings = scored;

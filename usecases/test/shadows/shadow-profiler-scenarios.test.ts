@@ -96,6 +96,23 @@ describe('Shadow Profiler scenario editing and signed diff (Task 6)', () => {
         expect(metrics.affectedOver60MinM2).toBe(100);
     });
 
+    it.each(['gross', 'continuous'] as const)('uses strict thresholds and paired valid ROI cells for %s', mode => {
+        const roi = { mask: new Uint8Array([1, 1, 1, 1, 1, 0]), cellAreaM2: 10, insideCount: 5 };
+        const base = new Float32Array([1, 1, 1, 1, NaN, 0]);
+        const proposed = new Float32Array([31, 32, 61, 62, 100, 110]);
+        const { delta, metrics } = computeScenarioDiffMetrics(base, proposed, roi, mode, 120);
+        expect(metrics.affectedOver30MinM2).toBe(30);
+        expect(metrics.affectedOver60MinM2).toBe(10);
+        for (const side of [metrics.baseline, metrics.proposed]) {
+            expect(side).toMatchObject({ validCells: 4, noDataCells: 1, totalAreaM2: 40 });
+        }
+        expect(metrics.netAreaDeltaM2).toBeCloseTo(metrics.addedAreaM2 - metrics.removedAreaM2);
+        expect(metrics.maxAdded).toBe(61);
+        expect([...buildDiffDisplayBand(delta, roi, 60)]).toEqual([0, 0, 60, 61, NaN, NaN]);
+        expect([...delta]).toEqual([30, 31, 60, 61, NaN, 110]);
+        expect(computeScenarioDiffMetrics(base, proposed, roi, mode, 120).metrics).toEqual(metrics);
+    });
+
     it('supports independent positive and negative visual display thresholds without mutating delta', () => {
         const delta = computeSignedDelta([60, 15, 0, 60], [60, 40, 90, 20]);
         // delta = [0, +25, +90, -40]

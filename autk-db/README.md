@@ -67,6 +67,47 @@ const buildings = await db.getLayer('table_osm_buildings');
 console.log(buildings.features.length);
 ```
 
+## Filter stored vector features
+
+Use the same Core filter for an exported collection or a custom DuckDB query. This example assumes a GeoJSON layer named `lots` with a numeric `area` property.
+
+```ts
+import { parseFilter } from '@urban-toolkit/autk-core';
+import { filterSql } from '@urban-toolkit/autk-db';
+
+const filter = parseFilter(
+  { op: 'range', field: 'area', min: 2000, max: 5000 },
+  { area: 'number' },
+  { nulls: 'sql' },
+);
+const selected = await db.getLayer('lots', { filter });
+
+const where = filterSql(filter, { area: 'lot_area' });
+const totals = await db.rawQuery({
+  query: `WITH source AS (
+    SELECT CAST(properties->>'area' AS DOUBLE) AS lot_area FROM lots
+  ) SELECT COUNT(*) AS matches FROM source WHERE ${where}`,
+  output: { type: 'RETURN_OBJECT' },
+});
+```
+
+`getLayer` evaluates the filter on stored features before optional `osmElements` expansion. A filter on `ids` expects session IDs of stored features. An empty ID list selects nothing. Omit `filter` to read the full layer.
+
+For custom queries, bind logical fields to trusted single column names. Use `filterSql(filter, columns, { idColumn: 'session_id' })` if the projection includes matching session IDs. Keep the schema, projection, and column bindings in application code. Never use SQL text from a serialized filter.
+
+## Save property edits
+
+Use the session ID from the current stored vector layer. A path starts under `feature.properties`.
+
+```ts
+const { matched, changed } = await db.patchProperties({
+  tableName: 'lots',
+  changes: [{ op: 'set', id: lotId, path: ['compute', 'score'], value: 0.8 }],
+})
+```
+
+The transaction updates current properties and preserves geometry. See [the reference](REFERENCE.md#property-edits) for supported layers and identity requirements.
+
 ## Self-host DuckDB assets with Vite
 
 Register the optional plugin in your Vite config.

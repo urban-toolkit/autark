@@ -63,6 +63,11 @@ describe('type safety and Node-only root boundary', () => {
     expect(typeof checkOmitDefault).toBe('function');
   });
 
+  it('runs the standalone search panel with the published root entry and no browser', () => {
+    const example = resolve(import.meta.dirname, '../../examples/analytical-workflows/04-late-read.mjs');
+    execFileSync(process.execPath, [example], { stdio: 'pipe' });
+  });
+
   it('type-checks the built root entry in a Node consumer without DOM lib', () => {
     const dir = mkdtempSync(resolve(tmpdir(), 'autk-ui-node-types-'));
     try {

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { EventEmitter, FeatureIndex, TriangulatorPoints } from '@urban-toolkit/autk-core';
 import type { FeatureCollection } from 'geojson';
+import { AutkMap } from '../src/map';
 import { SpriteLayer } from '../src/layer-sprite';
 import { MapPickingController } from '../src/map-picking';
 import { MapEvent, type MapEventRecord } from '../src/types-events';
@@ -61,6 +62,37 @@ describe('component picking boundaries', () => {
         expect([...layer.skippedVertices]).toEqual([0, 1, 1]);
         layer.setSkipped([]);
         expect([...layer.skippedVertices]).toEqual([0, 0, 0]);
+    });
+
+    it('resolves IDs against a reordered subset without shifting missing or unrenderable features', () => {
+        const source: FeatureCollection = {
+            type: 'FeatureCollection',
+            features: [90, 1, 0, 47].map(autkId => ({
+                type: 'Feature', autkId, properties: {}, geometry: { type: 'Point', coordinates: [autkId, 0] },
+            })),
+        };
+        const original = new FeatureIndex(source);
+        // ID 1 is absent. ID 0 has a record but no geometry. Both are valid component offsets.
+        const subset = { ...source, features: [
+            source.features[3], { ...source.features[2], geometry: null }, source.features[0],
+        ] };
+        const index = new FeatureIndex(subset);
+        const { instances, components } = TriangulatorPoints.buildInstances(subset, [0, 0]);
+        const layer = new SpriteLayer({ id: 'lots', typeLayer: 'points' }, {} as never,
+            { geometry: [], components, pointInstances: instances });
+        const map: AutkMap = Object.assign(Object.create(AutkMap.prototype), {
+            _layerManager: { searchByLayerId: () => layer },
+            _featureIndexes: new WeakMap([[layer, { index }]]),
+        });
+
+        map.setSelection('lots', original.idsAt([0, 1, 2]));
+        expect([...layer.highlightedVertices]).toEqual([0, 1]);
+        map.setSkipped('lots', original.idsAt([1, 2, 3]));
+        expect([...layer.skippedVertices]).toEqual([1, 0]);
+        map.setSelection('lots', original.idsAt([1, 2]));
+        expect(layer.highlightedIds).toEqual([]);
+        map.setSkipped('lots', []);
+        expect([...layer.skippedVertices]).toEqual([0, 0]);
     });
 
     it.each(['reload', 'components', 'visibility', 'size', 'disable'])('drops outstanding clicks and hovers after %s', async change => {

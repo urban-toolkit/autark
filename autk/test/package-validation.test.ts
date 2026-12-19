@@ -35,8 +35,8 @@ beforeEach(() => {
     }));
     writeFileSync(resolve(dir, 'dist/index.js'), 'export {};\n');
     writeFileSync(resolve(dir, 'dist/index.d.ts'), 'export {};\n');
-    writeFileSync(resolve(dir, 'dist', `${name}.js`), "export * from '@urban-toolkit/autk-core';\n");
-    writeFileSync(resolve(dir, 'dist', `${name}.umd.cjs`), "module.exports = require('@urban-toolkit/autk-core');\n");
+    writeFileSync(resolve(dir, 'dist', `${name}.js`), name === 'autk-ui' ? 'export {};' : "export * from '@urban-toolkit/autk-core';\n");
+    writeFileSync(resolve(dir, 'dist', `${name}.umd.cjs`), name === 'autk-ui' ? 'module.exports = {};' : "module.exports = require('@urban-toolkit/autk-core');\n");
     if (name === 'autk-ui') {
       writeFileSync(resolve(dir, 'dist/dom.js'), 'export {};\n');
       writeFileSync(resolve(dir, 'dist/dom.d.ts'), 'export {};\n');
@@ -62,6 +62,27 @@ afterEach(() => {
 });
 
 describe('published package dependencies', () => {
+  it('rejects a runtime Core dependency in standalone UI', () => {
+    const file = resolve(root, 'autk-ui/package.json');
+    const manifest = JSON.parse(readFileSync(file, 'utf8'));
+    manifest.dependencies['@urban-toolkit/autk-core'] = '1.0.0';
+    writeFileSync(file, JSON.stringify(manifest));
+    const result = spawnSync(process.execPath, [validator], { cwd: root, encoding: 'utf8' });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('standalone UI package must remain dependency-free');
+  }, 30_000);
+
+  it.each([
+    ['index.d.ts', "export type { AutkId } from '@urban-toolkit/autk-core';"],
+    ['autk-ui.umd.cjs', "module.exports = require('@urban-toolkit/autk-core');"],
+    ['index.js.map', JSON.stringify({ sources: ['../../autk-core/src/index.ts'] })],
+  ])('rejects standalone UI artifacts that reference Core in %s', (file, content) => {
+    writeFileSync(resolve(root, 'autk-ui/dist', file), content);
+    const result = spawnSync(process.execPath, [validator], { cwd: root, encoding: 'utf8' });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(/autk-ui: .* (references|bundles) an Autark/);
+  }, 30_000);
+
   it('requires a browser-script export', () => {
     const file = resolve(root, 'autk-core/package.json');
     const manifest = JSON.parse(readFileSync(file, 'utf8'));

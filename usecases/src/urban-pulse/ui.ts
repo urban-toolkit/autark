@@ -10,6 +10,7 @@ import {
 } from './config';
 import type { PulseResolution } from './config';
 import type { UrbanPulseApp, UrbanPulseStateSnapshot } from './app';
+import { restorePulseKeys } from './selection';
 import { UrbanPulsePlots } from './plot';
 import { formatComparisonScope } from './similarity';
 import type { SimilarityCityScope } from './similarity';
@@ -333,11 +334,8 @@ export function initUi(app: UrbanPulseApp): () => void {
         lastRankKey = '';
         lastSimilarityKey = '';
         let ranked = next.ranked;
-        // An explicitly empty brush is meaningful. A brush whose saved keys all disappeared is stale.
         if (ranked?.length) {
-            const available = new Set(app.getSnapshot().allPulses.map(pulse => pulse.id));
-            const found = ranked.filter(id => available.has(id));
-            ranked = found.length ? found : null;
+            ranked = restorePulseKeys(ranked, app.getSnapshot().allPulses.map(pulse => pulse.id));
         }
         if (next.ranked === null && next.brush) {
             const [x0, y0, x1, y1] = next.brush;
@@ -359,9 +357,8 @@ export function initUi(app: UrbanPulseApp): () => void {
             });
         }
         if (similar !== null && state.similarityResult) {
-            const matches = new Set(state.similarityResult.matches.map(({ pulse }) => pulse.id));
-            const found = similar.filter(id => matches.has(id));
-            app.setSelection(found, 'similarity', !similar.length || found.length > 0);
+            const found = restorePulseKeys(similar, state.similarityResult.matches.map(({ pulse }) => pulse.id));
+            app.setSelection(found ?? [], 'similarity', found !== null);
             if (next.similar !== null) plots.setSelection(app.getSnapshot().selectedPulseIds);
         }
     };

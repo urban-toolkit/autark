@@ -103,10 +103,15 @@ export class PipelineSprite extends Pipeline {
     updateVertexBuffers(layer: SpriteLayer): void {
         this.uploadView(this._quadBuffer, TriangulatorPoints.quad);
         this.uploadView(this._instanceBuffer, layer.pointInstances);
-        this.uploadView(this._thematicBuffer, layer.thematic);
-        this.uploadView(this._thematicValidityBuffer, layer.thematicValidity);
+        this.updateThematicBuffers(layer);
         this.uploadView(this._indicesBuffer, TriangulatorPoints.indices);
         this.updateFeatureState(layer, true, true);
+    }
+
+    /** Uploads aligned values without replacing geometry or interaction masks. */
+    updateThematicBuffers(layer: SpriteLayer): void {
+        this.uploadView(this._thematicBuffer, layer.thematic);
+        this.uploadView(this._thematicValidityBuffer, layer.thematicValidity);
     }
 
     /** Refreshes only the interaction masks that changed. */

@@ -28,7 +28,7 @@ const edited = { name: 'edited' };
 
 /** An app showing the edited scene, as after adding a tower. */
 function editedApp() {
-    const map = { clearScenarioDiff: vi.fn(), updateBuildingsGeometry: vi.fn(), showBuildingAttribution: vi.fn() };
+    const map = { setBuildingPicking: vi.fn(), setRoiTool: vi.fn(), showScenarioDiff: vi.fn(), clearScenarioDiff: vi.fn(), updateBuildingsGeometry: vi.fn(), showBuildingAttribution: vi.fn() };
     const app = new ShadowsApp() as any;
     Object.assign(app, {
         map,
@@ -65,6 +65,17 @@ describe('runs started before a scene edit', () => {
         expect(await preview).toBeUndefined();
         expect(app.baselineQueryCache.size).toBe(0);
         expect(app.lastPreview).toBeUndefined();
+    });
+
+    it('drops a comparison when the proposal is reset during the final display phase', async () => {
+        const { app, map } = editedApp();
+        vi.mocked(computeAreaShadows).mockResolvedValueOnce(areaResult() as any).mockResolvedValueOnce(areaResult() as any);
+        const diff = await app.compareScenario('2024-06-21T08:00', 4, 1, 'gross', {
+            onPhase: () => app.resetScenarioEdits(),
+        });
+        expect(diff).toBeUndefined();
+        expect(map.showScenarioDiff).not.toHaveBeenCalled();
+        expect(app.getScenarioDisplayRange()).toBeUndefined();
     });
 
     it('a monthly profile stops and is dropped after an edit', async () => {
@@ -123,6 +134,40 @@ describe('restoration and cancellation', () => {
             onPhase: () => controller.abort(),
         })).rejects.toMatchObject({ name: 'AbortError' });
         expect(map.showBuildingAttribution).not.toHaveBeenCalled();
+    });
+
+    it('keeps a canceled lot and a rejected edit out of the committed scene', () => {
+        const { app, map } = editedApp();
+        const original = { type: 'FeatureCollection', features: [{ id: 'a', properties: { height: 10 } }] };
+        app.baselineBuildings = app.buildings = original;
+        app.scenarioEdits = [];
+        app.lastScenarioDiff = { removedMax: 5, addedMax: 10 };
+        app.startVacantLotDraw([{ height: 60, width: 100, depth: 100 }]);
+        app.setRoiTool('none');
+        expect(() => app.addScenarioEdit({ kind: 'replace', sourceId: 'a', heightMeters: -1 })).toThrow();
+        expect(app.scenarioRevision).toBe(1);
+        expect(app.buildings).toBe(original);
+        expect(app.scenarioEdits).toEqual([]);
+        expect(app.getScenarioDisplayRange()).toEqual({ removedMax: 5, addedMax: 10 });
+        expect(map.updateBuildingsGeometry).not.toHaveBeenCalled();
+
+        app.lastPreview = {};
+        app.monthlyRawGrids = {};
+        app.monthlyAreasM2 = [10];
+        const edit = { kind: 'replace', sourceId: 'a', heightMeters: 42 };
+        app.addScenarioEdit(edit);
+        edit.heightMeters = 99;
+        expect(app.getScenarioDisplayRange()).toBeUndefined();
+        app.setScenarioDisplayRange(20, 20);
+        expect(map.showScenarioDiff).not.toHaveBeenCalled();
+        expect(app.lastPreview).toBeUndefined();
+        expect(app.monthlyRawGrids).toBeUndefined();
+        expect(app.monthlyAreasM2).toBeUndefined();
+        expect(app.scenarioEdits[0].heightMeters).toBe(42);
+        expect(app.buildings.features[0].properties.height).toBe(42);
+        expect(original.features[0].properties.height).toBe(10);
+        app.resetScenarioEdits();
+        expect(app.buildings).toBe(original);
     });
 
     it('replays edits targeting a building added earlier in the scenario', () => {

@@ -15,9 +15,12 @@ export async function runWebGpuCases() {
         map.renderer.resize(128, 128, 1);
         map.camera.resize(128, 128);
         map.style.setHighlightColor('#00ff00');
-        view.beginImpact({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { height: 5 },
+        const context: FeatureCollection = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { height: 5 },
             geometry: { type: 'Polygon', coordinates: [[[-40, 30], [-30, 30], [-30, 40], [-40, 40], [-40, 30]]] },
-        }] });
+        }] };
+        // Proposals open only after drill-down has mounted the active buildings.
+        map.loadCollection('active_buildings', { collection: context, type: 'buildings' });
+        view.beginImpact(context);
         const site = { type: 'Feature' as const, properties: { building_id: 'site', height: 5 }, geometry: {
             type: 'Polygon' as const, coordinates: [[[20, 30], [60, 30], [60, 70], [20, 70], [20, 30]]],
         } };
@@ -25,6 +28,7 @@ export async function runWebGpuCases() {
         const roads: FeatureCollection = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { urbaneRoadId: '0' },
             geometry: { type: 'LineString', coordinates: [[-80, 0], [80, 0]] },
         }] };
+        map.loadCollection('table_osm_roads', { collection: roads, type: 'roads' });
         view.showSkyImpact(roads, [{ id: '0', existing: 50, proposed: 25, delta: -25 }], 'difference', true);
         map.fitBounds([-100, -100, 100, 100]);
         const camera = JSON.stringify(map.camera.saveState());
@@ -46,19 +50,20 @@ export async function runWebGpuCases() {
             for (let i = 0; i < bytes.length; i += 4) if (bytes[i] < 30 && bytes[i + 1] > 100 && bytes[i + 2] < 30) green++;
             return green;
         };
+        const activeLayer = () => map.activeClickLayer?.layerInfo.id;
         const before = await pixels();
         view.highlightImpactSite();
         const sitePixels = await pixels();
         if (sitePixels <= before + 20) throw new Error('The development-site result did not visibly highlight its separate layer.');
-        if (map.activeClickLayer?.layerInfo.id !== IMPACT_ROADS) throw new Error('Highlighting the site changed the pointer-picking layer.');
+        if (activeLayer() !== IMPACT_ROADS) throw new Error('Highlighting the site changed the pointer-picking layer.');
         if (JSON.stringify(map.camera.saveState()) !== camera) throw new Error('Selecting the site moved the camera.');
         view.highlightSkyImpact(0);
         const after = await pixels();
         if (after <= before + 50) throw new Error(`Selected road was not visibly highlighted: ${before} → ${after} green pixels.`);
         if (JSON.stringify(map.camera.saveState()) !== camera) throw new Error('Selecting a road moved the camera.');
-        if (map.activeClickLayer?.layerInfo.id !== IMPACT_ROADS) throw new Error('The road layer must enable render highlights.');
+        if (activeLayer() !== IMPACT_ROADS) throw new Error('The road layer must enable render highlights.');
         view.showSkyImpact(undefined, [], 'existing', false);
-        if (map.activeClickLayer?.layerInfo.id !== IMPACT_CONTEXT) throw new Error('Returning to view impact did not restore building picking.');
+        if (activeLayer() !== IMPACT_CONTEXT) throw new Error('Returning to view impact did not restore building picking.');
         return { status: 'passed', checks: ['visible development-site highlight without changing picking', 'visible road highlight pixels', 'unchanged camera', 'restored building picking'], highlightedPixels: after, sitePixels };
     } finally {
         readback?.destroy();

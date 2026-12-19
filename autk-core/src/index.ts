@@ -238,3 +238,8 @@ export type { LonLat, Ring, Place, Flow, NamedSelectionEvents } from './selectio
 
 export { allocateFeatureId, ensureAutkIds, FeatureIndex, reserveAutkIds, validateSuppliedAutkIds } from './feature-identity';
 export type { AutkId } from './feature-identity';
+export { parseFilter, evaluateFilter } from './predicate';
+export type { Filter, ParsedFilter } from './predicate';
+
+export { applyCollectionChanges } from './collection-changes';
+export type { PropertyEdit, ChangeSummary } from './collection-changes';

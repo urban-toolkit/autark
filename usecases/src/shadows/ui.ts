@@ -356,7 +356,8 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
     clearRoi.addEventListener('click', () => {
         clearMapTools();
         app.setRoiPolygon(null);
-        view.update({ roi: null, attr: false }, { history: 'push', source: 'ui' });
+        clearImpact();
+        view.update({ roi: null, attr: false, impact: false }, { history: 'push', source: 'ui' });
     });
 
     // Period & time-of-day presets
@@ -561,6 +562,13 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
         toggleWeights.setAttribute('aria-pressed', String(open));
     });
 
+    const monthlyPrompt = monthlyStatus.textContent;
+    const clearImpact = () => {
+        lastDiff = undefined;
+        scenarioMetrics.hidden = true;
+        scenarioMetrics.replaceChildren();
+    };
+
     // App callbacks
     app.setCallbacks({
         onMetricsChange: (metrics, hasRoi) => {
@@ -584,7 +592,16 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
             const sign = totalScore >= 0 ? '+' : '−';
             monthlyStatus.textContent = `Annual net score: ${sign}${Math.abs(totalScore / 10_000).toFixed(2)} signed ha.`;
         },
-        onScenarioChange: (edits, selectedSourceId) => {
+        onScenarioChange: (edits, selectedSourceId, geometryChanged) => {
+            if (geometryChanged) {
+                clearImpact();
+                renderMetricsBox(metricsBox, null);
+                displayPopover.hidden = true;
+                attributionList.hidden = true;
+                attributionList.replaceChildren();
+                charts.destroy();
+                monthlyStatus.textContent = monthlyPrompt;
+            }
             addVacantLot.setAttribute('aria-pressed', 'false');
             if (!selectedSourceId) showHint(null);
             selectedBuildingActions.hidden = !selectedSourceId;
@@ -610,7 +627,8 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
             if (!syncingFromUrl) {
                 try { roiCodec.format(ring); }
                 catch (error) { reportError(error); return; }
-                view.update({ roi: ring, attr: false }, { history: 'push', source: 'map' });
+                clearImpact();
+                view.update({ roi: ring, attr: false, impact: false }, { history: 'push', source: 'map' });
             }
         },
         onCameraEnd: (cam) => {
@@ -766,8 +784,6 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
 
     resetScenario.addEventListener('click', () => {
         clearMapTools();
-        scenarioMetrics.hidden = true;
-        scenarioMetrics.innerHTML = '';
         app.resetScenarioEdits();
     });
 
@@ -893,8 +909,7 @@ export function initUi(app: ShadowsApp): ShadowsUiHandle {
         if (showBusyBanner) setBusy(true, 'Restoring view…');
         const snapshot = view.value;
         clearError();
-        scenarioMetrics.hidden = true;
-        scenarioMetrics.replaceChildren();
+        clearImpact();
         attributionList.hidden = true;
         attributionList.replaceChildren();
 

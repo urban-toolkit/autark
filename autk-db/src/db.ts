@@ -16,7 +16,7 @@ import {
     Table,
 } from './interfaces';
 import type { AutkDbInitOptions, WorkspaceConfiguration, WorkspaceData } from './interfaces';
-import type { BoundingBox, LayerType } from '@urban-toolkit/autk-core';
+import type { BoundingBox, LayerType, PropertyEdit } from '@urban-toolkit/autk-core';
 
 import {
     DEFAULT_WORKSPACE_NAME,
@@ -32,6 +32,7 @@ import { GetOsmBboxUseCase } from './internal/get-osm-bbox/use-case';
 import { BuildHeatmapUseCase } from './use-cases/build-heatmap';
 import type { BuildHeatmapParams } from './use-cases/build-heatmap/interfaces';
 import { GetLayerUseCase } from './use-cases/get-layer';
+import { layerFilterSql } from './use-cases/get-layer/filter';
 import type { GetLayerOptions } from './use-cases/get-layer/interfaces';
 import { GetRasterUseCase } from './use-cases/get-raster';
 import { GetTableUseCase } from './use-cases/get-table';
@@ -57,6 +58,7 @@ import { RawQueryUseCase } from './use-cases/raw-query';
 import type { RawQueryParams, RawQueryOutput } from './use-cases/raw-query/interfaces';
 import { SpatialJoinUseCase } from './use-cases/spatial-join';
 import type { SpatialQueryParams } from './use-cases/spatial-join/interfaces';
+import { patchProperties } from './use-cases/patch-properties/use-case';
 import { UpdateTableUseCase } from './use-cases/update-table';
 import type { UpdateTableParams } from './use-cases/update-table/interfaces';
 
@@ -857,7 +859,7 @@ export class AutkDb {
      * The bbox is resolved from the immutable workspace bounds, then the layer's own bounds.
      *
      * @param layerTableName - Name of the layer table to export.
-     * @param options - Optional per-OSM-element export with preserved source tags and typed IDs.
+     * @param options - Optional stored-feature filter and per-OSM-element export. Filtering preserves the original layer bounds.
      * @returns A FeatureCollection with `bbox` when workspace or nonempty layer bounds are available.
      * @throws If the database is not initialized, the table is missing, or it is not a layer table.
      * @example
@@ -872,6 +874,9 @@ export class AutkDb {
         if (!layerTable) throw new Error(`Table ${layerTableName} not found.`);
         if (!isRenderableTable(layerTable) && !isVectorTable(layerTable)) throw new Error(`Table ${layerTableName} is not a renderable layer.`);
 
+        // Validate before any query, including lazy identity initialization.
+        const { filter, osmElements } = options;
+        const condition = filter === undefined ? undefined : layerFilterSql(layerTable, filter);
         if (layerTable.type === 'raster' && !this.tableHasGeometry(layerTable)) {
             // A GeoTIFF table already has the bbox of its own extent from getRaster(). The workspace
             // box would stretch it over the wrong area, and there are no geometries to measure.
@@ -881,7 +886,7 @@ export class AutkDb {
         const workspace = this.currentWorkspace;
         const workspaceData = this.getCurrentWorkspaceData();
         await this.getLayerUseCase.ensureTableIds(layerTable, workspace);
-        const featureCollection = await this.getLayerUseCase.exec(layerTable, workspace, options);
+        const featureCollection = await this.getLayerUseCase.exec(layerTable, workspace, { osmElements, condition });
         if (workspaceData.workspaceBoundingBox) {
             featureCollection.bbox = [
                 workspaceData.workspaceBoundingBox.minLon,
@@ -987,6 +992,21 @@ export class AutkDb {
         if (!table) throw new Error(`Table ${tableName} not found.`);
 
         return this.getTableUseCase.exec(tableName, this.currentWorkspace);
+    }
+
+    /**
+     * Atomically apply Core property edits by stored session ID on a JSON-backed vector layer.
+     * The counts describe distinct targeted and changed features. No rows are inserted.
+     * Read the layer first and use its current session IDs. The caller owns write ordering.
+     */
+    async patchProperties({ tableName, changes }: {
+        tableName: string;
+        changes: readonly PropertyEdit[];
+    }): Promise<{ matched: number; changed: number }> {
+        if (!this.db || !this.conn) throw new Error('Database not initialized. Please call init() first.');
+        const table = this.getTablesMetadata().find(t => t.name === tableName);
+        if (!table) throw new Error(`Table ${tableName} not found.`);
+        return patchProperties(this.db, this.currentWorkspace, table, changes);
     }
 
     /**

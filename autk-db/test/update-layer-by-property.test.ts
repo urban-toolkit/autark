@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 import type { AsyncDuckDB } from '@duckdb/duckdb-wasm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Feature, Point } from 'geojson';
@@ -93,5 +94,67 @@ describe('a layer update keyed by a property', () => {
       12: { value: 99, coordinates: [150, 50] },
       13: { value: 30, coordinates: [200, 200] },
     });
+  });
+});
+
+describe('property-only writes', () => {
+  it('applies edits to current stored properties without resubmitting stale geometry or attributes', async () => {
+    await db.setWorkspace('score_changes');
+    const tableName = 'lots';
+    await db.loadGeojson({ outputTableName: tableName, sourceCrs: 'EPSG:3395', geojsonObject: {
+      type: 'FeatureCollection', features: [zone(11, 10, [0, 0]), zone(12, 20, [100, 100])],
+    } });
+    const old = await db.getLayer(tableName);
+    const id = Reflect.get(old.features[0], 'autkId');
+    await db.updateTable({ tableName, strategy: 'update', idColumn: 'properties.id', data: {
+      type: 'FeatureCollection', features: [zone(11, 44, [10, 10])],
+    } });
+    const current = await db.getLayer(tableName);
+    const changes = [
+      { op: 'set', id, path: ['compute', 'score'], value: 0.8 },
+      { op: 'set', id, path: ["a.b'"], value: [null, false, '09'] },
+      { op: 'unset', id, path: ['absent'] },
+    ] as const;
+    expect(await db.patchProperties({ tableName, changes })).toEqual({ matched: 1, changed: 1 });
+    const saved = await db.getLayer(tableName);
+    expect(saved.features[0].geometry).toEqual(current.features[0].geometry);
+    expect(saved.features[0].properties).toEqual({ id: 11, value: 44, compute: { score: 0.8 }, "a.b'": [null, false, '09'] });
+    expect(saved.features[1]).toEqual(current.features[1]);
+    expect(saved.bbox).toEqual(current.bbox);
+    expect(Reflect.get(saved.features[0], 'autkId')).toBe(id);
+    expect(await db.patchProperties({ tableName, changes })).toEqual({ matched: 1, changed: 0 });
+    expect(await db.patchProperties({ tableName, changes: [] })).toEqual({ matched: 0, changed: 0 });
+    await expect(db.patchProperties({ tableName, changes: [
+      { op: 'unset', id, path: ['value'] }, { op: 'unset', id: Number.MAX_SAFE_INTEGER as AutkId, path: ['value'] },
+    ] })).rejects.toThrow(/target/);
+    await expect(db.patchProperties({ tableName, changes: [changes[0], changes[0]] })).rejects.toThrow(/overlap/);
+    // Fail after UPDATE has executed, while the isolated transaction can still roll back.
+    const connection = await native.db!.connect();
+    const query = connection.query.bind(connection);
+    const connect = vi.spyOn(native.db!, 'connect').mockResolvedValueOnce(connection);
+    vi.spyOn(connection, 'query').mockImplementation(sql => {
+      if (sql === 'COMMIT') throw new Error('Injected commit failure');
+      return query(sql);
+    });
+    try {
+      await expect(db.patchProperties({ tableName, changes: [
+        { op: 'unset', id, path: ['value'] },
+      ] })).rejects.toThrow('Injected commit failure');
+    } finally {
+      connect.mockRestore();
+    }
+    expect(await db.getLayer(tableName)).toEqual(saved);
+    await db.patchProperties({ tableName, changes: [
+      { op: 'unset', id, path: ["a.b'"] }, { op: 'set', id, path: ['compute', 'score'], value: null },
+    ] });
+    expect((await db.getLayer(tableName)).features[0].properties).toEqual({ id: 11, value: 44, compute: { score: null } });
+  });
+
+  it('keeps relational updates separate from vector property edits', async () => {
+    await db.setWorkspace('relational_score');
+    await db.rawQuery({ query: 'SELECT 1 AS id, 2 AS score', output: { type: 'CREATE_TABLE', tableName: 'scores' } });
+    await expect(db.patchProperties({ tableName: 'scores', changes: [] })).rejects.toThrow(/vector/);
+    await db.updateTable({ tableName: 'scores', strategy: 'update', idColumn: 'id', data: [{ id: 1, score: 5 }] });
+    expect(await db.rawQuery({ query: 'SELECT * FROM scores', output: { type: 'RETURN_OBJECT' } })).toEqual([{ id: 1, score: 5 }]);
   });
 });

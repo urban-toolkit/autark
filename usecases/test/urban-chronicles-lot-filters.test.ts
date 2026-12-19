@@ -1,3 +1,4 @@
+import { evaluateFilter } from '@urban-toolkit/autk-core';
 import { expect, it } from 'vitest';
 import {
   emptyPlotFilters,
@@ -59,14 +60,21 @@ it('preserves a zero-only distribution and a central bin with a single repeated 
 
 it('combines histogram conditions with Boolean precedence and quoted category values', () => {
   const expression = 'F1 or F2 and not F3';
-  const first = 'coalesce(lotarea BETWEEN 10 AND 20, false)';
-  const second = "coalesce(bldgclass IN ('A''1', 'B2'), false)";
-  const third = 'coalesce(numbldgs BETWEEN 2 AND 3, false)';
-  expect(plotFilterPredicate({ expression, conditions })).toBe(`(${first} OR (${second} AND (NOT ${third})))`);
-  expect(plotFilterPredicate({ expression: '(F1 OR F2) AND F3', conditions })).toBe(
-    `((${first} OR ${second}) AND ${third})`,
-  );
-  expect(plotFilterPredicate({ expression: '', conditions })).toBe(`(${first} AND ${second} AND ${third})`);
+  const first = { op: 'range', field: 'lotarea', min: 10, max: 20, lower: 'closed', upper: 'closed' };
+  const second = { op: 'in', field: 'bldgclass', values: ["A'1", 'B2'] };
+  const third = { ...first, field: 'numbldgs', min: 2, max: 3 };
+  const predicate = plotFilterPredicate({ expression, conditions })!;
+  expect(predicate.nulls).toBe('false-at-leaf');
+  expect(predicate.expression).toEqual({
+    op: 'or', terms: [first, { op: 'and', terms: [second, { op: 'not', term: third }] }],
+  });
+  expect(plotFilterPredicate({ expression: '(F1 OR F2) AND F3', conditions })?.expression).toEqual({
+    op: 'and', terms: [{ op: 'or', terms: [first, second] }, third],
+  });
+  expect(plotFilterPredicate({ expression: '', conditions })?.expression).toEqual({
+    op: 'and', terms: [first, second, third],
+  });
+  expect(plotFilterPredicate(emptyPlotFilters)).toBeNull();
   expect(readPlotFilters(writePlotFilters({ expression, conditions }))).toEqual({ expression, conditions });
 });
 
@@ -84,9 +92,15 @@ it('combines a rectangular scatter brush with a histogram filter and restores it
       },
     ] satisfies LotCondition[],
   };
-  expect(plotFilterPredicate(filters)).toBe(
-    "(coalesce(bldgclass IN ('A''1', 'B2'), false) OR coalesce(lotarea BETWEEN 100.25 AND 200.75 AND assesstot BETWEEN 50 AND 100.25, false))",
-  );
+  const predicate = plotFilterPredicate(filters)!;
+  function matches(row: Record<string, number | string | null>) {
+    return evaluateFilter(predicate, { read: name => row[name] });
+  }
+  expect(matches({ lotarea: 100.25, assesstot: 50 })).toBe(true);
+  expect(matches({ lotarea: 200.75, assesstot: 100.25 })).toBe(true);
+  expect(matches({ lotarea: 200.76, assesstot: 100.25 })).toBe(false);
+  expect(matches({ lotarea: 100.25, assesstot: null })).toBe(false);
+  expect(matches({ bldgclass: "A'1" })).toBe(true);
   expect(readPlotFilters(writePlotFilters(filters))).toEqual(filters);
 });
 
@@ -115,4 +129,19 @@ it('rejects invalid references and URL filter state', () => {
       JSON.stringify({ expression: 'F1', conditions: [{ id: 'F1', attribute: 'lotarea', range: [20, 10] }] }),
     ),
   ).toBe(emptyPlotFilters);
+});
+
+it('validates integer bins and SQL-compatible categories before accepting the edit', () => {
+  for (const range of [[1.5, 2], [0, Number.MAX_SAFE_INTEGER + 1]]) {
+    const invalid: LotCondition = { id: 'F1', attribute: 'lotarea', range: [range[0], range[1]] };
+    expect(() => plotFilterPredicate({ expression: 'F1', conditions: [invalid] })).toThrow('Invalid numeric plot range');
+  }
+  const invalid: LotCondition = { id: 'F1', attribute: 'landuse', range: ['09\0'] };
+  expect(() => plotFilterPredicate({ expression: 'F1', conditions: [invalid] })).toThrow('Invalid histogram categories');
+});
+
+it('keeps the editor token budget for repeated negation', () => {
+  const expression = 'NOT '.repeat(510) + 'F1';
+  expect(plotFilterPredicate({ expression, conditions })?.expression).toMatchObject({ op: 'range', field: 'lotarea' });
+  expect(() => plotFilterPredicate({ expression: 'NOT NOT ' + expression, conditions })).toThrow('too long');
 });

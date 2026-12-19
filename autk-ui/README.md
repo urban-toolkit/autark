@@ -36,7 +36,6 @@ import {
   choices,
   flag,
   integer,
-  Latest,
   linked,
   list,
   numbers,
@@ -53,7 +52,7 @@ const settings = choices({
 });
 
 const unbind = bindUrl(settings, { part: 'hash' });
-settings.onChange((next) => draw(next));
+const unwatch = settings.onChange((next) => draw(next));
 settings.update({ point: [-74.008, 40.717], split: true }, { history: 'push' });
 
 // 2. Opt-in DOM controls bound to the same state
@@ -62,16 +61,59 @@ const layerButtons = toggles(settings, 'layer', { label: 'Layers', text: (l) => 
 
 // 3. Cross-view selection without echo loops
 const selection = linked<number[]>({ initial: [] });
+const detachMap = selection.connect('map', (ids) => showMapSelection(ids));
 const detachPlot = selection.connect('plot', (ids) => plot.setSelection(ids));
 
-// 4. Cancel obsolete async reads
-const query = new Latest();
-async function inspect(point: readonly number[]) {
-  const current = query.start();
-  const values = await readRaster(point, { signal: current.signal });
-  if (current()) showSample(values);
+// Call this from the map's selection handler.
+function selectFromMap(ids: number[]) {
+  selection.publish(ids, 'map');
+}
+
+function closeViews() {
+  detachMap();
+  detachPlot();
+  unwatch();
+  unbind();
+  modeButtons.dispose();
+  layerButtons.dispose();
 }
 ```
+
+### Keep a search panel current
+
+A search for A, then B, then A again can return in any order. Compare request tickets, since both A requests have the same text. This recipe works with any search backend. The application supplies the lookup, rendering, error and progress callbacks.
+
+```ts
+import { Latest, linked } from '@urban-toolkit/autk-ui';
+
+const matches = linked<readonly string[]>({ initial: [] });
+const reads = new Latest();
+const detach = matches.connect('list', renderList);
+
+async function search(term: string) {
+  const current = reads.start();
+  setBusy(true);
+  try {
+    const rows = await lookup(term, current.signal);
+    if (current()) matches.publish(rows, 'search');
+  } catch (error) {
+    if (current()) showError(error);
+  } finally {
+    if (current()) setBusy(false);
+  }
+}
+
+function closePanel() {
+  // Remove the input listener that calls search when the panel closes.
+  detach();
+  reads.cancel();
+  setBusy(false);
+}
+```
+
+A list that connects later receives the last published rows. Starting a new read aborts the old signal. The ticket still protects the view if the backend ignores cancellation. Keep independent panels on separate guards. Capture immutable query inputs before awaiting and serialize accepted writes separately.
+
+The [standalone example](https://github.com/urban-toolkit/autark/tree/main/examples/analytical-workflows) also handles repeated disposal, explicit cancellation and a listener that starts a new read during delivery.
 
 ### Layouts & Panels (`@urban-toolkit/autk-ui/dom`)
 

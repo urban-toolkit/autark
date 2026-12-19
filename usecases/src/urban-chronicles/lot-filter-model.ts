@@ -1,3 +1,4 @@
+import { parseFilter, type Filter, type ParsedFilter } from '@urban-toolkit/autk-core';
 import type { Metric } from './data';
 
 export const numericFilterAttributes = [
@@ -44,47 +45,54 @@ export function defaultFilterExpression(conditions: readonly LotCondition[]) {
   return conditions.map(({ id }) => id).join(' AND ');
 }
 
-function between(attribute: NumericAttribute, range: unknown, integer: boolean) {
+const fields = {
+  ...Object.fromEntries(numericFilterAttributes.map(name => [name, 'number' as const])),
+  ...Object.fromEntries(Object.keys(categoryFilterAttributes).map(name => [name, 'string' as const])),
+};
+
+function between(attribute: NumericAttribute, range: unknown, integer: boolean): Filter {
   if (!isNumericAttribute(attribute) || !Array.isArray(range) || range.length !== 2) {
     throw new Error('Invalid numeric plot filter.');
   }
   const [lower, upper] = range;
   const isBound = integer ? Number.isSafeInteger : Number.isFinite;
   if (!isBound(lower) || !isBound(upper) || lower > upper) throw new Error('Invalid numeric plot range.');
-  return `${attribute} BETWEEN ${lower} AND ${upper}`;
+  return { op: 'range', field: attribute, min: lower, max: upper };
 }
 
-function conditionSql(condition: LotCondition) {
+function conditionFilter(condition: LotCondition): Filter {
   if (condition.kind === 'scatter') {
     const x = between(condition.x, condition.range?.x, false);
     const y = between(condition.y, condition.range?.y, false);
-    return `coalesce(${x} AND ${y}, false)`;
+    return { op: 'and', terms: [x, y] };
   }
   const { attribute, range } = condition;
   if (!isLotFilterAttribute(attribute)) throw new Error('Unknown lot attribute.');
   if (!Array.isArray(range)) throw new Error('Invalid histogram range.');
   if (isNumericAttribute(attribute)) {
-    return `coalesce(${between(attribute, range, true)}, false)`;
+    return between(attribute, range, true);
   }
-  if (!range.length || range.some((value) => typeof value !== 'string' || !value)) {
+  if (!range.length || range.some((value) => typeof value !== 'string' || !value || value.includes('\0'))) {
     throw new Error('Invalid histogram categories.');
   }
-  const quoted = (range as readonly string[]).map((value) => `'${value.replace(/'/g, "''")}'`);
-  return `coalesce(${attribute} IN (${quoted.join(', ')}), false)`;
+  return { op: 'in', field: attribute, values: range };
 }
 
-/** Parse filter IDs and Boolean operators. Only validated predicates reach SQL. */
-export function plotFilterPredicate({ expression, conditions }: PlotFilters): string | null {
+/** Keep the editor grammar and saved IDs local. Missing values fail before NOT is applied. */
+export function plotFilterPredicate({ expression, conditions }: PlotFilters): ParsedFilter | null {
   if (!conditions.length) return null;
-  const predicates = new Map(conditions.map((condition) => [condition.id, conditionSql(condition)]));
+  const predicates = new Map(conditions.map(condition => [condition.id, conditionFilter(condition)]));
   const tokens =
     (expression || defaultFilterExpression(conditions)).toUpperCase().match(/F[1-9]\d*|AND|OR|NOT|\S/g) ?? [];
   if (tokens.length > 512) throw new Error('The filter expression is too long.');
   let index = 0;
 
-  function term(): string {
+  function term(): Filter {
     const token = tokens[index++];
-    if (token === 'NOT') return `(NOT ${term()})`;
+    if (token === 'NOT') {
+      const inner = term();
+      return inner.op === 'not' ? inner.term : { op: 'not', term: inner };
+    }
     if (token === '(') {
       const predicate = or();
       if (tokens[index++] !== ')') throw new Error('Close the parenthesis in the filter expression.');
@@ -96,27 +104,27 @@ export function plotFilterPredicate({ expression, conditions }: PlotFilters): st
     throw new Error('Use filter IDs with AND, OR, NOT, or parentheses.');
   }
 
-  function and(): string {
+  function and(): Filter {
     const parts = [term()];
     while (tokens[index] === 'AND') {
       index++;
       parts.push(term());
     }
-    return parts.length === 1 ? parts[0] : `(${parts.join(' AND ')})`;
+    return parts.length === 1 ? parts[0] : { op: 'and', terms: parts };
   }
 
-  function or(): string {
+  function or(): Filter {
     const parts = [and()];
     while (tokens[index] === 'OR') {
       index++;
       parts.push(and());
     }
-    return parts.length === 1 ? parts[0] : `(${parts.join(' OR ')})`;
+    return parts.length === 1 ? parts[0] : { op: 'or', terms: parts };
   }
 
   const predicate = or();
   if (index !== tokens.length) throw new Error('Use AND or OR between filters.');
-  return predicate;
+  return parseFilter(predicate, fields, { nulls: 'false-at-leaf' });
 }
 
 export function readPlotFilters(raw: string | null): PlotFilters {

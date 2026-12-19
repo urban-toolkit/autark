@@ -34,7 +34,9 @@ for (const dir of packageDirs) {
   const packageDir = path.join(rootDir, dir);
   const manifestPath = path.join(packageDir, 'package.json');
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-  for (const [name, version] of Object.entries({ ...manifest.dependencies, ...manifest.optionalDependencies, ...manifest.peerDependencies })) {
+  const runtime = { ...manifest.dependencies, ...manifest.optionalDependencies, ...manifest.peerDependencies };
+  if (dir === 'autk-ui' && Object.keys(runtime).length) fail('autk-ui: the standalone UI package must remain dependency-free');
+  for (const [name, version] of Object.entries(runtime)) {
     if (manifests.has(name) && version !== manifests.get(name).version) {
       fail(`${dir}: ${name} must match workspace version ${manifests.get(name).version}, got ${version}`);
     }
@@ -92,6 +94,23 @@ for (const dir of packageDirs) {
   for (const relativeTarget of expectedTargets) {
     if (!packedFiles.has(relativeTarget)) {
       fail(`${dir}: npm pack is missing ${relativeTarget}`);
+    }
+  }
+
+  if (dir === 'autk-ui') {
+    // Check external references and source maps for accidentally bundled workspace modules.
+    for (const file of packedFiles) {
+      if (!/^dist\/.*\.(?:[cm]?js|d\.[cm]?ts)$/.test(file)) continue;
+      const artifact = path.join(packageDir, file);
+      if (/['"]@urban-toolkit\/autk(?:-(?:core|map|plot|compute|db))?['"/]/.test(readFileSync(artifact, 'utf8'))) {
+        fail(`autk-ui: ${file} references an Autark package`);
+      }
+      if (existsSync(artifact + '.map')) {
+        const { sources } = JSON.parse(readFileSync(artifact + '.map', 'utf8'));
+        if (sources.some(source => /(?:^|\/)autk(?:-(?:core|map|plot|compute|db))?\//.test(source))) {
+          fail(`autk-ui: ${file} bundles an Autark module`);
+        }
+      }
     }
   }
 

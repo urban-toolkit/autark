@@ -196,8 +196,8 @@ export function computeScenarioDiffMetrics(
     windowMinutes: number,
 ): { delta: Float32Array; metrics: ScenarioDiffMetrics } {
     const delta = computeSignedDelta(baselineValues, proposedValues);
-    const baseline = computeRoiMetrics(baselineValues, roiMask, mode, windowMinutes);
-    const proposed = computeRoiMetrics(proposedValues, roiMask, mode, windowMinutes);
+    const baseline = computeRoiMetrics(baselineValues, roiMask, mode, windowMinutes, delta);
+    const proposed = computeRoiMetrics(proposedValues, roiMask, mode, windowMinutes, delta);
     const denom = mode === 'instant' ? 1 : Math.max(windowMinutes, 1);
 
     let addedWeighted = 0;

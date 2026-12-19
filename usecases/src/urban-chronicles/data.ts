@@ -1,6 +1,6 @@
 import type { FeatureCollection, MultiPolygon, Polygon } from 'geojson';
 import { Opening } from '@urban-toolkit/autk-ui';
-import { AutkDb } from '@urban-toolkit/autk-db';
+import { AutkDb, filterSql } from '@urban-toolkit/autk-db';
 import { initializeUseCaseDb } from '../shared/duckdb';
 import type { Footprint, ParcelLink } from './parcel-history';
 import {
@@ -181,6 +181,14 @@ async function query<T>(scope: LotScope, sql: (relation: string) => string, sign
   return rows as T[];
 }
 
+export function plotFilterSql(filters: PlotFilters) {
+  const predicate = plotFilterPredicate(filters);
+  if (!predicate) return null;
+  // Validated editor fields have the same names in the Parquet files.
+  const columns = Object.fromEntries(Object.keys(predicate.fields).map(name => [name, name]));
+  return filterSql(predicate, columns);
+}
+
 export function queryMatchingLocations(
   scope: LotScope,
   level: 'neighborhood' | 'block' | 'lot',
@@ -189,7 +197,7 @@ export function queryMatchingLocations(
   signal: AbortSignal,
 ) {
   const where = scopePredicates(scope, year);
-  const predicate = plotFilterPredicate(filters);
+  const predicate = plotFilterSql(filters);
   if (predicate) where.push(predicate);
   const field = {
     neighborhood: "regexp_extract(filename, '/([^/]+)/lots[.]parquet$', 1)",
@@ -211,7 +219,7 @@ export function queryLotGeometryIds(
 ) {
   const scope = { kind: 'borough' as const, regions };
   const where = [...scopePredicates(scope, year), 'geometry_id IS NOT NULL'];
-  const predicate = plotFilterPredicate(filters);
+  const predicate = plotFilterSql(filters);
   if (predicate) where.push(predicate);
   return query<{ region: string; block: number; id: string }>(
     scope,

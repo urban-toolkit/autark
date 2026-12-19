@@ -1,8 +1,8 @@
 // Queries -> SQL over the `trips` table (schema: README.md, "Data"). The only file that knows the column names.
 import { ringParam } from '@urban-toolkit/autk-ui';
-import { ringKey } from '@urban-toolkit/autk-core';
+import { parseFilter, ringKey } from '@urban-toolkit/autk-core';
 import type { NamedSelection, Place, Ring } from '@urban-toolkit/autk-core';
-import { regionPredicate, selectionSql } from '@urban-toolkit/autk-db';
+import { filterSql, regionPredicate, selectionSql } from '@urban-toolkit/autk-db';
 import type { TableLayout } from '@urban-toolkit/autk-db';
 import { sqlMercX, sqlMercY } from './proj';
 
@@ -119,10 +119,23 @@ export function recurrentSql(r: Recurrence): string {
 /** The window, and the recurrent selection inside it. */
 export const timeSql = (w: TimeWindow, r: Recurrence): string => [windowSql(w), recurrentSql(r)].filter(Boolean).join(' AND ');
 
+// Only direct columns are portable. Duration, fare per mile and fractional hour
+// are expressions in display units and must never be quoted as column names.
+const tripFields = { distance: 'number', fare: 'number', tip: 'number', passengers: 'number' } as const;
+
+function inclusiveRange({ expr }: ScatterAxis, min: number, max: number): string {
+  if (Object.prototype.hasOwnProperty.call(tripFields, expr)) {
+    const filter = parseFilter({ op: 'range', field: expr, min, max }, tripFields, { nulls: 'sql' });
+    return filterSql(filter, { [expr]: expr });
+  }
+  if (!Number.isFinite(min) || !Number.isFinite(max) || min > max) throw new RangeError('Invalid axis range');
+  return `(${expr} BETWEEN ${min} AND ${max})`;
+}
+
 /** The attribute ranges of a query as a condition, or '' when it has none. */
 export function rangeSql(r: Ranges | undefined): string {
-  return Object.entries(r ?? {}).filter(([k]) => ATTRS[k])
-    .map(([k, [lo, hi]]) => `${ATTRS[k].expr} >= ${Number(lo)} AND ${ATTRS[k].expr} <= ${Number(hi)}`).join(' AND ');
+  return Object.entries(r ?? {}).filter(([k]) => Object.prototype.hasOwnProperty.call(ATTRS, k))
+    .map(([k, [lo, hi]]) => inclusiveRange(ATTRS[k], lo, hi)).join(' AND ');
 }
 
 /** Everything a query asks except time: its places and arrows, and its attribute ranges. */
@@ -222,7 +235,7 @@ export const scatterSql = (x: ScatterAxis, y: ScatterAxis, where: string, n: num
 export interface Brush { x0: number; x1: number; y0: number; y1: number }
 
 export const brushSql = (x: ScatterAxis, y: ScatterAxis, b: Brush): string =>
-  `(${x.expr} BETWEEN ${b.x0} AND ${b.x1} AND ${y.expr} BETWEEN ${b.y0} AND ${b.y1})`;
+  `(${inclusiveRange(x, b.x0, b.x1)} AND ${inclusiveRange(y, b.y0, b.y1)})`;
 
 // ---------- heat map: a density grid in the map plane ----------
 
