@@ -82,10 +82,11 @@ export function createNodeWorkerAdapter(nodeWorker: NodeWorkerLike) {
 /**
  * Loads and instantiates a Node.js DuckDB-Wasm database.
  *
+ * @param onCreate - Optional callback given the database before it is instantiated, so the caller can terminate a start that never ends. If it throws, the worker is terminated and loading fails.
  * @returns An initialized `AsyncDuckDB` instance ready to open connections.
  * @throws If the worker fails to start, exits prematurely, or database instantiation fails.
  */
-export async function loadDb(_options?: AutkDbInitOptions) {
+export async function loadDb(_options?: AutkDbInitOptions, onCreate?: (db: duckdb.AsyncDuckDB) => void) {
   void _options;
   const path = await import(/* @vite-ignore */ NODE_PATH_MODULE);
   const { Worker: NodeWorker } = await import(/* @vite-ignore */ NODE_WORKER_THREADS_MODULE);
@@ -118,9 +119,12 @@ export async function loadDb(_options?: AutkDbInitOptions) {
     nodeWorker.on('error', onStartupError);
     nodeWorker.on('exit', onStartupExit);
   });
+  // When onCreate throws, the worker exits before the race below listens: that exit must not go unhandled.
+  startupFailure.catch(() => undefined);
 
   try {
     const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), adapter as unknown as Worker);
+    onCreate?.(db);
     await Promise.race([db.instantiate(path.join(dist, 'duckdb-eh.wasm')), startupFailure]);
     return db;
   } catch (error) {
