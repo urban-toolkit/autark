@@ -1,9 +1,12 @@
+import { computeExcerpt } from './src/autk-compute/lessons';
 import { ROAD_LENGTH_WGSL } from './src/autk-map/road-length';
 
 /** The exact API calls for each feature; the runnable program is under "Minimal runnable example". */
 export function exampleCode(id: string, state: Record<string, string>): string {
     const provider = state['source-select'] || 'osmLight';
     const variant = state.variant;
+    const lesson = computeExcerpt(id);
+    if (lesson) return lesson;
     switch (id) {
         case 'D01': {
             const [layer, type, style] = variant === 'lines'

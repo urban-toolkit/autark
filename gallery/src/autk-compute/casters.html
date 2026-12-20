@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Autark — Identify the buildings casting shade</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="./study.css" />
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-compute/">Compute guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Analytics</p>
+            <h1 id="example-title">Identify the buildings casting shade</h1>
+            <p class="description">Trace rays from Lower Manhattan streets toward the sun. Rank buildings by the street samples they shade and compare overlapping shadows.</p>
+        </section>
+        <div class="controls">
+            <label>Solar time <select id="period" disabled><option>Morning</option><option>Afternoon</option></select></label>
+            <label>Credit <select id="rule" disabled><option>Nearest building</option><option>All blockers</option></select></label>
+        </div>
+        <div id="app" class="example-workspace">
+            <section class="map-panel" aria-label="Shadow casters">
+                <div class="panel-header"><h2>Shadow casters</h2></div>
+                <div class="map-stage"><canvas aria-label="Shadow casters"></canvas></div>
+                <div class="panel-footer"><span data-example-status role="status">Loading observations…</span></div>
+            </section>
+            <aside class="details-panel">
+                <div class="panel-header"><h2>Leading casters</h2></div>
+                <div id="results" aria-live="polite"></div>
+                <p class="reading">Orange marks the six leading casters. Each share uses all shaded street observations as its denominator. With overlapping credit, one ray can count for several buildings.</p>
+            </aside>
+        </div>
+        <p class="credit">© OpenStreetMap contributors · Equinox approximation, 9 am–noon or noon–3 pm solar time. Street samples are unevenly spaced. Missing heights and the study boundary limit the result.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./casters.ts"></script>
+</body>
+</html>

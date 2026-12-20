@@ -46,11 +46,14 @@ if (example) {
     }
     const learning = document.createElement('section'); learning.className = 'example-learning';
     const title = document.createElement('h2'); title.textContent = 'API in focus';
-    const context = document.createElement('p'); context.textContent = 'The exact calls for this feature. The minimal runnable example below is a self-contained page and may simplify the live demo.';
+    const computeLesson = example.path.startsWith('src/autk-compute/');
+    const context = document.createElement('p');
+    context.textContent = computeLesson ? example.tryIt : 'The exact calls for this feature. The minimal runnable example below is a self-contained page and may simplify the live demo.';
     const pre = document.createElement('pre'); pre.className = 'task-code';
     const code = document.createElement('code'); pre.append(code);
     const details = document.createElement('details'); details.className = 'example-source';
-    const summary = document.createElement('summary'); summary.textContent = 'Minimal runnable example';
+    const summary = document.createElement('summary');
+    summary.textContent = computeLesson ? 'Complete runnable example' : 'Minimal runnable example';
     const full = document.createElement('pre'); const content = document.createElement('code');
     full.append(content); details.append(summary, full);
     const currentState = () => {
@@ -77,7 +80,13 @@ if (example) {
         content.innerHTML = highlightTypeScript(exampleSource(example.id, currentState()));
     });
     learning.append(details);
-    const related = examples.filter(item => item.section === example.section && item.id !== example.id).slice(0, 3);
+    const candidates = examples.filter(item => item.section === example.section && item.id !== example.id);
+    if (computeLesson) {
+        const relevance = (item: typeof example) => Number(item.path.startsWith('src/autk-compute/'))
+            + item.modules.filter(id => example.modules.includes(id)).length;
+        candidates.sort((a, b) => relevance(b) - relevance(a));
+    }
+    const related = candidates.slice(0, 3);
     if (related.length) {
         const heading = document.createElement('h2'); heading.textContent = 'Related examples'; learning.append(heading);
         const list = document.createElement('ul');

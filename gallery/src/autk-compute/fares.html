@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Autark — Estimate fares on unseen taxi trips</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="./study.css" />
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-compute/">Compute guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Analytics</p>
+            <h1 id="example-title">Estimate fares on unseen taxi trips</h1>
+            <p class="description">Fit a linear model on Manhattan taxi trips and compare predictions with fares on a separate test set.</p>
+        </section>
+        <div class="controls">
+            <label>Predictors <select id="inputs" disabled><option>Distance + duration</option><option>Distance only</option><option>Duration only</option></select></label>
+        </div>
+        <div id="app" class="example-workspace">
+            <section class="map-panel" aria-label="Predicted and recorded fares">
+                <div class="panel-header"><h2>Predicted and recorded fares</h2></div>
+                <div class="chart-host" id="chart" aria-label="Predicted and recorded fares"></div>
+                <div class="panel-footer"><span data-example-status role="status">Loading observations…</span></div>
+            </section>
+            <aside class="details-panel">
+                <div class="panel-header"><h2>Model check</h2></div>
+                <div id="results" aria-live="polite"></div>
+                <p class="reading">Each point is a held-out ride. The model trains on four out of every five rows. Error is measured on the remaining rows.</p>
+            </aside>
+        </div>
+        <p class="credit">NYC Open Data · 2015 Manhattan yellow taxi sample. Distance is measured between endpoints. This demonstration does not quote current fares.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./fares.ts"></script>
+</body>
+</html>

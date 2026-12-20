@@ -1,3 +1,4 @@
+import { computeSource } from './src/autk-compute/lessons';
 import { exampleCode } from './code';
 import { uiExampleSource } from './src/autk-ui/example-source';
 import { ROAD_LENGTH_WGSL } from './src/autk-map/road-length';
@@ -15,6 +16,8 @@ export function exampleSource(id: string, state: Record<string, string>): string
     if (uiSource !== undefined) return uiSource;
     const provider = state['source-select'] || 'osmLight';
     const variant = state.variant;
+    const lesson = computeSource(id);
+    if (lesson) return lesson;
     switch (id) {
         case 'D01': {
             const [layer, file, type, style] = variant === 'lines'

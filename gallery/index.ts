@@ -57,7 +57,7 @@ function updateExamples(): void {
     const terms = search.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().split(/\s+/).filter(Boolean);
     let visible = 0;
     for (const example of examples) {
-        const text = `${example.title} ${example.description} ${example.tryIt} ${example.modules.join(' ')} ${sections.find(section => section.id === example.section)!.title}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        const text = `${example.title} ${example.description} ${example.tryIt} ${example.topics ?? ''} ${example.modules.join(' ')} ${sections.find(section => section.id === example.section)!.title}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
         const matches = (moduleFilter === 'all' || example.modules.includes(moduleFilter as ModuleId)) && terms.every(term => text.includes(term));
         container.querySelector<HTMLElement>(`[data-id="${example.id}"]`)!.hidden = !matches;
         if (matches) visible++;
