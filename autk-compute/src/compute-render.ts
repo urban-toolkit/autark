@@ -51,6 +51,7 @@ import {
     resolveRenderViewpoints
 } from './viewpoint';
 
+import { prepareScene, type DirectionalInput } from './render/directional';
 import type { CameraSample } from './viewpoint';
 
 
@@ -72,6 +73,9 @@ const MAX_CPU_OBJECT_VISIBILITY_ACCUMULATION_BYTES = 256 * 1024 * 1024;
  * and object aggregation.
  */
 export class ComputeRender extends GpuPipeline {
+    /** Prepare stable geometry and receivers for orthographic directional measurements. */
+    prepare(input: DirectionalInput) { return prepareScene(input); }
+
     private linePipelines = new WeakMap<GPUDevice, Map<number, GPUComputePipeline>>();
     /** Cached render pipeline per GPU device. */
     private renderPipelineCache = new WeakMap<GPUDevice, CachedRenderPipeline>();
@@ -126,6 +130,9 @@ export class ComputeRender extends GpuPipeline {
         const origin = params.coordinateOrigin ?? computeOrigin(resolvedCollection);
         const layerMeshes = layers.map((layer, index) => this.triangulateLayer(layer, origin, index));
         const metadata = this.buildRenderMetadata(layerMeshes.map(mesh => mesh.layer), aggregation);
+        if ((metadata.flags & 8) && (tileSize ** 2 > 0xffffffff || !Number.isSafeInteger(tileSize ** 2 * sampleCount))) {
+            throw new Error('Pixel coverage exceeds counter precision.');
+        }
         if (sampleCount === 0) {
             return this.applyAggregation(resolvedCollection, samples, metadata, new Uint32Array(0), new Uint32Array(0), tileSize);
         }
@@ -168,6 +175,7 @@ export class ComputeRender extends GpuPipeline {
                 ? new Uint32Array(resolvedCollection.features.length * metadata.objectKeys.length)
                 : new Uint32Array(0);
 
+            const objectPixels = metadata.flags & 8 ? new Float64Array(objectVisibleCounts.length) : undefined;
             for (let batchStart = 0; batchStart < sampleCount; batchStart += batchSize) {
                 const batchSamples = samples.slice(batchStart, Math.min(sampleCount, batchStart + batchSize));
                 const batchCount = batchSamples.length;
@@ -254,7 +262,7 @@ export class ComputeRender extends GpuPipeline {
                             objectVisibleCounts,
                             batchObjects,
                             batchSamples,
-                            metadata.objectKeys.length
+                            metadata.objectKeys.length, objectPixels
                         );
                     }
                 } finally {
@@ -262,7 +270,7 @@ export class ComputeRender extends GpuPipeline {
                 }
             }
 
-            return this.applyAggregation(resolvedCollection, samples, metadata, rawClasses, objectVisibleCounts, tileSize);
+            return this.applyAggregation(resolvedCollection, samples, metadata, rawClasses, objectVisibleCounts, tileSize, objectPixels);
         } catch (error) {
             // A rejected pipeline must not poison later runs on the shared device.
             this.linePipelines.delete(device);
@@ -338,7 +346,8 @@ export class ComputeRender extends GpuPipeline {
         }
 
         const requiredBytes =
-            collectionCount * metadata.objectKeys.length * OBJECT_VISIBILITY_COUNT_BYTES_PER_ENTRY;
+            collectionCount * metadata.objectKeys.length *
+            (OBJECT_VISIBILITY_COUNT_BYTES_PER_ENTRY + (metadata.flags & 8 ? Float64Array.BYTES_PER_ELEMENT : 0));
         if (requiredBytes > MAX_CPU_OBJECT_VISIBILITY_ACCUMULATION_BYTES) {
             throw new Error(
                 `ComputeRender: object aggregation requires ${requiredBytes} bytes on the CPU, exceeding the supported accumulation limit of ${MAX_CPU_OBJECT_VISIBILITY_ACCUMULATION_BYTES} bytes.`
@@ -433,6 +442,7 @@ export class ComputeRender extends GpuPipeline {
         if (includeClasses) flags |= 1;
         if (includeObjects) flags |= 2;
         if (includeBackgroundLayerType) flags |= 4;
+        if (aggregation.type === 'objects' && aggregation.coverage === 'tile-pixels') flags |= 8;
 
         if (includeObjects && objectKeys.length > MAX_ENCODED_OBJECT_ID_COUNT) {
             throw new Error(
@@ -993,6 +1003,7 @@ export class ComputeRender extends GpuPipeline {
         rawClasses: Uint32Array,
         objectVisibleCounts: Uint32Array,
         tileSize: number,
+        objectPixels?: Float64Array,
     ): FeatureCollection {
         const totalPixels = tileSize * tileSize;
         const sampleCounts = new Uint32Array(collection.features.length);
@@ -1024,10 +1035,16 @@ export class ComputeRender extends GpuPipeline {
                             objectVisibleCounts[collectionIndex * metadata.objectKeys.length + objectIndex] ?? 0;
 
                         if (visibleSamples > 0) {
-                            objects[metadata.objectKeys[objectIndex]] = {
+                            const metric: RenderObjectMetric = {
                                 visible: true,
                                 sampleRatio: sampleCount > 0 ? visibleSamples / sampleCount : 0,
                             };
+                            if (objectPixels) {
+                                const visiblePixels = objectPixels[collectionIndex * metadata.objectKeys.length + objectIndex];
+                                const pixels = totalPixels * sampleCount;
+                                metric.coverage = { visiblePixels, totalPixels: pixels, fraction: visiblePixels / pixels };
+                            }
+                            objects[metadata.objectKeys[objectIndex]] = metric;
                         }
                     }
                     render.objects = objects;
@@ -1058,6 +1075,7 @@ export class ComputeRender extends GpuPipeline {
         batchObjects: Uint32Array,
         batchSamples: CameraSample[],
         objectCount: number,
+        objectPixels?: Float64Array,
     ): void {
         for (let sampleIndex = 0; sampleIndex < batchSamples.length; sampleIndex++) {
             const collectionIndex = batchSamples[sampleIndex]?.collectionIndex;
@@ -1068,6 +1086,7 @@ export class ComputeRender extends GpuPipeline {
             for (let objectIndex = 0; objectIndex < objectCount; objectIndex++) {
                 if ((batchObjects[batchOffset + objectIndex] ?? 0) > 0) {
                     objectVisibleCounts[collectionOffset + objectIndex] += 1;
+                    if (objectPixels) objectPixels[collectionOffset + objectIndex] += batchObjects[batchOffset + objectIndex];
                 }
             }
         }

@@ -1,8 +1,10 @@
+import { runWebGpuCases as runRayCases } from './raycast.webgpu';
 import { ComputeGpgpu } from '../src/compute-gpgpu';
 import { getSharedGpuDevice } from '../src/device-manager';
 import type { Geometry } from 'geojson';
 import type { GpgpuPipelineParams } from '../src/api';
 import { ROAD_LENGTH_WGSL } from '../../gallery/src/autk-map/road-length';
+import { runWebGpuCases as runAnalyticsCases } from './analytics.webgpu';
 import { runWebGpuCases as runRenderCases } from './render-webgpu-cases';
 
 /** Actual GPU checks; run with node autk-compute/test/run-webgpu.mjs (not Vitest's Node mocks). */
@@ -135,6 +137,10 @@ export async function runWebGpuCases() {
     if (polygonResult.features[0].properties?.compute.holes !== 1) throw new Error('Unexpected polygon hole count');
     passed.push('multipolygon-ring-ownership');
     passed.push(...(await runRenderCases()).passed);
+    await runRayCases();
+    passed.push('raycast');
+    await runAnalyticsCases();
+    passed.push('scopes-reductions-models-extensions');
     await device.queue.onSubmittedWorkDone();
     if (uncaptured.length) throw new Error(`Uncaptured GPU errors: ${uncaptured.join('; ')}`);
     const info = device.adapterInfo;

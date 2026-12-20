@@ -18,7 +18,9 @@ import {
 import { GpuPipeline } from './compute-pipeline';
 import { packGeometry } from './pack-geometry';
 
-import type { GpgpuPipelineParams } from './api';
+import { groupsFor, relatedRows, memberBindings } from './feature-sets';
+import { GpuWorkspace } from './runtime/workspace';
+import type { AggregateParams, GpgpuPipelineParams } from './api';
 
 import type { GlobalVarMeta, ComputeConfig } from './types-gpgpu';
 
@@ -49,6 +51,47 @@ const INTERNAL_WGSL_SYMBOLS = new Set(['ArrayF32', 'OutputArray', 'AutkGeometryN
  * collection.
  */
 export class ComputeGpgpu extends GpuPipeline {
+    /** Count positive samples and longest uninterrupted runs in a repeated
+     * sequence of binary masks. A -1 index marks a break between intervals. */
+    async reduceRuns(masks: readonly Uint8Array[], order: readonly number[], signal?: AbortSignal) {
+        signal?.throwIfAborted();
+        const n = masks[0]?.length;
+        if (
+            !n ||
+            masks.some((m) => m.length !== n) ||
+            !order.length ||
+            order.some((i) => !Number.isInteger(i) || i < -1 || i >= masks.length)
+        )
+            throw new Error('Invalid mask dimensions or sequence.');
+        const cols = Math.ceil(masks.length / 32);
+        const count = new Uint32Array(n),
+            longestRun = new Uint32Array(n);
+        // Bound temporary storage even for long timelines and dense scenes.
+        const chunk = Math.max(1, Math.floor((8 * 1024 * 1024) / Math.max(4, cols)));
+        return GpuWorkspace.run(async (gpu) => {
+            const sequence = await gpu.upload(Uint32Array.from(order));
+            for (let start = 0; start < n; start += chunk) {
+                const rows = Math.min(chunk, n - start);
+                const packed = new Uint32Array(rows * cols);
+                masks.forEach((mask, j) => {
+                    const bit = 1 << (j & 31),
+                        word = j >>> 5;
+                    for (let r = 0; r < rows; r++) if (mask[start + r]) packed[r * cols + word] |= bit;
+                });
+                const bits = await gpu.upload(packed, cols);
+                const runs = await gpu.orderedRuns(bits, sequence);
+                const values = await gpu.read(runs);
+                for (let r = 0; r < rows; r++) {
+                    count[start + r] = values[r * 4];
+                    longestRun[start + r] = values[r * 4 + 2];
+                }
+                gpu.release(bits);
+                gpu.release(runs);
+            }
+            return { count, longestRun };
+        }, signal);
+    }
+
     /**
      * Executes a WGSL compute shader over a feature collection.
      *
@@ -66,8 +109,30 @@ export class ComputeGpgpu extends GpuPipeline {
      *   resultField: 'doubledArea',
      * });
      */
-    async run<G extends Geometry | null>(params: GpgpuPipelineParams<G>): Promise<FeatureCollection<G>> {
-        const { collection, variableMapping, attributeArrays = {}, attributeMatrices = {}, wgslBody } = params;
+    run<G extends Geometry | null>(params: AggregateParams<G>): Promise<FeatureCollection<null>>;
+    run<G extends Geometry | null>(params: GpgpuPipelineParams<G>): Promise<FeatureCollection<G>>;
+    async run<G extends Geometry | null>(
+        params: GpgpuPipelineParams<G> | AggregateParams<G>,
+    ): Promise<FeatureCollection<Geometry | null>> {
+        const scope = params.scope;
+        if (scope && !['feature', 'group', 'collection', 'feature-set'].includes(scope.type))
+            throw new Error('Unsupported execution scope.');
+        const grouped = scope?.type === 'collection' || scope?.type === 'group';
+        const aggregate = grouped ? groupsFor(params.collection, scope) : undefined;
+        const reduction = 'reduction' in params ? params.reduction : undefined;
+        if (reduction && !grouped) throw new Error('A reduction requires group or collection scope.');
+        const secondary = scope?.type === 'feature-set' ? scope.set : undefined;
+        if (scope?.type === 'feature-set' && !secondary) throw new Error('Missing feature set.');
+        this.validateShaderConfiguration(params);
+        if (secondary) this.validateShaderConfiguration({ ...secondary, wgslBody: params.wgslBody });
+        const members = secondary
+            ? memberBindings(secondary, relatedRows(params.collection, secondary), 'setSize')
+            : aggregate && !reduction
+              ? memberBindings(params, aggregate, 'groupSize')
+              : undefined;
+        const primary = grouped && !reduction ? { ...params, variableMapping: {} } : params;
+
+        const { collection, variableMapping, attributeArrays = {}, attributeMatrices = {}, wgslBody } = primary;
 
         const outputColumns = params.outputColumns ?? (params.resultField ? [params.resultField] : []);
         if (outputColumns.length === 0) {
@@ -75,22 +140,37 @@ export class ComputeGpgpu extends GpuPipeline {
         }
 
         ensureAutkIds(collection);
-        const features = [...collection.features];
+        const output = aggregate?.output ?? collection;
+        const features = [...(reduction ? collection : output).features];
         const featureCount = features.length;
-        this.validateShaderConfiguration(params);
+        if (members) this.validateShaderConfiguration(primary, members.symbols);
         if (featureCount === 0) {
-            return collection;
+            return output;
         }
 
         const mappings = Object.entries(variableMapping);
         const geometryVars = mappings.filter(([, path]) => path === 'geometry').map(([name]) => name);
         const numericMapping = Object.fromEntries(mappings.filter(([, path]) => path !== 'geometry'));
         const { orderedVarNames, inputArrays, scalarVars, arrayVars, matrixVars } = this.extractInputData(
-            features, numericMapping, attributeArrays, attributeMatrices, featureCount,
+            features,
+            numericMapping,
+            attributeArrays,
+            attributeMatrices,
+            featureCount,
         );
         const { globalVarNames, globalInputArrays, globalMeta } = this.extractGlobalData(params);
 
-        const shader = this.buildShader(scalarVars, arrayVars, matrixVars, geometryVars, globalMeta, wgslBody, outputColumns.length);
+        const shader = this.buildShader(
+            scalarVars,
+            arrayVars,
+            matrixVars,
+            geometryVars,
+            globalMeta,
+            wgslBody,
+            outputColumns.length,
+            members,
+            Boolean(reduction),
+        );
         const allInputArrays: Record<string, Float32Array | Uint32Array> = { ...inputArrays, ...globalInputArrays };
         if (geometryVars.length) {
             const { topology, points } = packGeometry(features);
@@ -100,7 +180,42 @@ export class ComputeGpgpu extends GpuPipeline {
                 allInputArrays[`${name}_points`] = points;
             }
         }
-        const storageGlobals = new Set(globalMeta.filter(meta => meta.kind !== 'scalar').map(meta => meta.name));
+        const storageGlobals = new Set(globalMeta.filter((meta) => meta.kind !== 'scalar').map((meta) => meta.name));
+
+        if (members) {
+            Object.assign(allInputArrays, members.buffers);
+            for (const key of Object.keys(members.buffers)) {
+                storageGlobals.add(key);
+                globalVarNames.push(key);
+            }
+        }
+        if (aggregate && reduction) {
+            return GpuWorkspace.run(async (gpu) => {
+                const inputs = await Promise.all(
+                    [...orderedVarNames, ...globalVarNames].map((name) => gpu.upload(allInputArrays[name])),
+                );
+                const mapped = await gpu.dispatch({
+                    inputs,
+                    rows: featureCount,
+                    cols: outputColumns.length,
+                    shader,
+                    workgroups: Math.min(65535, Math.ceil(featureCount / 64)),
+                });
+                const reduced = await gpu.reduce(mapped, reduction, {
+                    offsets: await gpu.upload(aggregate.offsets),
+                    members: await gpu.upload(aggregate.members),
+                });
+                const data = await gpu.read(reduced);
+                const result: Record<string, TypedArray> = {};
+                outputColumns.forEach(
+                    (_, i) =>
+                        (result['out' + i] = Float64Array.from(
+                            aggregate.output.features.map((_, j) => data[j * outputColumns.length + i]),
+                        )),
+                );
+                return this.applyResultsToFeatures(aggregate.output, aggregate.output.features, result, outputColumns);
+            });
+        }
 
         const result = await this.dispatch(
             orderedVarNames,
@@ -109,9 +224,9 @@ export class ComputeGpgpu extends GpuPipeline {
             allInputArrays,
             shader,
             featureCount,
-            outputColumns.length
+            outputColumns.length,
         );
-        return this.applyResultsToFeatures(collection, features, result, outputColumns);
+        return this.applyResultsToFeatures(output, features, result, outputColumns);
     }
 
     /**
@@ -133,9 +248,12 @@ export class ComputeGpgpu extends GpuPipeline {
     protected async runCompute(config: ComputeConfig): Promise<{ [outputName: string]: TypedArray }> {
         const device = await this.getDevice();
         const { shader, entryPoint = 'main', dispatchSize, inputs, outputs } = config;
-        const storageCount = Object.values(inputs).filter(input => input.type === 'storage').length + Object.keys(outputs).length;
+        const storageCount =
+            Object.values(inputs).filter((input) => input.type === 'storage').length + Object.keys(outputs).length;
         if (storageCount > device.limits.maxStorageBuffersPerShaderStage) {
-            throw new Error(`ComputeGpgpu: dispatch requires ${storageCount} storage buffers; device limit is ${device.limits.maxStorageBuffersPerShaderStage}.`);
+            throw new Error(
+                `ComputeGpgpu: dispatch requires ${storageCount} storage buffers; device limit is ${device.limits.maxStorageBuffersPerShaderStage}.`,
+            );
         }
 
         const inputBuffers = new Map<string, GPUBuffer>();
@@ -155,9 +273,10 @@ export class ComputeGpgpu extends GpuPipeline {
 
                 for (const [name, input] of Object.entries(inputs)) {
                     const group = input.group ?? 0;
-                    const usage = input.type === 'uniform'
-                        ? GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
-                        : GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
+                    const usage =
+                        input.type === 'uniform'
+                            ? GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+                            : GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
                     const aligned = this.alignTo(input.data.byteLength, input.type === 'uniform' ? 16 : 4);
                     const buf = this.createBuffer(device, aligned, usage, input.data);
                     inputBuffers.set(name, buf);
@@ -180,10 +299,13 @@ export class ComputeGpgpu extends GpuPipeline {
                 const groups = [...groupEntries.keys()].sort((a, b) => a - b);
                 const bindGroups = new Map<number, GPUBindGroup>();
                 for (const g of groups) {
-                    bindGroups.set(g, device.createBindGroup({
-                        layout: pipeline.getBindGroupLayout(g),
-                        entries: groupEntries.get(g)!,
-                    }));
+                    bindGroups.set(
+                        g,
+                        device.createBindGroup({
+                            layout: pipeline.getBindGroupLayout(g),
+                            entries: groupEntries.get(g)!,
+                        }),
+                    );
                 }
 
                 const encoder = device.createCommandEncoder();
@@ -257,7 +379,11 @@ export class ComputeGpgpu extends GpuPipeline {
             inputs[varName] = { type: 'storage', data: inputArrays[varName], binding: binding++ };
         });
         globalVarNames.forEach((varName) => {
-            inputs[varName] = { type: storageGlobals.has(varName) ? 'storage' : 'uniform', data: inputArrays[varName], binding: binding++ };
+            inputs[varName] = {
+                type: storageGlobals.has(varName) ? 'storage' : 'uniform',
+                data: inputArrays[varName],
+                binding: binding++,
+            };
         });
 
         const outputs: ComputeConfig['outputs'] = {};
@@ -282,7 +408,10 @@ export class ComputeGpgpu extends GpuPipeline {
      *
      * @param params Pipeline parameters to validate.
      */
-    private validateShaderConfiguration(params: GpgpuPipelineParams<Geometry | null>): void {
+    private validateShaderConfiguration(
+        params: GpgpuPipelineParams<Geometry | null> | AggregateParams,
+        extra: string[] = [],
+    ): void {
         const {
             variableMapping,
             attributeArrays = {},
@@ -298,8 +427,14 @@ export class ComputeGpgpu extends GpuPipeline {
             }
         }
         for (const [name, { rows, cols }] of Object.entries(attributeMatrices)) {
-            if (!Number.isSafeInteger(cols) || cols <= 0 || (rows !== 'auto' && (!Number.isSafeInteger(rows) || rows <= 0))) {
-                throw new Error(`ComputeGpgpu: attributeMatrices.${name} requires positive integer dimensions or rows: 'auto'.`);
+            if (
+                !Number.isSafeInteger(cols) ||
+                cols <= 0 ||
+                (rows !== 'auto' && (!Number.isSafeInteger(rows) || rows <= 0))
+            ) {
+                throw new Error(
+                    `ComputeGpgpu: attributeMatrices.${name} requires positive integer dimensions or rows: 'auto'.`,
+                );
             }
         }
         for (const [name, { cols }] of Object.entries(uniformMatrices)) {
@@ -309,21 +444,13 @@ export class ComputeGpgpu extends GpuPipeline {
         }
 
         const featureNames = Object.keys(variableMapping);
-        const globalNames = [
-            ...Object.keys(uniforms),
-            ...Object.keys(uniformArrays),
-            ...Object.keys(uniformMatrices),
-        ];
+        const globalNames = [...Object.keys(uniforms), ...Object.keys(uniformArrays), ...Object.keys(uniformMatrices)];
 
         for (const name of featureNames) {
             this.validateWgslIdentifier(name, 'variableMapping');
         }
         for (const name of globalNames) {
-            const context = name in uniforms
-                ? 'uniforms'
-                : name in uniformArrays
-                    ? 'uniformArrays'
-                    : 'uniformMatrices';
+            const context = name in uniforms ? 'uniforms' : name in uniformArrays ? 'uniformArrays' : 'uniformMatrices';
             this.validateWgslIdentifier(name, context);
         }
 
@@ -332,34 +459,55 @@ export class ComputeGpgpu extends GpuPipeline {
             claimedSymbols.set(symbol, 'internal WGSL symbol');
         }
 
+        this.claimGeneratedSymbols(claimedSymbols, extra, 'feature set');
         for (const name of featureNames) {
             const path = variableMapping[name];
             if (path === 'geometry.coordinates') {
-                throw new Error(`ComputeGpgpu: map "${name}" to "geometry" to access GeoJSON coordinates and topology.`);
+                throw new Error(
+                    `ComputeGpgpu: map "${name}" to "geometry" to access GeoJSON coordinates and topology.`,
+                );
             }
             if (path === 'geometry') {
                 if (name in attributeMatrices || name in attributeArrays) {
-                    throw new Error(`ComputeGpgpu: geometry "${name}" is inferred and cannot be configured as an array or matrix.`);
+                    throw new Error(
+                        `ComputeGpgpu: geometry "${name}" is inferred and cannot be configured as an array or matrix.`,
+                    );
                 }
-                this.claimGeneratedSymbols(claimedSymbols, [name, `${name}_points`, `${name}_topology`, `${name}_node`], `geometry "${name}"`);
+                this.claimGeneratedSymbols(
+                    claimedSymbols,
+                    [name, `${name}_points`, `${name}_topology`, `${name}_node`],
+                    `geometry "${name}"`,
+                );
                 continue;
             }
-            const kind = name in attributeMatrices
-                ? 'matrix'
-                : name in attributeArrays
-                    ? 'array'
-                    : 'scalar';
-            this.claimGeneratedSymbols(claimedSymbols, this.getFeatureGeneratedSymbols(name, kind), `feature "${name}"`);
+            const kind = name in attributeMatrices ? 'matrix' : name in attributeArrays ? 'array' : 'scalar';
+            this.claimGeneratedSymbols(
+                claimedSymbols,
+                this.getFeatureGeneratedSymbols(name, kind),
+                `feature "${name}"`,
+            );
         }
 
         for (const name of Object.keys(uniforms)) {
-            this.claimGeneratedSymbols(claimedSymbols, this.getGlobalGeneratedSymbols(name, 'scalar'), `uniform "${name}"`);
+            this.claimGeneratedSymbols(
+                claimedSymbols,
+                this.getGlobalGeneratedSymbols(name, 'scalar'),
+                `uniform "${name}"`,
+            );
         }
         for (const name of Object.keys(uniformArrays)) {
-            this.claimGeneratedSymbols(claimedSymbols, this.getGlobalGeneratedSymbols(name, 'array'), `uniform array "${name}"`);
+            this.claimGeneratedSymbols(
+                claimedSymbols,
+                this.getGlobalGeneratedSymbols(name, 'array'),
+                `uniform array "${name}"`,
+            );
         }
         for (const name of Object.keys(uniformMatrices)) {
-            this.claimGeneratedSymbols(claimedSymbols, this.getGlobalGeneratedSymbols(name, 'matrix'), `uniform matrix "${name}"`);
+            this.claimGeneratedSymbols(
+                claimedSymbols,
+                this.getGlobalGeneratedSymbols(name, 'matrix'),
+                `uniform matrix "${name}"`,
+            );
         }
     }
 
@@ -385,16 +533,12 @@ export class ComputeGpgpu extends GpuPipeline {
      * @param symbols Newly generated symbols to reserve.
      * @param owner Owner label used in collision errors.
      */
-    private claimGeneratedSymbols(
-        claimedSymbols: Map<string, string>,
-        symbols: string[],
-        owner: string,
-    ): void {
+    private claimGeneratedSymbols(claimedSymbols: Map<string, string>, symbols: string[], owner: string): void {
         for (const symbol of symbols) {
             const existingOwner = claimedSymbols.get(symbol);
             if (existingOwner) {
                 throw new Error(
-                    `ComputeGpgpu: generated WGSL symbol collision for "${symbol}" between ${existingOwner} and ${owner}.`
+                    `ComputeGpgpu: generated WGSL symbol collision for "${symbol}" between ${existingOwner} and ${owner}.`,
                 );
             }
             claimedSymbols.set(symbol, owner);
@@ -595,7 +739,7 @@ export class ComputeGpgpu extends GpuPipeline {
      * @param params Pipeline parameters containing uniform definitions.
      * @returns Ordered global variable names, packed input arrays, and shader metadata.
      */
-    private extractGlobalData(params: GpgpuPipelineParams<Geometry | null>) {
+    private extractGlobalData(params: GpgpuPipelineParams<Geometry | null> | AggregateParams) {
         const { uniforms = {}, uniformArrays = {}, uniformMatrices = {} } = params;
         const globalVarNames: string[] = [];
         const globalInputArrays: GlobalInputArrays = {};
@@ -609,7 +753,7 @@ export class ComputeGpgpu extends GpuPipeline {
 
         for (const [name, data] of Object.entries(uniformArrays)) {
             globalInputArrays[name] = this.packUniformFloats(
-                data.map((v) => Number.isFinite(Number(v)) ? Number(v) : 0)
+                data.map((v) => (Number.isFinite(Number(v)) ? Number(v) : 0)),
             );
             globalMeta.push({ kind: 'array', name, length: data.length });
             globalVarNames.push(name);
@@ -685,6 +829,8 @@ export class ComputeGpgpu extends GpuPipeline {
         globalMeta: GlobalVarMeta[],
         wgslBody: string,
         numOutputs: number,
+        members?: ReturnType<typeof memberBindings>,
+        reduction = false,
     ): string {
         let bindingIdx = 0;
         const bufferDecls: string[] = [];
@@ -697,37 +843,29 @@ export class ComputeGpgpu extends GpuPipeline {
         const structDef = 'struct ArrayF32 { data: array<f32> }';
 
         for (const name of scalarVars) {
-            bufferDecls.push(
-                `@group(0) @binding(${bindingIdx++}) var<storage, read> ${name}Buf: ArrayF32;`
-            );
+            bufferDecls.push(`@group(0) @binding(${bindingIdx++}) var<storage, read> ${name}Buf: ArrayF32;`);
             locals.push(`  let ${name}: f32 = ${name}Buf.data[idx];`);
             computeFunctionParams.push(`${name}: f32`);
             computeFunctionArgs.push(name);
         }
 
         for (const { name, length } of arrayVars) {
-            bufferDecls.push(
-                `@group(0) @binding(${bindingIdx++}) var<storage, read> ${name}Buf: ArrayF32;`
-            );
+            bufferDecls.push(`@group(0) @binding(${bindingIdx++}) var<storage, read> ${name}Buf: ArrayF32;`);
             const storageLength = Math.max(1, length);
             arrayTypeDecls.push(`alias ${name}_Array = array<f32, ${storageLength}>;`);
             locals.push(`  let ${name}_offset: u32 = idx * ${storageLength}u;`);
             arrayCopyCode.push(`  var ${name}: ${name}_Array;`);
             arrayCopyCode.push(
-                `  for (var i = 0u; i < ${storageLength}u; i++) { ${name}[i] = ${name}Buf.data[${name}_offset + i]; }`
+                `  for (var i = 0u; i < ${storageLength}u; i++) { ${name}[i] = ${name}Buf.data[${name}_offset + i]; }`,
             );
             computeFunctionParams.push(`${name}: ${name}_Array`, `${name}_length: u32`);
             computeFunctionArgs.push(name, `${length}u`);
         }
 
         for (const { name, rows, cols, variableRows, rowsVarName } of matrixVars) {
-            bufferDecls.push(
-                `@group(0) @binding(${bindingIdx++}) var<storage, read> ${name}Buf: ArrayF32;`
-            );
+            bufferDecls.push(`@group(0) @binding(${bindingIdx++}) var<storage, read> ${name}Buf: ArrayF32;`);
             if (variableRows && rowsVarName) {
-                bufferDecls.push(
-                    `@group(0) @binding(${bindingIdx++}) var<storage, read> ${rowsVarName}Buf: ArrayF32;`
-                );
+                bufferDecls.push(`@group(0) @binding(${bindingIdx++}) var<storage, read> ${rowsVarName}Buf: ArrayF32;`);
                 locals.push(`  let ${name}_rows: u32 = u32(${rowsVarName}Buf.data[idx]);`);
             }
             const matrixSize = Math.max(1, rows * cols);
@@ -735,18 +873,16 @@ export class ComputeGpgpu extends GpuPipeline {
             locals.push(`  let ${name}_offset: u32 = idx * ${matrixSize}u;`);
             arrayCopyCode.push(`  var ${name}: ${name}_Matrix;`);
             arrayCopyCode.push(
-                `  for (var i = 0u; i < ${matrixSize}u; i++) { ${name}[i] = ${name}Buf.data[${name}_offset + i]; }`
+                `  for (var i = 0u; i < ${matrixSize}u; i++) { ${name}[i] = ${name}Buf.data[${name}_offset + i]; }`,
             );
-            computeFunctionParams.push(
-                `${name}: ${name}_Matrix`,
-                `${name}_rows: u32`,
-                `${name}_cols: u32`
-            );
+            computeFunctionParams.push(`${name}: ${name}_Matrix`, `${name}_rows: u32`, `${name}_cols: u32`);
             computeFunctionArgs.push(name, variableRows ? `${name}_rows` : `${rows}u`, `${cols}u`);
         }
 
-        if (geometryVars.length) {
-            bufferDecls.push('struct AutkGeometryNode { index: u32, kind: u32, pointStart: u32, pointEnd: u32, next: u32 }');
+        if (geometryVars.length || members?.geometry) {
+            bufferDecls.push(
+                'struct AutkGeometryNode { index: u32, kind: u32, pointStart: u32, pointEnd: u32, next: u32 }',
+            );
         }
         for (const name of geometryVars) {
             bufferDecls.push(
@@ -767,7 +903,9 @@ export class ComputeGpgpu extends GpuPipeline {
             if (meta.kind === 'scalar') {
                 const uniformStruct = `${meta.name}_Uniform`;
                 bufferDecls.push(`struct ${uniformStruct} { data: array<vec4f, 1>, }`);
-                bufferDecls.push(`@group(0) @binding(${bindingIdx++}) var<uniform> ${meta.name}Buf: ${uniformStruct};`);
+                bufferDecls.push(
+                    `@group(0) @binding(${bindingIdx++}) var<${reduction ? 'storage, read' : 'uniform'}> ${meta.name}Buf: ${uniformStruct};`,
+                );
                 locals.push(`  let ${meta.name}: f32 = ${meta.name}Buf.data[0].x;`);
                 computeFunctionParams.push(`${meta.name}: f32`);
                 computeFunctionArgs.push(meta.name);
@@ -792,19 +930,46 @@ export class ComputeGpgpu extends GpuPipeline {
             }
         }
 
+        if (members) {
+            bufferDecls.push(members.declare(bindingIdx));
+            bindingIdx += Object.keys(members.buffers).length;
+            locals.push(members.initialize);
+        }
         const outputBindingStart = bindingIdx;
         const multiOutput = numOutputs > 1;
-        const outBufDecls = Array.from({ length: numOutputs }, (_, o) =>
-            `@group(0) @binding(${outputBindingStart + o}) var<storage, read_write> out${o}Buf: ArrayF32;`
+        const outBufDecls = Array.from(
+            { length: numOutputs },
+            (_, o) => `@group(0) @binding(${outputBindingStart + o}) var<storage, read_write> out${o}Buf: ArrayF32;`,
         );
         const returnType = multiOutput ? 'OutputArray' : 'f32';
         const outputTypeDecl = multiOutput ? `alias OutputArray = array<f32, ${numOutputs}>;` : '';
         const resultLines = multiOutput
-            ? Array.from({ length: numOutputs }, (_, o) =>
-                `            out${o}Buf.data[idx] = result[${o}];`
-            ).join('\n')
+            ? Array.from({ length: numOutputs }, (_, o) => `            out${o}Buf.data[idx] = result[${o}];`).join(
+                  '\n',
+              )
             : `            out0Buf.data[idx] = result;`;
 
+        if (reduction) {
+            const writes = Array.from(
+                { length: numOutputs },
+                (_, i) => `out0Buf.data[idx*${numOutputs}u+${i}u]=result${multiOutput ? '[' + i + ']' : ''};`,
+            ).join('\n');
+            return `${structDef}
+                ${outputTypeDecl}
+                ${arrayTypeDecls.join('\n')}
+                ${bufferDecls.join('\n')}
+                @group(0) @binding(${bindingIdx}) var<storage,read_write> out0Buf:ArrayF32;
+                fn compute_value(${computeFunctionParams.join(', ')}) -> ${returnType} { ${wgslBody} }
+                @compute @workgroup_size(64)
+                fn main(@builtin(global_invocation_id) gid:vec3u,@builtin(num_workgroups) groups:vec3u) {
+                    for(var idx=gid.x;idx<arrayLength(&out0Buf.data)/${numOutputs}u;idx+=groups.x*64u) {
+                        ${locals.join('\n')}
+                        ${arrayCopyCode.join('\n')}
+                        let result=compute_value(${computeFunctionArgs.join(', ')});
+                        ${writes}
+                    }
+                }`;
+        }
         return `
         ${structDef}
         ${outputTypeDecl}
@@ -846,9 +1011,7 @@ export class ComputeGpgpu extends GpuPipeline {
      * @returns Normalized path with the expected prefix.
      */
     private normalizePropertyPath(path: string): string {
-        return (path.startsWith('properties.') ||
-            path.startsWith('geometry.') ||
-            path === 'id')
+        return path.startsWith('properties.') || path.startsWith('geometry.') || path === 'id'
             ? path
             : `properties.${path}`;
     }

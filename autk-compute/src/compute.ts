@@ -8,13 +8,11 @@
 
 import { FeatureCollection, Geometry } from 'geojson';
 
+import { runAlgorithm, type AlgorithmParams } from './algorithms/registry';
 import { ComputeGpgpu } from './compute-gpgpu';
 import { ComputeRender } from './compute-render';
 
-import type {
-    GpgpuPipelineParams,
-    RenderPipelineParams,
-} from './api';
+import type { AggregateParams, GpgpuPipelineParams, RenderPipelineParams } from './api';
 
 export type {
     RenderLayer,
@@ -39,6 +37,18 @@ export type {
  * await compute.gpgpuPipeline(params);
  */
 export class AutkComputeEngine {
+    /** Run a built-in or registered algorithm over numeric feature attributes. */
+    run<G extends Geometry | null>(params: AlgorithmParams<G>) {
+        return runAlgorithm(params);
+    }
+
+    /** Fit a portable model for subsequent prediction or transformation. */
+    async fit<G extends Geometry | null>(params: AlgorithmParams<G>) {
+        const { model } = await this.run(params);
+        if (!model) throw new Error('Algorithm did not produce a reusable model.');
+        return model;
+    }
+
     /** Shared GPGPU pipeline implementation. */
     private _gpgpu = new ComputeGpgpu();
     /** Shared render pipeline implementation. */
@@ -60,8 +70,12 @@ export class AutkComputeEngine {
      *   resultField: 'scaledPop',
      * });
      */
-    async gpgpuPipeline<G extends Geometry | null>(params: GpgpuPipelineParams<G>): Promise<FeatureCollection<G>> {
-        return this._gpgpu.run(params);
+    gpgpuPipeline<G extends Geometry | null>(params: AggregateParams<G>): Promise<FeatureCollection<null>>;
+    gpgpuPipeline<G extends Geometry | null>(params: GpgpuPipelineParams<G>): Promise<FeatureCollection<G>>;
+    async gpgpuPipeline<G extends Geometry | null>(params: GpgpuPipelineParams<G> | AggregateParams<G>) {
+        if (params.scope?.type === 'group' || params.scope?.type === 'collection')
+            return this._gpgpu.run(params as AggregateParams<G>);
+        return this._gpgpu.run(params as GpgpuPipelineParams<G>);
     }
 
     /**

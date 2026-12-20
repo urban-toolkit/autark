@@ -59,6 +59,13 @@ export async function runWebGpuCases() {
                 throw new Error(`${fixture.name}: expected one visible object, got ${JSON.stringify(metrics)}`);
             }
             if (fixture.type === 'buildings') {
+                const covered = await new ComputeRender().run({ ...params, aggregation: { type: 'objects', coverage: 'tile-pixels' } });
+                const metric = covered.features[0].properties!.compute.render.objects[`mesh:${objectId}`];
+                // A 20 m square at 40 m distance covers 8 x 8 pixels at 90 degrees.
+                if (metric.sampleRatio !== 1 || metric.coverage.visiblePixels !== 64 ||
+                    metric.coverage.totalPixels !== 1024 || metric.coverage.fraction !== 1/16 || 'coverage' in metrics[0]) {
+                    throw new Error('Incorrect projected coverage: ' + JSON.stringify(metric));
+                }
                 for (const scale of [0.25, 6]) {
                     const scaled = await new ComputeRender().run({
                         // Keep the walls outside the view when the scaled roof is above the camera.

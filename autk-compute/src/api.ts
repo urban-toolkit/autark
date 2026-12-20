@@ -58,10 +58,10 @@ export interface RenderViewSampling {
 export type RenderViewpointStrategy =
     | { type: 'centroid' }
     | {
-        /** Number of floors used to build the window layout. */
-        floors: number;
-        type: 'building-windows';
-    };
+          /** Number of floors used to build the window layout. */
+          floors: number;
+          type: 'building-windows';
+      };
 
 /**
  * Configures the collection and strategy used to derive render viewpoints.
@@ -99,19 +99,21 @@ export interface RenderCameraOptions {
  */
 export type RenderAggregation =
     | {
-        /** Aggregate pixels by layer type. */
-        type: 'classes';
+          /** Aggregate pixels by layer type. */
+          type: 'classes';
 
-        /** Count the transparent render background as an extra bucket. */
-        includeBackground?: boolean;
+          /** Count the transparent render background as an extra bucket. */
+          includeBackground?: boolean;
 
-        /** Layer type used for the transparent render background. @default 'background' */
-        backgroundLayerType?: string;
-    }
+          /** Layer type used for the transparent render background. @default 'background' */
+          backgroundLayerType?: string;
+      }
     | {
-        /** Aggregate per-object visibility metrics. */
-        type: 'objects';
-    };
+          /** Aggregate per-object visibility metrics. */
+          type: 'objects';
+          /** Include per-object visible pixel totals and their share of all sampled pixels. */
+          coverage?: 'tile-pixels';
+      };
 
 /**
  * Parameters for the render pipeline.
@@ -145,6 +147,8 @@ export interface RenderPipelineParams {
  * Parameters for the GPGPU pipeline.
  */
 export interface GpgpuPipelineParams<G extends Geometry | null = Geometry> {
+    /** Defaults to one computation per row. */
+    scope?: { type: 'feature' } | { type: 'feature-set'; set: FeatureSet };
     /** GeoJSON FeatureCollection to process. */
     collection: FeatureCollection<G>;
 
@@ -175,3 +179,17 @@ export interface GpgpuPipelineParams<G extends Geometry | null = Geometry> {
     /** Output column names for array or vector results. */
     outputColumns?: string[];
 }
+
+/** Member IDs refer to the primary and secondary collection's session identities. */
+export interface FeatureSet {
+    collection: FeatureCollection<Geometry | null>;
+    variableMapping: Record<string, string>;
+    members?: ReadonlyMap<number, readonly number[]>;
+    attributeArrays?: Record<string, number>;
+    attributeMatrices?: Record<string, { rows: number | 'auto'; cols: number }>;
+}
+export type AggregateScope = { type: 'group'; groupBy: string } | { type: 'collection' };
+export type AggregateParams<G extends Geometry | null = Geometry | null> = Omit<GpgpuPipelineParams<G>, 'scope'> & {
+    scope: AggregateScope;
+    reduction?: import('./runtime/workspace').Reduction;
+};

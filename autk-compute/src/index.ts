@@ -19,11 +19,7 @@ export { ComputeRender } from './compute-render';
 export { GpuPipeline } from './compute-pipeline';
 
 /** Viewpoint utilities. */
-export {
-    generateViewOrigins,
-    expandCameraSamples,
-    buildCameraMatrices,
-} from './viewpoint';
+export { generateViewOrigins, expandCameraSamples, buildCameraMatrices } from './viewpoint';
 export type { ViewOrigin, CameraSample } from './viewpoint';
 
 /** Public pipeline parameter types. */
@@ -36,5 +32,32 @@ export type {
     RenderViewpoints,
     RenderViewpointStrategy,
     GpgpuPipelineParams,
+    AggregateParams,
+    AggregateScope,
+    FeatureSet,
 } from './api';
 
+export { GpuWorkspace } from './runtime/workspace';
+export type { GpuMatrix, Kernel, Reduction } from './runtime/workspace';
+export {
+    registerAlgorithm,
+    registeredAlgorithm,
+    hasRegisteredAlgorithm,
+    unregisterAlgorithm,
+    checkAlgorithm,
+    ComputeModel,
+} from './algorithms/registry';
+export type {
+    AlgorithmDefinition,
+    AlgorithmContext,
+    AlgorithmParams,
+    ModelData,
+    ModelSnapshot,
+} from './algorithms/registry';
+export type { PreparedScene, DirectionalInput, DirectionalOptions, DirectionalResult } from './render/directional';
+export type { DirectionSampling, Vector3 } from './render/projection';
+export type { ColumnStatistics } from './algorithms/statistics';
+
+export { ComputeRaycast } from './compute-raycast';
+export type { PreparedRayScene, RaycastOptions, RaycastResult, RayHit } from './compute-raycast';
+export type { RaySceneInput, RayMesh } from './raycast/bvh';

@@ -107,6 +107,7 @@ export interface RenderObjectMetric {
 
     /** Fraction of samples in which the object was visible. */
     sampleRatio: number;
+    coverage?: { visiblePixels: number; totalPixels: number; fraction: number };
 }
 
 /** Cached GPU render pipeline state reused across render batches. */

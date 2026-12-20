@@ -7,6 +7,13 @@
  * This module caches a single GPU device promise so concurrent callers share
  * the same adapter and device request.
  */
+const lostDevices = new WeakSet<GPUDevice>();
+
+/** Long-lived scenes and workspaces must be recreated after their device is lost. */
+export function checkDevice(device: GPUDevice): void {
+    if (lostDevices.has(device)) throw new Error('WebGPU device lost. Prepare the workload again.');
+}
+
 let sharedDevicePromise: Promise<GPUDevice> | null = null;
 
 /**
@@ -48,6 +55,7 @@ export async function getSharedGpuDevice(): Promise<GPUDevice> {
 
                 // Handle device loss by clearing the cache
                 device.lost.then((info) => {
+                    lostDevices.add(device);
                     console.error(`WebGPU device lost: ${info.message}`);
                     if (sharedDevicePromise === devicePromise) {
                         sharedDevicePromise = null;

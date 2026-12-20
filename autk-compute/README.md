@@ -15,7 +15,7 @@
 </div>
 <br>
 
-**`@urban-toolkit/autk-compute`** executes WebGPU compute and render-analysis pipelines directly over GeoJSON feature collections, writing results back to `feature.properties.compute`.
+**`@urban-toolkit/autk-compute`** provides three WebGPU execution modes. Choose `ComputeGpgpu` for feature and numerical operations, `ComputeRender` for raster measurements, and `ComputeRaycast` for intersections. Applications can supply custom WGSL without managing WebGPU pipelines.
 
 ## Installation
 
@@ -46,6 +46,51 @@ const result = await compute.gpgpuPipeline({
 
 console.log(result.features[0].properties?.compute?.volumeProxy);
 ```
+
+## GPU analytics
+
+The engine includes standardization, descriptive statistics, K-means and linear regression. Register custom algorithms with `registerAlgorithm`. This example trains a scaler and clusters buildings on two numeric attributes.
+
+```ts
+const scaler = await compute.fit({
+  algorithm: 'standardize', collection: buildingsGeojson,
+  attributes: ['height', 'area'], outputColumns: ['heightZ', 'areaZ'],
+});
+const scaled = await scaler.transform(buildingsGeojson);
+const result = await compute.run({
+  algorithm: 'kmeans', collection: scaled,
+  attributes: ['compute.heightZ', 'compute.areaZ'],
+  parameters: { k: 3, seed: 42 }, resultField: 'cluster',
+});
+console.log(result.metrics, result.collection.features[0].properties?.compute.cluster);
+```
+
+Use `ComputeModel.fromJSON(model.toJSON())` to restore a fitted model. The technical reference covers GPU workspace composition, grouped execution, pixel coverage and prepared directional scenes.
+
+## Trace a line of sight
+
+Use projected XYZ points and building geometry in the same metric frame. Prepare the spatial index once and reuse it for different targets.
+
+```ts
+import { ComputeRaycast } from '@urban-toolkit/autk-compute';
+
+const scene = await new ComputeRaycast().prepare({
+  layers: [{ id: 'city', type: 'buildings', collection: buildings }],
+  coordinateOrigin: [450000, 4636000],
+});
+try {
+  const result = await scene.run({
+    origins: observers,
+    sampling: { type: 'target', target: [450120, 4636010, 24] },
+    query: { type: 'closest' },
+  });
+  console.log(result.hit(0)?.autkId, result.collection);
+} finally {
+  await scene.dispose();
+}
+```
+
+See [raycasting and GPU composition](REFERENCE.md#raycasting) for multiple hits, directional queries, limits and custom processing.
 
 ## Documentation
 
