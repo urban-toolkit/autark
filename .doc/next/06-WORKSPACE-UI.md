@@ -24,7 +24,7 @@ See the [classification definitions](AUTARK-TAKEAWAYS.md#how-to-read-the-classif
 | [Urbane](../../usecases/src/urbane/src/app-scenario.ts) | Separate `Latest` guards for spatial lookups and measurements | A proposal edit invalidates pending results while preserving the original site search. |
 | [Pulse](../../usecases/src/pulse/heatmap.ts) | A pending bin per view and a shared DB queue | Too many intermediate heatmaps run, or a city switch changes the active schema during a query. |
 | [Chronicles](../../usecases/src/chronicles/data.ts) | `Opening` and guarded reads | Rapid drill-downs create multiple DB instances or late lot shapes replace the current block. |
-| [Shadows](../../usecases/src/shadows/ui.ts) | `Latest` and application scenario state | An old computation writes to the new scenario's cache or resets the progress display. |
+| [Shadows](../../usecases/src/shadows/src/ui.ts) | `Latest` and application scenario state | An old computation writes to the new scenario's cache or resets the progress display. |
 
 These are failure cases to test. The presence of a guard is evidence the app handles a concern, and does not establish that the failure currently occurs.
 
@@ -106,7 +106,7 @@ A queue per city cannot protect the DB against the other city. A proposed `db.wi
 Group C added [camera](coordination/CAMERA-STATE.md) and [region](coordination/RING-STATE.md) codecs to the DOM-free UI entry. The [map adapter](../../usecases/src/shared/camera-param.ts) applies poses in a compatible workspace. See [selection restoration](coordination/SELECTION-RESTORATION.md) for replay during startup and navigation.
 
 - Preserve six- and nine-number cameras and the current versioned format. Validate finite vectors, projection and nondegenerate poses before applying them. Drive history from completed user gestures and avoid republishing restoration events.
-- Preserve [TaxiVis' closed query regions](../../usecases/src/taxivis/urlstate.ts), [Pulse's multiple rings](../../usecases/src/pulse/ui.ts) and [Shadows' five-decimal edits](../../usecases/src/shadows/ui.ts). Revalidate after rounding. A collapsed polygon must never silently become an unrestricted analytical query.
+- Preserve [TaxiVis' closed query regions](../../usecases/src/taxivis/urlstate.ts), [Pulse's multiple rings](../../usecases/src/pulse/ui.ts) and [Shadows' five-decimal edits](../../usecases/src/shadows/src/ui.ts). Revalidate after rounding. A collapsed polygon must never silently become an unrestricted analytical query.
 - Compare the [shared feedback helper](../../usecases/src/shared/ui.ts) with [DOM controls](../../autk-ui/src/dom.ts) for loading, error and retry behavior. Continue using built-in map tools where supported. Keep proposal and research-specific forms local.
 
 ## Implementation roadmap

@@ -33,10 +33,12 @@ The [catalog](../../usecases/src/index.ts) identifies PLUTO as **Urban Chronicle
 | [autk-map](../../autk-map/src/index.ts) | All five use interactive maps. TaxiVis and Pulse configure the native selection toolbar differently. Urbane and Shadows use the package's lower-level `RegionDrawer` for mode-specific construction or area tools. | Keep native drawing and picking. Add adapters for stable IDs and coordinated camera state before building new controls. |
 | [autk-plot](../../autk-plot/src/index.ts) | All five use built-ins. Three also register seven custom plots. The host supports custom drawing and transform provenance. | Standardize repeated interactions such as data-space brushes, paging and keyboard focus. Keep one-off scientific marks extensible. |
 | [autk-ui](../../autk-ui/src/index.ts) | All five bind URL state. Three import [DOM controls](../../autk-ui/src/dom.ts). Pulse uses `linked` for hover. TaxiVis, Chronicles and Shadows use `Latest`. Chronicles uses `Opening` to share DB initialization. | Add reusable camera serialization and request coalescing. Keep the base module independent of the DOM. |
-| [autk-compute](../../autk-compute/src/index.ts) | Urbane uses both public pipelines in its analysis. Shadows imports `ComputeGpgpu` for a ray reference. Its live depth renderer uses WebGPU directly. | Start with per-object coverage, then evaluate a reusable depth pass. Map rendering alone tells us nothing about compute adoption. |
+| [autk-compute](../../autk-compute/src/index.ts) | Urbane uses rendering and numerical computation. Shadows also uses ray queries for attribution. | Compare the prepared render and ray scenes against independent references. |
 | [autk](../../autk/src/index.ts) | Zero direct imports. The umbrella package re-exports the six modules as namespaces. The [workspace](../../usecases/package.json) declares the six individually. | Test equivalent consumer examples through both import styles. These apps provide no evidence of a separate runtime gain from the umbrella. |
 
 ## Measurements
+
+These tables preserve the original study. See the [updated inventory](PAPER-APP-API.md#shadows) for the current Shadows source.
 
 The inventory counts TypeScript files in each app directory after TypeScript removes type-only imports. The file and line totals include reference implementations, comments and blank lines, with trailing whitespace trimmed. Each package column counts distinct files importing runtime values, including dynamic imports. UI includes `/dom`. A file may contribute to several columns. Shared code, CSS, HTML, WGSL, tests and offline scripts are outside the five totals.
 
@@ -63,7 +65,7 @@ The [measurement script](../../usecases/scripts/study-paper-apps.mjs) follows st
 | Urban Chronicles | 342.2 | 91% | Core, map, plot, UI |
 | Shadows | 505.5 | 62% | All six individual packages |
 
-Two independent Vite transforms changed only import timing in memory. The script checks the resulting package membership. These are differences between whole page builds, including any chunk redistribution.
+The original study changed import timing in memory. Only the Chronicles experiment still applies because Shadows now uses Compute on startup. These are differences between whole page builds, including any chunk redistribution.
 
 | Experiment | Current → variant, gzip bytes | Decision |
 | --- | ---: | --- |
@@ -127,14 +129,14 @@ History gives stronger evidence of reuse than counts alone. [Core selections](ht
 
 | Path | Implementation and consequence |
 | --- | --- |
-| Live city, impact and monthly | [Scene preparation](../../usecases/src/shadows/engine/scene.ts) uses core reprojection and the building triangulator. [Area analysis](../../usecases/src/shadows/engine/area.ts) and the [direction graph](../../usecases/src/shadows/engine/direction-graph.ts) evaluate clustered directions with a [custom WebGPU depth pass](../../usecases/src/shadows/engine/depth.ts). [Maps](../../usecases/src/shadows/map.ts) update ground rasters and per-building themes. [Monthly bars](../../usecases/src/shadows/charts.ts) present area and signed score. |
-| Live contributors | [CPU attribution](../../usecases/src/shadows/engine/attribution.ts) samples the region. Overlapping credit can sum beyond shaded area. Nearest-caster credit partitions it. |
-| Validation | [Instant ray tracing](../../usecases/src/shadows/engine/instant.ts) uses `ComputeGpgpu`. It is imported through [preview](../../usecases/src/shadows/engine/preview.ts) and [accrual](../../usecases/src/shadows/engine/accrual.ts). Both branches of live area computation choose depth, including an explicit trace override on the unclustered branch. |
-| Experimental | [Forward](../../usecases/src/shadows/engine/forward.ts) and [inverse](../../usecases/src/shadows/engine/inverse.ts) implementations have GPU checks. Neither drives the Manhattan UI. |
+| Live city, impact and monthly | [Area analysis](../../usecases/src/shadows/src/compute-shadow.ts) combines prepared ComputeRender scenes with the [direction graph](../../usecases/src/shadows/src/compute-temporal.ts) and temporal reductions. |
+| Live contributors | [Raycast attribution](../../usecases/src/shadows/src/compute-attribution.ts) samples the region. Overlapping credit can sum beyond shaded area. Nearest-caster credit partitions it. |
+| Validation | [Instant ray tracing](../../usecases/src/shadows/src/compute-raycast.ts) uses ComputeRaycast. The test suite keeps independent CPU and original GPU references. |
+| Experimental | [Forward](../../usecases/src/shadows/src/compute-forward.ts) and [inverse](../../usecases/src/shadows/src/compute-inverse.ts) implementations have GPU checks. Neither drives the Manhattan UI. |
 
-**Interpretation.** The [entrypoint](../../usecases/src/shadows/main.ts) calls [initial restoration](../../usecases/src/shadows/ui.ts) and runs shadows on load, despite the [README](../../usecases/src/shadows/README.md) describing manual startup. The default uses a 512 × 512 ground grid, a 4096² depth texture, a 1 m bias and 15-minute steps. Building values aggregate area-weighted triangle samples. [Estimated heights](../../usecases/src/shadows/engine/heights.ts), incomplete occluders, clustering and grid resolution all affect the result. Gross reports mean minutes per day. Continuous reports the longest unbroken run on a single day.
+**Interpretation.** The [entrypoint](../../usecases/src/shadows/main.ts) calls [initial restoration](../../usecases/src/shadows/src/ui.ts) and runs shadows on load. The default uses a 512 × 512 ground grid, a 4096² depth texture, a 1 m bias and 15-minute steps. Building values aggregate area-weighted triangle samples. [Estimated heights](../../usecases/src/shadows/src/data.ts), incomplete occluders, clustering and grid resolution all affect the result. Gross reports mean minutes per day. Continuous reports the longest unbroken run on a single day.
 
-**Best experiment.** The depth routine requests and destroys a GPU device and builds pipelines per evaluated daylight direction with geometry. Prototype a reusable session using [compute's existing internal device manager](../../autk-compute/src/device-manager.ts). Keep device ownership explicit, reuse pipelines and buffers where possible, and invalidate scene-specific data on edits. Measure time and peak memory for identical samples. Compare ground and surface classifications separately before enabling a different accrual algorithm.
+**Current experiment.** [Prepared scenes](../../usecases/src/shadows/src/compute-scene.ts) now reuse resources. [Depth migration measurements](05-COMPUTE.md#depth-migration-measurements) compare setup and repeat queries. Check ground and surface accuracy separately before promoting another algorithm.
 
 ## Integration priorities
 
@@ -191,7 +193,7 @@ A local Vite production build succeeded. Headless Chrome opened the built pages 
 
 **Demo deployment issue.** The build and loader configuration disagree. The existing `assetBaseUrl` option supports this layout. [Ownership and evidence](01-PACKAGE-FOUNDATION.md#finding-ownership)
 
-**Cause and fix to test.** [Vite](../../usecases/vite.config.ts) emits both worker/WASM variants only in `assets/taxivis-db/`. [TaxiVis](../../usecases/src/taxivis/main.ts) and [Chronicles](../../usecases/src/chronicles/data.ts) pass this production `assetBaseUrl`. [Urbane](../../usecases/src/urbane/src/db.ts), [Shadows](../../usecases/src/shadows/data.ts) and [Pulse](../../usecases/src/pulse/heatmap.ts) use the [DB default](../../autk-db/src/duckdb-browser.ts), which resolves files beside the JS chunk. Chrome reported an `importScripts` failure for `/assets/duckdb-browser-eh.worker.js` in all three. Rewriting local requests from `/assets/duckdb-*` to `/assets/taxivis-db/duckdb-*` restored startup. A durable fix can emit sibling assets for all consumers and update both explicit callers, or use one base-aware initialization helper everywhere. Avoid shipping duplicate WASM binaries. No production code, deployment settings or checked-in fixtures were changed for this study.
+**Cause and fix to test.** [Vite](../../usecases/vite.config.ts) emits both worker/WASM variants only in `assets/taxivis-db/`. [TaxiVis](../../usecases/src/taxivis/main.ts) and [Chronicles](../../usecases/src/chronicles/data.ts) pass this production `assetBaseUrl`. [Urbane](../../usecases/src/urbane/src/db.ts), [Shadows](../../usecases/src/shadows/src/db.ts) and [Pulse](../../usecases/src/pulse/heatmap.ts) use the [DB default](../../autk-db/src/duckdb-browser.ts), which resolves files beside the JS chunk. Chrome reported an `importScripts` failure for `/assets/duckdb-browser-eh.worker.js` in all three. Rewriting local requests from `/assets/duckdb-*` to `/assets/taxivis-db/duckdb-*` restored startup. A durable fix can emit sibling assets for all consumers and update both explicit callers, or use one base-aware initialization helper everywhere. Avoid shipping duplicate WASM binaries. No production code, deployment settings or checked-in fixtures were changed for this study.
 
 ### Automated evidence
 

@@ -49,9 +49,9 @@ Four apps issue SQL. Only TaxiVis and Chronicles build substantial Boolean filte
 
 ### Shadows
 
-- [Loading](../../../usecases/src/shadows/data.ts) extracts OSM layers. [The app](../../../usecases/src/shadows/app.ts) prepares geometry and coordinates the simulation. [Instant shadows](../../../usecases/src/shadows/engine/instant.ts) use ComputeGpgpu for a small-scene reference. The app also implements [depth](../../../usecases/src/shadows/engine/depth.ts), [forward](../../../usecases/src/shadows/engine/forward.ts) and [inverse](../../../usecases/src/shadows/engine/inverse.ts) WebGPU paths.
-- [ROI metrics](../../../usecases/src/shadows/engine/metrics.ts) use a point-in-ring mask, exclude nonfinite cells from valid area and count missing cells separately. Instant and accumulated exposure use different weighting. Display thresholds operate on a separate band.
-- [Scenario analysis](../../../usecases/src/shadows/engine/scenarios.ts) edits features by source ID and computes signed deltas, including areas above strict 30- and 60-minute thresholds. [Attribution](../../../usecases/src/shadows/engine/attribution.ts) ranks sources by weighted area. Changing a display threshold must preserve the underlying statistics.
+- [Loading](../../../usecases/src/shadows/src/db.ts) extracts OSM layers. [The app](../../../usecases/src/shadows/src/app.ts) prepares geometry and coordinates rendering, ray attribution and numerical reductions through Compute.
+- [ROI metrics](../../../usecases/src/shadows/src/metrics.ts) use a point-in-ring mask, exclude nonfinite cells from valid area and count missing cells separately. Instant and accumulated exposure use different weighting. Display thresholds operate on a separate band.
+- [Scenario analysis](../../../usecases/src/shadows/src/scenario.ts) edits features by source ID and computes signed deltas, including areas above strict 30- and 60-minute thresholds. [Attribution](../../../usecases/src/shadows/src/compute-attribution.ts) ranks sources by weighted area. Changing a display threshold must preserve the underlying statistics.
 
 ## Library inventory
 

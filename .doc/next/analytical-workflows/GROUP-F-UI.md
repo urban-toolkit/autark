@@ -29,7 +29,7 @@ The [UI recipe](../../../autk-ui/README.md#keep-a-search-panel-current) uses a s
 
 - [Pulse](../../../usecases/src/pulse/heatmap.ts) has one running job and one replaceable pending bin plus a separate workspace queue. Latest alone would still start every query. Keep this specialized scheduling in Pulse until another consumer needs the same semantics.
 - [TaxiVis](../../../usecases/src/taxivis/navigation.ts) replays the latest workspace during startup. A queue for history, accepted writes or exports must not lose committed actions.
-- [Urban Pulse brushes](../../../usecases/src/pulse/ui.ts) and [Shadows edits](../../../usecases/src/shadows/ui.ts) serialize domain-specific state. Keep validation of application keys and malformed saved selections with the app. A generic URL codec must never decide to execute a query.
+- [Urban Pulse brushes](../../../usecases/src/pulse/ui.ts) and [Shadows edits](../../../usecases/src/shadows/src/ui.ts) serialize domain-specific state. Keep validation of application keys and malformed saved selections with the app. A generic URL codec must never decide to execute a query.
 - An application with an existing store can consume Core values and subscribe directly. No UI setup is required.
 
 ## Verification

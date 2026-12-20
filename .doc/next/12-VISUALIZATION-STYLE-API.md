@@ -164,7 +164,7 @@ encodings.publish({ colorAttribute: 'height' });
 | Point radius | Map uses local planar units. Plot uses pixels. Let the app translate a shared size preference. |
 | Layer opacity, borders and building height | Keep existing Map settings. Evaluate Plot opacity separately if a real application needs it. |
 | Visibility, feature exclusion, filtering and selection | Preserve distinct semantics. Hiding a layer and filtering an analytical population have different effects. |
-| Axis domains, ticks, layout and annotations | Keep in Plot. [Shadows](../../usecases/src/shadows/charts.ts) is a candidate for a separate review of chart reconstruction and domain changes. |
+| Axis domains, ticks, layout and annotations | Keep in Plot. [Shadows](../../usecases/src/shadows/src/plot.ts) is a candidate for a separate review of chart reconstruction and domain changes. |
 | Camera and projection | Keep in Map. |
 | Data-driven size and opacity, universal themes and automatic synchronization | Outside this proposal. |
 

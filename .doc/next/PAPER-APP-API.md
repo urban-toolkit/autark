@@ -87,32 +87,35 @@ This table records the original audit. The links point to the reorganized files.
 
 | File · TS lines | Runtime imports by package | Method calls by declaring type |
 | --- | --- | --- |
-| [app.ts](../../usecases/src/shadows/app.ts) · 663 | **core** computeBoundingBox | **AutkDb** getLayer ×3, getLayersMetadata ×2, getWorkspaceConfiguration ×7 |
-| [charts.ts](../../usecases/src/shadows/charts.ts) · 73 | **core** ColorMapDomainStrategy, ColorMapInterpolator<br>**plot** AutkPlot | **AutkPlot** destroy ×4 |
-| [config.ts](../../usecases/src/shadows/config.ts) · 9 | – | – |
-| [data.ts](../../usecases/src/shadows/data.ts) · 25 | **db** AutkDb, isVectorFeatureCollection | **AutkDb** getLayer, loadOsm |
-| [engine/accrual.ts](../../usecases/src/shadows/engine/accrual.ts) · 36 | – | – |
-| [engine/area.ts](../../usecases/src/shadows/engine/area.ts) · 149 | – | – |
-| [engine/attribution.ts](../../usecases/src/shadows/engine/attribution.ts) · 467 | – | – |
-| [engine/casters.ts](../../usecases/src/shadows/engine/casters.ts) · 31 | – | – |
-| [engine/depth.ts](../../usecases/src/shadows/engine/depth.ts) · 155 | – | – |
-| [engine/direction-graph.ts](../../usecases/src/shadows/engine/direction-graph.ts) · 291 | – | – |
-| [engine/footprint.ts](../../usecases/src/shadows/engine/footprint.ts) · 26 | **core** normalizeBuildingFeature | – |
-| [engine/forward.ts](../../usecases/src/shadows/engine/forward.ts) · 355 | – | – |
-| [engine/heights.ts](../../usecases/src/shadows/engine/heights.ts) · 76 | **core** normalizeBuildingFeature | – |
-| [engine/instant.ts](../../usecases/src/shadows/engine/instant.ts) · 49 | **compute** ComputeGpgpu | **ComputeGpgpu** run |
-| [engine/inverse.ts](../../usecases/src/shadows/engine/inverse.ts) · 295 | – | – |
-| [engine/metrics.ts](../../usecases/src/shadows/engine/metrics.ts) · 233 | **core** createCoordinateTransform, DEFAULT_WORKSPACE_CRS, pointInRing | – |
-| [engine/preview.ts](../../usecases/src/shadows/engine/preview.ts) · 102 | **core** createCoordinateTransform, DEFAULT_WORKSPACE_CRS | – |
-| [engine/reference.ts](../../usecases/src/shadows/engine/reference.ts) · 59 | – | – |
-| [engine/scenarios.ts](../../usecases/src/shadows/engine/scenarios.ts) · 275 | **core** createCoordinateTransform, DEFAULT_WORKSPACE_CRS | – |
-| [engine/scene.ts](../../usecases/src/shadows/engine/scene.ts) · 67 | **core** computeOrigin, reprojectFeatureCollection, TriangulatorBuildings | **TriangulatorBuildings** buildMesh |
-| [engine/solar.ts](../../usecases/src/shadows/engine/solar.ts) · 21 | – | – |
-| [engine/surface.ts](../../usecases/src/shadows/engine/surface.ts) · 26 | – | – |
-| [engine/time.ts](../../usecases/src/shadows/engine/time.ts) · 161 | – | – |
-| [main.ts](../../usecases/src/shadows/main.ts) · 21 | – | – |
-| [map.ts](../../usecases/src/shadows/map.ts) · 228 | **core** ColorMapDomainStrategy<br>**map** AutkMap, MapEvent, RegionDrawer, RegionDrawerEvent, TILE_SOURCES | **EventEmitter** on ×3<br>**AutkMap** draw ×13, fitBounds ×2, getTileStats, init, loadCollection ×3, loadTiles, removeLayer ×3, setSelection ×4, updateColorMap ×4, updateRaster ×2, updateRenderInfo ×14, updateThematic ×2<br>**RegionDrawer** setTool ×2 |
-| [ui.ts](../../usecases/src/shadows/ui.ts) · 993 | **ui** bindUrl, choice, choices, custom, date, flag, integer, Latest, omitDefault, dateInput | **Choices** onChange, set ×11, update ×6<br>**Codec** format ×2<br>**Latest** cancel, start ×5 |
+| [main.ts](../../usecases/src/shadows/main.ts) · 22 | – | – |
+| [src/app-analysis.ts](../../usecases/src/shadows/src/app-analysis.ts) · 147 | – | – |
+| [src/app-results.ts](../../usecases/src/shadows/src/app-results.ts) · 92 | – | – |
+| [src/app.ts](../../usecases/src/shadows/src/app.ts) · 523 | – | **AutkDb** getLayer, getLayersMetadata, getWorkspaceConfiguration ×4 |
+| [src/compute-attribution.ts](../../usecases/src/shadows/src/compute-attribution.ts) · 163 | **compute** ComputeRaycast | **ComputeRaycast** prepare<br>**PreparedRayScene** dispose, run<br>**RaycastResult** hit |
+| [src/compute-forward.ts](../../usecases/src/shadows/src/compute-forward.ts) · 151 | **compute** ComputeRender | **ComputeRender** prepare<br>**PreparedScene** dispose, run |
+| [src/compute-inverse.ts](../../usecases/src/shadows/src/compute-inverse.ts) · 194 | **compute** ComputeRaycast, GpuWorkspace | **ComputeRaycast** prepare<br>**GpuWorkspace** orderedRuns, read ×3, release, run, upload ×4, zeros ×3<br>**PreparedRayScene** dispose, scatter |
+| [src/compute-raycast.ts](../../usecases/src/shadows/src/compute-raycast.ts) · 109 | **compute** ComputeRaycast | **ComputeRaycast** prepare<br>**PreparedRayScene** dispose, run<br>**RaycastResult** hit |
+| [src/compute-scene.ts](../../usecases/src/shadows/src/compute-scene.ts) · 79 | **compute** ComputeRender | **ComputeRender** prepare<br>**PreparedScene** dispose |
+| [src/compute-shadow.ts](../../usecases/src/shadows/src/compute-shadow.ts) · 216 | – | **PreparedScene** run ×2 |
+| [src/compute-temporal.ts](../../usecases/src/shadows/src/compute-temporal.ts) · 322 | **compute** ComputeGpgpu | **ComputeGpgpu** reduceRuns |
+| [src/data.ts](../../usecases/src/shadows/src/data.ts) · 157 | **core** normalizeBuildingFeature | – |
+| [src/db.ts](../../usecases/src/shadows/src/db.ts) · 64 | **core** computeBoundingBox<br>**db** AutkDb, isVectorFeatureCollection | **AutkDb** getLayer ×3, getLayersMetadata, loadOsm |
+| [src/geometry.ts](../../usecases/src/shadows/src/geometry.ts) · 95 | **core** computeOrigin, reprojectFeatureCollection, TriangulatorBuildings | **TriangulatorBuildings** buildMesh |
+| [src/grid.ts](../../usecases/src/shadows/src/grid.ts) · 58 | **core** createCoordinateTransform, DEFAULT_WORKSPACE_CRS | – |
+| [src/map.ts](../../usecases/src/shadows/src/map.ts) · 284 | **core** ColorMapDomainStrategy<br>**map** AutkMap, MapEvent, RegionDrawer, RegionDrawerEvent, TILE_SOURCES | **EventEmitter** on ×3<br>**FeatureIndex** idsAt ×3, positionsOf<br>**AutkMap** draw ×13, fitBounds ×2, getFeatureIndex ×4, getTileStats, init, loadCollection ×3, loadTiles, removeLayer ×4, setSelection ×4, updateColorMap ×4, updateRaster ×2, updateRenderInfo ×14, updateThematic ×2<br>**RegionDrawer** setTool ×2 |
+| [src/metrics.ts](../../usecases/src/shadows/src/metrics.ts) · 248 | **core** createCoordinateTransform, DEFAULT_WORKSPACE_CRS, pointInRing | – |
+| [src/plot.ts](../../usecases/src/shadows/src/plot.ts) · 73 | **core** ColorMapDomainStrategy, ColorMapInterpolator<br>**plot** AutkPlot | **AutkPlot** destroy ×4 |
+| [src/scenario.ts](../../usecases/src/shadows/src/scenario.ts) · 279 | **core** createCoordinateTransform, DEFAULT_WORKSPACE_CRS | – |
+| [src/solar.ts](../../usecases/src/shadows/src/solar.ts) · 197 | – | – |
+| [src/ui.ts](../../usecases/src/shadows/src/ui.ts) · 123 | – | **Choices** onChange, set, update ×2<br>**Codec** format ×3 |
+| [src/ui/analysis.ts](../../usecases/src/shadows/src/ui/analysis.ts) · 194 | **ui** Latest | **Choices** set ×2, update<br>**Latest** cancel, start |
+| [src/ui/area.ts](../../usecases/src/shadows/src/ui/area.ts) · 118 | – | – |
+| [src/ui/controls.ts](../../usecases/src/shadows/src/ui/controls.ts) · 82 | – | – |
+| [src/ui/monthly.ts](../../usecases/src/shadows/src/ui/monthly.ts) · 51 | – | – |
+| [src/ui/period.ts](../../usecases/src/shadows/src/ui/period.ts) · 97 | **ui** dateInput | **Choices** onChange, set ×5, update ×2 |
+| [src/ui/scenario.ts](../../usecases/src/shadows/src/ui/scenario.ts) · 144 | – | – |
+| [src/ui/view.ts](../../usecases/src/shadows/src/ui/view.ts) · 101 | **ui** bindUrl, choice, choices, custom, date, flag, integer, omitDefault, ringParam | **Codec** format |
+| [src/ui/workspace.ts](../../usecases/src/shadows/src/ui/workspace.ts) · 213 | – | **Choices** onChange, set ×3, update |
 
 ## Shared helpers
 

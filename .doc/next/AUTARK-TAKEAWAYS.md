@@ -78,11 +78,11 @@ Prioritize data-space brush replay, scale conversion and typed axis events. Eval
 
 ## 5. Compute has the most room to expand into new research tasks
 
-[Design report 5 — Visibility metrics and GPU resources](05-COMPUTE.md)
+[Design report 5 — Feature sets, visibility and GPU resources](05-COMPUTE.md)
 
-[Urbane](AUTARK-USAGE.md#urbane) runs scoring and sampled rendering through Autark pipelines. [Shadows](AUTARK-USAGE.md#shadows) reuses core meshes, runs a reference calculation through compute and implements its live depth pass directly in WebGPU.
+[Urbane](AUTARK-USAGE.md#urbane) runs scoring and sampled rendering through Autark pipelines. [Shadows](AUTARK-USAGE.md#shadows) reuses Core meshes and uses all [three Compute modes](05-COMPUTE.md) for directional rendering, temporal reconstruction and source attribution.
 
-The Shadows engine contains 2,874 TypeScript lines, about 59% of the app. That figure includes research logic, reference code and experiments. Only part of it is a candidate for reuse.
+At the original audit, the Shadows engine contained 2,874 TypeScript lines, about 59% of the app. That figure includes research logic, reference code and experiments. Only part of it is a candidate for reuse.
 
 Evaluate depth rendering, persistent GPU resources, batched viewpoints, per-object pixel coverage, aggregation and reusable visibility operations. First test the existing `GpuPipeline` helpers and measure setup, upload, execution and readback costs. Keep choices about sampling, attribution and scientific metrics explicit.
 

@@ -190,6 +190,6 @@ const visibility = { type: 'objects' } as const
 
 Use either value as the `aggregation` argument to `ComputeRender.run`. Class aggregation can count sky pixels. Object aggregation measures individual objects from viewpoints. [ComputeGpgpu](../../../autk-compute/src/compute-gpgpu.ts) instead runs a supplied shader, for example Urbane's weighted indicator calculation.
 
-Filtering the output to buildings with low visibility preserves all occluders. Removing those buildings before rendering changes what the remaining buildings can see. Shadows has the same distinction between [editing a scene](../../../usecases/src/shadows/engine/scenarios.ts) and [thresholding a display band](../../../usecases/src/shadows/engine/metrics.ts).
+Filtering the output to buildings with low visibility preserves all occluders. Removing those buildings before rendering changes what the remaining buildings can see. Shadows has the same distinction between [editing a scene](../../../usecases/src/shadows/src/scenario.ts) and [thresholding a display band](../../../usecases/src/shadows/src/metrics.ts).
 
 **Proposed scope.** Keep scene construction and physical calculations explicit. Compare scalar results after readback if needed. A GPU predicate backend would require separate evidence about data transfer, precision and missing values.

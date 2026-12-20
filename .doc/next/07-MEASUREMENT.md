@@ -101,7 +101,7 @@ The renderer currently uses numeric-prefix parsing. Sharing it should not silent
 
 ## Time needs a policy before an API
 
-[TaxiVis](../../usecases/src/taxivis/sql.ts) encodes floating civil timestamps through UTC arithmetic. [Pulse](../../usecases/src/pulse/data.ts) bins timestamped events and aligns the distributed beats to UTC. [Shadows](../../usecases/src/shadows/engine/time.ts) resolves local civil times, chooses the earlier repeated occurrence and handles gaps. PLUTO's annual releases are observation labels.
+[TaxiVis](../../usecases/src/taxivis/sql.ts) encodes floating civil timestamps through UTC arithmetic. [Pulse](../../usecases/src/pulse/data.ts) bins timestamped events and aligns the distributed beats to UTC. [Shadows](../../usecases/src/shadows/src/solar.ts) resolves local civil times, chooses the earlier repeated occurrence and handles gaps. PLUTO's annual releases are observation labels.
 
 Start with test fixtures for a repeated hour, a nonexistent hour, local midnight and a half-open end boundary. Store zone, recurrence and ambiguity policy alongside a time range. Changing the Pulse time basis would require regenerating the offline analysis. Avoid silently reinterpreting historical URLs.
 

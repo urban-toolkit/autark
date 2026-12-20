@@ -6,7 +6,7 @@
 
 ## Audit
 
-[Core identity](../../../autk-core/src/feature-identity.ts) validates supplied session IDs and can assign missing ones. [Core property reads](../../../autk-core/src/utils-data.ts) support fallback for dotted keys. [Compute output](../../../autk-compute/src/compute-gpgpu.ts) preserves existing compute fields. [Shadows scenarios](../../../usecases/src/shadows/engine/scenarios.ts) add, remove and replace structures by source ID. [Urbane](../../../usecases/src/urbane/src/app.ts) writes a complete segmented road collection before a new spatial join. These operations have different meanings. The new helper covers property edits to a fixed population. Continue using full snapshots for structural changes.
+[Core identity](../../../autk-core/src/feature-identity.ts) validates supplied session IDs and can assign missing ones. [Core property reads](../../../autk-core/src/utils-data.ts) support fallback for dotted keys. [Compute output](../../../autk-compute/src/compute-gpgpu.ts) preserves existing compute fields. [Shadows scenarios](../../../usecases/src/shadows/src/scenario.ts) add, remove and replace structures by source ID. [Urbane](../../../usecases/src/urbane/src/app.ts) writes a complete segmented road collection before a new spatial join. These operations have different meanings. The new helper covers property edits to a fixed population. Continue using full snapshots for structural changes.
 
 ## Property edit API
 
