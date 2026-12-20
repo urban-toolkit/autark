@@ -3,7 +3,7 @@ import { gunzipSync } from 'node:zlib';
 import { expect, it } from 'vitest';
 import { NITEROI_PBF } from '../src/niteroi/config';
 import { DATA_FILES as PROVENANCE_DATA } from '../src/provenance/config';
-import { CHICAGO_PBF } from '../src/shadows/config';
+import { CHICAGO_PBF } from '../src/shadows/src/data';
 import { DATASETS, MANHATTAN_PBF } from '../src/urbane/src/config';
 
 it('serves only datasets used by the examples, with no inactive extracts or markdown', async () => {

@@ -1,6 +1,6 @@
-import { computeDepthShadows } from '../../src/shadows/engine/depth';
-import { traceInstantShadow } from '../../src/shadows/engine/reference';
-import type { ShadowTriangle, ShadowVector } from '../../src/shadows/engine/reference';
+import { traceInstantShadow } from './reference-ray';
+import { computeDepthShadows } from './reference-depth';
+import type { ShadowTriangle, ShadowVector } from '../../src/shadows/src/geometry';
 
 export async function runWebGpuCases() {
     const wall: ShadowTriangle[] = [

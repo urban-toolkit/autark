@@ -1,25 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ShadowsApp } from '../../src/shadows/app';
-import { NO_DAYLIGHT, computeAreaShadows } from '../../src/shadows/engine/area';
-import { accumulateSourceAttributionAsync } from '../../src/shadows/engine/attribution';
+import { ShadowsApp } from '../../src/shadows/src/app';
+import { NO_DAYLIGHT, computeAreaShadows } from '../../src/shadows/src/compute-shadow';
+import { accumulateSourceAttributionAsync } from '../../src/shadows/src/compute-attribution';
 
 // The app with its GPU work, map and data stubbed: these tests cover only how runs meet scene edits.
-vi.mock('../../src/shadows/map', () => ({ ShadowsMap: class {} }));
-vi.mock('../../src/shadows/data', () => ({ ShadowsData: class {} }));
-vi.mock('../../src/shadows/engine/area', async original => ({
-    ...await original<typeof import('../../src/shadows/engine/area')>(),
+vi.mock('../../src/shadows/src/map', () => ({ ShadowsMap: class {} }));
+vi.mock('../../src/shadows/src/db', () => ({ ShadowsData: class {} }));
+vi.mock('../../src/shadows/src/compute-shadow', async original => ({
+    ...await original<typeof import('../../src/shadows/src/compute-shadow')>(),
     computeAreaShadows: vi.fn(),
 }));
-vi.mock('../../src/shadows/engine/attribution', () => ({ accumulateSourceAttributionAsync: vi.fn() }));
-vi.mock('../../src/shadows/engine/scene', () => ({
+vi.mock('../../src/shadows/src/compute-attribution', () => ({ accumulateSourceAttributionAsync: vi.fn() }));
+vi.mock('../../src/shadows/src/geometry', () => ({
     prepareShadowScene: (buildings: { name: string }) => ({ origin: [0, 0, 0], triangles: [buildings.name] }),
 }));
-vi.mock('../../src/shadows/engine/preview', () => ({
+vi.mock('../../src/shadows/src/grid', () => ({
     buildPreviewGrid: () => ({ receivers: [[0, 0, 0]] }),
     gridSunDirection: () => [0, 0.5, 0.8],
 }));
-vi.mock('../../src/shadows/engine/metrics', async original => ({
-    ...await original<typeof import('../../src/shadows/engine/metrics')>(),
+vi.mock('../../src/shadows/src/metrics', async original => ({
+    ...await original<typeof import('../../src/shadows/src/metrics')>(),
     buildRoiMask: () => ({ mask: [1], cellAreaM2: 1 }),
 }));
 

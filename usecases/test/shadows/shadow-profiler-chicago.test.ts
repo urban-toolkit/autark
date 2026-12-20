@@ -2,8 +2,8 @@ import { readFile } from 'node:fs/promises';
 import type { AsyncDuckDB } from '@duckdb/duckdb-wasm';
 import { expect, it, vi } from 'vitest';
 import { loadDb } from '../../../autk-db/src/duckdb-node';
-import { CHICAGO_AREA, CHICAGO_PBF } from '../../src/shadows/config';
-import { prepareShadowScene } from '../../src/shadows/engine/scene';
+import { CHICAGO_AREA, CHICAGO_PBF } from '../../src/shadows/src/data';
+import { prepareShadowScene } from '../../src/shadows/src/geometry';
 
 const native = vi.hoisted(() => ({ db: undefined as AsyncDuckDB | undefined }));
 vi.mock('../../../autk-db/src/duckdb', () => ({ loadDb: async () => native.db }));

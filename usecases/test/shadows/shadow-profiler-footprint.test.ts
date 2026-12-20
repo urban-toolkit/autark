@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
-import { filterPillars } from '../../src/shadows/engine/footprint';
+import { filterPillars } from '../../src/shadows/src/data';
 
 const ring = [[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]];
 const polygon: Geometry = { type: 'Polygon', coordinates: ring };

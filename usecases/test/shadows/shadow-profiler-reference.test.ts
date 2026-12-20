@@ -1,6 +1,6 @@
+import { traceInstantShadow } from './reference-ray';
 import { describe, expect, it } from 'vitest';
-import { traceInstantShadow } from '../../src/shadows/engine/reference';
-import type { ShadowTriangle } from '../../src/shadows/engine/reference';
+import type { ShadowTriangle } from '../../src/shadows/src/geometry';
 
 // A 10 m tall, closed box, x=0..2 and y=0..2, in a local metric frame.
 const box: ShadowTriangle[] = [

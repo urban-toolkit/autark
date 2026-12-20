@@ -227,6 +227,11 @@ export function setupProposal(app: UrbaneApp, view: View, act: RunAction) {
       delta.textContent = `${row.delta >= 0 ? '+' : ''}${row.delta.toFixed(1)} percentage points`;
       values.append(comparison, delta);
       button.append(name, values);
+      if (row.coverage) {
+        const share = document.createElement('small');
+        share.textContent = `Image share ${row.coverage.existing.toFixed(3)}% → ${row.coverage.proposed.toFixed(3)}%`;
+        button.append(share);
+      }
       button.addEventListener('click', () => app.highlightImpactResult(row.id));
       item.append(button);
       list.append(item);

@@ -1,9 +1,9 @@
-import { traceInstantShadow } from '../../src/shadows/engine/reference';
-import type { ShadowTriangle, ShadowVector } from '../../src/shadows/engine/reference';
-import { computeInstantShadows } from '../../src/shadows/engine/instant';
-import { prepareShadowScene, sampleBuildingSurfaces } from '../../src/shadows/engine/scene';
-import { solarPosition } from '../../src/shadows/engine/solar';
-import { accumulateShadows } from '../../src/shadows/engine/accrual';
+import { traceInstantShadow } from './reference-ray';
+import type { ShadowTriangle, ShadowVector } from '../../src/shadows/src/geometry';
+import { computeInstantShadows } from '../../src/shadows/src/compute-raycast';
+import { prepareShadowScene, sampleBuildingSurfaces } from '../../src/shadows/src/geometry';
+import { solarPosition } from '../../src/shadows/src/solar';
+import { accumulateShadows } from './reference-accrual';
 
 export async function runWebGpuCases() {
     if (!await navigator.gpu?.requestAdapter()) throw new Error('WebGPU is required.');

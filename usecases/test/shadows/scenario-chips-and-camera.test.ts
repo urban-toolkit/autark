@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { choices } from '@urban-toolkit/autk-ui';
-import { formatEditChipLabel, renderEditChips } from '../../src/shadows/ui';
+import { formatEditChipLabel, renderEditChips } from '../../src/shadows/src/ui/scenario';
 import { applyCameraPose, cameraParam } from '../../src/shared/camera-param';
-import type { BuildingEdit } from '../../src/shadows/engine/scenarios';
+import type { BuildingEdit } from '../../src/shadows/src/scenario';
 
 class MockChipElement {
     tagName: string;

@@ -5,8 +5,8 @@ import {
     buildDiffDisplayBand,
     computeScenarioDiffMetrics,
     computeSignedDelta,
-} from '../../src/shadows/engine/scenarios';
-import type { RoiMask } from '../../src/shadows/engine/metrics';
+} from '../../src/shadows/src/scenario';
+import type { RoiMask } from '../../src/shadows/src/metrics';
 
 function makeBaseline(): FeatureCollection {
     return {

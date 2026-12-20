@@ -1,3 +1,4 @@
+import { traceInstantShadow } from './reference-ray';
 import { describe, expect, it } from 'vitest';
 import {
     buildDirectionGraph,
@@ -5,11 +6,11 @@ import {
     evaluateDirectionGraph,
     stitchDayRunSegments,
     stitchTwoSegments,
-} from '../../src/shadows/engine/direction-graph';
-import { gridSunDirection } from '../../src/shadows/engine/preview';
-import { traceInstantShadow, type ShadowTriangle, type ShadowVector } from '../../src/shadows/engine/reference';
-import { buildDailySampleInstants } from '../../src/shadows/engine/time';
-import { MANHATTAN_CENTER, MANHATTAN_SHADOW_CRS, MANHATTAN_TIME_ZONE } from '../../src/shadows/config';
+} from '../../src/shadows/src/compute-temporal';
+import { gridSunDirection } from '../../src/shadows/src/grid';
+import { type ShadowTriangle, type ShadowVector } from '../../src/shadows/src/geometry';
+import { buildDailySampleInstants } from '../../src/shadows/src/solar';
+import { MANHATTAN_CENTER, MANHATTAN_SHADOW_CRS, MANHATTAN_TIME_ZONE } from '../../src/shadows/src/data';
 
 describe('Shadow Profiler sun-direction graph & run stitching (Task 10)', () => {
     it('stitches adjacent prefix/longest/suffix run segments and breaks on nighttime nulls', () => {

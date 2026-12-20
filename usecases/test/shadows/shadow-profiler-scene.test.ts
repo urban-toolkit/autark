@@ -1,7 +1,7 @@
+import { traceInstantShadow } from './reference-ray';
 import { describe, expect, it, vi } from 'vitest';
 import type { Feature, FeatureCollection, Polygon } from 'geojson';
-import { prepareShadowScene, sampleBuildingSurfaces } from '../../src/shadows/engine/scene';
-import { traceInstantShadow } from '../../src/shadows/engine/reference';
+import { prepareShadowScene, sampleBuildingSurfaces } from '../../src/shadows/src/geometry';
 
 function building(id: string, height?: number): Feature<Polygon> {
     return { type: 'Feature', id, properties: height === undefined ? {} : { height }, geometry: {

@@ -1,6 +1,7 @@
-import { interpolateIntervalDirections } from '../../src/shadows/engine/forward';
-import { computeInverseAccrual } from '../../src/shadows/engine/inverse';
-import { traceInstantShadow, type ShadowTriangle, type ShadowVector } from '../../src/shadows/engine/reference';
+import { traceInstantShadow } from './reference-ray';
+import { interpolateIntervalDirections } from '../../src/shadows/src/compute-forward';
+import { computeInverseAccrual } from '../../src/shadows/src/compute-inverse';
+import { type ShadowTriangle, type ShadowVector } from '../../src/shadows/src/geometry';
 
 /** Hardware WebGPU verification of Task 9: Inverse Accrual Maps (l = 3, source saturation, grazing fallback). */
 export async function runWebGpuCases() {

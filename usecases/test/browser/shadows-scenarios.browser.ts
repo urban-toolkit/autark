@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
-import { ShadowsApp } from '../../src/shadows/app';
-import { computeScenarioDiffMetrics } from '../../src/shadows/engine/scenarios';
-import { initUi } from '../../src/shadows/ui';
+import { ShadowsApp } from '../../src/shadows/src/app';
+import { computeScenarioDiffMetrics } from '../../src/shadows/src/scenario';
+import { initUi } from '../../src/shadows/src/ui';
 
 it('preserves a comparison when canceling a lot and clears it on a committed edit', async () => {
     const html = await fetch('/usecases/src/shadows/main.html').then(response => response.text());

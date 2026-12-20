@@ -3,7 +3,7 @@ import type { AsyncDuckDB } from '@duckdb/duckdb-wasm';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { loadDb } from '../../autk-db/src/duckdb-node';
 import { BAND_COUNT, NITEROI_AREA, NITEROI_PBF } from '../src/niteroi/config';
-import { CHICAGO_AREA, CHICAGO_PBF } from '../src/shadows/config';
+import { CHICAGO_AREA, CHICAGO_PBF } from '../src/shadows/src/data';
 
 const native = vi.hoisted(() => ({ db: undefined as AsyncDuckDB | undefined }));
 vi.mock('../../autk-db/src/duckdb', () => ({ loadDb: async () => native.db }));

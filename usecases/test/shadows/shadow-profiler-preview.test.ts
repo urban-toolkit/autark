@@ -1,10 +1,14 @@
+import { computeChicagoAccrualPreview, computeChicagoPreview } from './reference-preview';
 import { describe, expect, it, vi } from 'vitest';
-import { buildPreviewGrid, computeChicagoAccrualPreview, computeChicagoPreview, gridSunDirection, PREVIEW_BOUNDS, PREVIEW_SIZE } from '../../src/shadows/engine/preview';
-import { accumulateShadows } from '../../src/shadows/engine/accrual';
-import { computeInstantShadows } from '../../src/shadows/engine/instant';
+import { buildPreviewGrid, gridSunDirection, PREVIEW_BOUNDS, PREVIEW_SIZE } from '../../src/shadows/src/grid';
+import { accumulateShadows } from './reference-accrual';
+import { computeInstantShadows } from '../../src/shadows/src/compute-raycast';
 
-vi.mock('../../src/shadows/engine/instant', () => ({ computeInstantShadows: vi.fn() }));
-vi.mock('../../src/shadows/engine/accrual', () => ({ accumulateShadows: vi.fn() }));
+vi.mock(import('../../src/shadows/src/compute-raycast'), async original => ({
+    ...await original(),
+    computeInstantShadows: vi.fn(),
+}));
+vi.mock('./reference-accrual', () => ({ accumulateShadows: vi.fn() }));
 
 describe('Chicago instantaneous shadow preview', () => {
     it('samples the map grid from south to north with metric local coordinates', () => {

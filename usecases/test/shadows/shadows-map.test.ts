@@ -17,8 +17,8 @@ vi.mock('@urban-toolkit/autk-map', () => ({
     TILE_SOURCES: { osmLight: 'osmLight' },
 }));
 vi.mock('@urban-toolkit/autk-db', () => ({ AutkDb: class {} }));
-import { ShadowsMap } from '../../src/shadows/map';
-import { BUILDINGS_LAYER, ROADS_LAYER } from '../../src/shadows/data';
+import { ShadowsMap } from '../../src/shadows/src/map';
+import { BUILDINGS_LAYER, ROADS_LAYER } from '../../src/shadows/src/db';
 
 it('enables the existing missing-height flag only for building layers', async () => {
     const buildings: FeatureCollection = { type: 'FeatureCollection', features: [{

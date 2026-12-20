@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { computeBuildingAccrual } from '../../src/shadows/engine/surface';
-import { computeInstantShadows } from '../../src/shadows/engine/instant';
+import { computeBuildingAccrual } from './reference-accrual';
+import { computeInstantShadows } from '../../src/shadows/src/compute-raycast';
 
-vi.mock('../../src/shadows/engine/instant', () => ({ computeInstantShadows: vi.fn() }));
+vi.mock('../../src/shadows/src/compute-raycast', () => ({ computeInstantShadows: vi.fn() }));
 
 describe('building surface shadow accumulation', () => {
     it('aggregates triangle samples by surface area for every building', async () => {
