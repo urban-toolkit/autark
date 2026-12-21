@@ -1,4 +1,4 @@
-import { ComputeRaycast } from '@urban-toolkit/autk-compute';
+import { AutkComputeEngine } from '@urban-toolkit/autk-compute';
 import type { InstantShadow, ShadowTriangle, ShadowVector } from './geometry';
 
 /** Dense feature indices preserve source identity while allowing stable tie breaking. */
@@ -45,21 +45,17 @@ export async function computeInstantShadows(
     if (!receivers.length) return [];
 
     const { mesh, sourceIds } = packCasters(triangles, receivers[0]);
-    const scene = await new ComputeRaycast().prepare({ mesh });
-    try {
-        const result = await scene.run({
-            origins: packOrigins(receivers, receivers[0]),
-            sampling: { type: 'direction', direction: towardSun },
-            query: { type: 'closest' },
-            minDistance: 1e-5,
-        });
-        return receivers.map((_, i) => {
-            const hit = result.hit(i);
-            return hit ? { status: 'shadow', sourceId: sourceIds[hit.featureIndex] } : { status: 'sunlit' };
-        });
-    } finally {
-        await scene.dispose();
-    }
+    const result = await new AutkComputeEngine().raycastPipeline({
+        mesh,
+        origins: packOrigins(receivers, receivers[0]),
+        sampling: { type: 'direction', direction: towardSun },
+        query: { type: 'closest' },
+        minDistance: 1e-5,
+    });
+    return receivers.map((_, i) => {
+        const hit = result.hit(i);
+        return hit ? { status: 'shadow', sourceId: sourceIds[hit.featureIndex] } : { status: 'sunlit' };
+    });
 }
 
 /**

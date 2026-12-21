@@ -23,7 +23,7 @@ export async function runWebGpuCases() {
     const scene = prepareShadowScene(estimate.collection, db.getWorkspaceConfiguration().crs);
     const receivers = buildPreviewGrid(scene.origin).receivers;
     const directions = ['2024-06-21T18:07:30Z', '2024-06-21T18:22:30Z', '2024-06-21T18:37:30Z', '2024-06-21T18:52:30Z']
-        .map(gridSunDirection);
+        .map((timestamp) => gridSunDirection(timestamp));
     const selectionStart = performance.now();
     const casters = selectShadowCasters(scene.triangles, receivers, directions);
     const selectionMs = performance.now() - selectionStart;

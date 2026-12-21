@@ -145,7 +145,7 @@ export async function computeInverseAccrual(
                 await scene.scatter(
                     gpu,
                     {
-                        origins,
+                        origins: points,
                         sampling: { type: 'directions', directions: rays },
                         query: usedExactFallback
                             ? { type: 'closest' }
