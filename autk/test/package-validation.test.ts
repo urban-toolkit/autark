@@ -210,6 +210,19 @@ describe('published package declarations', () => {
     expect(result.stderr).toContain('leaks node:');
   }, 30_000);
 
+  it('keeps the CommonJS API when a repeated build finds an ESM re-export on disk', () => {
+    const script = new URL('../../.github/scripts/package-declarations.mjs', import.meta.url).href;
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      import { writePackageDeclarations } from ${JSON.stringify(script)};
+      import { resolve } from 'node:path';
+      const files = new Map([[resolve('dist/index.d.ts'), 'export declare class AutkComputeEngine {}']]);
+      writePackageDeclarations(files);
+      writePackageDeclarations(files);
+    `], { cwd: resolve(root, 'autk-compute'), encoding: 'utf8' });
+    expect(result.status, result.stderr).toBe(0);
+    expect(readFileSync(resolve(root, 'autk-compute/dist/index.d.cts'), 'utf8')).toContain('class AutkComputeEngine');
+  });
+
   it('rewrites dotted relative declaration specifiers in writeEsmDeclarationPaths', () => {
     const dtsDir = resolve(root, 'esm-dts');
     mkdirSync(dtsDir, { recursive: true });
