@@ -21,7 +21,12 @@
 - Define shared data formats, identity, selection and change protocols in Core. Use compatible FeatureCollections and top-level session `autkId` values for feature interactions. Resolve durable domain keys explicitly when loading or restoring data.
 - Keep execution inside the responsible module. UI provides optional, generic state and interaction helpers. Preserve independent use of every module without a required database, UI, global registry or automatic cross-module subscriptions.
 - Applications own authoritative data, propagation, synchronization, persistence, ordering, invalidation and analytical scope. Expose explicit operations and results so applications can apply those policies.
-- See [Module interoperability](.doc/next/analytical-workflows/MODULE-INTEROPERABILITY.md) for protocol boundaries and [data flow](.doc/next/analytical-workflows/DATA-FLOW-AND-SYNCHRONIZATION.md) for examples. Proposed APIs require implementation and verification before use.
+- See [Module interoperability](.doc/archive/analytical-workflows/MODULE-INTEROPERABILITY.md) for protocol boundaries and [data flow](.doc/archive/analytical-workflows/DATA-FLOW-AND-SYNCHRONIZATION.md) for examples. Proposed APIs require implementation and verification before use.
+
+## Compute API design
+- Make GPU computation and analytics accessible in a WebGPU-enabled browser. Express public operations in terms of data, mathematical operations and results. Keep device setup, buffer allocation, bindings, dispatch configuration and numerical precision strategies internal.
+- Implement built-in algorithms with the same public primitives available to external authors. Let authors compose operations in TypeScript and add WGSL for custom logic without setting up WebGPU. Keep low-level controls optional.
+- Keep intermediate results on the GPU when practical. Demonstrate new primitives with a minimal example that needs no manual WebGPU setup.
 
 ## Key Package Conventions
 - Import shared core APIs from `@urban-toolkit/autk-core`, not from local symlinks or copied sources.

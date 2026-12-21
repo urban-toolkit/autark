@@ -2,7 +2,7 @@
 
 **Status — Deferred to a future cycle.** Keep the current implementation in place. This report records a design for review. The proposed calls below are unavailable until implemented and verified.
 
-[API alignment](09-API-ALIGNMET.md) · [Public API snapshot](10-PUBLIC-API.md) · [Urbane review](11-URBANE-API-REVIEW.md) · [Module boundaries](analytical-workflows/MODULE-INTEROPERABILITY.md)
+[API alignment](09-API-ALIGNMET.md) · [Public API snapshot](10-PUBLIC-API.md) · [Urbane review](11-URBANE-API-REVIEW.md) · [Module boundaries](../archive/analytical-workflows/MODULE-INTEROPERABILITY.md)
 
 ## 1. Decision to revisit
 

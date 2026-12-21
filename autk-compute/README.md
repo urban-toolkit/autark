@@ -15,7 +15,26 @@
 </div>
 <br>
 
-**`@urban-toolkit/autk-compute`** provides three WebGPU execution modes. Choose `ComputeGpgpu` for feature and numerical operations, `ComputeRender` for raster measurements, and `ComputeRaycast` for intersections. Applications can supply custom WGSL without managing WebGPU pipelines.
+Use **`AutkComputeEngine`** for GPU analytics, raster measurements and ray queries. Choose a single call for an independent query or prepare geometry once for repeated use.
+
+| Task | Engine methods |
+| --- | --- |
+| Discover, run or fit an algorithm | `listAlgorithms`, `run`, `fit` |
+| Compute on features, render viewpoints or trace rays | `gpgpuPipeline`, `renderPipeline`, `raycastPipeline` |
+| Reuse geometry for directional or camera passes, or reuse a ray index | `prepareRender`, `prepareRaycast` |
+| Combine GPU operations or summarize ordered masks | `workspace`, `reduceRuns` |
+
+To chain operations without downloading intermediate matrices, use `gpu.gpgpuPipeline`, `gpu.renderPipeline`, `gpu.run` and `gpu.fit` inside `engine.workspace`. Read final values with `gpu.read`. Workspace models expire with the callback. Use `engine.fit` for portable models. See [GPU composition](../.doc/archive/compute/REFERENCE.md#keeping-intermediate-results-on-the-gpu).
+
+Built-in and custom algorithms share the same [public numerical primitives](../.doc/archive/compute/REFERENCE.md#numerical-primitives). For example, `gpu.nearestNeighbors` assigns observations to centers in K-means and in a user-defined classifier.
+
+The specialized classes `ComputeGpgpu`, `ComputeRender`, `ComputeRaycast` and `GpuWorkspace` remain available independently.
+
+Explore [reproducible random streams and weighted neighborhoods](../.doc/archive/compute/ML-AND-EXTENSIBILITY.md#random-samples-and-spatial-inference) or compare [global Moran’s I with PySAL](../.doc/archive/compute/IMPLEMENTATION-REVIEW.md#permutation-tests-for-global-moran) using Manhattan taxi pickups.
+
+Start with the [104 runnable Compute examples](../.doc/archive/compute/EXAMPLES.md). Each example includes a small input and an expected result. Use the numbered index to jump from built-in algorithms to custom GPU programs.
+
+See the [architecture guide](../.doc/archive/compute/ARCHITECTURE.md) to trace an API call to its implementation and tests.
 
 ## Installation
 
@@ -49,7 +68,7 @@ console.log(result.features[0].properties?.compute?.volumeProxy);
 
 ## GPU analytics
 
-The engine includes standardization, descriptive statistics, K-means and linear regression. Register custom algorithms with `registerAlgorithm`. This example trains a scaler and clusters buildings on two numeric attributes.
+The engine includes [16 registered algorithms](../.doc/archive/compute/ML-AND-EXTENSIBILITY.md), including Gaussian KDE, binary logistic regression and weighted shortest paths. [Reference checks](../.doc/archive/compute/ALGORITHM-VALIDATION.md) compare the implementations with NumPy, SciPy, scikit-learn and PySAL. Register custom algorithms with `registerAlgorithm`. This example trains a scaler and clusters buildings on two numeric attributes.
 
 ```ts
 const scaler = await compute.fit({
@@ -65,37 +84,64 @@ const result = await compute.run({
 console.log(result.metrics, result.collection.features[0].properties?.compute.cluster);
 ```
 
-Use `ComputeModel.fromJSON(model.toJSON())` to restore a fitted model. The technical reference covers GPU workspace composition, grouped execution, pixel coverage and prepared directional scenes.
+Use `ComputeModel.fromJSON(model.toJSON())` to restore a fitted model. For a reusable sequence, train once and apply the entire transformation to new rows.
+
+```ts
+const pipeline = compute.pipeline([
+  { algorithm: 'standardize' },
+  { algorithm: 'kmeans', parameters: { k: 3 }, resultField: 'cluster' },
+]);
+const fitted = await pipeline.fit({ collection: buildingsGeojson, attributes: ['height', 'area'] });
+const predictions = await fitted.predict(otherBuildings);
+```
+
+Use `ComputePipelineModel.fromJSON` to restore the ordered stages. See [training and saving pipelines](../.doc/archive/compute/EXAMPLES.md#training-and-saving-pipelines) for examples with structured parameters and learned state.
+The technical reference covers GPU workspace composition, grouped execution, pixel coverage and prepared directional scenes.
+
+### Structured feature data
+
+Custom algorithms and GPGPU programs can declare an `inputs` schema for scalars, vectors, matrices, sequences, time series, images, tensors and GeoJSON geometry. Return named `outputs` to add fields under `properties.compute`. An algorithm can also return independent `matrices` such as a covariance matrix.
+
+Use `gpu.uploadFields` to prepare inputs once. Pass `result.outputs` to another algorithm as `inputs` or to a GPGPU program as `fields`. Download selected values with `gpu.readFields`. See the [structured data examples](../.doc/archive/compute/EXAMPLES.md#structured-inputs-and-outputs).
 
 ## Trace a line of sight
 
-Use projected XYZ points and building geometry in the same metric frame. Prepare the spatial index once and reuse it for different targets.
+Use projected XYZ points and building geometry in the same metric frame. For one query, the engine builds and releases the spatial index automatically.
 
 ```ts
-import { ComputeRaycast } from '@urban-toolkit/autk-compute';
-
-const scene = await new ComputeRaycast().prepare({
+const result = await compute.raycastPipeline({
   layers: [{ id: 'city', type: 'buildings', collection: buildings }],
   coordinateOrigin: [450000, 4636000],
+  origins: observers,
+  sampling: { type: 'target', target: [450120, 4636010, 24] },
+  query: { type: 'closest' },
 });
-try {
-  const result = await scene.run({
-    origins: observers,
-    sampling: { type: 'target', target: [450120, 4636010, 24] },
-    query: { type: 'closest' },
-  });
-  console.log(result.hit(0)?.autkId, result.collection);
-} finally {
-  await scene.dispose();
-}
+console.log(result.hit(0)?.autkId, result.collection);
 ```
 
-See [raycasting and GPU composition](REFERENCE.md#raycasting) for multiple hits, directional queries, limits and custom processing.
+For repeated queries, call `compute.prepareRaycast({ mesh })` once. Reuse the scene with `scene.run(options)` or `scene.runGpu(gpu, options)`. Call `await scene.dispose()` in a `finally` block when finished.
+
+## Combine GPU operations
+
+A workspace keeps intermediate matrices on the device. Read the values you need before the callback ends. The workspace releases its remaining buffers automatically.
+
+```ts
+const sumOfSquares = await compute.workspace(async gpu => {
+  const x = await gpu.upload(new Float32Array([1, 2, 3]));
+  const squared = await gpu.map({
+    inputs: [x], rows: x.rows, cols: 1, body: 'return x0[i] * x0[i];',
+  });
+  return (await gpu.read(await gpu.reduce(squared, 'sum')))[0];
+});
+console.log(sumOfSquares); // 14
+```
+
+See [raycasting and GPU composition](../.doc/archive/compute/REFERENCE.md#raycasting) for multiple hits, directional queries, limits and custom processing.
 
 ## Documentation
 
 - [User Guide (`autk-compute`)](https://autarkjs.org/autk-compute/)
-- [Technical Reference](https://github.com/urban-toolkit/autark/blob/main/autk-compute/REFERENCE.md)
+- [Technical Reference](https://github.com/urban-toolkit/autark/blob/main/.doc/archive/compute/REFERENCE.md)
 - [Examples Gallery](https://autarkjs.org/gallery/)
 - [Demo Apps](https://autarkjs.org/demo-apps/)
 

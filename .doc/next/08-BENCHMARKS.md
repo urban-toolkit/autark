@@ -10,7 +10,7 @@ See the [classification definitions](AUTARK-TAKEAWAYS.md#how-to-read-the-classif
 
 | Finding | Classification | Owner and action |
 | --- | --- | --- |
-| Three built pages fail DuckDB startup | Application implementation issue · observed deployment failure | Correct asset wiring and add use-case startup coverage. See [package foundation](01-PACKAGE-FOUNDATION.md#the-deployment-failure-worth-fixing-first). |
+| Three built pages fail DuckDB startup | Application implementation issue · observed deployment failure | Correct asset wiring and add use-case startup coverage. See [package foundation](01-PACKAGE-FOUNDATION.md#deploy-under-a-prefix). |
 | Urbane's road-highlight check calls `beginImpact` without its baseline layers | Application implementation issue · test fixture | Load the required layers in the fixture. The prior test passed with those layers supplied. |
 | Tests lack paired measures of app authoring effort and analytical parity | Verification work | Keep the harness in the use-case test workspace. Use it to evaluate package and app changes. |
 
@@ -32,7 +32,7 @@ The [earlier run](PAPER-APPS.md#automated-evidence) reported 232 passing Vitest 
 
 ### A concrete first experiment
 
-Use Pulse rows `[nyc:7, sf:7]` and a second view ordered `[sf:7, nyc:7]`. Select the first map row. The expected result is position 1 in the second view. Remove `nyc:7` from that view. Its highlight must be empty. Restore the original result set and verify the highlight returns to the saved key. Compare the current `IndexLookup` with the proposed [session resolver](coordination/AUTK-ID.md#session-identity). Enrich the source before creating the second view and use session IDs larger than either array's length.
+Use Pulse rows `[nyc:7, sf:7]` and a second view ordered `[sf:7, nyc:7]`. Select the first map row. The expected result is position 1 in the second view. Remove `nyc:7` from that view. Its highlight must be empty. Restore the original result set and verify the highlight returns to the saved key. Compare the current `IndexLookup` with the proposed [session resolver](../archive/coordination/AUTK-ID.md#session-identity). Enrich the source before creating the second view and use session IDs larger than either array's length.
 
 Independently test the same primitive in Chronicles. Keep the source collection fixed, sort its rendered rows and change pages. Verify that selection follows the source row and year, even when the row is off the current page. A successful second pilot establishes reuse across two identity models.
 

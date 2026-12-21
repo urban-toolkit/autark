@@ -1,6 +1,6 @@
 # Urbane and the Autark public API
 
-**Scope** · Urbane at [cc8304f7](https://github.com/urban-toolkit/autark/commit/cc8304f7) · [Public API inventory](10-PUBLIC-API.md) · [Previous integration results](analytical-workflows/GROUP-G-INTEGRATION.md#urbane-results)
+**Scope** · Urbane at [cc8304f7](https://github.com/urban-toolkit/autark/commit/cc8304f7) · [Public API inventory](10-PUBLIC-API.md) · [Previous integration results](../archive/analytical-workflows/GROUP-G-INTEGRATION.md#urbane-results)
 
 ## Implementation follow-up
 
@@ -92,11 +92,11 @@ For a 34 m target with `min_level: -1` and no other base tag, Core resolves a ba
 
 | Current work | Existing capability and recommendation |
 | --- | --- |
-| Road splitting and on-road midpoints | [Compute's default origins](../../autk-compute/src/viewpoint.ts) use geometry centroids. A bend's centroid can be off the street. Keep the sampling rule. Share cumulative lengths between segment generation and sampling if profiling warrants it. |
+| Road splitting and on-road midpoints | [Compute's default origins](../../autk-compute/src/pipelines/render/viewpoint.ts) use geometry centroids. A bend's centroid can be off the street. Keep the sampling rule. Share cumulative lengths between segment generation and sampling if profiling warrants it. |
 | Point containment and edge distance | [Core](../../autk-core/src/selection.ts) exports `pointInGeometry` for polygons, holes and collections. It does not return minimum boundary distance. Core's `buildingPolygons` helper is internal. Avoid depending on its source path. |
 | [Sky and visibility](../../usecases/src/urbane/src/compute-sky.ts) | Already uses `ComputeRender.run` with class or object aggregation. Keep viewing directions, common coordinate origin for sky, complete occluders, per-height aggregation and deltas in Urbane. |
-| Object identity | [`computeImpact`](../../usecases/src/urbane/src/compute-impact.ts) copies every context feature to add `urbaneId`. Compute accepts `objectIdProperty: 'building_id'`. All 8,727 loaded buildings had this property. Check uniqueness and proposal identity first. When only `feature.id` exists, retain an explicit adapter because [Compute's fallback](../../autk-compute/src/compute-render.ts) uses session IDs. |
-| [Weighted scoring](../../usecases/src/urbane/src/compute-score.ts) | Already uses `ComputeGpgpu.run` and a domain shader. Ordered results follow an optimized property update. Reordered results use `applyCollectionChanges`. Keep the validation and [measured tradeoff](analytical-workflows/GROUP-G-INTEGRATION.md#score-update-cost). |
+| Object identity | [`computeImpact`](../../usecases/src/urbane/src/compute-impact.ts) copies every context feature to add `urbaneId`. Compute accepts `objectIdProperty: 'building_id'`. All 8,727 loaded buildings had this property. Check uniqueness and proposal identity first. When only `feature.id` exists, retain an explicit adapter because [Compute's fallback](../../autk-compute/src/pipelines/render/render.ts) uses session IDs. |
+| [Weighted scoring](../../usecases/src/urbane/src/compute-score.ts) | Already uses `ComputeGpgpu.run` and a domain shader. Ordered results follow an optimized property update. Reordered results use `applyCollectionChanges`. Keep the validation and [measured tradeoff](../archive/analytical-workflows/GROUP-G-INTEGRATION.md#score-update-cost). |
 
 ### DB
 

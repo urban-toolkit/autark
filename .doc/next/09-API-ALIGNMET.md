@@ -1,6 +1,6 @@
 # Public API alignment review
 
-[Analytical workflows](03-ANALYTICAL-WORKFLOWS.md) · [Module boundaries](analytical-workflows/MODULE-INTEROPERABILITY.md) · [Coordination](02-COORDINATION.md)
+[Analytical workflows](03-ANALYTICAL-WORKFLOWS.md) · [Module boundaries](../archive/analytical-workflows/MODULE-INTEROPERABILITY.md) · [Coordination](02-COORDINATION.md)
 
 **Decision for this cycle.** Preserve existing public names, signatures, and behavior. Reuse existing operations first. Add a public API only when a concrete application needs functionality that existing methods cannot adequately provide. Keep experimental helpers local until that need is clear.
 
@@ -52,7 +52,7 @@ When linking hover, ignore Map events with `source === 'api'` to avoid echoing p
 
 ## 3. Data operations
 
-| Task | [DB](../../autk-db/src/db.ts) | Map | Plot | [Compute GPGPU](../../autk-compute/src/compute-gpgpu.ts) and [Render](../../autk-compute/src/compute-render.ts) |
+| Task | [DB](../../autk-db/src/db.ts) | Map | Plot | [Compute GPGPU](../../autk-compute/src/pipelines/gpgpu/gpgpu.ts) and [Render](../../autk-compute/src/pipelines/render/render.ts) |
 | --- | --- | --- | --- | --- |
 | Supply vector data | `loadGeojson()` | `loadCollection()` | Constructor configuration | `run()` inputs |
 | Obtain a collection | `getLayer()` | — | — | `run()` result |
@@ -76,7 +76,7 @@ The two component alternatives represent mutually exclusive naming conventions. 
 
 ## 5. Proposed analytical operations
 
-The [Core proposal](analytical-workflows/GROUP-A-PREDICATES.md) and [DB proposal](analytical-workflows/GROUP-B-SQL.md) define the intended semantics. Group A implemented `parseFilter` and `evaluateFilter`. Group B implemented `filterSql` and the optional `getLayer` filter. The collection helpers remain candidates for review.
+The [Core proposal](../archive/analytical-workflows/GROUP-A-PREDICATES.md) and [DB proposal](../archive/analytical-workflows/GROUP-B-SQL.md) define the intended semantics. Group A implemented `parseFilter` and `evaluateFilter`. Group B implemented `filterSql` and the optional `getLayer` filter. The collection helpers remain candidates for review.
 
 | Owner | Candidate | Purpose |
 | --- | --- | --- |
@@ -106,7 +106,7 @@ const input = filterCollection(buildings, filter);
 ```
 
 - **Map.** `setSkipped` replaces the mask. If other rules also hide features, combine exclusions in the application before updating the layer.
-- **Plot.** Highlighting preserves context. Use `plot.updateCollection(input)` to recompute the chart over matching rows. Keep the original collection to restore it on clear. Preserve the [existing Plot filter semantics](analytical-workflows/PREDICATE-CONTRACT.md#existing-behavior-to-preserve).
+- **Plot.** Highlighting preserves context. Use `plot.updateCollection(input)` to recompute the chart over matching rows. Keep the original collection to restore it on clear. Preserve the [existing Plot filter semantics](../archive/analytical-workflows/PREDICATE-CONTRACT.md#existing-behavior-to-preserve).
 - **DB.** ID conditions require the same stored identity space. Attribute conditions can apply to a larger population than a plotted sample.
 - **Compute.** Pass `input` to the appropriate pipeline input. For visibility analysis, restricting viewpoints may still require the complete scene as occluders.
 - **UI.** Use existing generic channels and request guards when useful. The application owns propagation and synchronization.

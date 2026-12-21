@@ -6,7 +6,11 @@ Open the [Compute examples](../../index.html?module=autk-compute) in a WebGPU br
 make dev APP=gallery OPEN='/index.html?module=autk-compute'
 ```
 
-Each page poses a question about New York City. Change one control, inspect the result, then open **API in focus** and **Complete runnable example**. Search the index for an operation such as `k-means`, `raycasting` or `matrix`.
+The gallery groups examples by the first module in each [catalog entry](../../catalog.ts). Search also matches supporting modules. The Compute section includes four earlier examples hosted under the Map directory and the thirteen studies below.
+
+Twelve examples use New York City data. The clinic network is synthetic. Change one control, inspect the result, then open **API in focus** and **Complete runnable example**. Search the index for an operation such as `k-means`, `raycasting` or `matrix`.
+
+For a single API operation with small inputs and an expected output, see the [Compute example guide](../../../.doc/archive/compute/EXAMPLES.md).
 
 ## Choose an example
 
@@ -17,10 +21,14 @@ Each page poses a question about New York City. Change one control, inspect the 
 | [A12 · Skyline](skyline.html) | Change the observer height. Does the building covering the most pixels also appear in the most views? | [ComputeRender](skyline.ts) measures object coverage across eight overlapping views. |
 | [A13 · Traffic crashes](collisions.html) | Switch from reports to pedestrian injuries and select a two-hour period. | [Grouped and collection reductions](collisions.ts) evaluate custom WGSL and retain the source feature IDs for each cell. |
 | [A14 · Taxi clusters](clusters.html) | Add fare to the clustering inputs and inspect the new group averages. | [A registered algorithm](clusters.ts) combines standardization, K-means and reductions using GPU-resident cluster labels. |
-| [A15 · Taxi fares](fares.html) | Remove trip duration and compare mean absolute error on the same held-out rides. | [Linear regression](fares.ts) trains, serializes and restores a model, then summarizes prediction errors. |
+| [A15 · Taxi fares](fares.html) | Remove trip duration and compare both models with the training median on the same held-out rides. | [Linear regression](fares.ts) trains, serializes and restores a model, then summarizes prediction errors. |
 | [A16 · Airport travel times](airport-windows.html) | Compare one-hour and overlapping departure windows for JFK and LaGuardia. | [Feature sets](airport-windows.ts) use session IDs to include a ride in multiple windows. |
 | [A17 · Shadow casters](casters.html) | Credit every intersected building. Why do the rankings change while the fraction in shade stays fixed? | [Raycast and scatter](casters.ts) count shaded rays once and accumulate building credit across GPU passes. |
 | [A18 · Parking complaints](parking.html) | Compare the most and least similar ZIP codes for the same neighborhood. | [GPU matrix operations](parking.ts) build hourly profiles, normalize them and multiply by their transpose to cache pairwise cosine similarities. |
+| [A19 · Spatial clustering](moran.html) | Compare edge neighbors with diagonal neighbors for fares and durations. | [Global Moran’s I](moran.ts) tests positive spatial association with 999 permutations and reuses the same graph for a spatial lag plot. |
+| [A20 · Pickup density](density.html) | Increase bandwidth to smooth pickup concentrations. | [KDE](density.ts) predicts density on a separate grid. |
+| [A21 · Clinic access](access.html) | Close a bridge or add a clinic. | [Shortest paths](access.ts) trace a route on a weighted grid with one or more sources. |
+| [A22 · Long rides](long-trips.html) | Compare probabilities on 3,000 held-out trips. | [Regression pipelines](long-trips.ts) use training-only scaling, a correlation matrix and an external Brier score algorithm. |
 
 ## Reading the results
 

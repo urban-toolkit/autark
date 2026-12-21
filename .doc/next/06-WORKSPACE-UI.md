@@ -103,7 +103,7 @@ A queue per city cannot protect the DB against the other city. A proposed `db.wi
 
 ## URL state and controls
 
-Group C added [camera](coordination/CAMERA-STATE.md) and [region](coordination/RING-STATE.md) codecs to the DOM-free UI entry. The [map adapter](../../usecases/src/shared/camera-param.ts) applies poses in a compatible workspace. See [selection restoration](coordination/SELECTION-RESTORATION.md) for replay during startup and navigation.
+Group C added [camera](../archive/coordination/CAMERA-STATE.md) and [region](../archive/coordination/RING-STATE.md) codecs to the DOM-free UI entry. The [map adapter](../../usecases/src/shared/camera-param.ts) applies poses in a compatible workspace. See [selection restoration](../archive/coordination/SELECTION-RESTORATION.md) for replay during startup and navigation.
 
 - Preserve six- and nine-number cameras and the current versioned format. Validate finite vectors, projection and nondegenerate poses before applying them. Drive history from completed user gestures and avoid republishing restoration events.
 - Preserve [TaxiVis' closed query regions](../../usecases/src/taxivis/urlstate.ts), [Pulse's multiple rings](../../usecases/src/pulse/ui.ts) and [Shadows' five-decimal edits](../../usecases/src/shadows/src/ui.ts). Revalidate after rounding. A collapsed polygon must never silently become an unrestricted analytical query.

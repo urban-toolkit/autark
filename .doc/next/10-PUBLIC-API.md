@@ -94,9 +94,9 @@ Create `new AutkPlot(div, config)` for one chart. Its eight methods are `draw`, 
 
 ## Compute
 
-[Full inventory](public-api/compute.md) · [Usage reference](../../autk-compute/REFERENCE.md)
+[Current guide](05-COMPUTE.md) · [Examples](../archive/compute/EXAMPLES.md) · [Historical inventory](public-api/compute.md)
 
-`AutkComputeEngine` exposes two asynchronous operations. The input population determines what gets analyzed.
+At this snapshot, `AutkComputeEngine` exposed the two operations below. The [current engine API](../archive/compute/REFERENCE.md#api-summary) also covers registered algorithms, fitted pipelines, structured fields, raycasting, prepared scenes, workspaces and ordered masks.
 
 | Method | Inputs | Result |
 | --- | --- | --- |
@@ -194,7 +194,7 @@ DB evaluates the predicate once. Map and Plot highlight the resulting IDs. Compu
 | Analyze the full population after brushing a sample | Translate the brush into a field condition. A list of sampled IDs can only identify sampled rows. |
 | Persist a property change | Build `PropertyEdit[]` and call `db.patchProperties` for a supported table. Refresh other views explicitly. |
 
-See the [data flow guide](analytical-workflows/DATA-FLOW-AND-SYNCHRONIZATION.md) and the [API alignment review](09-API-ALIGNMET.md) for selection and update behavior.
+See the [data flow guide](../archive/analytical-workflows/DATA-FLOW-AND-SYNCHRONIZATION.md) and the [API alignment review](09-API-ALIGNMET.md) for selection and update behavior.
 
 ## Findings for future API reviews
 
