@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Autark — Map the density of Manhattan taxi pickups</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="./study.css" />
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-compute/">Compute guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Analytics</p>
+            <h1 id="example-title">Map the density of Manhattan taxi pickups</h1>
+            <p class="description">How does the smoothing radius change which pickup concentrations stand out? Compare Gaussian kernels on the same grid.</p>
+        </section>
+        <div class="controls">
+            <label>Bandwidth <select id="bandwidth" disabled><option>200 m</option><option>500 m</option><option>1000 m</option></select></label>
+        </div>
+        <div id="app" class="example-workspace">
+            <section class="map-panel" aria-label="Pickup density">
+                <div class="panel-header"><h2>Pickup density</h2></div>
+                <div class="chart-host" id="chart" aria-label="Pickup density"></div>
+                <div class="panel-footer"><span data-example-status role="status">Loading observations…</span></div>
+            </section>
+            <aside class="details-panel">
+                <div class="panel-header"><h2>Gaussian KDE</h2></div>
+                <div id="results" aria-live="polite"></div>
+                <p class="reading">A wider kernel spreads each pickup over a larger area. The fixed color scale makes peaks comparable. Some density extends beyond the sampled window.</p>
+            </aside>
+        </div>
+        <p class="credit">NYC Open Data · 15,000 Manhattan taxi trips from 2015. Locations are projected into UTM zone 18N. The field estimates pickup density in this sample.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./density.ts"></script>
+</body>
+</html>

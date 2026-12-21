@@ -1,23 +1,28 @@
-import { examples, modules, sections, externalServices, type ModuleId } from './catalog';
+import { examples, modules, sections, externalServices } from './catalog';
 
 const search = document.querySelector<HTMLInputElement>('#example-search')!;
-const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-filter]')];
+const filters = document.querySelector<HTMLElement>('.filters')!;
 const container = document.querySelector<HTMLElement>('#examples')!;
-const navigation = document.querySelector<HTMLElement>('.section-links')!;
 const resultCount = document.querySelector<HTMLElement>('#result-count')!;
 const emptyState = document.querySelector<HTMLElement>('.empty-state')!;
 const parameters = new URLSearchParams(location.search);
 let moduleFilter = parameters.get('module') ?? 'all';
-if (moduleFilter !== 'all' && !(moduleFilter in modules)) moduleFilter = 'all';
+if (moduleFilter !== 'all' && !sections.some(section => section.id === moduleFilter)) moduleFilter = 'all';
 search.value = parameters.get('q') ?? '';
 
 for (const section of sections) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.filter = section.id;
+    button.style.setProperty('--module-color', modules[section.id].color);
+    button.innerHTML = `<span class="module-dot" aria-hidden="true"></span>${modules[section.id].label}`;
+    filters.append(button);
     const group = document.createElement('section');
     group.id = section.id;
     group.className = 'example-group';
     group.setAttribute('aria-labelledby', `${section.id}-title`);
-    group.innerHTML = `<div class="section-header"><div><h2 id="${section.id}-title">${section.title} <span class="group-count"></span></h2><p class="section-description">${section.description}</p></div></div><ul class="example-grid"></ul>`;
-    for (const example of examples.filter(item => item.section === section.id)) {
+    group.innerHTML = `<div class="section-header"><div><h2 id="${section.id}-title"><a href="#${section.id}">${modules[section.id].label}</a> <span class="group-count"></span></h2><p class="section-description">${section.description}</p></div></div><ul class="example-grid"></ul>`;
+    for (const example of examples.filter(item => item.modules[0] === section.id)) {
         const card = document.createElement('li');
         card.className = 'example-card';
         card.dataset.id = example.id;
@@ -50,15 +55,16 @@ for (const section of sections) {
         group.querySelector('ul')!.append(card);
     }
     container.append(group);
-    const jump = document.createElement('a'); jump.href = `#${section.id}`; jump.textContent = section.title; jump.dataset.section = section.id; navigation.append(jump);
 }
+
+const buttons = filters.querySelectorAll<HTMLButtonElement>('[data-filter]');
 
 function updateExamples(): void {
     const terms = search.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().split(/\s+/).filter(Boolean);
     let visible = 0;
     for (const example of examples) {
-        const text = `${example.title} ${example.description} ${example.tryIt} ${example.topics ?? ''} ${example.modules.join(' ')} ${sections.find(section => section.id === example.section)!.title}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-        const matches = (moduleFilter === 'all' || example.modules.includes(moduleFilter as ModuleId)) && terms.every(term => text.includes(term));
+        const text = `${example.title} ${example.description} ${example.tryIt} ${example.topics ?? ''} ${example.modules.join(' ')}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        const matches = (moduleFilter === 'all' || example.modules[0] === moduleFilter) && terms.every(term => text.includes(term));
         container.querySelector<HTMLElement>(`[data-id="${example.id}"]`)!.hidden = !matches;
         if (matches) visible++;
     }
@@ -67,12 +73,13 @@ function updateExamples(): void {
         const count = group.querySelectorAll('.example-card:not([hidden])').length;
         group.hidden = count === 0;
         group.querySelector('.group-count')!.textContent = String(count);
-        navigation.querySelector<HTMLElement>(`[data-section="${section.id}"]`)!.hidden = count === 0;
     }
     for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.filter === moduleFilter));
     resultCount.textContent = visible === examples.length ? `${examples.length} examples to explore` : `${visible} of ${examples.length} examples`;
     emptyState.hidden = visible > 0;
     const url = new URL(location.href);
+    const anchor = document.getElementById(url.hash.slice(1));
+    if (anchor?.hidden) url.hash = '';
     if (moduleFilter === 'all') url.searchParams.delete('module'); else url.searchParams.set('module', moduleFilter);
     if (search.value.trim()) url.searchParams.set('q', search.value.trim()); else url.searchParams.delete('q');
     history.replaceState(null, '', url);

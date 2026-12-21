@@ -28,7 +28,6 @@ h1 { margin: 0; font-size: clamp(30px, 4vw, 44px); font-weight: 750; line-height
 .search-field { width: 280px; max-width: 100%; flex-grow: 1; }
 .search-field label { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .search-field input { width: 100%; min-height: 44px; border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; background: #fff; color: inherit; font-size: 13px; }
-.section-links { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 16px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }
 .result-count { margin: 16px 0 28px; color: var(--muted); font-size: 12px; }
 .example-group { margin-bottom: 48px; scroll-margin-top: 24px; }
 .section-header { margin-bottom: 18px; }
@@ -44,6 +43,7 @@ h2 { margin: 0; font-size: 23px; line-height: 1.3; font-weight: 700; letter-spac
 .example-card p { margin: 8px 0 18px; color: var(--muted); font-size: 12px; line-height: 1.7; }
 .module-labels { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: auto; }
 .module-label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 10px; white-space: nowrap; }
+.module-label:first-child { color: #3c3c43; font-weight: 650; }
 .service-label { font-size: 10px; color: #8b5a05; }
 .empty-state { margin: 40px 0 64px; padding: 48px 24px; text-align: center; background: var(--surface); border-radius: 12px; }
 .empty-state p { color: var(--muted); font-size: 14px; line-height: 1.6; }

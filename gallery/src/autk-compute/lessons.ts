@@ -14,6 +14,10 @@ const pages: Record<string, string> = {
     A16: 'airport-windows',
     A17: 'casters',
     A18: 'parking',
+    A19: 'moran',
+    A20: 'density',
+    A21: 'access',
+    A22: 'long-trips',
 };
 
 export function computeExcerpt(id: string) {
@@ -34,7 +38,7 @@ export function computeSource(id: string) {
     const code = sources['./' + page + '.ts'];
     const files = [
         'study',
-        ...['trips', 'downtown', 'street-samples'].filter((file) => code.includes("from './" + file + "'")),
+        ...['trips', 'downtown', 'street-samples', 'taxi-cells'].filter((file) => code.includes("from './" + file + "'")),
         page,
     ];
     const imports: string[] = [];

@@ -1,6 +1,6 @@
 import { examples } from '../catalog';
 
-const lessons = examples.filter((e) => e.path.startsWith('src/autk-compute/'));
+const lessons = examples.filter((e) => e.modules[0] === 'autk-compute');
 
 async function checkIndex() {
     const frame = document.createElement('iframe');
@@ -12,9 +12,34 @@ async function checkIndex() {
         const page = frame.contentDocument!;
         const visible = () =>
             Array.from(page.querySelectorAll<HTMLElement>('li[data-id]:not([hidden])'), (item) => item.dataset.id);
-        const filtered = visible();
-        if (lessons.some((lesson) => !filtered.includes(lesson.id))) throw new Error('Missing Compute card');
+        const filter = (id: string) => page.querySelector<HTMLButtonElement>(`[data-filter="${id}"]`)!.click();
+        if (visible().length !== lessons.length || !visible().includes('A19')) throw new Error('Missing Compute card');
+        filter('all');
+        const groups = Array.from(page.querySelectorAll('.example-group'), (group) => group.id);
+        const expected = ['autk-db', 'autk-compute', 'autk-map', 'autk-plot', 'autk-ui'];
+        if (
+            groups.join() !== expected.join() ||
+            visible().length !== examples.length ||
+            new Set(visible()).size !== examples.length
+        )
+            throw new Error('Expected one card per example across five modules');
+        for (const [index, id] of expected.entries()) {
+            filter(id);
+            const cards = visible();
+            const featured = examples.filter((item) => item.modules[0] === id);
+            if (
+                !cards.includes(['A01', 'A05', 'D07', 'P07', 'U02'][index]) ||
+                cards.join() !== featured.map((item) => item.id).join() ||
+                page.querySelector('.example-group:not([hidden])')?.id !== id
+            )
+                throw new Error('Incorrect featured module: ' + id);
+        }
+        filter('all');
         const search = page.querySelector<HTMLInputElement>('#example-search')!;
+        search.value = 'autk-map autk-db';
+        search.dispatchEvent(new Event('input'));
+        if (!visible().includes('A01') || !visible().includes('D07')) throw new Error('Supporting module search');
+        filter('autk-compute');
         search.value = 'k-means';
         search.dispatchEvent(new Event('input'));
         if (!visible().includes('A14') || visible().includes('A10')) throw new Error('Compute topic search');
@@ -48,7 +73,7 @@ export async function runWebGpuCases() {
                     await new Promise((resolve) => setTimeout(resolve, 30));
                 }
                 check(status.dataset.state === 'ready', status.textContent!);
-                return page.querySelector('#results strong')!.textContent!;
+                return page.querySelector('#results strong')?.textContent ?? status.textContent!;
             }
             async function change(id: string, index = 1) {
                 const select = page.querySelector<HTMLSelectElement>('#' + id)!;
@@ -58,6 +83,10 @@ export async function runWebGpuCases() {
                 return ready();
             }
             const initial = await ready();
+            check(page.querySelector('.introduction .eyebrow')?.textContent === 'autk-compute', 'Wrong module heading');
+            for (const link of page.querySelectorAll<HTMLAnchorElement>('.example-learning li a')) {
+                check(lessons.some(item => link.pathname.endsWith('/' + item.path)), 'Unrelated module');
+            }
             const code = page.querySelector('details.example-source') as HTMLDetailsElement;
             const shown = new Promise((resolve) => code.addEventListener('toggle', resolve, { once: true }));
             code.open = true;
@@ -68,6 +97,12 @@ export async function runWebGpuCases() {
             const rows = () => page.querySelectorAll('#results dd').length;
             const value = (s: string) => Number.parseFloat(s.replace(/[$,]/g, ''));
             switch (example.id) {
+                case 'A05':
+                case 'A06':
+                case 'A07':
+                case 'A08':
+                    check(initial === 'Interactive map' && !!page.querySelector('canvas'), 'Map did not initialize');
+                    break;
                 case 'A10': {
                     check(initial === 'Blocked' && rows() > 1, 'Expected multiple distinct buildings');
                     const first = page.querySelector('#results dd')!.textContent;
@@ -118,6 +153,10 @@ export async function runWebGpuCases() {
                 }
                 case 'A15':
                     check(
+                        value(initial) < value(page.querySelector('#results dd')!.textContent!),
+                        'Median fare baseline',
+                    );
+                    check(
                         value(initial) > 0 && value(initial) < value(await change('inputs')),
                         'Unexpected held-out fare errors',
                     );
@@ -126,6 +165,33 @@ export async function runWebGpuCases() {
                     check(value(initial) > value(await change('airport')), 'Airport means');
                     const single = await change('span');
                     check(single !== (await change('days')), 'Day selection');
+                    break;
+                }
+                case 'A20': {
+                    const wide = value(await change('bandwidth', 2));
+                    check(value(initial) > wide && wide > 0 && !!page.querySelector('#chart canvas'), 'KDE smoothing');
+                    break;
+                }
+                case 'A21': {
+                    check(value(initial) === 12 && value(await change('bridge')) === 18, 'Bridge detour');
+                    check(value(await change('sources')) === 4, 'Nearest clinic');
+                    break;
+                }
+                case 'A22': {
+                    const baseline = value(page.querySelector('#results dd')!.textContent!);
+                    check(value(initial) < baseline && value(initial) > 0, 'Logistic Brier score');
+                    const ridge = await change('model');
+                    check(value(ridge) < baseline && ridge !== initial, 'Ridge Brier score');
+                    check((await change('predictors')) !== ridge, 'Peak hour predictor');
+                    check(code.textContent!.includes('registerAlgorithm('),'Missing external scoring algorithm');
+                    break;
+                }
+                case 'A19': {
+                    check(initial === '0.7204' && details().includes('0.001'), 'Fare clustering or upper-tail p-value');
+                    check((await change('links')) === '0.6386', 'Diagonal neighbors');
+                    check((await change('measure')) === '0.5320', 'Duration clustering');
+                    check((await change('links', 0)) === '0.6358', 'Edge neighbors');
+                    check(!!page.querySelector('#chart svg, #chart canvas'), 'Missing spatial lag plot');
                     break;
                 }
                 case 'A18': {
@@ -149,6 +215,6 @@ export async function runWebGpuCases() {
             frame.remove();
         }
     }
-    if (passed.length !== 9) throw new Error('Expected nine compute lessons');
+    if (passed.length !== lessons.length) throw new Error('Missing Compute lesson results');
     return { passed };
 }

@@ -119,8 +119,10 @@ for (const { name, type } of db.getLayersMetadata()) {
 map.updateRenderInfo('table_osm_buildings', { isClick: true });
 map.fitBounds();
 
-map.events.on(MapEvent.CLICK, ({ selection }) => {
-  const picked = selection.map(id => buildings.features[id]);
+map.events.on(MapEvent.CLICK, ({ selection, layerId }) => {
+  if (layerId !== 'table_osm_buildings') return;
+  const positions = map.getFeatureIndex(layerId).positionsOf(selection);
+  const picked = positions.map(i => buildings.features[i]);
   const heights = picked.map(feature => Number(feature.properties?.height) || 0);
   console.log(picked.length, 'selected; tallest', Math.max(0, ...heights));
 });

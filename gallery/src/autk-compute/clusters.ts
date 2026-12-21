@@ -19,7 +19,9 @@ study(async (signal) => {
             const fit = await registeredAlgorithm('kmeans')!.execute({ ...ctx, input: scaled.output! });
             // The labels stay on the device. Use them to reduce the unscaled
             // observations so a profile can be read in kilometers and minutes.
-            const groups = { labels: fit.output!, count: ctx.parameters.k };
+            const k = ctx.parameters.k;
+            if (typeof k !== 'number') throw new Error('Expected a cluster count.');
+            const groups = { labels: fit.output!, count: k };
             const means = await ctx.gpu.reduce(ctx.input, 'mean', groups);
             const values = await ctx.gpu.read(means);
             const metrics = { ...fit.metrics, ...Object.fromEntries(Array.from(values, (v, i) => ['mean' + i, v])) };

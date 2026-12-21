@@ -54,8 +54,10 @@ ${roles.includes('points') ? "  if (type === 'points') map.updateRenderInfo(type
   autoLoadLayers: { layers: ${variant === 'tags' ? "['surface', 'parks', 'water', 'roads']" : "['surface', 'parks', 'water', 'roads', 'buildings']"} },
 });`;
         case 'I01': return `map.updateRenderInfo('table_osm_buildings', { isClick: true });
-map.events.on(MapEvent.CLICK, ({ selection }) => {
-  const picked = selection.map(id => buildings.features[id]);
+map.events.on(MapEvent.CLICK, ({ selection, layerId }) => {
+  if (layerId !== 'table_osm_buildings') return;
+  const positions = map.getFeatureIndex(layerId).positionsOf(selection);
+  const picked = positions.map(i => buildings.features[i]);
   console.log(picked.length, 'buildings selected');
 });`;
         case 'I02': return `const hidden = new Set<number>();
@@ -135,7 +137,7 @@ timeline.setAnnotations([
   { id: 'mean', type: 'line', y: 'mean', label: 'Mean hourly rate' },
   { id: 'peak', type: 'point', series: 'Weekends', x: hours[peak], label: 'Weekend peak' },
 ]);
-// The hexbin and line chart share original report indexes, not aggregate rows.
+// The hexbin and line chart share the autkId of each report.
 for (const event of [PlotEvent.CLICK, PlotEvent.BRUSH_X] as const) {
   timeline.events.on(event, ({ selection, shares }) => locations.setSelection(selection, shares));
 }
@@ -152,7 +154,9 @@ const timeline = new AutkPlot(timelineHost, {
 timeline.events.on(PlotEvent.CLICK, ({ selection, shares }) => {
   const selected = new Map<string, Set<number>>();
   for (const id of selection) {
-    const hour = hours.indexOf(points.features[id].properties.hour);
+    const position = timeline.getFeatureIndex().indexOf(id);
+    if (position === undefined) continue;
+    const hour = hours.indexOf(points.features[position].properties.hour);
     for (const { id: airport } of shares?.[id]?.series ?? []) {
       const set = selected.get(airport) ?? new Set<number>();
       set.add(hour);
@@ -175,15 +179,13 @@ weekday.setAnnotations([
   { id: 'fit', type: 'line', fit: 'linear', label: 'Fit' },
   { id: 'centroid', type: 'point', x: 'mean', y: 'mean', label: 'Centroid' },
 ]);
-// The hourly view stores weekday trips first; weekend IDs are offset accordingly.
-weekday.events.on(PlotEvent.BRUSH, ({ selection }) => hourly.setSelection(selection));
-weekend.events.on(PlotEvent.BRUSH, ({ selection }) =>
-  hourly.setSelection(selection.map(id => id + weekdayTrips.features.length)));
+// Reuse the same trip features in the histogram so all three plots share autkIds.
+for (const scatter of [weekday, weekend]) {
+  scatter.events.on(PlotEvent.BRUSH, ({ selection }) => hourly.setSelection(selection));
+}
 hourly.events.on(PlotEvent.CLICK, ({ selection, shares }) => {
-  const offset = weekdayTrips.features.length;
-  const ids = selection.filter(id => id >= offset);
-  const localShares = shares && Object.fromEntries(ids.map(id => [id - offset, shares[id]]));
-  weekend.setSelection(ids.map(id => id - offset), localShares);
+  weekday.setSelection(selection, shares);
+  weekend.setSelection(selection, shares);
 });`;
         case 'P01': return plot('barchart', "{ axis: ['ntaname', 'shape_area'] }", 'CLICK');
         case 'P02': return plot('scatterplot', "{ axis: ['shape_area', 'shape_leng'] }", 'BRUSH');
