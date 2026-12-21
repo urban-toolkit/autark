@@ -3,7 +3,9 @@
   "readme": "../README.md",
   "plugin": ["typedoc-plugin-markdown"],
   "out": "docs",
-  "entryPoints": ["src/compute.ts"],
+  "tsconfig": "tsconfig.json",
+  "entryPoints": ["src/index.ts"],
+  "intentionallyNotExported": ["Context", "Channels", "attributes"],
   "navigationLinks": {
     "Github": "https://github.com/urban-toolkit/autark"
   }

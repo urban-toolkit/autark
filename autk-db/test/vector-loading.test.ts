@@ -2,7 +2,7 @@ import type { AsyncDuckDB } from '@duckdb/duckdb-wasm';
 import type { FeatureCollection, Geometry } from 'geojson';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AutkMap } from '../../autk-map/src/map';
-import { ComputeRender } from '../../autk-compute/src/compute-render';
+import { ComputeRender } from '../../autk-compute/src';
 import type { LayerData } from '../../autk-map/src/types-layers';
 import type { LayerType } from '@urban-toolkit/autk-core';
 

@@ -6,58 +6,146 @@
  * utilities, and shared types used by package consumers.
  */
 
-/** Unified compute engine. */
-export { AutkComputeEngine } from './compute';
+/** Engine. */
+export { AutkComputeEngine } from './engine';
 
-/** GPGPU compute pipeline. */
-export { ComputeGpgpu } from './compute-gpgpu';
+/** Registered algorithms and learned models. */
+export {
+    registerAlgorithm,
+    listAlgorithms,
+    registeredAlgorithm,
+    hasRegisteredAlgorithm,
+    unregisterAlgorithm,
+    checkAlgorithm,
+} from './algorithms/registry';
+export type {
+    AlgorithmDefinition,
+    AlgorithmResult,
+    AlgorithmContext,
+    StructuredAlgorithmContext,
+    InputBindings,
+    AlgorithmParams,
+    ModelSnapshot,
+    PipelineStep,
+    PipelineParams,
+} from './algorithms/registry';
+export type { ColumnStatistics } from './algorithms/builtin/statistics/descriptive';
+export { ComputeModel } from './algorithms/model';
+export { ComputePipeline, ComputePipelineModel, type PipelineSnapshot } from './algorithms/pipeline';
+export type {
+    GpuAlgorithmDefinition,
+    GpuAlgorithmParams,
+    GpuAlgorithmResult,
+    GpuFittedModel,
+    GpuStatistics,
+    MatrixFields,
+} from './algorithms/resident';
+export type { ModelData } from './algorithms/serialization';
+export type {
+    AlgorithmParameters,
+    PortableValue,
+    ModelFormat,
+    ModelMatrix,
+    ModelTensor,
+} from './algorithms/serialization';
 
-/** Render compute pipeline. */
-export { ComputeRender } from './compute-render';
-
-/** Shared GPU compute pipeline base class. */
-export { GpuPipeline } from './compute-pipeline';
-
-/** Viewpoint utilities. */
-export { generateViewOrigins, expandCameraSamples, buildCameraMatrices } from './viewpoint';
-export type { ViewOrigin, CameraSample } from './viewpoint';
-
-/** Public pipeline parameter types. */
+/** GPGPU, render and raycast pipelines. */
+export { ComputeGpgpu } from './pipelines/gpgpu/gpgpu';
+export type { GpuFeatureResult } from './pipelines/gpgpu/gpgpu';
+export { ComputeRaycast } from './pipelines/raycast/raycast';
+export type { RaySceneInput, RayFeature } from './pipelines/triangle-scene';
+export type { TriangleMesh as RayMesh } from './workspace/stdlib/geometry/triangles';
+export type {
+    PreparedRayScene,
+    RaycastOptions,
+    GpuRaycastOptions,
+    RaycastResult,
+    RayHit,
+} from './pipelines/raycast/types';
+export type {
+    PreparedScene,
+    DirectionalInput,
+    DirectionalOptions,
+    GpuReceivers,
+    GpuDirectionalOptions,
+    DirectionalResult,
+} from './pipelines/render/directional';
+export type {
+    PixelAttribute,
+    PixelOutput,
+    PixelView,
+    PixelRenderParams,
+    PixelSceneInput,
+    PreparedPixelRender,
+    RenderPixels,
+    GpuRenderPixels,
+} from './pipelines/render/pixels';
+export type {
+    DirectionSampling,
+    DirectionalFrame,
+    DirectionalProjection,
+    Vector3,
+} from './pipelines/render/projection';
+export { ComputeRender } from './pipelines/render/render';
+export type { GpuRenderResult } from './pipelines/render/render';
 export type {
     RenderLayer,
     RenderCameraOptions,
     RenderViewSampling,
     RenderAggregation,
     RenderPipelineParams,
+    RaycastPipelineParams,
     RenderViewpoints,
     RenderViewpointStrategy,
     GpgpuPipelineParams,
     AggregateParams,
     AggregateScope,
     FeatureSet,
-} from './api';
+} from './pipelines/types';
 
-export { GpuWorkspace } from './runtime/workspace';
-export type { GpuMatrix, Kernel, Reduction } from './runtime/workspace';
-export {
-    registerAlgorithm,
-    registeredAlgorithm,
-    hasRegisteredAlgorithm,
-    unregisterAlgorithm,
-    checkAlgorithm,
-    ComputeModel,
-} from './algorithms/registry';
+/** GPU composition and numerical primitives. */
+export type { RandomOptions, UniformOptions, PermutationOptions } from './workspace/stdlib/random/random';
+export type { Neighborhood, NeighborReduction, NeighborReductionOptions } from './workspace/stdlib/graph/neighborhood';
+export { GpuWorkspace } from './workspace/workspace';
+export type { GpuMatrix, MatrixData, Kernel, Reduction } from './workspace/workspace';
+export type { SymmetricEigenResult } from './workspace/stdlib/linear-algebra/eigen';
+export type { LeastSquaresResult } from './workspace/stdlib/linear-algebra/least-squares';
+export type { ScanOptions } from './workspace/stdlib/ordering/scan';
+export type { SortOptions } from './workspace/stdlib/ordering/sort';
+export type { SpatialIndexOptions, SpatialStrategy } from './workspace/stdlib/spatial/indexing/spatial-index';
 export type {
-    AlgorithmDefinition,
-    AlgorithmContext,
-    AlgorithmParams,
-    ModelData,
-    ModelSnapshot,
-} from './algorithms/registry';
-export type { PreparedScene, DirectionalInput, DirectionalOptions, DirectionalResult } from './render/directional';
-export type { DirectionSampling, Vector3 } from './render/projection';
-export type { ColumnStatistics } from './algorithms/statistics';
+    NeighborOptions,
+    TopKOptions,
+    RadiusOptions,
+    GpuNeighborhood,
+    GpuSpatialIndex,
+} from './workspace/stdlib/spatial/neighbors';
+export type {
+    SpatialNeighbor,
+    SpatialWeightsOptions,
+    SpatialWeightsInput,
+    GpuSpatialWeights,
+} from './workspace/stdlib/spatial/weights';
+export type { CovarianceOptions } from './workspace/stdlib/statistics/covariance';
+export type { ColumnMoments } from './workspace/stdlib/statistics/moments';
 
-export { ComputeRaycast } from './compute-raycast';
-export type { PreparedRayScene, RaycastOptions, RaycastResult, RayHit } from './compute-raycast';
-export type { RaySceneInput, RayMesh } from './raycast/bvh';
+/** Feature fields. */
+export type {
+    FieldProgram,
+    GpuFieldProgram,
+    GpuFieldResult,
+    FieldSpec,
+    FieldSchema,
+    GpuField,
+    GpuFields,
+    FieldValue,
+    HostFields,
+    HostMatrix,
+} from './workspace/stdlib/data/types';
+
+/** Viewpoints and sampling. */
+export { generateViewOrigins, expandCameraSamples, buildCameraMatrices } from './pipelines/render/viewpoint';
+export type { ViewOrigin, CameraSample } from './pipelines/render/viewpoint';
+
+/** Low-level pipeline base. */
+export { GpuPipeline } from './workspace/runtime/gpu-pipeline';

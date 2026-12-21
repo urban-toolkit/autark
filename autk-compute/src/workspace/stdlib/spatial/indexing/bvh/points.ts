@@ -1,0 +1,24 @@
+import type { GpuWorkspace, GpuMatrix } from '../../../../workspace';
+import layout from './shaders/bvh.wgsl?raw';
+import construct from './shaders/point-bvh.wgsl?raw';
+import { leafSize } from './layout';
+
+export async function buildNodes(
+    gpu: GpuWorkspace,
+    points: GpuMatrix,
+    order: GpuMatrix,
+    { height, nodes: count }: { height: number; nodes: number },
+) {
+    const nodes = await gpu.zeros(count, 8, 'u32');
+    const shader = layout + `const DIM=${points.cols}u;const LEAF_SIZE=${leafSize}u;\n` + construct;
+    for (let depth = height; depth >= 0; depth--) {
+        const level = await gpu.upload(new Uint32Array([depth, 2 ** (height - depth)]));
+        await gpu.pass({
+            bindings: [points, order, nodes, level],
+            shader,
+            workgroups: Math.min(65535, Math.ceil(2 ** depth / 64)),
+        });
+        gpu.release(level);
+    }
+    return nodes;
+}
