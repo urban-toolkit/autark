@@ -15,7 +15,7 @@ A `GpuMatrix` is a handle with `rows`, `cols` and `kind`. The numbers stay on th
 
 ## Keeping results on the GPU
 
-**Is the transfer count always zero?** A standardization followed by a reduction can finish without intermediate reads. During training, K-means reads four bytes per iteration to check convergence. Regression reads four bytes to check rank. Global Moran’s I reads four bytes to reject constant attributes. PCA can fit and project without a readback. Your own callback may read additional data. Inspect `gpu.readbacks` before and after reading a result.
+**Is the transfer count always zero?** A standardization followed by a reduction can finish without intermediate reads. During training, K-means reads four bytes after each group of up to four iterations to check convergence. Regression reads four bytes to check rank. Global Moran’s I reads four bytes to reject constant attributes. PCA can fit and project without a readback. Your own callback may read additional data. Inspect `gpu.readbacks` before and after reading a result.
 
 `gpu.run` requests row output by default. Ask for learned buffers with `model: true` or diagnostics with `metrics: true`. With `engine.run` the library builds JavaScript results for you. Both paths call the same registered `execute` function.
 
@@ -51,7 +51,7 @@ await engine.workspace(async gpu => {
 
 ### 55. Read just the cluster centers
 
-K-means reads one displacement per iteration. Its centroids stay on the GPU until requested. Sorting the two centers makes the example independent of label order.
+K-means keeps the first converged centers while finishing a [group of updates](SCALING.md#grouping-iterations). Its centroids stay on the GPU until requested. Sorting the two centers makes the example independent of label order.
 
 ```ts
 await engine.workspace(async gpu => {

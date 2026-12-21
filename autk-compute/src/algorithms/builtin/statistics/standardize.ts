@@ -1,9 +1,23 @@
-import type { GpuMatrix, GpuAlgorithmDefinition } from '../../../index';
+import type { GpuMatrix, GpuAlgorithmDefinition, GpuWorkspace } from '../../../index';
+
+function scaleFor(gpu: GpuWorkspace, deviation: GpuMatrix) {
+    return gpu.map({
+        inputs: [deviation],
+        rows: 1,
+        cols: deviation.cols,
+        body: 'return select(x0[i],1.0,x0[i]==0.0);',
+    });
+}
 
 export const standardize: GpuAlgorithmDefinition = {
     name: 'standardize',
+    independentPredictions: true,
+    translation: { fields: ['mean'] },
     outputWidth: 'input',
     defaultColumns: (paths) => paths.map((p) => p + '_z'),
+    async fitSummary(gpu, { mean, standardDeviation }) {
+        return { mean, scale: await scaleFor(gpu, standardDeviation) };
+    },
     validateModel(data, width) {
         if (data.mean?.length !== width || data.scale?.length !== width || data.scale.some((s) => Math.fround(s) <= 0))
             throw new Error('Invalid standardization model.');
@@ -22,12 +36,7 @@ export const standardize: GpuAlgorithmDefinition = {
             const stats = await gpu.moments(input);
             mean = stats.mean;
             centered = stats.centered;
-            scale = await gpu.map({
-                inputs: [stats.standardDeviation],
-                rows: 1,
-                cols,
-                body: 'return select(x0[i],1.0,x0[i]==0.0);',
-            });
+            scale = await scaleFor(gpu, stats.standardDeviation);
         }
         const output =
             requested?.output === false

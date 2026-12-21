@@ -1,9 +1,9 @@
 import { squaredDistance } from './distances';
-import { leafSize } from './indexing/bvh/layout';
+import { leafSize, boundAxes } from './indexing/bvh/layout';
 import type { GpuMatrix, GpuWorkspace } from '../../workspace';
 import { buildPointTree, chooseStrategy, type PointTree, type SpatialStrategy } from './indexing/spatial-index';
 import { outputSize, scan } from '../ordering/scan';
-import layout from './indexing/bvh/shaders/bvh.wgsl?raw';
+import { pointLayout } from './indexing/bvh/points';
 
 interface SearchOptions {
     /** Omit to search the input itself, excluding each query's own row. */
@@ -95,14 +95,14 @@ function visit({ inputs, count, score, skipSelf, indexed }: Candidates, accept: 
         var cursor=0u;
         while(cursor<arrayLength(&nodes)){
             let node=nodes[cursor];
-            if(node.lo.x>node.hi.x){cursor=node.skip;continue;}
+            if(node.lo[0]>node.hi[0]){cursor=node.skip;continue;}
             var bound=0.0;
-            for(var axis=0u;axis<${cols}u;axis++){
+            for(var axis=0u;axis<${boundAxes(cols)}u;axis++){
                 let x=x0[row*${cols}u+axis];
                 let gap=max(0.0,max(node.lo[axis]-x,x-node.hi[axis]));
                 bound+=gap*gap;
             }
-            if(bound*0.999999>(${limit})){cursor=node.skip;continue;}
+            if(bound*0.99999>(${limit})){cursor=node.skip;continue;}
             cursor++;
             let begin=firstItem(node);
             ${warm ? 'if(begin>=first && begin<last){continue;}' : ''}
@@ -137,7 +137,7 @@ async function perQuery(
     }
     const bindings = [...matrices, ...outputs];
     const shader = `
-        ${indexed ? layout : ''}
+        ${indexed ? pointLayout(inputs[0].cols) : ''}
         ${bindings
             .map((x, i) => {
                 const name = names[i] ?? 'out' + (i - matrices.length);
@@ -214,15 +214,20 @@ async function selectRows(gpu: GpuWorkspace, source: Candidates, k: number, bett
     const { rows } = inputs[0];
     const indices = await gpu.zeros(rows, k, 'u32');
     // If all points coincide every distance ties. Emit original IDs directly.
-    const coincident = source.indexed
-        ? `
-        if(all(nodes[0].lo==nodes[0].hi)){
+    const coincident =
+        source.indexed && inputs[0].cols <= boundAxes(inputs[0].cols)
+            ? `
+        var same=true;
+        for(var a=0u;a<${inputs[0].cols}u;a++){
+            if(nodes[0].lo[a]!=nodes[0].hi[a]){same=false;break;}
+        }
+        if(same){
             for(var j=0u;j<${k}u;j++){
                 out${k === 1 ? 0 : 1}[row*${k}u+j]=j${source.skipSelf ? '+u32(j>=row)' : ''};
             }
             continue;
         }`
-        : '';
+            : '';
     if (k === 1) {
         const loop = visit(
             source,

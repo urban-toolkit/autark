@@ -48,64 +48,73 @@ async function optimize(gpu: GpuWorkspace, x: GpuMatrix, y: GpuMatrix, parameter
     if (!Number.isFinite(trace)) throw new Error('Scale predictors before fitting logistic regression.');
     const step = rows / (trace / 4 + alpha);
     const penalty = alpha / rows;
-    let b = await gpu.zeros(cols + 1);
-    let lookahead = b;
-    for (let iter = 1; iter <= maxIterations; iter++) {
-        const prediction = await probabilities(gpu, x, lookahead);
-        const terms = await gpu.map({
-            inputs: [prediction, y, x],
-            rows,
-            cols: cols + 1,
-            body: `
+    let iterations = 0;
+    const coefficients = await gpu.sequence([x, y], async (gpu) => {
+        let b = await gpu.zeros(cols + 1);
+        let lookahead = b;
+        for (let iter = 1; iter <= maxIterations; iter++) {
+            const prediction = await probabilities(gpu, x, lookahead);
+            const terms = await gpu.map({
+                inputs: [prediction, y, x],
+                rows,
+                cols: cols + 1,
+                body: `
             let residual=x0[row]-x1[row];
             if(col==${cols}u){return residual;}
             return residual*x2[row*${cols}u+col];`,
-        });
-        gpu.release(prediction);
-        const gradient = await gpu.reduce(terms, 'mean');
-        gpu.release(terms);
-        const derivative = `x0[i]+select(${penalty.toExponential()}*x1[i],0.0,i==${cols}u)`;
-        if (iter % 10 === 0 || iter === maxIterations) {
-            const magnitude = await gpu.map({
+            });
+            gpu.release(prediction);
+            const gradient = await gpu.reduce(terms, 'mean');
+            gpu.release(terms);
+            const derivative = `x0[i]+select(${penalty.toExponential()}*x1[i],0.0,i==${cols}u)`;
+            if (iter % 10 === 0 || iter === maxIterations) {
+                const magnitude = await gpu.map({
+                    inputs: [gradient, lookahead],
+                    rows: cols + 1,
+                    cols: 1,
+                    body: `return abs(${derivative});`,
+                });
+                const maximum = await gpu.reduce(magnitude, 'max');
+                const error = (await gpu.read(maximum))[0];
+                gpu.release(magnitude);
+                gpu.release(maximum);
+                if (error <= tolerance) {
+                    iterations = iter;
+                    return lookahead;
+                }
+                if (iter === maxIterations) break;
+            }
+            const next = await gpu.map({
                 inputs: [gradient, lookahead],
                 rows: cols + 1,
                 cols: 1,
-                body: `return abs(${derivative});`,
+                body: `return x1[i]-${step.toExponential()}*(${derivative});`,
             });
-            const maximum = await gpu.reduce(magnitude, 'max');
-            const error = (await gpu.read(maximum))[0];
-            gpu.release(magnitude);
-            gpu.release(maximum);
-            if (error <= tolerance) return { coefficients: lookahead, iterations: iter };
-            if (iter === maxIterations) break;
+            gpu.release(gradient);
+            // Restart momentum periodically. Pass the scalar as data to reuse the compiled shader.
+            const k = (iter - 1) % 32;
+            const momentum = await gpu.upload(new Float32Array([k / (k + 3)]));
+            const extrapolated = await gpu.map({
+                inputs: [next, b, momentum],
+                rows: cols + 1,
+                cols: 1,
+                body: 'return x0[i]+x2[0]*(x0[i]-x1[i]);',
+            });
+            gpu.release(momentum);
+            if (lookahead !== b) gpu.release(lookahead);
+            gpu.release(b);
+            b = next;
+            lookahead = extrapolated;
         }
-        const next = await gpu.map({
-            inputs: [gradient, lookahead],
-            rows: cols + 1,
-            cols: 1,
-            body: `return x1[i]-${step.toExponential()}*(${derivative});`,
-        });
-        gpu.release(gradient);
-        // Restart momentum periodically. Pass the scalar as data to reuse the compiled shader.
-        const k = (iter - 1) % 32;
-        const momentum = await gpu.upload(new Float32Array([k / (k + 3)]));
-        const extrapolated = await gpu.map({
-            inputs: [next, b, momentum],
-            rows: cols + 1,
-            cols: 1,
-            body: 'return x0[i]+x2[0]*(x0[i]-x1[i]);',
-        });
-        gpu.release(momentum);
-        if (lookahead !== b) gpu.release(lookahead);
-        gpu.release(b);
-        b = next;
-        lookahead = extrapolated;
-    }
-    throw new Error('Logistic regression did not converge. Standardize the inputs or increase maxIterations.');
+        throw new Error('Logistic regression did not converge. Standardize the inputs or increase maxIterations.');
+    });
+    return { coefficients, iterations };
 }
 
 export const logisticRegression: GpuAlgorithmDefinition = {
     name: 'logistic-regression',
+    independentPredictions: true,
+    translation: { fields: ['mean'] },
     outputWidth: 1,
     requiresTarget: true,
     validateParameters: options,

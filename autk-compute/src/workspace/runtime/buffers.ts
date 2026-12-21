@@ -1,3 +1,4 @@
+import type { CommandSequence } from './sequence';
 import { markMatrix } from './handles';
 import { GpuPipeline } from './gpu-pipeline';
 import { checkDevice } from './device-manager';
@@ -22,6 +23,29 @@ export function size(rows: number, cols: number) {
 
 /** Workspace storage and readback accounting. Nested scopes borrow their inputs. */
 export abstract class GpuBuffers extends GpuPipeline {
+    /** @hidden */
+    protected commands?: CommandSequence;
+
+    protected async flush() {
+        await this.commands?.flush((passes) =>
+            this.submitInErrorScopes(this.device, 'sequence', () => {
+                const encoder = this.device.createCommandEncoder();
+                for (const pass of passes) pass(encoder);
+                this.device.queue.submit([encoder.finish()]);
+            }).catch((error) => {
+                this.pipelines.clear();
+                throw error;
+            }),
+        );
+        this.check();
+    }
+
+    private recycle(buffer: GPUBuffer) {
+        originals.delete(buffer);
+        this.account(-buffer.size);
+        if (this.commands) this.commands.recycle(buffer);
+        else buffer.destroy();
+    }
     protected readonly buffers = new Map<GpuMatrix, GPUBuffer>();
     protected readonly borrowed = new Set<GpuMatrix>();
     private closed = false;
@@ -40,7 +64,7 @@ export abstract class GpuBuffers extends GpuPipeline {
         return { reads, bytesRead };
     }
 
-    /** Owned matrix storage across nested scopes. Excludes staging, textures and driver allocations. */
+    /** Live matrix storage across nested scopes. Excludes reusable buffers, staging, textures and driver allocations. */
     get memory() {
         const { liveBytes, peakBytes } = this.counters;
         return { liveBytes, peakBytes };
@@ -53,10 +77,10 @@ export abstract class GpuBuffers extends GpuPipeline {
 
     protected disposeBuffers() {
         this.closed = true;
-        for (const [matrix, buffer] of this.buffers) if (!this.borrowed.has(matrix)) {
-            this.account(-buffer.size);
-            buffer.destroy();
-        }
+        for (const [matrix, buffer] of this.buffers)
+            if (!this.borrowed.has(matrix)) {
+                this.recycle(buffer);
+            }
         this.buffers.clear();
         this.borrowed.clear();
     }
@@ -64,6 +88,15 @@ export abstract class GpuBuffers extends GpuPipeline {
     /** Allocate cleared matrix storage without uploading a JavaScript array. */
     async zeros(rows: number, cols = 1, kind: GpuMatrix['kind'] = 'f32') {
         this.check();
+        if (this.commands) {
+            const buffer = this.commands.take(size(rows, cols) * 4);
+            if (buffer) {
+                const handle = markMatrix(Object.freeze({ rows, cols, kind }));
+                this.buffers.set(handle, buffer);
+                this.account(buffer.size);
+                return handle;
+            }
+        }
         return this.submitInErrorScopes(this.device, 'allocate', () => this.allocate(rows, cols, kind));
     }
 
@@ -147,12 +180,12 @@ export abstract class GpuBuffers extends GpuPipeline {
     release(matrix: GpuMatrix) {
         if (this.borrowed.has(matrix)) throw new Error('Cannot release a borrowed algorithm input.');
         const buffer = this.buffer(matrix);
-        this.account(-buffer.size);
-        buffer.destroy();
+        this.recycle(buffer);
         this.buffers.delete(matrix);
     }
 
     async read(matrix: GpuMatrix): Promise<MatrixData> {
+        if (this.commands) await this.flush();
         const source = this.buffer(matrix);
         const device = this.device;
         let staging: GPUBuffer | undefined;

@@ -10,6 +10,8 @@ function count(width: number, parameters: AlgorithmParameters) {
 /** Project centered observations onto the leading axes of the sample covariance. */
 export const pca: GpuAlgorithmDefinition = {
     name: 'pca',
+    independentPredictions: true,
+    translation: { fields: ['mean'] },
     outputWidth: count,
     defaultColumns(paths, parameters = {}) {
         return Array.from({ length: count(paths.length, parameters) }, (_, i) => 'pc' + (i + 1));

@@ -55,7 +55,7 @@ The fixture uses binary fractions, two noisy bands and eight separated groups. S
 | K-means centers, absolute | 1.43e-6 | 1e-4 |
 | K-means inertia, relative | 1.05e-7 | 1e-5 |
 
-Treat the limits as regression checks for this dataset. Large offsets, rank deficiency, ties, empty clusters and iteration limits have separate tests. Input precision lost before GPU execution cannot be recovered. Rebase coordinates before f32 conversion and reuse the origin at prediction time.
+Treat the limits as regression checks for this dataset. Large offsets, rank deficiency, ties, empty clusters and iteration limits have separate tests. Input precision lost before GPU execution cannot be recovered. For raw GPU input, rebase coordinates before f32 conversion and reuse the origin at prediction time. [Dense collection workflows](SCALING.md) now handle common offsets automatically.
 
 ## PCA and global Moran’s I
 
@@ -120,7 +120,7 @@ All returned KNN indices matched direct GPU search, including ties. A radius of 
 
 **Why use BVH by default?** Grid construction counts sites in uniform cells, computes cell offsets and scatters row IDs. The BVH option sorts finer Morton keys, which kept nearby sites together more effectively in the clustered sample. Both build bounds on the GPU and share the [node format](../../../autk-compute/src/workspace/stdlib/spatial/indexing/bvh/shaders/bvh.wgsl) and subtree skipping convention with raycasting. A fully coincident set has a direct tie shortcut. Partially overlapping boxes can still force a full scan.
 
-The current heuristic selects BVH for eligible 2D or 3D searches with at least 1,024 reference points and 2²⁷ query-reference pairs when the tree fits a storage binding. Direct and automatic searches use the same kernel for the two smallest samples. Separate timing runs vary, especially at small sizes. The threshold is a starting point for other hardware.
+The heuristic at the time of this review selected BVH for eligible 2D or 3D searches with at least 1,024 reference points and 2²⁷ query-reference pairs when the tree fits a storage binding. Direct and automatic searches use the same kernel for the two smallest samples. Separate timing runs vary, especially at small sizes. The [updated search policy](SCALING.md#choosing-a-neighbor-search) also considers wider vectors.
 
 Index bytes count the resident permutation and padded tree nodes, excluding points, build scratch space and results. This is a layout calculation. KNN performs no intermediate readback. Radius search reads a four-byte edge count before allocating the exact output. Its storage grows with the number of matches.
 

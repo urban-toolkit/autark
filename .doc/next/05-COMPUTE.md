@@ -47,6 +47,8 @@ console.log(result.statistics!.height.mean) // 7
 
 Compute packs the heights into a four-row column. The registered algorithm receives all four observations together. That distinction matters for clustering, regression and neighborhood analysis, where an individual feature's result depends on other rows. The engine also accepts [structured fields](../archive/compute/FIELDS.md) such as geometry, time series and images.
 
+A million buildings can make even a simple calculation expensive. You can add `batchSize: 65536` to the same call to limit how many rows travel together. Compute combines the partial statistics on the GPU, including the differences between batch means. The answer still describes the entire city. [Measurements and examples](../archive/compute/SCALING.md) show the trade-off between memory and execution time.
+
 ## A question that takes two passes
 
 The planner now wants to know how many meters of building height would need to be removed to meet an 8 m limit. Averaging first would hide both violations because the mean is only 7 m. Instead, compute the excess for each building and then sum the results.
@@ -82,7 +84,7 @@ autk-compute/src/
     └── runtime/          WebGPU devices, buffers and shader execution
 ```
 
-Follow [PCA](../../autk-compute/src/algorithms/builtin/dimensionality-reduction/pca.ts) to see the division of work. The algorithm chooses how many components to keep. It calls `gpu.moments()`, `gpu.covariance()`, `gpu.symmetricEigen()` and `gpu.multiply()` for the mathematics. The [workspace](../../autk-compute/src/workspace/workspace.ts) manages the intermediate matrices, and the runtime submits the GPU work.
+Follow [PCA](../../autk-compute/src/algorithms/builtin/dimensionality/pca.ts) to see the division of work. The algorithm chooses how many components to keep. It calls `gpu.moments()`, `gpu.covariance()`, `gpu.symmetricEigen()` and `gpu.multiply()` for the mathematics. The [workspace](../../autk-compute/src/workspace/workspace.ts) manages the intermediate matrices, and the runtime submits the GPU work.
 
 In Shadows, the application chooses the solar model, observation times and rules for crediting buildings. Compute provides the reusable scene, ray queries and numerical operations.
 

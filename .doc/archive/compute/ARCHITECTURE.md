@@ -13,7 +13,7 @@ src/
 │       ├── classification/
 │       ├── clustering/
 │       ├── graph/
-│       ├── dimensionality-reduction/
+│       ├── dimensionality/
 │       ├── neighbors/
 │       ├── regression/
 │       ├── spatial/
@@ -69,7 +69,7 @@ The standard library is an internal source layout. Applications and custom algor
 
 ## Example 1. Follow PCA
 
-The [PCA definition](../../../autk-compute/src/algorithms/builtin/dimensionality-reduction/pca.ts) chooses the number of components, describes learned state and orchestrates these public workspace calls.
+The [PCA definition](../../../autk-compute/src/algorithms/builtin/dimensionality/pca.ts) chooses the number of components, describes learned state and orchestrates these public workspace calls.
 
 ```text
 gpu.moments()          → workspace/stdlib/statistics/moments.ts

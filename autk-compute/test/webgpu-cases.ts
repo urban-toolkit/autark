@@ -1,3 +1,4 @@
+import { runWebGpuCases as runScaleCases } from './algorithms/scale.webgpu';
 import { runWebGpuCases as runReleaseCases } from './algorithms/release.webgpu';
 import { runWebGpuCases as runReferenceCases } from './algorithms/reference.webgpu';
 import { runWebGpuCases as runRandomCases } from './workspace/stdlib/random/random.webgpu';
@@ -153,6 +154,7 @@ export async function runWebGpuCases() {
     await runRayCases();
     passed.push('raycast');
     passed.push(...(await runReleaseCases()).passed);
+    passed.push(...(await runScaleCases()).passed);
     passed.push(...(await runReferenceCases()).passed);
     passed.push(...(await runRandomCases()).passed);
     passed.push(...(await runMoranCases()).passed);

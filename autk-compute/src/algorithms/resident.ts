@@ -26,15 +26,8 @@ export type GpuAlgorithmParams = ({ input: GpuMatrix; inputs?: never } | { input
     metrics?: boolean;
 };
 
-export interface GpuStatistics {
-    count: number;
-    min: GpuMatrix;
-    max: GpuMatrix;
-    /** One mean per input column. */
-    mean: GpuMatrix;
-    variance: GpuMatrix;
-    standardDeviation: GpuMatrix;
-}
+export type { GpuStatistics } from '../workspace/stdlib/statistics/batches';
+import type { GpuStatistics } from '../workspace/stdlib/statistics/batches';
 
 export interface GpuAlgorithmResult {
     output?: GpuMatrix;

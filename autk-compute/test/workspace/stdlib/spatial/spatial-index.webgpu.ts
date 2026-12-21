@@ -82,18 +82,20 @@ export async function runWebGpuCases() {
         if (await gpu.compact(table, await gpu.zeros(3, 1, 'u32'))) throw new Error('Empty mask');
         passed.push('ordering-scan-histogram-compaction');
     });
-    for (const dim of [2, 3]) {
+    for (const dim of [1, 2, 3, 4, 6, 12, 24]) {
         await GpuWorkspace.run(async (gpu) => {
             // Repeated sites, partial leaves, equal distances, a far outlier and ties after f32 rounding.
             const points = Array.from({ length: 279 }, (_, i) =>
-                [i % 17, Math.floor(i / 17) % 11, dim === 3 ? i % 5 : 0].slice(0, dim),
+                Array.from({ length: dim }, (_, c) =>
+                    c === 0 ? i % 17 : c === 1 ? Math.floor(i / 17) % 11 : (i * (c + 3)) % 5,
+                ),
             );
             points[17][0] = 100000;
             const queries = [
                 [3, 4, 0],
                 [-10, 0, 0],
                 [110000, 0, 2],
-            ].map((p) => p.slice(0, dim));
+            ].map((p) => Array.from({ length: dim }, (_, c) => p[c] ?? c % 3));
             const x = await gpu.upload(points.flat(), dim);
             const q = await gpu.upload(queries.flat(), dim);
             const self = oracle(points);
@@ -143,7 +145,21 @@ export async function runWebGpuCases() {
     }
     await GpuWorkspace.run(async (gpu) => {
         const line = await gpu.upload([1, 2, 4]);
-        await rejects(() => gpu.spatialIndex(line), /2D/);
+        const lineIndex = await gpu.spatialIndex(line);
+        equal(await gpu.read(await lineIndex.nearestNeighbors()), [1, 0, 1], 'indexed line');
+        const wide = await gpu.upload(
+            Float32Array.from({ length: 128 * 4 }, (_, i) =>
+                i % 128 === 127 ? [0, 20, 3, 22][Math.floor(i / 128)] : 0,
+            ),
+            128,
+        );
+        const projected = await gpu.spatialIndex(wide);
+        equal(
+            await gpu.read(await projected.nearestNeighbors()),
+            [2, 3, 0, 1],
+            'full distances with identical projected bounds',
+        );
+        await graph(gpu, await projected.radiusNeighbors({ radius: 2 }), [[], [3], [], [1]]);
         equal(await gpu.read(await gpu.nearestNeighbors(line)), [1, 0, 1], 'line');
         const flat = await gpu.upload([0, 1, 2, 0, 1, 2, 0, 1, 2], 3);
         const index = await gpu.spatialIndex(flat);

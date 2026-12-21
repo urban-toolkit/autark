@@ -13,7 +13,13 @@ import { buildPointTree, type SpatialIndexOptions, type PointTree } from './stdl
 import { scan, type ScanOptions } from './stdlib/ordering/scan';
 import { kernelDensity } from './stdlib/spatial/density';
 import { correlation, covariance, type CovarianceOptions } from './stdlib/statistics/covariance';
-import { spatialWeights, weightHandles, type SpatialWeightsInput, type GpuSpatialWeights } from './stdlib/spatial/weights';
+import {
+    spatialWeights,
+    weightHandles,
+    type SpatialWeightsInput,
+    type GpuSpatialWeights,
+} from './stdlib/spatial/weights';
+import { batchRows, summarize, summarizeBatches, type GpuStatistics } from './stdlib/statistics/batches';
 import { shiftColumns, moments, type ColumnMoments } from './stdlib/statistics/moments';
 import { leastSquares, type LeastSquaresResult } from './stdlib/linear-algebra/least-squares';
 import {
@@ -53,6 +59,8 @@ import { compact } from './stdlib/ordering/compact';
 import { symmetricEigen, type SymmetricEigenResult } from './stdlib/linear-algebra/eigen';
 import { spatialLag } from './stdlib/spatial/lag';
 import { squaredDistances } from './stdlib/spatial/distances';
+import { iterate, type IterationOptions } from './stdlib/matrix/iteration';
+import { CommandSequence } from './runtime/sequence';
 import { GpuExecution } from './runtime/execution';
 import type { GpuMatrix } from './runtime/buffers';
 import { reduce, type Reduction, type ReductionGroups } from './stdlib/matrix/reduction';
@@ -117,6 +125,7 @@ export class GpuWorkspace extends GpuExecution {
     ): Promise<GpuFieldResult<G>>;
     gpgpuPipeline(params: Parameters<ComputeGpgpu['runGpu']>[1]): Promise<GpuFeatureResult>;
     gpgpuPipeline(params: Parameters<ComputeGpgpu['runGpu']>[1] | FieldProgram | GpuFieldProgram) {
+        if (this.commands) throw new Error('Run feature pipelines outside numerical sequences.');
         const pipeline = (this.gpgpu ??= new ComputeGpgpu());
         if ('fields' in params) return pipeline.runGpu(this, params);
         if ('execute' in params) return pipeline.runGpu(this, params);
@@ -127,9 +136,32 @@ export class GpuWorkspace extends GpuExecution {
     renderPipeline<const O extends PixelOutput>(params: PixelRenderParams<O>): Promise<GpuRenderPixels<O>>;
     renderPipeline(params: RenderPipelineParams): Promise<GpuRenderResult>;
     renderPipeline(params: PixelRenderParams | RenderPipelineParams) {
+        if (this.commands) throw new Error('Run render pipelines outside numerical sequences.');
         const render = (this.render ??= new ComputeRender());
         if (!('aggregation' in params)) return render.runGpu(this, params);
         return render.runGpu(this, params);
+    }
+
+    /** Iterate a pure matrix update until all row displacements meet the tolerance. */
+    iterate(initial: GpuMatrix, options: IterationOptions) {
+        return iterate(this, initial, options);
+    }
+
+    /** Group successive numerical passes, reusing temporary storage until a
+     * read or the end of the callback. Only the returned matrix escapes. */
+    async sequence(inputs: readonly GpuMatrix[], execute: (gpu: GpuWorkspace) => Promise<GpuMatrix>) {
+        const commands = this.commands ?? new CommandSequence();
+        try {
+            return await this.scope([...inputs], async (gpu, keep) => {
+                gpu.commands = commands;
+                const out = await execute(gpu);
+                if (!this.commands) await gpu.flush();
+                keep(out);
+                return out;
+            });
+        } finally {
+            if (!this.commands) commands.close();
+        }
     }
 
     /** Keep row output in this workspace. Request model buffers and metrics explicitly. */
@@ -150,6 +182,7 @@ export class GpuWorkspace extends GpuExecution {
     ) {
         this.check();
         const child = new GpuWorkspace(this.device, this.signal, this.pipelines, this.counters);
+        child.commands = this.commands;
         const retained = new Set<GpuMatrix>();
         try {
             for (const matrix of inputs) {
@@ -179,6 +212,7 @@ export class GpuWorkspace extends GpuExecution {
             remember: this.rememberInput.bind(this),
             original: this.originalInput.bind(this),
             storage: (matrix: GpuMatrix, device: GPUDevice) => {
+                if (this.commands) throw new Error('Bind external storage outside numerical sequences.');
                 if (device !== this.device) throw new Error('GPU device changed.');
                 return this.bindStorage(matrix);
             },
@@ -213,6 +247,32 @@ export class GpuWorkspace extends GpuExecution {
 
     orderedRuns(bits: GpuMatrix, order: GpuMatrix) {
         return orderedRuns(this, bits, order);
+    }
+
+    /** Suggested row count for dense input chunks of the given width. */
+    batchRows(cols: number, maximum?: number) {
+        return batchRows(cols, this.maxMatrixBytes, maximum);
+    }
+
+    private statistics(inputs: GpuMatrix[], execute: (gpu: GpuWorkspace) => Promise<GpuStatistics>) {
+        return this.scope(inputs, async (gpu, keep) => {
+            const summary = await execute(gpu);
+            if (summary.mean.rows === 2) summary.mean = gpu.columnRow(summary.mean);
+            for (const m of [summary.min, summary.max, summary.mean, summary.variance, summary.standardDeviation])
+                keep(m);
+            return summary;
+        });
+    }
+
+    /** Population statistics, including column bounds. */
+    summarize(input: GpuMatrix) {
+        return this.statistics([input], (gpu) => summarize(gpu, input));
+    }
+
+    /** Merge dense chunks into one resident summary without downloading partial results. */
+    summarizeBatches(batches: Iterable<Float32Array> | AsyncIterable<Float32Array>, cols: number) {
+        this.batchRows(cols);
+        return this.statistics([], (gpu) => summarizeBatches(gpu, batches, cols));
     }
 
     /** Population statistics and centered observations. No CPU readback. */
@@ -259,12 +319,12 @@ export class GpuWorkspace extends GpuExecution {
 
     /** Pearson matrix in input column order. Entries involving constant columns are zero. */
     correlation(input: GpuMatrix) {
-        return this.matrixOperation([input], gpu=>correlation(gpu,input));
+        return this.matrixOperation([input], (gpu) => correlation(gpu, input));
     }
 
     /** Gaussian probability density at each query, in the same units as the samples. */
-    kernelDensity(queries: GpuMatrix, samples: GpuMatrix, bandwidth=1) {
-        return kernelDensity(this,queries,samples,bandwidth);
+    kernelDensity(queries: GpuMatrix, samples: GpuMatrix, bandwidth = 1) {
+        return kernelDensity(this, queries, samples, bandwidth);
     }
 
     /** Sample covariance between columns, centered by default. */
@@ -288,12 +348,12 @@ export class GpuWorkspace extends GpuExecution {
 
     /** Reproducible uniform f32 samples in [0, 1). Use a new stream for a new sequence. */
     random(rows: number, options: UniformOptions = {}) {
-        return this.matrixOperation([], gpu => generate(gpu, rows, options.cols ?? 1, options, 'f32'));
+        return this.matrixOperation([], (gpu) => generate(gpu, rows, options.cols ?? 1, options, 'f32'));
     }
 
     /** Each column is a reproducible shuffle of row indices 0 through rows - 1. */
     permutation(rows: number, options: PermutationOptions = {}) {
-        return this.matrixOperation([], gpu => generate(gpu, rows, options.count ?? 1, options, 'u32'));
+        return this.matrixOperation([], (gpu) => generate(gpu, rows, options.count ?? 1, options, 'u32'));
     }
 
     /** Count outgoing neighbors of each row, including repeated entries. */
@@ -321,9 +381,9 @@ export class GpuWorkspace extends GpuExecution {
 
     /** Minimum directed cost from marked rows. Use raw weights. Unreachable distances are -1.
      * Predecessors are zero-based, with self for sources and row count for unreachable rows. */
-    shortestPaths(sources: GpuMatrix, graph: GpuSpatialWeights, {single=false}={}) {
-        return this.scope([sources,...weightHandles(graph)],async(gpu,keep)=>{
-            const paths=await shortestPaths(gpu,sources,graph,single);
+    shortestPaths(sources: GpuMatrix, graph: GpuSpatialWeights, { single = false } = {}) {
+        return this.scope([sources, ...weightHandles(graph)], async (gpu, keep) => {
+            const paths = await shortestPaths(gpu, sources, graph, single);
             keep(paths.distance);
             keep(paths.predecessor);
             return paths;
@@ -350,7 +410,11 @@ export class GpuWorkspace extends GpuExecution {
         target: GpuMatrix,
         options: { center: true; alpha?: number },
     ): Promise<LeastSquaresResult & { mean: GpuMatrix; intercept: GpuMatrix }>;
-    leastSquares(input: GpuMatrix, target: GpuMatrix, options?: { center?: boolean; alpha?: number }): Promise<LeastSquaresResult>;
+    leastSquares(
+        input: GpuMatrix,
+        target: GpuMatrix,
+        options?: { center?: boolean; alpha?: number },
+    ): Promise<LeastSquaresResult>;
     leastSquares(input: GpuMatrix, target: GpuMatrix, { center = false, alpha = 0 } = {}) {
         return this.scope([input, target], async (gpu, keep) => {
             const result = await leastSquares(gpu, input, target, center, alpha);
@@ -445,7 +509,7 @@ export class GpuWorkspace extends GpuExecution {
         );
     }
 
-    /** Reuse an index of an unchanged 2D or 3D point matrix in this workspace. */
+    /** Reuse an index of an unchanged dense point matrix in this workspace. */
     async spatialIndex(points: GpuMatrix, options: SpatialIndexOptions = {}): Promise<GpuSpatialIndex> {
         const tree = await this.scope([points], async (gpu, keep) => {
             const result = await buildPointTree(gpu, points, options);

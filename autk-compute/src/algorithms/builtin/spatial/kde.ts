@@ -8,6 +8,8 @@ function bandwidth({ bandwidth = 1 }: AlgorithmParameters) {
 
 export const kde: GpuAlgorithmDefinition = {
     name: 'kde',
+    independentPredictions: true,
+    translation: { fields: ['samples'] },
     outputWidth: 1,
     validateParameters: bandwidth,
     validateModel({ samples }, width) {

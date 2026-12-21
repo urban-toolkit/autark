@@ -2,8 +2,13 @@ import type { GpuAlgorithmDefinition } from '../../../index';
 
 export const minMax: GpuAlgorithmDefinition = {
     name: 'min-max',
+    independentPredictions: true,
+    translation: { fields: ['min', 'max'] },
     outputWidth: 'input',
     defaultColumns: (paths) => paths.map((p) => p + '_scaled'),
+    async fitSummary(_gpu, { min, max }) {
+        return { min, max };
+    },
     validateModel({ min, max }, width) {
         if (min?.length !== width || max?.length !== width || min.some((x, i) => x > max[i]))
             throw new Error('Invalid min-max bounds.');

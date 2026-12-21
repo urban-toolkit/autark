@@ -2,6 +2,8 @@
 
 [API](REFERENCE.md#built-in-algorithms) · [Runnable examples](EXAMPLES.md) · [Measurements](algorithm-observations.json) · [Reproduce](#reproduce)
 
+The table records the initial release baseline. See the [follow-up measurements](SCALING.md) for the current iterative execution, batching and neighbor indexes.
+
 We check numerical accuracy separately from throughput. The [accuracy suite](../../../autk-compute/test/algorithms/reference.webgpu.ts) uses independent Python results. The [performance suite](../../../autk-compute/test/algorithms/release-benchmark.webgpu.ts) times resident GPU operations on two sizes. The error column describes the accuracy fixtures. The three storage and transfer columns describe the 8,192-row timing fixture.
 
 | Algorithm | Max absolute error | 1,024 rows ms | 8,192 rows ms | Peak KiB | Control bytes | Result bytes |

@@ -35,6 +35,9 @@ function checkedSnapshot<F extends ModelFormat>(s: ModelSnapshot<F>): ModelSnaps
     };
 }
 
+/** @inline */
+type PredictionOptions = AbortSignal | { signal?: AbortSignal; batchSize?: number };
+
 export abstract class FittedPredictor {
     protected abstract snapshots(): ModelSnapshot[];
 
@@ -71,7 +74,9 @@ export abstract class FittedPredictor {
         });
     }
 
-    async predictResult<G extends Geometry | null>(collection: FeatureCollection<G>, signal?: AbortSignal) {
+    async predictResult<G extends Geometry | null>(collection: FeatureCollection<G>, options?: PredictionOptions) {
+        const { signal, batchSize } =
+            options && 'aborted' in options ? { signal: options, batchSize: undefined } : (options ?? {});
         signal?.throwIfAborted();
         const { steps, attributes, fitted } = this.replay();
         const {
@@ -80,14 +85,14 @@ export abstract class FittedPredictor {
             matrices,
             metrics,
             statistics,
-        } = await runStages({ collection, attributes, signal }, steps, fitted);
+        } = await runStages({ collection, attributes, signal, batchSize }, steps, fitted);
         return { collection: predictions, outputs, matrices, metrics, statistics, model: undefined };
     }
-    async predict<G extends Geometry | null>(collection: FeatureCollection<G>, signal?: AbortSignal) {
-        return (await this.predictResult(collection, signal)).collection;
+    async predict<G extends Geometry | null>(collection: FeatureCollection<G>, options?: PredictionOptions) {
+        return (await this.predictResult(collection, options)).collection;
     }
-    transform<G extends Geometry | null>(collection: FeatureCollection<G>, signal?: AbortSignal) {
-        return this.predict(collection, signal);
+    transform<G extends Geometry | null>(collection: FeatureCollection<G>, options?: PredictionOptions) {
+        return this.predict(collection, options);
     }
 }
 

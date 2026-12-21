@@ -22,6 +22,8 @@ function regression(name: string, ridge: boolean): GpuAlgorithmDefinition {
     return {
         name,
         validateParameters: ridge ? penalty : undefined,
+        independentPredictions: true,
+        translation: { fields: ['means'], response: 'means', slopes: 'coefficients' },
         outputWidth: 1,
         requiresTarget: true,
         validateModel(data, width) {

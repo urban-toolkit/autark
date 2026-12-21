@@ -51,7 +51,7 @@ export abstract class GpuExecution extends GpuBuffers {
     async dispatch(kernel: Omit<Kernel, 'body'> & { shader: string; workgroups: number }): Promise<GpuMatrix> {
         this.check();
         const { shader, inputs, rows, cols, kind = 'f32', workgroups } = kernel;
-        const out = await this.submitInErrorScopes(this.device, 'allocate', () => this.allocate(rows, cols, kind));
+        const out = await this.zeros(rows, cols, kind);
         try {
             await this.pass({ shader, workgroups, bindings: [...inputs, out] });
             return out;
@@ -84,7 +84,12 @@ export abstract class GpuExecution extends GpuBuffers {
             throw new RangeError('Invalid GPU dispatch size.');
         if (bindings.length > device.limits.maxStorageBuffersPerShaderStage)
             throw new Error('Too many storage buffers.');
-        await this.submitInErrorScopes(device, 'dispatch', () => {
+        // Resolve handles now. A later pass may reclaim their storage before submission.
+        const entries = bindings.map((matrix, binding) => ({
+            binding,
+            resource: { buffer: this.bindStorage(matrix), size: matrix.rows * matrix.cols * 4 },
+        }));
+        const encode = (encoder: GPUCommandEncoder) => {
             let pipeline = this.pipelines.get(key);
             if (!pipeline) {
                 pipeline = device.createComputePipeline({
@@ -96,17 +101,22 @@ export abstract class GpuExecution extends GpuBuffers {
 
             const group = device.createBindGroup({
                 layout: pipeline.getBindGroupLayout(0),
-                entries: bindings.map((matrix, binding) => ({
-                    binding,
-                    resource: { buffer: this.bindStorage(matrix), size: matrix.rows * matrix.cols * 4 },
-                })),
+                entries,
             });
-            const encoder = device.createCommandEncoder();
             const pass = encoder.beginComputePass();
             pass.setPipeline(pipeline);
             pass.setBindGroup(0, group);
             pass.dispatchWorkgroups(workgroups);
             pass.end();
+        };
+        if (this.commands) {
+            this.commands.record(encode);
+            if (this.commands.full) await this.flush();
+            return;
+        }
+        await this.submitInErrorScopes(device, 'dispatch', () => {
+            const encoder = device.createCommandEncoder();
+            encode(encoder);
             device.queue.submit([encoder.finish()]);
         }).catch((error) => {
             this.pipelines.delete(key);

@@ -2,8 +2,14 @@ import { knnRegression, knnClassification } from './builtin/neighbors/knn';
 import { dbscan } from './builtin/clustering/dbscan';
 import { parameterSnapshot, type ModelData, type ModelFormat, type AlgorithmParameters } from './serialization';
 
-import { freezeSchema, validateFields, validateNames, type FieldSchema, type GpuFields } from '../workspace/stdlib/data/feature-fields';
-import { materialize, type Definition, type RawResult, type MatrixFields } from './resident';
+import {
+    freezeSchema,
+    validateFields,
+    validateNames,
+    type FieldSchema,
+    type GpuFields,
+} from '../workspace/stdlib/data/feature-fields';
+import { materialize, type Definition, type RawResult, type MatrixFields, type GpuStatistics } from './resident';
 import type { FeatureCollection, Geometry } from 'geojson';
 import type { GpuWorkspace, GpuMatrix } from '../workspace/workspace';
 import { descriptiveStatistics, type ColumnStatistics } from './builtin/statistics/descriptive';
@@ -14,7 +20,7 @@ import { minMax } from './builtin/statistics/min-max';
 import { correlationMatrix } from './builtin/statistics/correlation';
 import { kde } from './builtin/spatial/kde';
 import { ridgeRegression, linearRegression } from './builtin/regression/linear';
-import { pca } from './builtin/dimensionality-reduction/pca';
+import { pca } from './builtin/dimensionality/pca';
 import { moranI } from './builtin/spatial/moran';
 import type { GpuSpatialWeights, SpatialWeightsOptions } from '../workspace/stdlib/spatial/weights';
 import { standardize } from './builtin/statistics/standardize';
@@ -70,6 +76,15 @@ export interface AlgorithmDefinition<
     requiresTarget?: boolean;
     /** Set false for a run-only analysis that returns row results without a reusable model. */
     supportsFit?: boolean;
+    /** Opt in for translation-invariant dense calculations. These model fields
+     * contain rows in input units and are restored on export. A response field
+     * stores one numeric target per row, or the final column of a shared field. */
+    translation?: { fields: readonly string[]; response?: string; slopes?: string };
+    /** Each prediction depends on its own input row and the fitted state only.
+     * A function also declares the width of a per-row temporary, such as k neighbors. */
+    independentPredictions?: boolean | ((parameters: AlgorithmParameters) => number);
+    /** Return global statistics directly or learn a dense model from them. */
+    fitSummary?: 'statistics' | ((gpu: GpuWorkspace, summary: GpuStatistics) => Promise<MatrixFields>);
     /** Default when constructing weights from a collection. Costs should preserve their original units. */
     defaultWeightNormalization?: 'none' | 'row';
     /** A fixed or parameter-dependent output width, 'input' for one per attribute, or 0 for summaries. */
@@ -84,6 +99,8 @@ export interface AlgorithmDefinition<
 }
 export interface AlgorithmParams<G extends Geometry | null = Geometry | null> {
     algorithm: string;
+    /** Upper bound for rows per batch on operations supporting bounded execution. */
+    batchSize?: number;
     collection: FeatureCollection<G>;
     /** Build a neighborhood for the input collection. */
     weights?: SpatialWeightsOptions;
@@ -123,6 +140,36 @@ export function checkAlgorithm(def: Definition): void {
         throw new Error('Expected an algorithm name and execute function.');
     if (def.version !== undefined && (!Number.isSafeInteger(def.version) || def.version < 1))
         throw new Error('Invalid algorithm version.');
+    if (
+        def.independentPredictions !== undefined &&
+        typeof def.independentPredictions !== 'boolean' &&
+        typeof def.independentPredictions !== 'function'
+    )
+        throw new Error('Invalid independentPredictions flag.');
+    if (
+        def.fitSummary !== undefined &&
+        ((def.fitSummary === 'statistics'
+            ? def.outputWidth !== 0
+            : typeof def.fitSummary !== 'function' || !def.independentPredictions) ||
+            def.requiresTarget ||
+            isSchema(def.inputs) ||
+            def.modelFormat === 'structured')
+    )
+        throw new Error('Expected independent numeric predictions for batch fitting.');
+    if (def.translation !== undefined) {
+        const spec = def.translation;
+        if (
+            !spec ||
+            isSchema(def.inputs) ||
+            def.modelFormat === 'structured' ||
+            !Array.isArray(spec.fields) ||
+            (spec.response !== undefined && (!def.requiresTarget || (def.targetWidth ?? 1) !== 1)) ||
+            (spec.slopes !== undefined && !spec.response)
+        )
+            throw new Error('Invalid translation contract.');
+        if (spec.fields.length) validateNames(spec.fields);
+        for (const field of [spec.response, spec.slopes]) if (field !== undefined) validateNames([field]);
+    }
     if (isSchema(def.inputs)) freezeSchema(def.inputs);
     else if (def.inputs !== undefined) validateNames(def.inputs);
     if (def.targetWidth !== undefined && (!Number.isSafeInteger(def.targetWidth) || def.targetWidth < 1))
@@ -131,7 +178,11 @@ export function checkAlgorithm(def: Definition): void {
         throw new Error('Expected a boolean requiresTarget flag.');
     if (def.supportsFit !== undefined && typeof def.supportsFit !== 'boolean')
         throw new Error('Expected a boolean supportsFit flag.');
-    if(def.defaultWeightNormalization!==undefined && def.defaultWeightNormalization!=='none'&&def.defaultWeightNormalization!=='row')
+    if (
+        def.defaultWeightNormalization !== undefined &&
+        def.defaultWeightNormalization !== 'none' &&
+        def.defaultWeightNormalization !== 'row'
+    )
         throw new Error('Expected a weight normalization of none or row.');
     const width = def.outputWidth;
     if (
@@ -197,6 +248,9 @@ export function registerAlgorithm<const I extends InputBindings = readonly strin
     };
     const exposed: Registered = Object.freeze({
         ...def,
+        ...(def.translation && {
+            translation: Object.freeze({ ...def.translation, fields: Object.freeze([...def.translation.fields]) }),
+        }),
         async execute(ctx: Context<InputBindings>) {
             return materialize(ctx, await execute(ctx), exposed.modelFormat);
         },
@@ -261,11 +315,20 @@ export function optionsFor(def: Registered, parameters: AlgorithmParameters) {
 export type PipelineStep = Pick<AlgorithmParams, 'algorithm' | 'parameters' | 'outputColumns' | 'resultField'>;
 export type PipelineParams<G extends Geometry | null = Geometry | null> = Pick<
     AlgorithmParams<G>,
-    'collection' | 'attributes' | 'target' | 'signal' | 'weights'
+    'collection' | 'attributes' | 'target' | 'signal' | 'weights' | 'batchSize'
 >;
 /** @inline */
 export type FormatFor<A extends string> = A extends
-    'logistic-regression' | 'min-max' | 'ridge-regression' | 'kde' | 'standardize' | 'linear-regression' | 'kmeans' | 'pca' | 'knn-regression' | 'knn-classification'
+    | 'logistic-regression'
+    | 'min-max'
+    | 'ridge-regression'
+    | 'kde'
+    | 'standardize'
+    | 'linear-regression'
+    | 'kmeans'
+    | 'pca'
+    | 'knn-regression'
+    | 'knn-classification'
     ? 'numeric'
     : ModelFormat;
 

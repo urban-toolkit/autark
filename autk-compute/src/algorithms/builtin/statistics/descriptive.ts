@@ -11,19 +11,10 @@ export interface ColumnStatistics {
 
 export const descriptiveStatistics: GpuAlgorithmDefinition = {
     name: 'descriptive-statistics',
+    translation: { fields: [] },
     outputWidth: 0,
+    fitSummary: 'statistics',
     async execute({ gpu, input }) {
-        const { mean, centered, variance, standardDeviation } = await gpu.moments(input);
-        gpu.release(centered);
-        return {
-            summary: {
-                count: input.rows,
-                min: await gpu.reduce(input, 'min'),
-                max: await gpu.reduce(input, 'max'),
-                mean,
-                variance,
-                standardDeviation,
-            },
-        };
+        return { summary: await gpu.summarize(input) };
     },
 };

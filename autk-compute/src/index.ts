@@ -106,6 +106,7 @@ export type {
 /** GPU composition and numerical primitives. */
 export type { RandomOptions, UniformOptions, PermutationOptions } from './workspace/stdlib/random/random';
 export type { Neighborhood, NeighborReduction, NeighborReductionOptions } from './workspace/stdlib/graph/neighborhood';
+export type { IterationOptions } from './workspace/stdlib/matrix/iteration';
 export { GpuWorkspace } from './workspace/workspace';
 export type { GpuMatrix, MatrixData, Kernel, Reduction } from './workspace/workspace';
 export type { SymmetricEigenResult } from './workspace/stdlib/linear-algebra/eigen';

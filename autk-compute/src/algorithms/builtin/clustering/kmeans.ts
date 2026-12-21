@@ -19,6 +19,8 @@ function options({ k = 2, seed = 42, tolerance = 0.0001, maxIterations = 100 }: 
 /** Lloyd iterations with deterministic sampling without replacement and stable ties. */
 export const kmeans: GpuAlgorithmDefinition = {
     name: 'kmeans',
+    independentPredictions: true,
+    translation: { fields: ['centroids'] },
     outputWidth: 1,
     validateParameters: options,
     validateModel(data, width, parameters) {
@@ -45,42 +47,40 @@ export const kmeans: GpuAlgorithmDefinition = {
             centers = await gpu.gather(input, selected);
             gpu.release(selected);
         }
-        const assign = () => gpu.nearestNeighbors(input, { reference: centers });
         let iterations = 0,
             converged = false;
-        while (!gpuFitted && !fitted && iterations < maxIterations) {
-            const labels = await assign();
-            // Sum local offsets to avoid losing small differences at projected-coordinate magnitudes.
-            // Empty groups have zero mean offset, so they keep their previous centers.
-            const offsets = await gpu.map({
-                inputs: [input, labels, centers],
-                rows,
-                cols,
-                body: `return x0[i]-x2[x1[row]*${cols}u+col];`,
+        if (!gpuFitted && !fitted) {
+            const fit = await gpu.iterate(centers, {
+                inputs: [input],
+                maxIterations,
+                tolerance,
+                async step(gpu, centers) {
+                    const labels = await gpu.nearestNeighbors(input, { reference: centers });
+                    // Sum local offsets to avoid losing small differences at projected-coordinate magnitudes.
+                    // Empty groups have zero mean offset, so they keep their previous centers.
+                    const offsets = await gpu.map({
+                        inputs: [input, labels, centers],
+                        rows,
+                        cols,
+                        body: `return x0[i]-x2[x1[row]*${cols}u+col];`,
+                    });
+                    const shift = await gpu.reduce(offsets, 'mean', { labels, count: k });
+                    gpu.release(offsets);
+                    return gpu.map({
+                        inputs: [centers, shift],
+                        rows: k,
+                        cols,
+                        body: 'return x0[i]+x1[i];',
+                    });
+                },
             });
-            const shift = await gpu.reduce(offsets, 'mean', { labels, count: k });
-            gpu.release(offsets);
-            const updated = await gpu.map({
-                inputs: [centers, shift],
-                rows: k,
-                cols,
-                body: 'return x0[i]+x1[i];',
-            });
-            gpu.release(shift);
-            const movement = await gpu.squaredDistances(updated, centers);
-            const maximum = await gpu.reduce(movement, 'max');
-            const displacement = (await gpu.read(maximum))[0];
-            for (const temporary of [centers, labels, movement, maximum]) gpu.release(temporary);
-            centers = updated;
-            iterations++;
-            if (Math.sqrt(displacement) <= tolerance) {
-                converged = true;
-                break;
-            }
+            gpu.release(centers);
+            centers = fit.value;
+            ({ iterations, converged } = fit);
         }
         const model = { centroids: centers };
         if (requested?.output === false) return { model };
-        const output = await assign();
+        const output = await gpu.nearestNeighbors(input, { reference: centers });
         if (requested?.metrics === false) return { output, model };
         const errors = await gpu.squaredDistances(input, centers, output);
         const inertia = await gpu.reduce(errors, 'sum');

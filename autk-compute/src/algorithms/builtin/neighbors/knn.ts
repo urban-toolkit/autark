@@ -10,6 +10,8 @@ function neighbors({ k = 5 }: AlgorithmParameters) {
 function knn(name: string, reduction: 'mean' | 'mode'): GpuAlgorithmDefinition {
     return {
         name,
+        independentPredictions: neighbors,
+        translation: { fields: ['samples'], ...(reduction === 'mean' && { response: 'targets' }) },
         outputWidth: 1,
         requiresTarget: true,
         validateParameters: neighbors,

@@ -56,6 +56,7 @@ async function statistic(
 export const moranI: GpuAlgorithmDefinition = {
     name: 'moran-i',
     inputs: ['value'],
+    translation: { fields: [] },
     outputWidth: 0,
     validateParameters: options,
     async execute({ gpu, input, weights, parameters }): Promise<GpuAlgorithmResult> {

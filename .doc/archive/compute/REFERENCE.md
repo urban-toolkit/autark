@@ -35,7 +35,7 @@ Use `try … finally` and `await scene.dispose()` for scenes you prepare. Closin
 | --- | --- |
 | `standardize` | Population z-scores. Constant columns use scale 1. Defaults to a field per path suffixed with `_z`. The model stores means and scales. |
 | `descriptive-statistics` | Returns `statistics[path]` containing count, min, max, mean, population variance and standard deviation. Leaves input rows unannotated. |
-| `kmeans` | Squared Euclidean distance. Defaults to k = 2, seed = 42, maxIterations = 100 and tolerance = 0.0001 for maximum center movement. Samples initial row indices without replacement, resolves ties to the first center and retains empty centers. Returns zero-based labels and inertia, iterations and convergence metrics. Each center moves by the mean offset of its assigned observations. Model centroids are row-major f32 values. Rebase large coordinates before clustering if center differences approach f32 spacing. |
+| `kmeans` | Squared Euclidean distance. Defaults to k = 2, seed = 42, maxIterations = 100 and tolerance = 0.0001 for maximum center movement. Samples initial row indices without replacement, resolves ties to the first center and retains empty centers. Returns zero-based labels and inertia, iterations and convergence metrics. Each center moves by the mean offset of its assigned observations. Portable centroids use the original units. Collection input benefits from automatic local coordinates. Direct GPU inputs use f32. |
 | `linear-regression` | Ordinary least squares with an intercept and required numeric `target` during fitting. Needs more rows than predictors. Uses centered, scaled modified Gram–Schmidt projections and a triangular solve. Rejects degenerate columns at a normalized residual mean square of 1e−10 or below. Returns predictions, training RMSE and R². Constant targets score 1 for zero residual and 0 otherwise. |
 | `pca` | Centered sample covariance, with at least two observations. `parameters.components` defaults to the smaller of 2 and the input width. Output names start at `pc1`. The model holds `mean`, `components` (one row per attribute, one column per retained axis), `explainedVariance` and `explainedVarianceRatio`. Constant data yield zero shares. |
 | `moran-i` | One attribute and `weights`. Returns `metrics.moranI` for the entire collection. Set `parameters.permutations` to get `metrics.pValue` as well. Constant values are rejected. See [weight choices](#spatial-weights) and [permutation inference](#permutation-inference). |
@@ -58,6 +58,8 @@ Use `try … finally` and `await scene.dispose()` for scenes you prepare. Closin
 
 **What counts as distance?** All three methods use the supplied numeric attributes in their current units. Use projected coordinates in meters for a metric radius. Consider a `standardize` pipeline stage before KNN when scales differ. DBSCAN builds the full sparse radius graph. A large radius can produce quadratic storage and exceed the device limit. Running DBSCAN independently on tiles can change cluster membership.
 
+
+See [precision and batching](SCALING.md) for the collection paths that support automatic local coordinates and `batchSize`. Pass prediction options as `model.predict(collection, { batchSize, signal })`. The existing `model.predict(collection, signal)` also works.
 
 `engine.run` takes a nonempty FeatureCollection. Attribute paths are relative to `properties`. Numeric inputs must be finite after f32 conversion. Compute uses Core to assign missing session IDs and preserves input order. Each feature receiving results needs an object-valued `properties.compute` if that property already exists.
 
@@ -104,6 +106,9 @@ The Monte Carlo p-value is `(1 + extreme) / (1 + permutations)`. Ties count as e
 | `name` and `version` | Unique name in the module registry. Version defaults to 1. Increment it when a saved model would be incompatible. |
 | `inputs` | Omit for a dense matrix of arbitrary width. An array declares column names. A schema declares structured fields. Named attribute bindings must match the declared names exactly. Positional bindings follow declaration order. |
 | `supportsFit` | Set to `false` for a run-only definition that labels rows without learning a model. Summary definitions with width zero are also ineligible for fitting. |
+| `translation` | Opt into dense local coordinates when translating input columns preserves the calculation. List `fields` containing learned input rows, such as `['centroids']`. An optional `response` names a scalar target field or the last column of a shared field. For linear models `slopes` names the coefficients used to restore `intercept`. |
+| `independentPredictions` | Use `true` only for dense predictions that depend on their own row and the learned state. A function of the parameters can instead declare the width of additional per-row storage, such as k for KNN. |
+| `fitSummary` | Use `'statistics'` for a population summary or supply a function that returns model matrices from `(gpu, summary)`. The function must produce the same model as training on the entire input. |
 | `requiresTarget` and `targetWidth` | Require a target for training and declare its width, one by default. A host target is a path or ordered list of paths. A workspace target is an f32 matrix with one row per observation. |
 | `outputWidth` and `defaultColumns` | A positive column count, `'input'` for the input width or 0 for summaries. A function of input width and parameters can compute the output width, as in PCA. Supply default output names or set `resultField` or `outputColumns` at the call site. |
 | `execute(ctx)` | Receives the whole batch, a workspace, parameters and optional spatial weights, target, learned state and signal. Honor `ctx.requested` to skip unused output, model and metric work. |
@@ -185,6 +190,10 @@ GPU handles may appear at the top level of a returned model. Structured export p
 | `reduce` | Combine rows per column, optionally using member indices or dynamic labels. Labels are zero-based and must be below the group count. |
 | `zeros`, `scatter` | Allocate cleared storage or update u32 destinations atomically. Size destinations for every possible index. |
 | `dispatch`, `pass` | Full WGSL with an allocated output, or existing group-zero bindings and a named entry point |
+| `batchRows(cols, maximum?)` | Suggested batch length for a dense matrix, respecting the device binding limit. |
+| `summarize(input)`, `summarizeBatches(chunks, cols)` | Resident bounds, mean, population variance and standard deviation, plus a row count. Chunks can be a synchronous or asynchronous iterable of nonempty row-major `Float32Array` values. |
+| `sequence(inputs, execute)` | Group numerical passes, borrow the listed inputs and keep the returned matrix. Await the callback before releasing inputs. |
+| `iterate(initial, options)` | Repeatedly apply a pure `step(gpu, current)` with optional extra `inputs`. Specify `maxIterations` and `tolerance` for maximum Euclidean row displacement. `checkEvery` defaults to four. Returns `value`, `iterations` and `converged`. |
 | `read`, `readFields`, `readbacks` | Download a matrix or selected fields. A mean row can return a `Float64Array` to preserve precision. The counters report successful workspace reads and bytes, including nested calls. |
 | `release` | Free an owned intermediate early. Borrowed inputs belong to the caller. Remaining allocations expire on callback exit, including failures. |
 
@@ -214,7 +223,7 @@ Matrices are row-major. Use finite f32 observations and zero-based u32 indices. 
 | `histogram(keys, bins)` | Count u32 categories from zero to `bins - 1`. Ignore larger keys. |
 | `sort(x, options?)`, `argsort(x, options?)` | Stable row sort or permutation of row indices. Defaults to `{ column: 0, order: 'asc' }`. Also accepts `'desc'`. |
 | `compact(x, mask)` | Rows with nonzero u32 flags in original order, or `null` for an empty selection. |
-| `spatialIndex(points, options?)` | Reusable index for a 2D or 3D point matrix. |
+| `spatialIndex(points, options?)` | Reusable exact index for a dense f32 point matrix of any positive width. |
 | `radiusNeighbors(x, { reference, radius, strategy })` | All neighbors within the inclusive radius. Returns u32 `offsets` and unordered `indices`, with `indices: null` if the whole graph is empty. |
 | `degree(graph)` | Count outgoing entries per row, including repeats. Returns a u32 column. |
 | `neighborReduce(values, graph, op, options?)` | Reduce each f32 column over each neighborhood with `sum`, `mean`, `min`, `max` or `mode`. Pass `mask` to include only source rows with nonzero u32 flags. Empty neighborhoods return `options.empty` or zero. Pass `weights` with one f32 value per edge for a weighted sum or mean. Masks exclude both the value and its weight. A zero denominator returns `empty`. Mode ties favor lower values. Voting uses up to k² comparisons per row and favors small k. |
@@ -234,7 +243,7 @@ PCA uses the [symmetric eigensolver](../../../autk-compute/src/workspace/stdlib/
 
 **When should I prepare an index?** Use `const index = await gpu.spatialIndex(points)` for repeated searches. Call `index.nearestNeighbors({ k })` or `index.radiusNeighbors({ radius })`. Pass `queries` to either method to search from a separate matrix and include every candidate. Keep the original points alive and unchanged. Rebuild after edits. Call `index.release()` to release storage early or let the workspace clean up.
 
-**How does automatic selection work?** A one-off search defaults to `strategy: 'auto'`. Large 2D and 3D jobs use a bounding volume hierarchy (BVH). Smaller jobs and other dimensions use direct comparisons. Optional overrides are `'brute-force'`, `'grid'` and `'bvh'`. An explicit index accepts `'auto'`, `'grid'` or `'bvh'`. Both indexed strategies prune boxes using the original f32 coordinates. KNN requires storage proportional to the number of queries times k plus linear index storage. A dense radius graph can grow quadratically and exceed device limits. Split external queries into smaller batches when necessary.
+**How does automatic selection work?** A one-off search defaults to `strategy: 'auto'`. Eligible searches in one to eight dimensions use a bounding volume hierarchy (BVH) above [measured thresholds](SCALING.md#choosing-a-neighbor-search). Other jobs use direct comparisons. Optional overrides are `'brute-force'`, `'grid'` and `'bvh'`. An explicit index accepts `'auto'`, `'grid'` or `'bvh'`. Both indexed strategies prune boxes using the original f32 coordinates. KNN requires storage proportional to the number of queries times k plus linear index storage. A dense radius graph can grow quadratically and exceed device limits. Split external queries into smaller batches when necessary.
 
 The solver uses scaled modified Gram–Schmidt. It requires at least as many observations as predictors, plus one when centering. A normalized residual mean square at or below 1e−10 flags a degenerate pivot. The primitive leaves the flag on the GPU. The registered linear regression reads it and rejects a deficient fit.
 
@@ -336,9 +345,9 @@ In an `engine.workspace` or `GpuWorkspace.run` callback, call `scene.runGpu(gpu,
 
 | Constraint | Why it matters | Practical choice |
 | --- | --- | --- |
-| Dense f32 inputs for built-ins | Small differences can disappear during upload. Mean corrections preserve residuals only after conversion. | Rebase projected coordinates and use elapsed times. Save the origin and units with your workflow. |
+| Dense f32 inputs for built-ins | Collection algorithms with `translation` use local values before conversion. Raw f32 matrices can already have lost distinctions. | Rebase raw coordinates and timestamps before packing. Keep input and reference in the same frame. |
 | Explicit numeric preparation | Built-ins expect finite values. They do not infer categories, missing data policies or image decoding. | Prepare numeric fields and split training and evaluation data in the application. |
-| Finite device storage | Feature buffers and globals use storage bindings. A dense output must fit a binding. There is no general automatic batching for arbitrary ML algorithms. | Split suitable workloads explicitly. Temporal batches must preserve order and run boundaries. |
-| Control reads | K-means checks convergence each iteration. Regression checks rank during training. Compaction and radius queries check output sizes. Each check reads four bytes. | Inspect `gpu.readbacks`. Distinguish synchronization from reading whole columns. |
+| Finite device storage | Statistics, scalers and independent model predictions support batching. Full training sets for other algorithms, learned matrices and dense graphs can exceed a binding. | Use `batchSize` on supported operations. Temporal batches must preserve order and run boundaries. |
+| Control reads | K-means reads one convergence flag per group of up to four updates. Regression checks rank during training. Compaction and radius queries check output sizes. Each check reads four bytes. | Inspect `gpu.readbacks`. Distinguish synchronization from reading whole columns. |
 | Sequential fitted stages | A branch, join or stateless stage needs explicit orchestration. A shared registry can produce name conflicts. | Use `workspace` for custom graphs and distinct algorithm names. |
 | Geometry and sampling | Depth and pixel measurements depend on resolution, mesh quality and sample placement. | Compare representative cases with independent references. See the [accuracy review](IMPLEMENTATION-REVIEW.md). |

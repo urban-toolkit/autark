@@ -12,6 +12,7 @@ function options({ eps = 0.5, minSamples = 5 }: AlgorithmParameters) {
  * touching several components belongs to the first one in input order. */
 export const dbscan: GpuAlgorithmDefinition = {
     name: 'dbscan',
+    translation: { fields: [] },
     outputWidth: 1,
     supportsFit: false,
     validateParameters: options,

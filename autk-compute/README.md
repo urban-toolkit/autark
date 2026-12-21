@@ -100,6 +100,8 @@ The technical reference covers GPU workspace composition, grouped execution, pix
 
 ### Structured feature data
 
+Use `batchSize` on descriptive statistics, scalers and independent fitted predictions to bound the number of rows handled together. For a stream of dense chunks, `gpu.summarizeBatches(chunks, cols)` computes one global summary. See [precision, batching, iteration and index selection](../.doc/archive/compute/SCALING.md).
+
 Custom algorithms and GPGPU programs can declare an `inputs` schema for scalars, vectors, matrices, sequences, time series, images, tensors and GeoJSON geometry. Return named `outputs` to add fields under `properties.compute`. An algorithm can also return independent `matrices` such as a covariance matrix.
 
 Use `gpu.uploadFields` to prepare inputs once. Pass `result.outputs` to another algorithm as `inputs` or to a GPGPU program as `fields`. Download selected values with `gpu.readFields`. See the [structured data examples](../.doc/archive/compute/EXAMPLES.md#structured-inputs-and-outputs).

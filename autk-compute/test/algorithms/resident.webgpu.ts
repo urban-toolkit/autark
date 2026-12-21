@@ -167,7 +167,7 @@ async function verify(reads: number[]) {
         const again = await scaler.transform(input);
         equal(reads.length, start);
         const clusters = await gpu.run({ algorithm: 'kmeans', input: scaled.output!, metrics: true, model: true });
-        equal(reads.slice(start), Array(hostClusters.metrics.iterations).fill(4));
+        equal(reads.slice(start), Array(Math.ceil(Number(hostClusters.metrics.iterations) / 4)).fill(4));
         equal(clusters.metrics!.iterations, hostClusters.metrics.iterations);
         equal(clusters.metrics!.converged, true);
         const beforeLabels = gpu.readbacks;
