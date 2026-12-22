@@ -5,20 +5,29 @@
  * A source is a URL template plus the facts a tile layer needs to use it:
  * zoom limits, tile size, subdomains and the attribution it must show. The
  * template uses `{z}`, `{x}` and `{y}`, plus optionally `{s}` for a subdomain
- * and `{reverseY}` for TMS-style sources that count rows from the south.
+ * and `{reverseY}` for TMS-style sources that count rows from the south. It can
+ * also name the tile by its edges, `{bbox-epsg-3857}`, alone or beside these
+ * numbers, for servers that are asked for a box, such as WMS servers and ArcGIS
+ * image services.
  */
 
 import { normalizeAttribution } from './attribution';
 import type { TileAttribution, TileCredit } from './attribution';
 import type { TileIndex } from './tile-index';
 import type { TileTheme } from './tile-theme';
-import { MAX_TILE_ZOOM, isValidTile, tilesPerAxis } from './tile-index';
+import { MAX_TILE_ZOOM, isValidTile, tileMercatorBounds, tilesPerAxis } from './tile-index';
 
 /** A web map tile source as written by an application. */
 export interface TileSource {
     /**
      * URL with `{z}`, `{x}` and `{y}` (or `{reverseY}`) placeholders, and
      * optionally `{s}` for a subdomain.
+     *
+     * `{bbox-epsg-3857}` names the tile by its edges, instead of these numbers
+     * or beside them. It becomes the west, south, east and north edges in
+     * EPSG:3857 meters, separated by commas. Use it for servers that are asked
+     * for a box, such as WMS servers and ArcGIS image services, and ask them for
+     * an image of `tileSize` by `tileSize` pixels.
      */
     urlTemplate: string;
     /** Client-side image treatment. Changes colors and contrast; retains baked-in labels and geometry. */
@@ -57,7 +66,7 @@ const DEFAULT_MIN_ZOOM = 0;
 const DEFAULT_MAX_ZOOM = 19;
 const DEFAULT_TILE_SIZE = 256;
 const PLACEHOLDER_PATTERN = /\{([^{}]*)\}/g;
-const KNOWN_PLACEHOLDERS = new Set(['z', 'x', 'y', 's', 'reverseY']);
+const KNOWN_PLACEHOLDERS = new Set(['z', 'x', 'y', 's', 'reverseY', 'bbox-epsg-3857']);
 
 /**
  * Applies defaults to a tile source and checks it.
@@ -89,14 +98,16 @@ export function resolveTileSource(source: TileSource): ResolvedTileSource {
     for (const match of urlTemplate.matchAll(PLACEHOLDER_PATTERN)) {
         const name = match[1] as string;
         if (!KNOWN_PLACEHOLDERS.has(name)) {
-            throw new Error(`Tile source urlTemplate has unknown placeholder {${name}}. Supported: {z}, {x}, {y}, {reverseY}, {s}.`);
+            throw new Error(`Tile source urlTemplate has unknown placeholder {${name}}. Supported: {z}, {x}, {y}, {reverseY}, {s}, {bbox-epsg-3857}.`);
         }
         placeholders.add(name);
     }
-    if (!placeholders.has('z') || !placeholders.has('x')) {
+    // The edges name a tile on their own, so a template with them can do without the numbers.
+    const hasEdges = placeholders.has('bbox-epsg-3857');
+    if (!hasEdges && (!placeholders.has('z') || !placeholders.has('x'))) {
         throw new Error('Tile source urlTemplate must contain {z} and {x}.');
     }
-    if (!placeholders.has('y') && !placeholders.has('reverseY')) {
+    if (!hasEdges && !placeholders.has('y') && !placeholders.has('reverseY')) {
         throw new Error('Tile source urlTemplate must contain {y} or {reverseY}.');
     }
     if (placeholders.has('y') && placeholders.has('reverseY')) {
@@ -154,12 +165,14 @@ export function expandTileUrl(source: ResolvedTileSource, tile: TileIndex): stri
     const subdomain = source.subdomains.length > 0
         ? source.subdomains[(tile.x + tile.y) % source.subdomains.length] as string
         : '';
+    const { minX, minY, maxX, maxY } = tileMercatorBounds(tile);
     const values: Record<string, string> = {
         z: String(tile.z),
         x: String(tile.x),
         y: String(tile.y),
         reverseY: String(tilesPerAxis(tile.z) - 1 - tile.y),
         s: subdomain,
+        'bbox-epsg-3857': `${minX},${minY},${maxX},${maxY}`,
     };
     return source.urlTemplate.replace(PLACEHOLDER_PATTERN, (_, name: string) => values[name] as string);
 }

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { TILE_SOURCES, expandTileUrl, resolveTileSource, tileSourceId } from '../src/tile-source';
 import type { TileSource } from '../src/tile-source';
+import { TERRAIN_TILE_SOURCES } from '../src/terrain-tile-source';
+import { tileLonLatBounds } from '../src/tile-index';
+import type { TileIndex } from '../src/tile-index';
+import { lonLatToCrs } from '@urban-toolkit/autk-core';
 
 const OSM: TileSource = {
   urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -109,6 +113,80 @@ describe('expandTileUrl', () => {
 
   it('rejects tiles outside the grid', () => {
     expect(() => expandTileUrl(resolveTileSource(OSM), { z: 2, x: 4, y: 0 })).toThrow(/Invalid tile/);
+  });
+});
+
+describe('tiles named by their edges, {bbox-epsg-3857}', () => {
+  const urlOf = (urlTemplate: string, tile: TileIndex, extra: Partial<TileSource> = {}) =>
+    expandTileUrl(resolveTileSource({ ...OSM, ...extra, urlTemplate }), tile);
+  /** West, south, east and north, as the URL writes them. */
+  const edgesOf = (tile: TileIndex) => urlOf('https://e.org/{bbox-epsg-3857}', tile).split('/').pop()!.split(',');
+
+  it('writes the west, south, east and north edges, with no tile number', () => {
+    expect(urlOf('https://e.org/wms?CRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=256&HEIGHT=256', { z: 1, x: 0, y: 0 }))
+      .toBe('https://e.org/wms?CRS=EPSG:3857&BBOX=-20037508.342789244,0,0,20037508.342789244&WIDTH=256&HEIGHT=256');
+  });
+
+  it('writes the edges in EPSG:3857 meters', () => {
+    const tile = { z: 17, x: 43210, y: 76543 };
+    const { west, south, east, north } = tileLonLatBounds(tile);
+    const expected = [...lonLatToCrs('EPSG:3857', west, south), ...lonLatToCrs('EPSG:3857', east, north)];
+    edgesOf(tile).forEach((edge, i) => expect(Number(edge)).toBeCloseTo(expected[i]!, 3));
+  });
+
+  it.each([
+    ['{z}/{x}/{y}', '3/2/1'],
+    ['{z}/{x}/{reverseY}', '3/2/6'],
+    ['{z}', '3'],
+  ])('works beside %s', (numbers, filled) => {
+    expect(urlOf(`https://e.org/${numbers}?bbox={bbox-epsg-3857}`, { z: 3, x: 2, y: 1 }))
+      .toBe(`https://e.org/${filled}?bbox=-10018754.171394622,10018754.171394622,-5009377.085697312,15028131.257091932`);
+  });
+
+  it('works with {s}, and sends a tile to the same subdomain as its numbers do', () => {
+    const subdomains = 'abc';
+    expect(urlOf('https://{s}.e.org/?bbox={bbox-epsg-3857}', { z: 1, x: 1, y: 0 }, { subdomains }))
+      .toBe('https://b.e.org/?bbox=0,0,20037508.342789244,20037508.342789244');
+    expect(urlOf('https://{s}.e.org/{z}/{x}/{y}', { z: 1, x: 1, y: 0 }, { subdomains })).toBe('https://b.e.org/1/1/0');
+  });
+
+  it('writes an edge that tiles share with the same digits', () => {
+    const tile = { z: 19, x: 123456, y: 345678 };
+    const [west, south, east, north] = edgesOf(tile);
+    expect(edgesOf({ ...tile, x: tile.x + 1 })[0]).toBe(east);
+    expect(edgesOf({ ...tile, y: tile.y + 1 })[3]).toBe(south);
+    // The tile is the north-west quarter of this one.
+    const [parentWest, , , parentNorth] = edgesOf({ z: 18, x: 61728, y: 172839 });
+    expect([parentWest, parentNorth]).toEqual([west, north]);
+  });
+
+  it('writes plain decimals for the smallest tiles too', () => {
+    const [west, south, east, north] = edgesOf({ z: 30, x: 2 ** 29, y: 2 ** 29 });
+    expect([west, north]).toEqual(['0', '0']);
+    expect(south).toMatch(/^-0\.03\d+$/);
+    expect(east).toMatch(/^0\.03\d+$/);
+  });
+
+  it.each([
+    ['neither the edges nor {x}', 'https://e.org/{z}/{y}', 'Tile source urlTemplate must contain {z} and {x}.'],
+    ['neither the edges nor a row', 'https://e.org/{z}/{x}', 'Tile source urlTemplate must contain {y} or {reverseY}.'],
+    ['both {y} and {reverseY} beside the edges', 'https://e.org/{y}/{reverseY}?bbox={bbox-epsg-3857}', 'Tile source urlTemplate cannot contain both {y} and {reverseY}.'],
+    ['{s} without subdomains beside the edges', 'https://{s}.e.org/?bbox={bbox-epsg-3857}', 'Tile source urlTemplate uses {s} but no subdomains were given.'],
+    ['another name for the edges', 'https://e.org/?bbox={bbox}', 'Tile source urlTemplate has unknown placeholder {bbox}. Supported: {z}, {x}, {y}, {reverseY}, {s}, {bbox-epsg-3857}.'],
+  ])('rejects %s', (_label, urlTemplate, message) => {
+    expect(() => resolveTileSource({ ...OSM, urlTemplate })).toThrow(message);
+  });
+});
+
+describe('addresses of the presets', () => {
+  it.each<[string, TileSource, string]>([
+    ['esriWorldImagery', TILE_SOURCES.esriWorldImagery, 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/14/6160/4824'],
+    ['openStreetMap', TILE_SOURCES.openStreetMap, 'https://tile.openstreetmap.org/14/4824/6160.png'],
+    ['osmLight', TILE_SOURCES.osmLight, 'https://tile.openstreetmap.org/14/4824/6160.png'],
+    ['osmDark', TILE_SOURCES.osmDark, 'https://tile.openstreetmap.org/14/4824/6160.png'],
+    ['awsTerrarium', TERRAIN_TILE_SOURCES.awsTerrarium, 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/14/4824/6160.png'],
+  ])('%s', (_name, source, address) => {
+    expect(expandTileUrl(resolveTileSource(source), { z: 14, x: 4824, y: 6160 })).toBe(address);
   });
 });
 
