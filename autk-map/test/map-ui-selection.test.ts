@@ -280,6 +280,15 @@ describe('selections and the layer menu', () => {
         expect(events).toEqual([{ layerId: 'parks', selection: [] }]);
     });
 
+    it('keeps the legend of the data when a basemap gets Click', () => {
+        const { map, switchTo } = openMenu();
+        switchTo('parks', 'Click');
+        expect(map.ui.activeLayer?.layerInfo.id).toBe('parks');
+        switchTo('photo', 'Click');
+        expect(map.activeClickLayer?.layerInfo.id).toBe('photo');
+        expect(map.ui.activeLayer?.layerInfo.id).toBe('parks');
+    });
+
     it('sends nothing for layers that had no selection', () => {
         const { events, switchTo } = openMenu();
         switchTo('photo', 'Click');

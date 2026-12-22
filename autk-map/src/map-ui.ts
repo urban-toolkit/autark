@@ -271,7 +271,8 @@ export class AutkMapUi {
      * When a valid layer is found, this method enables `isClick` on it. The
      * layer that had Click before, if any, gives it up along with its selection.
      * Highlights that code set on other layers stay. Unless the user explicitly
-     * chose a legend, the legend follows the picking layer.
+     * chose a legend, the legend follows the picking layer when that layer can
+     * have one, which a tile layer cannot.
      *
      * Calls with `null` or with a layer object that is no longer the currently
      * registered instance are ignored.
@@ -282,7 +283,7 @@ export class AutkMapUi {
     changeActiveLayer(layer: Layer | null): void {
         layer = this._resolveActiveLayer(layer);
         if (!layer) return;
-        if (!this._legendSelectionExplicit) this._activeLayer = layer;
+        if (!this._legendSelectionExplicit && layer.supportsColorMap) this._activeLayer = layer;
 
         // This also takes Click, and the selection, from the layer that had it.
         this.map.updateRenderInfo(layer.layerInfo.id, { renderInfo: { isClick: true } });
