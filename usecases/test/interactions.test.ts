@@ -127,6 +127,33 @@ describe('Urbane operation state', () => {
         expect(app.scenario?.siteId).toBe('city-0');
     });
 
+    it('uses the edited blocks when a footprint is finished and discards canceled drawings', async () => {
+        const city = buildings();
+        city.features[0].id = 'site';
+        const app = await init(city);
+        mocks.urbaneData.loadActiveBuildings.mockResolvedValueOnce(city);
+        await app.drillDown('none');
+        app.selectedBuildingIds = [0];
+        app.openProposal();
+        app.demolishSite();
+        const draw = mocks.urbaneMap.enableFootprintDrawing.mock.calls[0][0];
+        const ring = [[-74, 40.7], [-74, 40.701], [-73.999, 40.701], [-73.999, 40.7]];
+        const blocks = [{ height: 90, width: 100, depth: 100 }, { height: 20, width: 85, depth: 85 }];
+        app.setFootprintDrawing(blocks);
+        app.setFootprintDrawing(null);
+        draw(ring);
+        expect(app.scenario?.proposal).toBeNull();
+        app.setFootprintDrawing(blocks);
+        draw(ring);
+        expect(app.drawingFootprint).toBe(false);
+        expect(app.scenario?.blocks).toEqual(blocks);
+        expect(app.scenario?.proposal?.properties?.height).toBe(110);
+        expect(app.scenario?.customFootprint).toBeDefined();
+        app.demolishSite();
+        expect(app.scenario?.customFootprint).toBeUndefined();
+        expect(mocks.impact).not.toHaveBeenCalled();
+    });
+
     it('computes road impact without a view target and invalidates results after design edits', async () => {
         const city = buildings();
         city.features.forEach((feature, i) => { feature.properties = { ...feature.properties, building_id: String(i) }; });
@@ -138,11 +165,12 @@ describe('Urbane operation state', () => {
         await app.setImpactAnalysis('sky');
         const changes = [{ id: '0', existing: 50, proposed: 25, delta: -25 }];
         mocks.skyImpact.mockResolvedValueOnce(changes);
+        app.setImpactView('existing');
         await app.runImpact();
         expect(mocks.skyImpact).toHaveBeenCalledWith(city, '0', app.scenario?.proposal, app.scenario?.roads);
         expect(mocks.impact).not.toHaveBeenCalled();
-        expect(app.scenario).toMatchObject({ skyComputed: true, skyChanges: changes, view: 'difference', running: false });
-        expect(mocks.urbaneMap.showSkyImpact).toHaveBeenLastCalledWith(app.scenario?.roads, changes, 'difference', true);
+        expect(app.scenario).toMatchObject({ skyComputed: true, skyChanges: changes, view: 'proposed', running: false });
+        expect(mocks.urbaneMap.showSkyImpact).toHaveBeenLastCalledWith(app.scenario?.roads, changes, 'proposed', true);
         app.highlightImpactResult('0');
         expect(mocks.urbaneMap.highlightSkyImpact).toHaveBeenLastCalledWith(0);
         app.setImpactAnalysis('view');
@@ -152,11 +180,12 @@ describe('Urbane operation state', () => {
         expect(mocks.urbaneMap.highlightImpact).toHaveBeenLastCalledWith(0);
         expect(mocks.urbaneMap.showSkyImpact).toHaveBeenLastCalledWith(undefined, changes, 'proposed', true);
         await app.setImpactAnalysis('sky');
-        expect(app.scenario?.view).toBe('difference');
+        expect(app.scenario?.view).toBe('proposed');
         app.updateProposal([{ height: 9, width: 100, depth: 100 }]);
         expect(app.scenario).toMatchObject({ skyComputed: false, skyChanges: [], view: 'proposed' });
-        app.setImpactView('difference');
-        expect(app.scenario?.view).toBe('proposed');
+        app.setImpactView('existing');
+        app.setImpactView('proposed');
+        expect(mocks.urbaneMap.showSkyImpact).toHaveBeenLastCalledWith(app.scenario?.roads, [], 'proposed', false);
     });
 
     it('defers the DB search and ignores a late response after leaving sky analysis', async () => {

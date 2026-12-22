@@ -33,6 +33,24 @@ describe('Urbane map modes', () => {
         expect(map.updateRenderInfo).toHaveBeenLastCalledWith('neighborhoods', { isSkip: false, isClick: true });
     });
 
+    it('toggles neighborhoods independently of imagery and only picks polygons in City', async () => {
+        const view = new UrbaneMap(canvas);
+        await view.init(layers, vi.fn(), collection, collection);
+        map.updateRenderInfo.mockClear();
+        view.setNeighborhoods(false, 'neighborhoods');
+        expect(map.updateRenderInfo.mock.calls).toEqual([['neighborhoods', { isSkip: true, isClick: false }]]);
+        view.showBuildings(collection);
+        view.setNeighborhoods(true, 'active_buildings');
+        expect(map.updateRenderInfo).toHaveBeenLastCalledWith('neighborhoods', { isSkip: false, isClick: false });
+        view.showNeighborhoods();
+        expect(map.updateRenderInfo).toHaveBeenLastCalledWith('neighborhoods', { isSkip: false, isClick: true });
+        view.showBuildings(collection);
+        expect(map.updateRenderInfo.mock.calls.at(-2)).toEqual(['neighborhoods', { isSkip: false, isClick: false }]);
+        view.setNeighborhoods(undefined, 'active_buildings');
+        expect(map.updateRenderInfo).toHaveBeenLastCalledWith('neighborhoods', { isSkip: true, isClick: false });
+        expect(map.loadTiles).not.toHaveBeenCalled();
+    });
+
     it('hides roads initially and toggles them without replacing data', async () => {
         const view = new UrbaneMap(canvas);
         await view.init(layers, vi.fn(), collection, collection);
@@ -86,7 +104,7 @@ describe('Urbane map modes', () => {
             type: 'Feature', properties: { urbaneRoadId: id }, geometry: { type: 'LineString', coordinates: [[0, 0], [10, 10]] },
         })) };
         const changes = [-25, 25, 0].map((delta, i) => ({ id: String(i), existing: 50, proposed: 50 + delta, delta }));
-        view.showSkyImpact(roads, changes, 'difference', true);
+        view.showSkyImpact(roads, changes, 'proposed', true);
         expect(map.updateRenderInfo).toHaveBeenLastCalledWith(IMPACT_ROADS, expect.objectContaining({ isClick: true }));
         expect(map.updateRenderInfo).toHaveBeenCalledWith(IMPACT_CONTEXT, { isClick: false });
         expect(map.updateThematic).toHaveBeenLastCalledWith(IMPACT_ROADS, expect.objectContaining({ collection: {
@@ -107,7 +125,7 @@ describe('Urbane map modes', () => {
         expect(map.updateRenderInfo).toHaveBeenCalledWith('table_osm_roads', { isSkip: false });
         view.beginImpact(collection);
         view.setRoads(false);
-        view.showSkyImpact(roads, changes, 'proposed', true);
+        view.showSkyImpact(roads, changes, 'existing', true);
         expect(map.updateThematic.mock.calls.at(-1)?.[1].collection.features.every((feature: { properties: { impact: string } }) => feature.properties.impact === 'Not analyzed')).toBe(true);
         view.showSkyImpact(undefined, [], 'existing', false);
         expect(map.updateRenderInfo).toHaveBeenCalledWith('table_osm_roads', { isSkip: true });
@@ -124,14 +142,19 @@ describe('Urbane map modes', () => {
         const changes = deltas.map((delta, i) => ({ id: String(i), existing: 50, proposed: 50 + delta, delta }));
         const view = new UrbaneMap(canvas);
         view.beginImpact(buildings);
-        view.showImpact(buildings.features[0], buildings.features[0], undefined, 'difference', changes.filter(change => change.id !== '2'));
+        view.showImpact(buildings.features[0], buildings.features[0], undefined, 'proposed', changes.filter(change => change.id !== '2'));
         expect(map.updateThematic.mock.calls.at(-1)?.[1].collection.features.map((feature: { properties: { impact: string } }) => feature.properties.impact)).toEqual([
             'Loss', ...Array(5).fill('Other buildings'), 'Gain',
         ]);
+        view.showImpact(buildings.features[0], buildings.features[0], undefined, 'existing', changes);
+        expect(map.updateRenderInfo).toHaveBeenLastCalledWith(IMPACT_CONTEXT, { isColorMap: false });
+        expect(map.updateThematic.mock.calls.at(-1)?.[1].collection.features.every(
+            (feature: { properties: { impact: string } }) => feature.properties.impact === 'Other buildings',
+        )).toBe(true);
         const roads: FeatureCollection = { ...buildings, features: buildings.features.map(feature => ({ ...feature,
             geometry: { type: 'LineString', coordinates: [[0, 0], [10, 10]] },
         })) };
-        view.showSkyImpact(roads, changes, 'difference', true);
+        view.showSkyImpact(roads, changes, 'proposed', true);
         expect(map.updateThematic.mock.calls.at(-1)?.[1].collection.features.map((feature: { properties: { impact: string } }) => feature.properties.impact)).toEqual(expected);
         expect(changes.map(change => change.delta)).toEqual(deltas);
     });

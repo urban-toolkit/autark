@@ -1,4 +1,4 @@
-import { bindUrl, choice, choices, custom, date, flag, integer, omitDefault, ringParam } from '@urban-toolkit/autk-ui';
+import { choice, choices, custom, date, flag, integer, omitDefault, ringParam } from '@urban-toolkit/autk-ui';
 import { cameraParam } from '../../../shared/camera-param';
 import type { AttributionRule } from '../compute-attribution';
 import { defaultMassingBlocks, totalMassingHeight, type MassingBlock } from '../../../shared/building-massing';
@@ -8,6 +8,8 @@ import type { BuildingEdit } from '../scenario';
 export type WorkspaceMode = 'explore' | 'area' | 'scenario';
 
 const region = ringParam({ digits: 5, geographic: true });
+// Preserve small buildings and narrow overlaps when a proposal is shared.
+const siteRing = ringParam({ digits: 8, geographic: true });
 const parseRing = region.parse;
 function formatRing(ring: RoiPolygon): string {
     return region.format(ring.map(([x, y]) => [x, y]))!;
@@ -31,8 +33,14 @@ export const editsCodec = custom<readonly BuildingEdit[]>(
                 if (sourceId && Number.isFinite(heightMeters) && heightMeters > 0) {
                     edits.push({ kind: 'replace', sourceId, heightMeters: Math.round(heightMeters) });
                 }
-            } else if (entry.startsWith('a:')) {
+            } else if (entry.startsWith('a:') || entry.startsWith('b:')) {
                 const parts = entry.slice(2).split(':');
+                const replacement = entry.startsWith('b:');
+                let site = '';
+                if (replacement) {
+                    try { site = decodeURIComponent(parts.shift() ?? ''); } catch { continue; }
+                    if (!site.trim()) continue;
+                }
                 if (parts.length !== 2) continue;
                 const blocks: MassingBlock[] = [];
                 for (const bStr of parts[0].split('+')) {
@@ -41,11 +49,11 @@ export const editsCodec = custom<readonly BuildingEdit[]>(
                         blocks.push({ height: h, width: w, depth: d });
                     }
                 }
-                const footprint = parseRing(parts[1]);
+                const footprint = siteRing.parse(parts[1]);
                 if (blocks.length && footprint) {
                     edits.push({
-                        kind: 'add',
-                        sourceId: `proposed-tower-${towerIdx++}`,
+                        kind: replacement ? 'redevelop' : 'add',
+                        sourceId: site || `proposed-tower-${towerIdx++}`,
                         footprint,
                         heightMeters: totalMassingHeight(blocks),
                         blocks,
@@ -65,7 +73,9 @@ export const editsCodec = custom<readonly BuildingEdit[]>(
                 const blocksStr = blocks
                     .map((b) => `${Math.round(b.height)},${Math.round(b.width)},${Math.round(b.depth)}`)
                     .join('+');
-                return `a:${blocksStr}:${formatRing(edit.footprint)}`;
+                const key = edit.kind === 'redevelop' ? `b:${encodeURIComponent(edit.sourceId)}` : 'a';
+                const footprint = siteRing.format(edit.footprint.map(([x, y]) => [x, y]));
+                return `${key}:${blocksStr}:${footprint}`;
             })
             .join(';');
     },
@@ -95,7 +105,6 @@ export function createView() {
         attr: flag(),
         impact: flag(),
     });
-    bindUrl(view, { part: 'hash' });
     return view;
 }
 export type ShadowsView = ReturnType<typeof createView>;

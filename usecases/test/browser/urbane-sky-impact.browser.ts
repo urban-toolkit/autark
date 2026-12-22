@@ -22,6 +22,7 @@ it('lets road sky exposure run without a landmark and shows segment changes and 
         currentLevel: 'active_buildings', selectedNeighIds: [], selectedBuildingIds: [0], neighborhoodNames: [],
         scenario, onChange: () => {}, setBasemap: () => {},
         setImpactAnalysis(analysis: string) { scenario.analysis = analysis; this.onChange(); },
+        setImpactView(view: string) { scenario.view = view; this.onChange(); },
         highlightImpactResult(id: string) { selected = id; },
         async runImpact() {
             runs++;
@@ -31,11 +32,16 @@ it('lets road sky exposure run without a landmark and shows segment changes and 
                 ...[-1, 0.5, -0.5, 1.1, -1.1].map((delta, i) => ({ id: String(i + 26), existing: 50, proposed: 50 + delta, delta }))];
             scenario.roads.features = scenario.skyChanges.map(row => ({ properties: { urbaneRoadId: row.id, name: 'Broadway' } }));
             scenario.skyComputed = true;
-            scenario.view = 'difference';
+            scenario.view = 'proposed';
             this.onChange();
         },
     };
     initUi(app as unknown as UrbaneApp);
+    const views = [...document.querySelectorAll<HTMLButtonElement>('#impactViews button')];
+    expect(views.map(button => button.textContent)).toEqual(['Existing', 'Proposed']);
+    const [existing, proposed] = views;
+    expect(proposed.disabled).toBe(false);
+    expect(proposed.getAttribute('aria-pressed')).toBe('true');
     const compute = document.querySelector<HTMLButtonElement>('#computeImpact')!;
     expect(compute.disabled).toBe(true);
     const guide = document.querySelector('#mapGuideText')!;
@@ -54,9 +60,13 @@ it('lets road sky exposure run without a landmark and shows segment changes and 
     expect(analysis.selectedOptions[0].textContent).toBe('Sky exposure');
     expect(guide.textContent).toContain('compute its impact');
     expect(document.querySelector('#targetStatus')!.textContent).toContain('no target needed');
+    expect(document.getElementById('resultPanel')!.hidden).toBe(true);
+    existing.click();
+    expect(existing.getAttribute('aria-pressed')).toBe('true');
     compute.click();
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(runs).toBe(1);
+    expect(document.getElementById('resultPanel')!.hidden).toBe(false);
     expect(document.querySelector('#impactResults')!.textContent).toContain('Broadway · segment 1');
     expect(document.querySelector('#impactResults')!.textContent).toContain('-25.0 percentage points');
     const metric = (label: string) => Array.from(document.querySelectorAll('#impactMetrics span'))
@@ -66,8 +76,13 @@ it('lets road sky exposure run without a landmark and shows segment changes and 
     expect(metric('Gain')).toBe('24');
     expect(document.querySelector<HTMLElement>('.legend .target')!.hidden).toBe(true);
     expect(document.querySelector('#impactLegendTitle')!.textContent).toBe('Sky exposure');
-    expect(document.querySelector('#impactMeasure')!.textContent).toContain('Sky-exposure');
-    expect(document.querySelector<HTMLButtonElement>('[data-view="difference"]')!.disabled).toBe(false);
+    expect(document.querySelector('#resultPanel p')).toBeNull();
+    expect(document.querySelector('#impactResults ol')!.getAttribute('aria-label')).toBe('Impacted road segments');
+    expect(proposed.getAttribute('aria-pressed')).toBe('true');
+    existing.click();
+    proposed.click();
+    expect(proposed.getAttribute('aria-pressed')).toBe('true');
+    expect(runs).toBe(1);
     expect(guide.textContent).toContain('Define the building design');
     document.querySelector<HTMLButtonElement>('#impactResults button')!.click();
     expect(selected).toBe('0');
@@ -81,6 +96,8 @@ it('lets road sky exposure run without a landmark and shows segment changes and 
     scenario.computed = true;
     app.setImpactAnalysis('view');
     expect(document.querySelector('#impactLegendTitle')!.textContent).toBe('View impact');
+    expect(document.querySelector('#resultPanel p')).toBeNull();
+    expect(document.querySelector('#impactResults ol')!.getAttribute('aria-label')).toBe('Impacted buildings');
     expect(document.querySelectorAll('#impactResults li')).toHaveLength(1);
     const result = document.querySelector<HTMLButtonElement>('#impactResults button')!;
     expect(result.textContent).toContain('Building neighbor');

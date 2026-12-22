@@ -1,3 +1,4 @@
+import { legendPanel } from '@urban-toolkit/autk/map-ui';
 import type { FeatureCollection, Geometry } from 'geojson';
 import type { AutkDb } from '@urban-toolkit/autk-db';
 import {
@@ -13,17 +14,42 @@ import { BUILDINGS_LAYER, ROADS_LAYER } from './db';
 import type { RoiPolygon } from './metrics';
 import { applyCameraPose, readCameraPose, type CameraPose } from '../../shared/camera-param';
 
+const ATTRIBUTION_TITLE = 'Attributed shadow (m²)';
 const BUILDING_BLUE: ColorRGB = { r: 40, g: 60, b: 112, alpha: 1 };
 
 export class ShadowsMap {
     private readonly map: AutkMap;
     private readonly canvas: HTMLCanvasElement;
     private drawer?: RegionDrawer;
+    private studyArea: RoiPolygon | null = null;
+    private lot: RoiPolygon[] = [];
     private activeRasterLayerId: string | null = null;
 
-    public constructor(canvas: HTMLCanvasElement) {
+    private legendTitle = '';
+    private hasAttribution = false;
+    private picking = false;
+    private highlightedPositions: number[] = [];
+
+    public constructor(canvas: HTMLCanvasElement, legendContainer?: HTMLElement) {
         this.canvas = canvas;
-        this.map = new AutkMap(canvas);
+        this.map = new AutkMap(canvas, { showUi: !legendContainer, pickOn: 'both' });
+        if (legendContainer) {
+            const model = this.map.controls.legend;
+            const key = legendPanel({
+                ...model,
+                getState: () => {
+                    const scale = model.getState();
+                    if (!scale || !this.legendTitle) return null;
+                    // A very asymmetric comparison places zero close to an endpoint.
+                    const ticks = scale.ticks
+                        .filter(tick => tick.anchor !== 'middle' || (tick.pos > 0.2 && tick.pos < 0.8))
+                        .map(tick => ({ ...tick, label: tick.label.replace(/\.00$/, '') }));
+                    return { ...scale, ticks, title: this.legendTitle };
+                },
+            });
+            legendContainer.append(key.element);
+            this.map.onDestroy(key.dispose);
+        }
     }
 
     public async init(
@@ -61,16 +87,17 @@ export class ShadowsMap {
     }
 
     public onBuildingSelection(onSelection: (id: number | null) => void): void {
-        this.map.events.on(MapEvent.CLICK, ({ selection, layerId }) => {
-            if (layerId !== BUILDINGS_LAYER) return;
-            const [position] = this.map.getFeatureIndex(layerId).positionsOf(selection);
+        this.map.events.on(MapEvent.CLICK, ({ hit, layerId }) => {
+            if (!this.picking || layerId !== BUILDINGS_LAYER) return;
+            // With pickOn: 'both', hit identifies the pointer target independently of highlighted proposals.
+            const [position] = this.map.getFeatureIndex(layerId).positionsOf(hit == null ? [] : [hit]);
             onSelection(position ?? null);
         });
     }
 
     public enableRoiDrawing(onRoi: (ring: RoiPolygon) => void): void {
         if (this.drawer || !this.canvas.parentElement) return;
-        this.drawer = new RegionDrawer(this.map, this.canvas.parentElement, { color: () => '#d95f02' });
+        this.drawer = new RegionDrawer(this.map, this.canvas.parentElement, { color: () => '#d95f02', boundaryPlacement: 'ground' });
         this.drawer.events.on(RegionDrawerEvent.REGION, ({ ring }) => {
             this.drawer?.setTool('none');
             onRoi(ring);
@@ -81,9 +108,22 @@ export class ShadowsMap {
         this.drawer?.setTool(tool);
     }
 
-    /** Keeps the map clean after the ROI polygon is committed (only the masked shadow raster is shown). */
-    public showRoiPolygon(_ring: RoiPolygon | null): void {
-        this.map.draw();
+    /** Keep the study area distinct from the dashed orange drawing preview. */
+    public showRoiPolygon(ring: RoiPolygon | null): void {
+        this.studyArea = ring;
+        this.drawBoundaries();
+    }
+
+    public showClearedSite(rings: RoiPolygon[]): void {
+        this.lot = rings;
+        this.drawBoundaries();
+    }
+
+    private drawBoundaries(): void {
+        this.drawer?.setBoundaries([
+            ...(this.studyArea ? [{ ring: this.studyArea, color: '#304689' }] : []),
+            ...this.lot.map(ring => ({ ring, color: '#943b09', markers: false })),
+        ]);
     }
 
     private ensureRasterLayer(
@@ -113,6 +153,8 @@ export class ShadowsMap {
     ): void {
         this.map.updateRenderInfo(ROADS_LAYER, { isColorMap: false });
         const layerId = mode === 'continuous' ? 'Continuous shadow (min)' : 'Gross shadow (min)';
+        this.hasAttribution = false;
+        this.legendTitle = layerId;
         this.ensureRasterLayer(layerId, raster, mode, 0.7);
         const lo = Number.isFinite(minValue) ? Math.max(0, minValue) : 0;
         const hi = Math.max(lo + 1e-3, Number.isFinite(maxValue) ? maxValue : lo + 1);
@@ -150,6 +192,8 @@ export class ShadowsMap {
         values: ReadonlyMap<string, number>,
         maxAreaM2: number,
     ): void {
+        this.hasAttribution = true;
+        this.legendTitle = ATTRIBUTION_TITLE;
         const hi = Math.max(1, Number.isFinite(maxAreaM2) ? maxAreaM2 : 1);
         const features = buildings.features.map((feature) => {
             const id = String(feature.properties?.building_id ?? feature.id);
@@ -176,26 +220,46 @@ export class ShadowsMap {
         this.map.draw();
     }
 
-    public highlightBuildingBySourceId(buildings: FeatureCollection, sourceId: string | null): void {
-        if (sourceId === null) {
-            this.map.setSelection(BUILDINGS_LAYER, []);
-            this.map.draw();
-            return;
-        }
-        const index = buildings.features.findIndex((f) => String(f.properties?.building_id ?? f.id) === sourceId);
-        this.map.setSelection(
-            BUILDINGS_LAYER,
-            this.map.getFeatureIndex(BUILDINGS_LAYER).idsAt(index >= 0 ? [index] : []),
-        );
+    public clearBuildingAttribution(): void {
+        if (!this.hasAttribution) return;
+        this.hasAttribution = false;
+        this.legendTitle = '';
+        this.map.updateRenderInfo(BUILDINGS_LAYER, { isColorMap: false, color: BUILDING_BLUE });
         this.map.draw();
     }
 
+    public highlightBuildingSources(buildings: FeatureCollection, sourceIds: ReadonlySet<string>): void {
+        this.highlightedPositions = [];
+        if (sourceIds.size) {
+            buildings.features.forEach((feature, index) => {
+                if (sourceIds.has(String(feature.properties?.building_id ?? feature.id))) {
+                    this.highlightedPositions.push(index);
+                }
+            });
+        }
+        this.applyBuildingSelection();
+        this.map.draw();
+    }
+
+    private applyBuildingSelection(): void {
+        const ids = this.map.getFeatureIndex(BUILDINGS_LAYER).idsAt(this.highlightedPositions);
+        this.map.setSelection(BUILDINGS_LAYER, ids);
+    }
+
     public setBuildingPicking(enabled: boolean): void {
+        if (this.picking === enabled) return;
+        this.picking = enabled;
         this.map.updateRenderInfo(BUILDINGS_LAYER, { isClick: enabled });
+        // Disabling map picking clears the layer's selection, including programmatic highlights.
+        if (!enabled) this.applyBuildingSelection();
         this.map.draw();
     }
 
     public updateBuildingsGeometry(buildings: FeatureCollection): void {
+        this.legendTitle = '';
+        this.hasAttribution = false;
+        this.picking = false;
+        this.highlightedPositions = [];
         // Both preview and impact rasters belong to the previous geometry.
         if (this.activeRasterLayerId) {
             this.map.removeLayer(this.activeRasterLayerId);
@@ -217,6 +281,7 @@ export class ShadowsMap {
             this.activeRasterLayerId === 'Gross shadow impact (min)' ||
             this.activeRasterLayerId === 'Continuous shadow impact (min)'
         ) {
+            this.legendTitle = '';
             this.map.removeLayer(this.activeRasterLayerId);
             this.activeRasterLayerId = null;
             this.map.draw();
@@ -230,8 +295,9 @@ export class ShadowsMap {
         mode: 'gross' | 'continuous' = 'gross',
     ): void {
         this.map.updateRenderInfo(ROADS_LAYER, { isColorMap: false });
-        this.map.updateRenderInfo(BUILDINGS_LAYER, { isColorMap: false, color: BUILDING_BLUE });
+        // The comparison changes only the ground raster. Buildings retain their Overlap colors.
         const layerId = mode === 'continuous' ? 'Continuous shadow impact (min)' : 'Gross shadow impact (min)';
+        this.legendTitle = layerId;
         this.ensureRasterLayer(layerId, diffRaster, 'delta', 0.78);
         const removedBound = Math.max(1e-3, Number.isFinite(removedMaxValue) ? removedMaxValue : 1);
         const addedBound = Math.max(1e-3, Number.isFinite(addedMaxValue) ? addedMaxValue : 1);
@@ -254,14 +320,6 @@ export class ShadowsMap {
 
     public highlightRoads(ids: number[]): void {
         this.map.setSelection(ROADS_LAYER, this.map.getFeatureIndex(ROADS_LAYER).idsAt(ids));
-        this.map.draw();
-    }
-
-    public highlightBuilding(id: number | null): void {
-        this.map.setSelection(
-            BUILDINGS_LAYER,
-            this.map.getFeatureIndex(BUILDINGS_LAYER).idsAt(id === null ? [] : [id]),
-        );
         this.map.draw();
     }
 

@@ -8,6 +8,8 @@ import { monthlySamplesToCollection, type MonthlyShadowSample } from './metrics'
 export class ShadowAnalysisCharts {
     private areaPlot?: AutkPlot;
     private scorePlot?: AutkPlot;
+    private heightObserver?: ResizeObserver;
+    private resizeFrame = 0;
 
     public constructor(
         private readonly areaHost: HTMLElement,
@@ -15,11 +17,30 @@ export class ShadowAnalysisCharts {
     ) {}
 
     public update(samples: readonly MonthlyShadowSample[]): void {
+        // AutkPlot tracks width. The workspace also changes plot height when docking the inspector.
+        this.stopObserving();
+        let height = 0;
+        const draw = () => {
+            const next = this.areaHost.clientHeight;
+            if (!next || next === height) return;
+            height = next;
+            this.draw(samples, height);
+        };
+        this.heightObserver = new ResizeObserver(([entry]) => {
+            if (entry.contentRect.height && entry.contentRect.height !== height) {
+                cancelAnimationFrame(this.resizeFrame);
+                this.resizeFrame = requestAnimationFrame(draw);
+            }
+        });
+        this.heightObserver.observe(this.areaHost);
+        draw();
+    }
+
+    private draw(samples: readonly MonthlyShadowSample[], chartHeight: number): void {
         const collection = monthlySamplesToCollection(samples);
         const maxArea = Math.max(0.01, ...samples.map((s) => s.weightedAreaM2 / 10_000));
         const maxAbsScore = Math.max(0.01, ...samples.map((s) => Math.abs(s.score / 10_000)));
         const chartMargins = { top: 10, right: 12, bottom: 32, left: 46 };
-        const chartHeight = 185;
 
         this.areaPlot?.destroy();
         this.areaHost.innerHTML = '';
@@ -64,7 +85,14 @@ export class ShadowAnalysisCharts {
         });
     }
 
+    private stopObserving(): void {
+        cancelAnimationFrame(this.resizeFrame);
+        this.heightObserver?.disconnect();
+        this.heightObserver = undefined;
+    }
+
     public destroy(): void {
+        this.stopObserving();
         this.areaPlot?.destroy();
         this.scorePlot?.destroy();
         this.areaPlot = undefined;

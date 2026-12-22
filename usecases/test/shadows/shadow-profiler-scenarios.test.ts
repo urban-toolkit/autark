@@ -76,6 +76,21 @@ describe('Shadow Profiler scenario editing and signed diff (Task 6)', () => {
         expect(proposed.features[1].properties?.scenarioAdded).toBe(true);
     });
 
+    it('requires the replacement footprint to intersect the cleared building at ground level', () => {
+        const baseline = makeBaseline();
+        const replace = (x: number) => applyScenarioEdits(baseline, [{
+            kind: 'redevelop', sourceId: 'bldg-1', heightMeters: 60,
+            footprint: [[x, 2], [x + 4, 2], [x + 4, 6], [x, 6], [x, 2]],
+        }], 'EPSG:4326');
+        expect(() => replace(20)).toThrow(/overlaps/);
+        expect(() => replace(10)).toThrow(/overlaps/);
+        const proposed = replace(8);
+        expect(proposed.features).toHaveLength(2);
+        expect(proposed.features[1].properties).toMatchObject({ building_id: 'bldg-1', height: 60 });
+        expect(proposed.features[1].geometry).not.toEqual(baseline.features[0].geometry);
+        expect(baseline.features[0].properties?.height).toBe(40);
+    });
+
     it('computes signed addition/removal metrics and >30m / >60m affected areas accurately', () => {
         // Cell 0: unchanged (overlapping caster still covers it, 60 -> 60)
         // Cell 1: added +45 min (15 -> 60) -> over 30m threshold

@@ -57,7 +57,7 @@ it('keeps the Urbane map viewport fixed when entering impact mode', async () => 
             expect(nav.bottom).toBeLessThanOrEqual(guide.top);
             expect(guide.bottom).toBeLessThanOrEqual(inspector.getBoundingClientRect().top);
             expect(inspector.getBoundingClientRect().bottom).toBeLessThanOrEqual(dock.getBoundingClientRect().top);
-            for (const id of ['toggleInspectorBtn', 'closeInspectorBtn', 'showBasemap']) {
+            for (const id of ['toggleInspectorBtn', 'closeInspectorBtn', 'showNeighborhoods']) {
                 const control = doc.getElementById(id)!;
                 const rect = control.getBoundingClientRect();
                 const hit = doc.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);

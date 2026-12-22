@@ -25,6 +25,7 @@ export function createView() {
       ),
     ),
     basemap: omitDefault(choice(['1', '0'], '1')),
+    neighborhoods: omitDefault(choice(['auto', '1', '0'], 'auto')),
     roads: flag(),
     analysis: omitDefault(choice<'view' | 'sky'>(['view', 'sky'], 'view')),
     cam: cameraParam(),
@@ -33,21 +34,28 @@ export function createView() {
 }
 
 /** Keep the selected tab while the proposal editor temporarily takes over the inspector. */
-export function setupInspector(view: View, canDismiss: () => boolean) {
+export function setupInspector(view: View, canDismiss: () => boolean, guideText: (mobile: boolean) => string) {
   const chrome = setupMapControls();
+  let drawingFootprint = false;
   const unbindUrl = bindUrl(view, { part: 'hash' });
   const exploreInspector = query('exploreInspector');
   const workspace = query('workspace');
   const host = query('app');
   const panel = query('inspectorContent');
   const shell = query('inspectorDrawer');
+  const header = panel.querySelector('header')!;
   const trigger = query<HTMLButtonElement>('toggleInspectorBtn');
   const closeButton = query<HTMLButtonElement>('closeInspectorBtn');
-  const divider = host.querySelector<HTMLElement>('.mode-bar .autk-bar-sep')!;
   const display = host.querySelector<HTMLElement>('.display-card')!;
   const legend = query('legendPanel');
   const setLegendMode = responsiveLegend(legend);
   let mobile = false;
+  const guide = query('mapGuideText');
+  const cancelTool = query('cancelTool');
+  function updateGuide() {
+    const message = guideText(mobile);
+    if (guide.textContent !== message) guide.textContent = message;
+  }
   const isOpen = () => view.value.inspector === 'open' || (view.value.inspector === 'auto' && !mobile);
   function setOpen(open: boolean) {
     if (open !== isOpen()) view.set('inspector', open ? 'open' : 'closed', { history: 'push' });
@@ -59,6 +67,7 @@ export function setupInspector(view: View, canDismiss: () => boolean) {
     open: isOpen(),
     escape: canDismiss,
     resizable: true,
+    sizeKey: 'urbane.inspector.desktop',
     onOpenChange: (open) => { if (!mobile) setOpen(open); },
   });
 
@@ -75,7 +84,9 @@ export function setupInspector(view: View, canDismiss: () => boolean) {
     },
     mobile: {
       below: mobileWidth + 1,
+      background: { minSize: 72 },
       inspector: {
+        sizeKey: 'urbane.inspector.mobile',
         initiallyCollapsed: view.value.inspector !== 'open',
         onCollapsedChange: (closed) => setOpen(!closed),
       },
@@ -84,7 +95,10 @@ export function setupInspector(view: View, canDismiss: () => boolean) {
     onModeChange(mode, regions) {
       setLegendMode(mode);
       mobile = mode === 'mobile';
-      trigger.hidden = closeButton.hidden = divider.hidden = mobile;
+      if (mobile) cancelTool.dataset.size = 'compact';
+      else delete cancelTool.dataset.size;
+      updateGuide();
+      trigger.hidden = header.hidden = closeButton.hidden = mobile;
       drawer.setOpen(!mobile && isOpen());
       if (mobile && isOpen()) regions.inspector?.expand();
       else if (mobile) regions.inspector?.collapse();
@@ -105,7 +119,12 @@ export function setupInspector(view: View, canDismiss: () => boolean) {
   });
   return {
     refresh(showProposal: boolean, drawing: boolean) {
-      chrome.setDrawing(drawing);
+      updateGuide();
+      if (mobile && drawing !== drawingFootprint) {
+        if (drawing) layout.collapse('inspector');
+        else if (showProposal) layout.expand('inspector');
+      }
+      drawingFootprint = drawing;
       exploreInspector.hidden = showProposal;
       query('legendSlot').hidden = showProposal;
       query('impactLegend').hidden = !showProposal;
@@ -116,9 +135,10 @@ export function setupInspector(view: View, canDismiss: () => boolean) {
       unbindUrl();
       unbindTabs();
       layout.dispose();
+      delete cancelTool.dataset.size;
       setLegendMode('desktop');
       mobile = false;
-      trigger.hidden = closeButton.hidden = divider.hidden = false;
+      trigger.hidden = header.hidden = closeButton.hidden = false;
       drawer.dispose();
       chrome.dispose();
     },
@@ -128,29 +148,8 @@ export function setupInspector(view: View, canDismiss: () => boolean) {
 /** Keep mapping tools available while making room for the map and the active analysis. */
 function setupMapControls() {
   const host = query('app');
-  const guide = query('mapGuide');
-  const help = query('toggleGuide');
   const steps = host.querySelector<HTMLElement>('.workflow-steps')!;
   const dock = host.querySelector<HTMLElement>('.display-card')!;
-  const events = new AbortController();
-  const { signal } = events;
-  let compact = false,
-    drawing = false,
-    showHelp = false;
-  function sync() {
-    guide.hidden = compact && !drawing && !showHelp;
-    help.hidden = !compact || drawing;
-    help.setAttribute('aria-controls', guide.id);
-    help.setAttribute('aria-expanded', String(!guide.hidden));
-  }
-  help.addEventListener(
-    'click',
-    () => {
-      showHelp = !showHelp;
-      sync();
-    },
-    { signal },
-  );
   host.setAttribute('data-compact-header', '');
   const offSteps = bindCompactSelection(steps, { label: 'Analysis step', below: 801, container: host });
   const offViews = bindCompactSelection(query('impactViews'), { label: 'Scenario view', below: 801, container: host });
@@ -164,35 +163,25 @@ function setupMapControls() {
     gapPx: 0,
   });
   const offSize = bindResponsive(workspace, ({ width }) => {
-    compact = width <= mobileWidth;
     // Landscape phones can fit the full step controls and still need a separate title row.
-    const parent = compact ? titleSlot : host;
+    const parent = width <= mobileWidth ? titleSlot : host;
     if (brand.parentElement !== parent) parent.prepend(brand);
-    sync();
   });
   const offToolbar = bindOverflow(dock, {
     label: 'Map options',
     items: [
       { element: query('exploreTools'), priority: 3 },
       { element: query('impactViews'), priority: 3 },
-      { element: help, priority: 1 },
       { element: query('mapLayers') },
     ],
   });
   return {
-    setDrawing(value: boolean) {
-      drawing = value;
-      sync();
-    },
     dispose() {
-      events.abort();
       offToolbar();
       offSize();
       offSteps();
       offViews();
       host.removeAttribute('data-compact-header');
-      guide.hidden = false;
-      help.hidden = true;
       if (brand.parentElement !== host) host.prepend(brand);
       releasePage();
     },

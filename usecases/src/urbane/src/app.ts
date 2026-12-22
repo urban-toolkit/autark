@@ -60,6 +60,7 @@ export class UrbaneApp {
   public selectedBuildingIds: AutkId[] = [];
   public dimensions = ['sjoin.count.subway', 'sjoin.count.noise', 'sjoin.avg.skyExposure', 'compute.score'];
   public onChange = () => {};
+  public onFootprintError = (error: unknown) => console.error(error);
 
   public currentLevel: UrbaneLevel = 'neighborhoods';
   public selectedNeighIds: AutkId[] = [];
@@ -125,8 +126,12 @@ export class UrbaneApp {
       const toWorkspace = createCoordinateTransform('EPSG:4326', workspaceCrs);
       const projected = ring.map((pt) => toWorkspace(pt) as [number, number]);
       const footprint = ringToFootprintFeature(projected, session.scenario.siteId);
-      session.drawingFootprint = false;
-      session.updateProposal(session.scenario.blocks, footprint);
+      try {
+        session.finishFootprint(footprint);
+      } catch (error) {
+        this.onFootprintError(error);
+        this.onChange();
+      }
     });
 
     // In proposal mode a click chooses a viewing target. During exploration it selects rows.
@@ -147,6 +152,10 @@ export class UrbaneApp {
 
   public setRoads(visible: boolean): void {
     this.map.setRoads(visible);
+  }
+
+  public setNeighborhoods(visible?: boolean): void {
+    this.map.setNeighborhoods(visible, this.currentLevel);
   }
 
   public setBasemap(visible: boolean): void {
@@ -384,8 +393,8 @@ export class UrbaneApp {
     this.session?.demolishSite();
   }
 
-  public setFootprintDrawing(active: boolean): void {
-    this.session?.setFootprintDrawing(active);
+  public setFootprintDrawing(blocks: ProposalBlock[] | null): void {
+    this.session?.setFootprintDrawing(blocks);
   }
 
   public updateProposal(blocks: ProposalBlock[], customFootprint?: Feature | null): void {

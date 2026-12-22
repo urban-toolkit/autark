@@ -3,9 +3,14 @@ import type { FeatureCollection } from 'geojson';
 import { AutkPlot, PlotEvent } from '../../../autk-plot/src';
 
 let stylesheet: HTMLLinkElement;
-afterEach(() => { stylesheet?.remove(); document.body.replaceChildren(); });
+afterEach(() => {
+    stylesheet?.remove();
+    document.body.classList.remove('autk-ui-root');
+    document.body.replaceChildren();
+});
 
 it('keeps Urbane sticky names opaque when unselected and retains selection colors', async () => {
+    document.body.classList.add('autk-ui-root');
     stylesheet = document.createElement('link');
     stylesheet.rel = 'stylesheet';
     stylesheet.href = '/usecases/src/urbane/main.css';

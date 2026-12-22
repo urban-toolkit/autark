@@ -27,7 +27,7 @@ export function bindPulseLayout(host: HTMLElement) {
             bottom: { behavior: 'overlay', mount: sf },
             right: { label: 'Inspector', resizable: true, collapsible: true, minSize: 360 },
         },
-        mobile: { below: 1121 },
+        mobile: { below: 1121, inspector: { snapPoints: [0.4, 0.8] } },
         onModeChange: setLegendMode,
     });
     const inspector: GridRegionController = workspace.controller('monitor');

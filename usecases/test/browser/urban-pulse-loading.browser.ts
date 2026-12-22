@@ -22,9 +22,8 @@ describe('shared use-case startup loader', () => {
             doc.getElementById('loading-note')!.textContent = 'Loading map geometry and original event records for the selected location. '.repeat(5);
             expect(spinner.offsetTop + box.offsetTop).toBe(before);
             expect(css(spinner).width).toBe('34px');
-            expect(css(spinner).animationName).toBe(app !== 'shadows' ? 'autk-spin' : 'autk-loading-spin');
-            if (app !== 'shadows') overlay.dataset.error = 'true';
-            else overlay.classList.add('error');
+            expect(css(spinner).animationName).toBe('autk-spin');
+            overlay.dataset.error = 'true';
             expect(css(spinner).visibility).toBe('hidden');
             expect(spinner.offsetTop + box.offsetTop).toBe(before);
             return [before, css(overlay).backgroundColor, css(box).backgroundColor, css(box).padding,

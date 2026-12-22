@@ -91,6 +91,23 @@ describe('runs started before a scene edit', () => {
         expect(app.monthlyRawGrids).toBeUndefined();
     });
 
+    it('reuses sampled areas for weight changes and drops them when the window changes', async () => {
+        const { app } = editedApp();
+        const result = areaResult();
+        result.raster.features[0].properties.gross[0] = 120;
+        vi.mocked(computeAreaShadows).mockResolvedValue(result as any);
+        const onMonthlyChange = vi.fn();
+        app.setCallbacks({ onMonthlyChange });
+        await app.computeMonthlyProfile(2024, '08:00', 4);
+        expect(onMonthlyChange.mock.calls[0][0][0].score).toBe(-0.5);
+        app.setMonthlyWeights(Array(12).fill(0.5));
+        expect(onMonthlyChange.mock.calls[1][0][0].score).toBe(0.25);
+        app.clearMonthlyProfile();
+        app.setMonthlyWeights(Array(12).fill(1));
+        expect(onMonthlyChange).toHaveBeenCalledTimes(2);
+        expect(computeAreaShadows).toHaveBeenCalledTimes(12);
+    });
+
     it('a monthly profile reports a failed month instead of counting it as no shadow', async () => {
         const { app } = editedApp();
         vi.mocked(computeAreaShadows).mockRejectedValueOnce(new Error('GPU device lost'));
@@ -136,13 +153,13 @@ describe('restoration and cancellation', () => {
         expect(map.showBuildingAttribution).not.toHaveBeenCalled();
     });
 
-    it('keeps a canceled lot and a rejected edit out of the committed scene', () => {
+    it('keeps an unanchored drawing and a rejected edit out of the committed scene', () => {
         const { app, map } = editedApp();
         const original = { type: 'FeatureCollection', features: [{ id: 'a', properties: { height: 10 } }] };
         app.baselineBuildings = app.buildings = original;
         app.scenarioEdits = [];
         app.lastScenarioDiff = { removedMax: 5, addedMax: 10 };
-        app.startVacantLotDraw([{ height: 60, width: 100, depth: 100 }]);
+        expect(() => app.startVacantLotDraw([{ height: 60, width: 100, depth: 100 }])).toThrow(/cleared site/);
         app.setRoiTool('none');
         expect(() => app.addScenarioEdit({ kind: 'replace', sourceId: 'a', heightMeters: -1 })).toThrow();
         expect(app.scenarioRevision).toBe(1);
@@ -179,7 +196,13 @@ describe('restoration and cancellation', () => {
             footprint: [[-74, 40.71], [-73.99, 40.71], [-73.99, 40.72], [-74, 40.71]],
         };
         const demolition = { kind: 'demolish', sourceId: addition.sourceId };
+        const raised = { kind: 'replace', sourceId: addition.sourceId, heightMeters: 105 };
+        const revised = app.setScenarioEdits([addition, raised]);
+        expect(revised.applied).toHaveLength(1);
+        expect(revised.applied[0]).toMatchObject({ kind: 'add', footprint: addition.footprint, heightMeters: 105 });
+        expect(app.buildings.features[0].properties.height).toBe(105);
         const restored = app.setScenarioEdits([addition, demolition]);
+        expect(restored.applied).toEqual([]);
         expect(restored.skippedIds).toEqual([]);
         expect(app.buildings.features).toHaveLength(0);
     });

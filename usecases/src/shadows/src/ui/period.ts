@@ -1,15 +1,9 @@
-import { dateInput } from '@urban-toolkit/autk-ui/dom';
-import type { AttributionRule } from '../compute-attribution';
 import type { Controls } from './controls';
-import { TIME_RE, type ShadowsView } from './view';
+import type { ShadowsView } from './view';
 
 export function bindPeriod(controls: Controls, view: ShadowsView) {
-    const { periodPreset, days, windowPreset, startTime, hours, metric, metricButtons, attributionRule } = controls;
-    const dateControl = dateInput(view, 'date', { label: 'Start date' });
-    const startDate = dateControl.input;
-    startDate.className = 'dock-input';
-    startDate.id = 'startDate';
-    document.querySelector('#startDate')!.replaceWith(startDate);
+    const { periodPreset, days, windowPreset, startTime, hours, metricButtons } = controls;
+    const startDate = document.querySelector<HTMLInputElement>('#startDate')!;
     // Period & time-of-day presets
     const PERIOD_PRESETS: Record<string, { date: string; days: number }> = {
         'solstice-summer': { date: '2024-06-21', days: 1 },
@@ -30,68 +24,60 @@ export function bindPeriod(controls: Controls, view: ShadowsView) {
         'full-day': { clock: '06:00', hours: 14 },
     };
 
-    const syncInputsFromView = () => {
-        const s = view.value;
-        days.value = String(s.days);
-        const periodMatch = Object.entries(PERIOD_PRESETS).find(
-            ([, spec]) => spec.date === s.date && spec.days === s.days,
-        );
-        periodPreset.value = periodMatch ? periodMatch[0] : 'custom';
+    const events = new AbortController();
+    const { signal } = events;
+    const fields = [startDate, days, startTime, hours];
+    function commitPeriod() {
+        if (!fields.every(input => input.validity.valid)) return;
+        const current = view.value;
+        if (current.date === startDate.value && current.time === startTime.value &&
+            current.days === days.valueAsNumber && current.hours === hours.valueAsNumber) return;
+        view.update({
+            date: startDate.value, time: startTime.value, days: days.valueAsNumber, hours: hours.valueAsNumber,
+            impact: false, attr: false,
+        }, { source: 'ui' });
+    }
+    for (const input of fields) input.addEventListener('change', commitPeriod, { signal });
+    controls.compute.form!.addEventListener('submit', commitPeriod, { signal });
+    periodPreset.addEventListener('change', () => {
+        const preset = PERIOD_PRESETS[periodPreset.value];
+        if (!preset) return;
+        startDate.value = preset.date;
+        days.value = String(preset.days);
+        commitPeriod();
+    }, { signal });
+    windowPreset.addEventListener('change', () => {
+        const preset = WINDOW_PRESETS[windowPreset.value];
+        if (!preset) return;
+        startTime.value = preset.clock;
+        hours.value = String(preset.hours);
+        commitPeriod();
+    }, { signal });
 
+    function sync() {
+        const s = view.value;
+        startDate.value = s.date;
+        days.value = String(s.days);
         startTime.value = s.time;
         hours.value = String(s.hours);
-        const windowMatch = Object.entries(WINDOW_PRESETS).find(
-            ([, spec]) => spec.clock === s.time && spec.hours === s.hours,
-        );
-        windowPreset.value = windowMatch ? windowMatch[0] : 'custom';
-
-        metric.value = s.metric;
-        metricButtons.forEach((b) => {
-            const val = b.dataset.metric === 'continuous' ? 'continuous' : 'gross';
-            b.setAttribute('aria-pressed', String(val === s.metric));
-        });
-        attributionRule.value = s.rule;
-    };
-
-    periodPreset.addEventListener('change', () => {
-        const spec = PERIOD_PRESETS[periodPreset.value];
-        if (!spec) return;
-        view.update({ date: spec.date, days: spec.days });
-    });
-
-    windowPreset.addEventListener('change', () => {
-        const spec = WINDOW_PRESETS[windowPreset.value];
-        if (!spec) return;
-        view.update({ time: spec.clock, hours: spec.hours });
-    });
-
-    days.addEventListener('change', () => {
-        const clamped = Math.max(1, Math.min(366, Math.round(Number(days.value) || 1)));
-        days.value = String(clamped);
-        view.set('days', clamped);
-    });
-    startTime.addEventListener('change', () => {
-        if (TIME_RE.test(startTime.value)) view.set('time', startTime.value);
-    });
-    hours.addEventListener('change', () => {
-        const clamped = Math.max(1, Math.min(24, Math.round(Number(hours.value) || 1)));
-        hours.value = String(clamped);
-        view.set('hours', clamped);
-    });
-
-    metricButtons.forEach((btn) => {
+        periodPreset.value = Object.entries(PERIOD_PRESETS).find(([, spec]) =>
+            spec.date === s.date && spec.days === s.days)?.[0] ?? 'custom';
+        windowPreset.value = Object.entries(WINDOW_PRESETS).find(([, spec]) =>
+            spec.clock === s.time && spec.hours === s.hours)?.[0] ?? 'custom';
+        for (const btn of metricButtons) btn.setAttribute('aria-pressed', String(btn.dataset.metric === s.metric));
+    }
+    for (const btn of metricButtons) {
         btn.addEventListener('click', () => {
-            const val = btn.dataset.metric === 'continuous' ? 'continuous' : 'gross';
-            view.set('metric', val);
-        });
-    });
-
-    attributionRule.addEventListener('change', () => {
-        const rule: AttributionRule = attributionRule.value === 'nearest' ? 'nearest' : 'overlap';
-        view.set('rule', rule);
-    });
-
-    syncInputsFromView();
-    view.onChange(syncInputsFromView);
-    return { startDate };
+            const metric = btn.dataset.metric === 'continuous' ? 'continuous' : 'gross';
+            if (metric !== view.value.metric) view.update({ metric, impact: false, attr: false });
+        }, { signal });
+    }
+    sync();
+    const off = view.onChange(sync);
+    return {
+        dispose() {
+            off();
+            events.abort();
+        },
+    };
 }

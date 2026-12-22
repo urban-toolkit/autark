@@ -1,3 +1,5 @@
+import { bindLayout } from './layout';
+import type { SourceAttributionResult } from '../compute-attribution';
 import type { ShadowsApp } from '../app';
 import type { Controls } from './controls';
 import type { ScenarioDiffMetrics } from '../scenario';
@@ -6,121 +8,146 @@ import type { WorkspaceMode, ShadowsView } from './view';
 /** Coordinate the map tools, drawers and the two meanings of the display sliders. */
 export function bindWorkspace(app: ShadowsApp, controls: Controls, view: ShadowsView) {
     const {
-        modeExplore,
-        modeArea,
-        modeScenario,
-        displayPopover,
-        toggleMonthly,
-        inspectorDrawer,
-        drawerTitle,
-        closeInspector,
-        areaView,
-        scenarioView,
-        monthlyPanel,
-        closeMonthly,
-        drawHint,
-        displayMin,
-        displayMax,
-        displayMinCaption,
-        displayMinLabel,
-        displayMaxCaption,
-        displayMaxLabel,
-        drawPoly,
-        clearRoi,
-        addVacantLot,
-        pickBuilding,
-        scenarioMetrics,
+        modeExplore, modeArea, modeScenario, displayPanel, areaView, scenarioView, drawHint,
+        displayMin, displayMax, displayMinCaption, displayMinLabel, displayMaxCaption, displayMaxLabel,
+        drawPoly, clearRoi, addVacantLot, scenarioMetrics,
     } = controls;
-    const MODE_HINTS: Record<WorkspaceMode, string> = {
-        explore: 'Select dates and hours below, then click Run to explore citywide shadows.',
-        area: 'Draw a polygon to inspect area shadow statistics and contributing buildings.',
-        scenario: 'Pick a building to change its height or demolish it and build on the cleared lot.',
-    };
-
+    const errorMessage = document.getElementById('analysisError')!;
+    function reportError(error: unknown) {
+        errorMessage.textContent = error instanceof Error ? error.message : String(error);
+        errorMessage.hidden = false;
+    }
+    function clearError() {
+        errorMessage.hidden = true;
+        errorMessage.textContent = '';
+    }
+    const cancelTool = document.getElementById('cancelTool')!;
+    const toolActive = () => [drawPoly, addVacantLot].some(b => b.getAttribute('aria-pressed') === 'true');
+    const inspector = document.getElementById('inspectorContent')!;
+    const title = controls.inspectorDrawer.querySelector('.autk-drawer-title')!;
+    const layout = bindLayout(controls, view, () => !toolActive());
+    const titles: Record<WorkspaceMode, string> = { explore: 'City', area: 'Local', scenario: 'Impact' };
+    const guide = document.getElementById('mapGuide')!;
     const showHint = (message: string | null) => {
-        drawHint.hidden = false;
-        drawHint.textContent = message ?? MODE_HINTS[view.value.mode];
+        if (toolActive()) clearError();
+        cancelTool.hidden = !toolActive();
+        guide.hidden = !message && !toolActive();
+        drawHint.textContent = message ?? '';
     };
 
     const clearMapTools = () => {
         drawPoly.setAttribute('aria-pressed', 'false');
         addVacantLot.setAttribute('aria-pressed', 'false');
-        pickBuilding.setAttribute('aria-pressed', 'false');
-        app.setRoiTool('none');
-        app.setBuildingEditPickMode(false);
+        if (mode === 'scenario') app.setBuildingEditPickMode(true);
+        else app.setRoiTool('none');
         showHint(null);
     };
 
-    const applyMode = (mode: WorkspaceMode) => {
+    const finishTool = () => {
+        if (!toolActive()) return;
+        clearMapTools();
+        layout.showAnalysis();
+    };
+    cancelTool.addEventListener('click', finishTool);
+    function onKey(event: KeyboardEvent) {
+        if (event.key !== 'Escape' || !toolActive()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        finishTool();
+    }
+    document.addEventListener('keydown', onKey, true);
+
+    let mode: WorkspaceMode = 'explore';
+    let attribution: SourceAttributionResult | undefined;
+    // A geometry edit invalidates Overlap, but the current editor stays usable until the user leaves.
+    const canEnterImpact = () => attribution?.rule === 'overlap' || mode === 'scenario';
+    function updateImpactAccess() {
+        controls.setReady('modeScenario', canEnterImpact());
+        modeScenario.title = canEnterImpact() ? '' : 'Run Overlap in Local first';
+    }
+    function setAttribution(result: SourceAttributionResult | undefined) {
+        if (!attribution && !result) return;
+        attribution = result;
+        updateImpactAccess();
+        if (mode === 'explore') return;
+        if (result) {
+            app.showBuildingAttribution(result);
+            displayPanel.hidden = true;
+        } else if (mode !== 'scenario') {
+            app.setAreaMaskActive(mode === 'area');
+            syncRangeBounds();
+        }
+    }
+
+    function applyMode(requested: WorkspaceMode) {
+        const leavingCity = mode === 'explore';
+        const next = requested === 'scenario' && !canEnterImpact() ? 'area' : requested;
+        if (next !== mode && (mode === 'scenario' || next === 'scenario')) {
+            app.setImpactReference(next === 'scenario' ? attribution : undefined);
+        }
+        mode = next;
         clearMapTools();
         modeExplore.setAttribute('aria-pressed', String(mode === 'explore'));
         modeArea.setAttribute('aria-pressed', String(mode === 'area'));
         modeScenario.setAttribute('aria-pressed', String(mode === 'scenario'));
-
+        inspector.dataset.autkView = mode;
+        title.textContent = titles[mode];
+        document.getElementById('cityView')!.hidden = mode !== 'explore';
         areaView.hidden = mode !== 'area';
         scenarioView.hidden = mode !== 'scenario';
-        if (mode !== 'scenario') syncRangeBounds();
-        else {
-            // Back in Impact, the sliders scale the comparison again, not the City preview.
-            const chosen = app.getScenarioDisplayRange();
-            if (chosen && lastDiff) syncImpactRangeBounds(lastDiff, chosen);
-        }
-
-        if (mode === 'explore') {
-            const hasOverlay = app.setAreaMaskActive(false);
-            displayPopover.hidden = !hasOverlay;
-            inspectorDrawer.dataset.open = 'false';
-        } else if (mode === 'area') {
-            const hasOverlay = app.setAreaMaskActive(true);
-            displayPopover.hidden = !hasOverlay;
-            drawerTitle.textContent = 'Local Analysis';
-            inspectorDrawer.dataset.open = 'true';
-        } else {
-            drawerTitle.textContent = 'Impact Analysis';
-            inspectorDrawer.dataset.open = 'true';
-        }
-    };
-
-    const setMode = (mode: WorkspaceMode) => {
-        if (view.value.mode === mode) {
-            applyMode(mode);
+        updateImpactAccess();
+        // Switching from Local to Impact keeps the existing thematic layer and its legend.
+        if (mode !== 'explore' && attribution && !(comparing && mode === 'scenario')) {
+            if (leavingCity || comparing) {
+                app.setAreaMaskActive(true);
+                app.showBuildingAttribution(attribution);
+                comparing = false;
+            }
+            displayPanel.hidden = true;
             return;
         }
-        view.set('mode', mode);
-    };
+        const chosen = mode === 'scenario' && app.getScenarioDisplayRange();
+        if (chosen && lastDiff && app.showScenarioDisplay()) syncImpactRangeBounds(lastDiff, chosen);
+        else {
+            if (mode !== 'scenario' || app.getPreviewDisplayRange()) app.setAreaMaskActive(mode === 'area');
+            syncRangeBounds();
+        }
+    }
 
+    function setMode(mode: WorkspaceMode) {
+        if (view.value.mode === mode) applyMode(mode);
+        else view.set('mode', mode);
+        layout.showAnalysis();
+    }
     modeExplore.addEventListener('click', () => setMode('explore'));
     modeArea.addEventListener('click', () => setMode('area'));
     modeScenario.addEventListener('click', () => setMode('scenario'));
-    closeInspector.addEventListener('click', () => setMode('explore'));
 
-    const applyMonthlyOpen = (open: boolean) => {
-        monthlyPanel.dataset.open = String(open);
-        toggleMonthly.setAttribute('aria-pressed', String(open));
-    };
-    toggleMonthly.addEventListener('click', () => view.set('monthly', !view.value.monthly));
-    closeMonthly.addEventListener('click', () => view.set('monthly', false));
-
-    const syncRangeBounds = () => {
-        const upper = Math.max(15, view.value.hours * 60);
+    // The visible scale belongs to the completed result, even while editing the next query.
+    let comparing = false;
+    function syncRangeBounds() {
+        comparing = false;
+        const range = app.getPreviewDisplayRange();
+        displayPanel.hidden = !range;
+        if (!range) return;
         displayMin.min = '0';
-        displayMin.max = String(upper);
-        displayMin.step = '5';
+        displayMin.max = displayMax.max = String(range.minutes);
+        displayMin.step = displayMax.step = '5';
         displayMax.min = '5';
-        displayMax.max = String(upper);
-        displayMax.step = '5';
-        displayMin.value = '0';
-        displayMax.value = String(upper);
+        displayMin.value = String(range.min);
+        displayMax.value = String(range.max);
         displayMinCaption.textContent = 'Min';
-        displayMinLabel.textContent = '0 min';
+        displayMinLabel.textContent = range.min + ' min';
         displayMaxCaption.textContent = 'Max';
-        displayMaxLabel.textContent = `${upper} min`;
-    };
+        displayMaxLabel.textContent = range.max + ' min';
+    }
 
     /** The comparison on the map, whose scale the sliders show in Impact. */
     let lastDiff: ScenarioDiffMetrics | undefined;
     /** Point the sliders at a comparison's scale: its own maxima, or the scale already chosen for it. */
     const syncImpactRangeBounds = (diff: ScenarioDiffMetrics, chosen?: { removedMax: number; addedMax: number }) => {
+        comparing = true;
+        displayPanel.hidden = false;
         lastDiff = diff;
         const removedMax = chosen
             ? Math.round(chosen.removedMax)
@@ -134,13 +161,13 @@ export function bindWorkspace(app: ShadowsApp, controls: Controls, view: Shadows
         displayMax.max = String(Math.max(60, addedMax * 2));
         displayMax.step = '1';
         displayMax.value = String(addedMax);
-        displayMinCaption.textContent = 'Blue max';
+        displayMinCaption.textContent = 'Removed';
         displayMinLabel.textContent = `${removedMax} min`;
-        displayMaxCaption.textContent = 'Red max';
+        displayMaxCaption.textContent = 'Added';
         displayMaxLabel.textContent = `${addedMax} min`;
     };
     const onRangeInput = () => {
-        if (view.value.mode === 'scenario') {
+        if (comparing) {
             const removedMax = Math.max(1, Number(displayMin.value));
             const addedMax = Math.max(1, Number(displayMax.value));
             displayMinLabel.textContent = `${removedMax} min`;
@@ -160,6 +187,8 @@ export function bindWorkspace(app: ShadowsApp, controls: Controls, view: Shadows
 
     const clearImpact = () => {
         lastDiff = undefined;
+        syncRangeBounds();
+        controls.setReady('compareScenario', view.value.edits.length > 0);
         scenarioMetrics.hidden = true;
         scenarioMetrics.replaceChildren();
     };
@@ -171,7 +200,8 @@ export function bindWorkspace(app: ShadowsApp, controls: Controls, view: Shadows
         if (!togglingOff) {
             drawPoly.setAttribute('aria-pressed', 'true');
             app.setRoiTool('polygon');
-            showHint('Click polygon vertices on the map · double-click or Enter to finish (Esc cancels)');
+            layout.makeRoomForMap();
+            showHint(matchMedia('(pointer: coarse)').matches ? 'Tap first point to finish.' : 'Double-click to finish.');
         }
     });
 
@@ -182,31 +212,21 @@ export function bindWorkspace(app: ShadowsApp, controls: Controls, view: Shadows
         view.update({ roi: null, attr: false, impact: false }, { history: 'push', source: 'ui' });
     });
 
-    view.onChange((next, prev) => {
-        if (next.hours !== prev.hours && next.mode !== 'scenario') {
-            syncRangeBounds();
-        }
-        if (next.mode !== prev.mode) {
-            applyMode(next.mode);
-        }
-        if (next.monthly !== prev.monthly) {
-            applyMonthlyOpen(next.monthly);
-        }
+    const off = view.onChange((next, prev) => {
+        if (next.mode !== prev.mode) applyMode(next.mode);
+        if (next.monthly !== prev.monthly) layout.showMonthly(next.monthly);
     });
-    // Apply initial URL-restored state
-    if (view.value.mode !== 'explore') applyMode(view.value.mode);
-    else syncRangeBounds();
-    if (view.value.monthly) applyMonthlyOpen(true);
+    applyMode(view.value.mode);
 
     return {
-        clearMapTools,
-        showHint,
-        setMode,
-        applyMode,
-        applyMonthlyOpen,
-        clearImpact,
-        syncRangeBounds,
-        syncImpactRangeBounds,
+        clearError, reportError, clearMapTools, finishTool, showHint, applyMode, clearImpact, setAttribution, canEnterImpact,
+        makeRoomForMap: layout.makeRoomForMap, showAnalysis: layout.showAnalysis,
+        syncRangeBounds, syncImpactRangeBounds,
+        dispose() {
+            document.removeEventListener('keydown', onKey, true);
+            off();
+            layout.dispose();
+        },
     };
 }
 

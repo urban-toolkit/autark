@@ -6,7 +6,7 @@ import { buildMassingFeature, defaultMassingBlocks, type MassingBlock } from '..
 import { VIEW_RANGE_MAP_UNITS } from './config';
 export type ProposalBlock = MassingBlock;
 export const defaultBlocks = defaultMassingBlocks;
-export type ImpactView = 'existing' | 'proposed' | 'difference';
+export type ImpactView = 'existing' | 'proposed';
 type Comparison = { existing: number; proposed: number; delta: number };
 export type VisibilityChange = Comparison & { id: string; coverage?: Comparison };
 /** Only absolute changes strictly greater than this many percentage points count as impacts. */

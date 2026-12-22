@@ -4,48 +4,68 @@ import { ShadowAnalysisCharts } from '../plot';
 import { MONTH_LABELS, type MonthlyShadowSample } from '../metrics';
 
 export function bindMonthly(app: ShadowsApp, controls: Controls) {
-    const { toggleWeights, weightsDrawer, monthlyStatus, areaHost, scoreHost, weightsGrid } = controls;
+    const { toggleWeights, weightsDrawer, runMonthly, monthlyStatus, areaHost, scoreHost, weightsGrid } = controls;
+    const results = document.getElementById('monthlyCharts')!;
     const charts = new ShadowAnalysisCharts(areaHost, scoreHost);
 
-    // The annual score changes immediately when a weight changes. The app
-    // retains the sampled areas so moving a weight never schedules a GPU run.
-    const currentWeights = [...app.getMonthlyWeights()];
-    MONTH_LABELS.forEach((label, idx) => {
+    // Only the score depends on weights. Keep drafts separate from the sampled areas.
+    const inputs = MONTH_LABELS.map((label, idx) => {
         const wrapper = document.createElement('label');
+        wrapper.className = 'autk-field';
         wrapper.textContent = label;
         const input = document.createElement('input');
         input.type = 'number';
+        input.className = 'autk-input';
         input.min = '-1';
         input.max = '1';
-        input.step = '0.25';
-        input.value = String(currentWeights[idx]);
-        input.addEventListener('change', () => {
-            currentWeights[idx] = Math.max(-1, Math.min(1, Number(input.value) || 0));
-            input.value = String(currentWeights[idx]);
-            app.setMonthlyWeights(currentWeights);
-        });
+        input.step = 'any';
+        input.required = true;
+        input.value = String(app.getMonthlyWeights()[idx]);
         wrapper.appendChild(input);
         weightsGrid.appendChild(wrapper);
+        return input;
     });
+    function syncWeights() {
+        const weights = app.getMonthlyWeights();
+        const changed = inputs.some((input, i) => input.valueAsNumber !== weights[i]);
+        const valid = inputs.every(input => input.validity.valid);
+        controls.setReady('runMonthly', !results.hidden && changed && valid);
+    }
+    const events = new AbortController();
+    const { signal } = events;
+    weightsGrid.addEventListener('input', event => {
+        const input = event.target as HTMLInputElement;
+        input.setAttribute('aria-invalid', String(!input.validity.valid));
+        syncWeights();
+    }, { signal });
+    runMonthly.addEventListener('click', () => {
+        app.setMonthlyWeights(inputs.map(input => input.valueAsNumber));
+        syncWeights();
+        toggleWeights.focus();
+    }, { signal });
+    weightsDrawer.addEventListener('toggle', () => {
+        if (weightsDrawer.open) weightsDrawer.scrollIntoView({ block: 'nearest' });
+    }, { signal });
 
-    toggleWeights.addEventListener('click', () => {
-        const open = weightsDrawer.hidden;
-        weightsDrawer.hidden = !open;
-        toggleWeights.setAttribute('aria-pressed', String(open));
-    });
-
-    const monthlyPrompt = monthlyStatus.textContent;
-
-    function render(samples: MonthlyShadowSample[], totalScore: number) {
+    function render(samples: MonthlyShadowSample[]) {
+        monthlyStatus.textContent = '';
+        results.hidden = false;
         charts.update(samples);
-        const sign = totalScore >= 0 ? '+' : '−';
-        monthlyStatus.textContent = `Annual net score: ${sign}${Math.abs(totalScore / 10_000).toFixed(2)} signed ha.`;
+        syncWeights();
     }
 
-    // Edits invalidate the old profile even if the panel is currently closed.
     function clear() {
+        results.hidden = true;
         charts.destroy();
-        monthlyStatus.textContent = monthlyPrompt;
+        monthlyStatus.textContent = '';
+        syncWeights();
     }
-    return { render, clear };
+    return {
+        render, clear, ready: () => !results.hidden,
+        dispose() {
+            events.abort();
+            weightsGrid.replaceChildren();
+            charts.destroy();
+        },
+    };
 }

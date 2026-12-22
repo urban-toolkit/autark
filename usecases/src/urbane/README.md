@@ -29,7 +29,7 @@ Files are grouped by responsibility. Start with the row that matches the task yo
 | Render the map, table and parallel coordinates | [map.ts](src/map.ts), [plot.ts](src/plot.ts) |
 | Connect controls, URL state and the inspector | [ui.ts](src/ui.ts), [ui/](src/ui/) |
 
-In the building difference view, unchanged buildings and buildings outside the analysis share one light gray. The summary counts only analyzed buildings.
+In the **Proposed** view, unchanged buildings and buildings outside the analysis share one light gray. The summary counts only analyzed buildings.
 
 Follow one interaction at a time.
 
@@ -57,21 +57,21 @@ Double-click a neighborhood on the map, select table rows, or brush the parallel
 - In the **Data** card, switch between **Indicators** and **Import CSV**. Keep at least two indicators active. Active indicators appear as chart axes and map-color options. Changing an active checkbox, weight, or direction recomputes the score automatically.
 - Enable **Invert** when smaller values are preferable. Arrest and noise start inverted.
 - The map and selected chart axis start at **Score**. Click an axis, focus it and press Enter or Space, or use **Color by** to change both views.
-- **Imagery** starts on. Turn it off in the toolbar to hide the OpenStreetMap tiles. **Roads** starts off. Hidden roads still contribute to sky exposure.
+- **Neighborhoods** toggles the polygons over the OpenStreetMap basemap. They start visible in City and hidden in Local and Impact. An explicit choice follows you between modes and is saved in the URL. **Roads** starts off. Hidden roads still contribute to sky exposure.
 
 ### 2. Compare buildings
 
-Open **Buildings** to load the buildings in the selected neighborhoods. The map hides the neighborhood polygons and keeps the current color indicator. The **Data** card remains available. Return to **Neighborhoods** to restore the previous selection.
+Open **Local** to load buildings in the selected neighborhoods. The map keeps the current color indicator. If you enable **Neighborhoods**, the polygons provide context while clicks still select buildings. Return to **City** to restore the previous selection.
 
 ### 3. Test a proposal
 
-Select one building and open **Impact analysis**. The design, analysis, and results cards replace the exploration controls. The camera stays fixed when entering the editor and switching between **Existing**, **Proposed**, and **Difference**.
+Select one building and open **Impact analysis**. The design, analysis, and results cards replace the exploration controls. Switch between **Existing** and **Proposed** to compare the original site with your design from the same camera position.
 
-1. In **Building parameters**, choose a residential, office, or mixed-use design. Add or remove blocks and set their use, stories, floor height, width, and depth. Select **Apply design**. The base uses the original footprint. Upper plate dimensions are percentages of the original footprint bounds, clipped to the plate below.
+1. To keep the footprint, edit **Height (m)** and select **Apply height**. To build on a new footprint, select **Demolish**, set each block’s height, width, and depth under **Geometry**, then select **Draw footprint**. Tap the first vertex or press Enter to finish. Use **Apply changes** to revise the blocks afterward. **Reset** restores the initial proposal on the original footprint.
 2. Choose an analysis and select **Compute impact**.
    - **View impact** requires a second building. Double-click it to set the view target. The analysis measures its outward view using nearby Manhattan buildings across neighborhood boundaries. The site stays gold and is excluded from the displayed counts and results.
    - **Sky exposure** reuses the startup road measurements and repeats the sampling with the proposed building. It needs no target. The map shows impact roads regardless of the **Roads** toggle and restores that setting when leaving road analysis.
-3. Inspect **Difference**. Losses appear in rust, gains in blue, unchanged roads in light gray, and uncomputed roads in dark gray. **Existing** and **Proposed** show neutral roads. Counts include unchanged elements. The scrollable list shows all changed elements in descending order of absolute change. Click a result to highlight it without moving the camera.
+3. **Proposed** previews the design before you run the analysis. Once the calculation finishes, it shows losses in rust, gains in blue, unchanged roads in light gray, and uncomputed roads in dark gray. **Existing** keeps the original site and neutral colors. Counts include unchanged elements. The scrollable list shows all changed elements in descending order of absolute change. Click a result to highlight it without moving the camera.
 4. Return to **Buildings** to discard the proposal and restore the site selection. Editing the proposal invalidates both analyses. Switching analyses keeps completed results and discards pending work. The baseline roads and exploration scores stay intact.
 
 Impact deltas use **percentage points**, not relative percent changes: 19.4% → 9.0% is −10.4 percentage points. Both analyses classify a gain or loss only when the **absolute unrounded change is strictly greater than 1 percentage point**. Values from −1 to +1 inclusive count as unchanged, stay neutral on the map, and do not appear in the impacted-element list; raw computed values are preserved.

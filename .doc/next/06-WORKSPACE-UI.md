@@ -85,9 +85,9 @@ The [workspace binding](../../usecases/src/pulse/layout.ts) gives the full-width
 
 The [page](../../usecases/src/urbane/main.html) uses the public stylesheet for navigation, buttons, fields, sections, tabs, the drawer, feedback and table typography. [Local styles](../../usecases/src/urbane/main.css) size chart hosts, keep the first plot column visible, arrange building dimensions and encode impact categories.
 
-Urbane uses a floating drawer on desktop so users can compare designs without changing the map viewport. Pulse dedicates a grid column to its charts. Both [Urbane](../../usecases/src/urbane/src/ui/workspace.ts) and [Pulse](../../usecases/src/pulse/layout.ts) use the [same workspace binding](../../autk-ui/src/workspace/workspace.ts). On phones the grid reserves separate rows for the title, maps, map tools and inspector. Opening the legend takes space from the layout without covering the map or its controls. Tap **Inspector** to open it, drag the handle between 40% and 80% of the available height, or use its chevron to collapse it. The dimensions are subject to minimum sizes.
+Urbane uses a floating drawer on desktop so users can compare designs without changing the map viewport. Pulse dedicates a grid column to its charts. Both [Urbane](../../usecases/src/urbane/src/ui/workspace.ts) and [Pulse](../../usecases/src/pulse/layout.ts) use the [same workspace binding](../../autk-ui/src/workspace/workspace.ts). On phones the inspector opens over the map, with the legend pinned above it. Opening either keeps the map viewport fixed. Tap **Inspector** to open it or use its chevron to collapse it. Pulse uses explicit 40% and 80% stops for the two charts. Urbane fits the current tab, site editor, or results to the available height. Resizing a view saves its preferred height. Desktop width is shared across modes.
 
-At widths up to 960 pixels, Urbane moves its existing charts and form into the bottom panel. The workflow selector stays on the map. The display toolbar and **Map legend** occupy separate rows above the inspector. Both stay accessible when the inspector is collapsed. Closing the inspector leaves the map available for selection and drawing. An explicit inspector state in the URL takes precedence over the default layout.
+At widths up to 960 pixels, Urbane moves its existing charts and form into the bottom panel. A short hint sits beside the mode selector on the map. The display toolbar and **Map legend** occupy separate rows above the inspector. Both stay accessible when the inspector is collapsed. Closing the inspector leaves the map available for selection and drawing. An explicit inspector state in the URL takes precedence over the default layout.
 
 ### Keeping the map readable
 
@@ -95,11 +95,12 @@ Urbane and Pulse both use `legendPanel(map.controls.legend)` with native control
 
 | Stylesheet | Before | After |
 | --- | ---: | ---: |
-| Urbane | 900 | 101 |
+| Urbane | 900 | 123 |
 | Pulse | 488 | 119 |
-| Shared UI source, including tokens | 833 | 1,759 |
+| Shadows | 711 | 49 |
+| Shared UI source, including tokens | 833 | 2,006 |
 
-The initial estimate for Urbane was 250–350 lines. This comparison counts nonblank source lines including comments against the [audit baseline](../archive/workspace-ui/INTERFACE-AUDIT.md#source-footprint). Shared growth covers both pilots. It excludes compiled copies, unchanged use-case helpers and inline rendering styles. These counts describe maintenance scope. The acceptance test is whether standard controls work and look consistent without local styling.
+The initial estimate for Urbane was 250–350 lines. This comparison counts nonblank source lines including comments against the [audit baseline](../archive/workspace-ui/INTERFACE-AUDIT.md#source-footprint). The three applications use the same shared stylesheet. It excludes compiled copies, unchanged use-case helpers and inline rendering styles. These counts describe maintenance scope. The acceptance test is whether standard controls work and look consistent without local styling.
 
 ### How to choose a public component
 
@@ -144,6 +145,31 @@ Call `unbind()` when replacing the row. Even when the user drags past the limit 
 The [component contracts](../../autk-ui/COMPONENTS.md) describe appearance, interaction, accessibility and the test fixture for each component. The [browser suite](../../autk-ui/test/browser/contracts.spec.ts) runs with Chromium, Firefox and WebKit. It checks keyboard and touch input, runs axe on wide and narrow hosts, and exercises nested overlays. [Geometry tests](../../autk-ui/test/browser/layout.spec.ts) resize the host and legend independently. [Visual checks](../../autk-ui/test/browser/visual.spec.ts) compare macOS Chromium against reviewed screenshots.
 
 The public [overlay binding](../../autk-ui/src/interaction/overlay.ts) coordinates dismissal and focus across drawers, dialogs, menus, popovers and tooltips. An application can use the same binding for its own markup. It chooses the content and decides whether Escape should defer to a tool such as footprint drawing.
+
+## Shadows
+
+At a width of 390 pixels, the [original interface](../archive/workspace-ui/INTERFACE-AUDIT.md) placed the date field over both color sliders. Closing the inspector also returned users to City. For someone drawing a study area, making room for the map meant abandoning Local.
+
+The [workspace](../../usecases/src/shadows/src/ui/layout.ts) now separates panel visibility from [analysis mode](../../usecases/src/shadows/src/ui/workspace.ts). Try **Local → Draw polygon** on a phone. The inspector collapses to free the map. Finish the polygon or press Escape to return to the editor. The selected mode stays Local.
+
+| Region | Desktop | Phone |
+| --- | --- | --- |
+| Title and navigation | Brand at upper left and mode buttons at top center | Full-width title and a separate mode selector on the map |
+| Run controls | **City → Analysis** contains the period, metric and **Run** | Same controls in the City inspector |
+| Color key | Compact legend below the inspector with expandable **Color range** controls | **Map legend** and **Color range** above the inspector |
+| Inspector | Floating right drawer that fits the active tab within the space above the legend | Bottom overlay that fits the same content below the pinned controls |
+
+In **Impact → Analysis**, demolish a building and add a block in the **Geometry** section. The inspector grows until it runs out of room, then the body scrolls. This is the [default sizing behavior](../../autk-ui/README.md#remember-inspector-sizes). Try resizing the geometry editor and closing it. The summary keeps its own height. In **Monthly**, expanding **Weights** also has a separate height. Shadows sets a `sizeKey` for each presentation to save one desktop width and independent desktop and phone heights in local browser storage. Switching tabs or reloading restores your choice. Double-click the handle or focus it and press Enter to return that dimension to automatic sizing.
+
+Shadows, Urbane and Pulse use the default mobile inspector overlay. Drag the inspector up and watch a point near the top of the map. Its position and scale stay fixed while the legend follows the inspector. Set `mobile.inspector.behavior` to `'dock'` when the background should resize to the remaining space.
+
+Start a calculation and watch the map. A progress banner shows the spinner, current step and **Cancel**. Progress and drawing hints share the bottom center of the map. On short desktop windows, they sit above the legend beside the inspector. When the mobile inspector leaves room for only one row, progress shares that row with the mode selector.
+
+- **City → Analysis** shows the [period controls](../../usecases/src/shadows/src/ui/period.ts) directly. Local and Impact reuse the selected dates, daily window in New York time and metric.
+- **Monthly** keeps the active study area and mode. Existing `#monthly=1` links open the tab. The app samples the twelve months at startup. Changing a weight to a valid value enables **Recompute**, which updates scores from [cached areas](../../usecases/src/shadows/src/ui/monthly.ts). Tab changes keep the chart hosts mounted.
+- **Color range** in the map legend changes the scale of the current result. City and Local share an ordered interval in minutes. An Impact comparison uses independent limits for removed and added shadow. Editing the next period leaves the displayed scale intact.
+
+The [browser test](../../usecases/test/browser/shadows-workspace.browser.ts) checks focus, restored links, tab changes, drawing, cancellation with the inspector closed and pointer access to both sliders.
 
 ## Asynchronous updates
 

@@ -1,4 +1,4 @@
-import { button, emptyState, kpiGrid, list, row as layoutRow } from '@urban-toolkit/autk-ui/dom';
+import { button, kpiGrid, list, row as layoutRow } from '@urban-toolkit/autk-ui/dom';
 import type { UrbaneApp } from '../app';
 import type { Scenario } from '../app-scenario';
 import { query, type RunAction, type View } from './workspace';
@@ -11,29 +11,26 @@ import {
   type VisibilityChange,
 } from '../compute-impact';
 import { ROAD_IMPACT_ID, ROAD_IMPACT_RADIUS_METERS } from '../config';
-import { createMassingEditor, totalMassingHeight, type MassingBlock } from '../../../shared/building-massing';
+import { createBuildingEditor } from '../../../shared/building-editor';
+import { totalMassingHeight } from '../../../shared/building-massing';
 
 /** Editing changes the proposed scene. Only an explicit run computes new measurements. */
 export function setupProposal(app: UrbaneApp, view: View, act: RunAction) {
-  const impactContext = query('impactContext');
-  const metrics = kpiGrid();
+  const metrics = kpiGrid([], { size: 'compact' });
+  let displayedChanges: VisibilityChange[] | undefined;
   const resultActions: ReturnType<typeof button>[] = [];
   const clearActions = () => {
     for (const action of resultActions) action.dispose();
     resultActions.length = 0;
   };
   metrics.element.id = 'impactMetrics';
-  metrics.element.classList.add('impact-metrics');
   query('impactMetrics').replaceWith(metrics.element);
-  const drawFootprint = query<HTMLButtonElement>('drawFootprint');
-  const demolishSite = query<HTMLButtonElement>('demolishSite');
+  const panel = query('designPanel');
+  const editor = createBuildingEditor(panel);
+  const editSite = query<HTMLButtonElement>('editSite');
   const resetFootprint = query<HTMLButtonElement>('resetFootprint');
-  const siteHeightInput = query<HTMLInputElement>('siteHeightInput');
-  const applySiteHeight = query<HTMLButtonElement>('applySiteHeight');
-  const selectedSiteCard = query('selectedSiteCard');
-  const newBuildingCard = query('newBuildingCard');
-  const applyProposalBlocks = query<HTMLButtonElement>('applyProposalBlocks');
-  const proposalHeightLabel = query('proposalHeightLabel');
+  const cancelTool = query<HTMLButtonElement>('cancelTool');
+  let displayed: Pick<Scenario, 'siteId' | 'blocks' | 'demolished' | 'customFootprint'> | undefined;
   const computeImpact = query<HTMLButtonElement>('computeImpact');
   const impactAnalysis = query<HTMLSelectElement>('impactAnalysis');
   impactAnalysis.addEventListener('change', () => {
@@ -42,49 +39,48 @@ export function setupProposal(app: UrbaneApp, view: View, act: RunAction) {
     void act(() => app.setImpactAnalysis(analysis));
   });
   const viewButtons = [...query('impactViews').querySelectorAll<HTMLButtonElement>('button')];
-  const blockHost = query('proposalBlocks');
-  const addBlock = query<HTMLButtonElement>('addBlock');
-  const syncProposalHeight = (blocks: readonly MassingBlock[]) => {
-    proposalHeightLabel.textContent = String(Math.max(1, Math.round(totalMassingHeight(blocks))));
-  };
-  const massingEditor = createMassingEditor(blockHost, addBlock, defaultBlocks(), syncProposalHeight);
-  syncProposalHeight(massingEditor.readBlocks());
-  applySiteHeight.addEventListener(
-    'click',
-    () =>
-      void act(() => {
-        const height = Math.max(1, Math.min(1000, Math.round(Number(siteHeightInput.value) || 40)));
-        siteHeightInput.value = String(height);
-        const blocks: MassingBlock[] = [{ height, width: 100, depth: 100 }];
-        massingEditor.setBlocks(blocks);
-        syncProposalHeight(blocks);
-        app.updateProposal(blocks, null);
-      }),
-  );
-  drawFootprint.addEventListener('click', () => {
-    app.setFootprintDrawing(!app.drawingFootprint);
+  editor.replaceSelected.addEventListener('click', () => {
+    if (editor.heightInput.reportValidity()) {
+      void act(() => app.updateProposal(defaultBlocks(editor.heightInput.valueAsNumber), null));
+    }
   });
-  demolishSite.addEventListener(
-    'click',
-    () =>
-      void act(() => {
-        app.demolishSite();
-      }),
-  );
-  resetFootprint.addEventListener(
-    'click',
-    () =>
-      void act(() => {
-        const blocks = defaultBlocks();
-        massingEditor.setBlocks(blocks);
-        syncProposalHeight(blocks);
-        app.setFootprintDrawing(false);
-        app.updateProposal(blocks, null);
-      }),
-  );
-  query<HTMLFormElement>('proposalForm').addEventListener('submit', (event) => {
+  function cancelDrawing() {
+    if (app.drawingFootprint) app.setFootprintDrawing(null);
+  }
+  function onKey(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || !app.drawingFootprint) return;
     event.preventDefault();
-    void act(() => app.updateProposal(massingEditor.readBlocks()));
+    event.stopPropagation();
+    cancelDrawing();
+  }
+  document.addEventListener('keydown', onKey, true);
+  cancelTool.addEventListener('click', cancelDrawing);
+  editor.draw.addEventListener('click', () => {
+    if (app.drawingFootprint) return cancelDrawing();
+    const blocks = editor.readDesign();
+    if (blocks) void act(() => app.setFootprintDrawing(blocks));
+  });
+  editor.close.addEventListener('click', () => {
+    cancelDrawing();
+    panel.hidden = true;
+    editSite.hidden = false;
+    editSite.focus();
+  });
+  editSite.addEventListener('click', () => {
+    panel.hidden = false;
+    editSite.hidden = true;
+    editor.close.focus();
+  });
+  const demolish = () => void act(() => app.demolishSite());
+  editor.demolish.addEventListener('click', demolish);
+  editor.clear.addEventListener('click', demolish);
+  resetFootprint.addEventListener('click', () => void act(() => {
+    cancelDrawing();
+    app.updateProposal(defaultBlocks(), null);
+  }));
+  editor.apply.addEventListener('click', () => {
+    const blocks = editor.readDesign();
+    if (blocks) void act(() => app.updateProposal(blocks));
   });
   computeImpact.addEventListener('click', () => void act(() => app.runImpact()));
   for (const button of viewButtons)
@@ -92,13 +88,17 @@ export function setupProposal(app: UrbaneApp, view: View, act: RunAction) {
 
   function refresh() {
     const scenario = app.scenario;
-    impactContext.hidden = !scenario;
     const sky = scenario?.analysis === 'sky';
     const impactChanges = sky
       ? (scenario?.skyChanges ?? [])
       : (scenario?.changes ?? []).filter((row) => row.id !== scenario?.siteId);
     renderSummary(impactChanges, sky);
-    if (!scenario) return;
+    cancelTool.hidden = !app.drawingFootprint;
+    if (!scenario) {
+      displayed = undefined;
+      displayedChanges = undefined;
+      return;
+    }
 
     refreshDesign(scenario);
     refreshAnalysis(scenario);
@@ -106,8 +106,6 @@ export function setupProposal(app: UrbaneApp, view: View, act: RunAction) {
   }
 
   function renderSummary(impactChanges: VisibilityChange[], sky: boolean) {
-    query('impactMeasure').textContent =
-      `${sky ? 'Sky-exposure' : 'Sampled visibility'} change · only absolute changes greater than ${IMPACT_CHANGE_THRESHOLD} percentage point are shown.`;
     query('impactTargetKey').hidden = sky;
     query('impactNeutralKey').textContent = sky ? 'No change' : 'Other buildings';
     query('impactUnmeasuredKey').hidden = !sky;
@@ -127,30 +125,24 @@ export function setupProposal(app: UrbaneApp, view: View, act: RunAction) {
   }
 
   function refreshDesign(scenario: Scenario) {
-    drawFootprint.setAttribute('aria-pressed', String(app.drawingFootprint));
-    const showNewBuilding = Boolean(scenario.demolished || scenario.customFootprint);
-    selectedSiteCard.hidden = showNewBuilding;
-    newBuildingCard.hidden = !showNewBuilding;
-    applyProposalBlocks.hidden = !scenario.customFootprint;
-    if (!scenario.demolished && document.activeElement !== siteHeightInput) {
-      siteHeightInput.value = String(Math.max(1, Math.round(totalMassingHeight(scenario.blocks))));
-    }
-    resetFootprint.hidden = !scenario.customFootprint && !scenario.demolished;
-
-    query('siteStatus').textContent = buildingTitle(scenario, scenario.siteId);
-    if (scenario.demolished) {
-      query('modelDetails').textContent = 'Demolished (vacant lot)';
-    } else {
-      const height = totalMassingHeight(scenario.blocks);
-      const footprintLabel = scenario.customFootprint ? 'Drawn footprint' : 'Original footprint';
-      query('modelDetails').textContent =
-        `${footprintLabel} · ${scenario.blocks.length} ${scenario.blocks.length === 1 ? 'block' : 'blocks'} · ${height.toFixed(1)} m`;
-    }
+    editor.draw.setAttribute('aria-pressed', String(app.drawingFootprint));
+    resetFootprint.disabled = !scenario.customFootprint && !scenario.demolished &&
+      totalMassingHeight(scenario.blocks) === defaultBlocks()[0].height;
+    // Target, analysis, and camera changes must leave in-progress edits intact.
+    if (displayed?.siteId === scenario.siteId && displayed.blocks === scenario.blocks &&
+        displayed.demolished === scenario.demolished && displayed.customFootprint === scenario.customFootprint) return;
+    const { siteId, blocks, demolished, customFootprint } = scenario;
+    displayed = { siteId, blocks, demolished, customFootprint };
+    editSite.hidden = true;
+    editSite.textContent = 'Edit building #' + siteId;
+    panel.title = buildingTitle(scenario, siteId);
+    if (demolished) editor.show(siteId, { kind: 'vacant' });
+    else if (customFootprint) editor.show(siteId, { kind: 'built', blocks });
+    else editor.show(siteId, { kind: 'existing', height: totalMassingHeight(blocks) });
   }
 
   function refreshAnalysis(scenario: Scenario) {
     const sky = scenario.analysis === 'sky';
-    const computed = sky ? scenario.skyComputed : scenario.computed;
     impactAnalysis.value = scenario.analysis;
     query('impactLegendTitle').textContent = impactAnalysis.selectedOptions[0].textContent;
     const target = query('targetStatus');
@@ -165,7 +157,6 @@ export function setupProposal(app: UrbaneApp, view: View, act: RunAction) {
     }
     computeImpact.disabled = scenario.running || (sky ? !scenario.roads.features.length : !scenario.targetId);
     for (const button of viewButtons) {
-      button.disabled = button.dataset.view === 'difference' && !computed;
       button.setAttribute('aria-pressed', String(button.dataset.view === scenario.view));
     }
   }
@@ -187,6 +178,7 @@ export function setupProposal(app: UrbaneApp, view: View, act: RunAction) {
       const kind = impactClass(delta);
       return kind === 'Loss' || kind === 'Gain';
     });
+    query('resultPanel').hidden = !computed;
     const status = query('impactStatus');
     status.textContent = '';
     if (scenario.running) {
@@ -196,21 +188,15 @@ export function setupProposal(app: UrbaneApp, view: View, act: RunAction) {
     }
 
     const results = query('impactResults');
+    // Keep focus and scroll position when the map refreshes the same measurements.
+    const source = sky ? scenario.skyChanges : scenario.changes;
+    if (computed && displayedChanges === source) return;
     clearActions();
-    results.replaceChildren();
     if (!computed || !changes.length) {
-      const title = scenario.running
-        ? 'The results will appear here when the analysis finishes.'
-        : computed
-          ? 'No surrounding elements exceed the impact threshold.'
-          : 'Compute an impact analysis to see the impacted elements.';
-      results.append(emptyState({ title }).element);
+      displayedChanges = undefined;
+      results.replaceChildren();
       return;
     }
-
-    const heading = document.createElement('p');
-    heading.className = 'autk-note';
-    heading.textContent = `Impacted ${sky ? 'road segments' : 'buildings'} (${changes.length}) · percentage points`;
     for (const row of changes.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))) {
       const action = button({
         label: '',
@@ -240,8 +226,18 @@ export function setupProposal(app: UrbaneApp, view: View, act: RunAction) {
       }
       resultActions.push(action);
     }
-    results.append(heading, list(resultActions, { ordered: true, label: heading.textContent }).element);
+    const label = sky ? 'Impacted road segments' : 'Impacted buildings';
+    results.replaceChildren(list(resultActions, { ordered: true, label }).element);
+    displayedChanges = source;
+    results.scrollTop = 0;
+    query('impactOverview').scrollTop = 0;
   }
 
-  return { refresh, resetEditor: () => massingEditor.setBlocks(defaultBlocks()), dispose: clearActions };
+  return {
+    refresh,
+    dispose() {
+      document.removeEventListener('keydown', onKey, true);
+      clearActions();
+    },
+  };
 }

@@ -1,6 +1,7 @@
 import { createCoordinateTransform, DEFAULT_WORKSPACE_CRS } from '@urban-toolkit/autk-core';
 import type { Feature, FeatureCollection, Polygon } from 'geojson';
-import { buildMassingFeature, ringToFootprintFeature, type MassingBlock } from '../../shared/building-massing';
+import { intersection } from 'polyclip-ts';
+import { buildingFootprint, buildMassingFeature, ringToFootprintFeature, type MassingBlock } from '../../shared/building-massing';
 import { computeRoiMetrics, type RoiMask, type RoiMetrics, type RoiPolygon, type ShadowMetricMode } from './metrics';
 
 export type BuildingEdit =
@@ -13,7 +14,7 @@ export type BuildingEdit =
           blocks?: readonly MassingBlock[];
       }
     | {
-          kind: 'add';
+          kind: 'add' | 'redevelop';
           sourceId: string;
           footprint: RoiPolygon;
           heightMeters: number;
@@ -79,7 +80,7 @@ function getSourceId(feature: Feature): string {
 }
 
 /**
- * Applies a sequence of building edits (`demolish`, `replace`, `add`) to an immutable
+ * Applies height changes, demolitions, replacements and legacy additions to an immutable
  * baseline building `FeatureCollection`, returning a new proposed `FeatureCollection`.
  */
 export function applyScenarioEdits(
@@ -133,9 +134,15 @@ export function applyScenarioEdits(
             continue;
         }
 
-        // kind === 'add'
         const wgs84Ring = validateFootprint(edit.footprint);
         const projectedRing = wgs84Ring.map((pt) => toWorkspace(pt) as [number, number]);
+        if (edit.kind === 'redevelop') {
+            const site = baseline.features.find(f => getSourceId(f) === edit.sourceId);
+            const original = site && buildingFootprint(site);
+            if (!original?.length || !intersection(original, [projectedRing]).length) {
+                throw new Error('Draw a footprint that overlaps the cleared site.');
+            }
+        }
         let addedFeature: Feature;
         if (edit.blocks?.length) {
             const basePoly = ringToFootprintFeature(projectedRing, edit.sourceId);

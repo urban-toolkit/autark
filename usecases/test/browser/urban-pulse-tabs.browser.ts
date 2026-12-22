@@ -108,32 +108,41 @@ describe('Urban Pulse monitor tab layout', () => {
             expect(layout.inspector.isCollapsed()).toBe(true);
             expect(bounds(monitor).height).toBe(0);
             expect(toggle.textContent).toBe('Inspector');
-            expect(bounds(toggle).top).toBeGreaterThanOrEqual(bounds(maps).bottom);
+            expect(bounds(maps).bottom).toBe(height);
+            expect(bounds(toggle).bottom).toBeLessThanOrEqual(bounds(maps).bottom);
             expect(legend.open || summary.hidden).toBe(false);
-            expect(bounds(key).width).toBeCloseTo(bounds(maps).width, 0);
+            expect(bounds(key).width).toBeCloseTo(bounds(toggle).width, 0);
             expect(bounds(key).height).toBeGreaterThan(0);
-            expect(bounds(key).top).toBeGreaterThanOrEqual(bounds(maps).bottom);
             expect(bounds(key).bottom).toBeLessThanOrEqual(bounds(toggle).top);
-            const mapHeight = bounds(maps).height;
+            const collapsedTop = bounds(key).top;
+            const viewports = () => canvases.map(canvas => bounds(canvas!).toJSON());
+            const before = viewports();
             toggle.click();
             await settle();
-            expect(bounds(maps).height).toBeLessThan(mapHeight);
-            expect(bounds(maps).bottom).toBeLessThanOrEqual(bounds(handle).top);
+            expect(viewports()).toEqual(before);
+            expect(bounds(key).top).toBeLessThan(collapsedTop);
+            expect(bounds(key).bottom).toBeLessThanOrEqual(bounds(handle).top);
             expect(handle.getAttribute('aria-orientation')).toBe('horizontal');
-            expect(bounds(monitor).width).toBeCloseTo(bounds(maps).width, 0);
+            expect(bounds(monitor).width).toBeCloseTo(bounds(key).width, 0);
             expect(bounds(monitor.querySelector('.explorer-card')!).height).toBeGreaterThan(340);
             expect(bounds(monitor.querySelector('.beats-card')!).height).toBeGreaterThan(250);
             if (width === 390) expect(bounds(cards[1]).bottom).toBeLessThanOrEqual(bounds(maps).bottom + 1);
             legend.open = true;
             await settle();
-            expect(bounds(legend).top).toBeGreaterThanOrEqual(bounds(maps).bottom);
+            expect(viewports()).toEqual(before);
+            expect(bounds(legend).top).toBeGreaterThan(bounds(maps).top);
             expect(bounds(legend).bottom).toBeLessThanOrEqual(bounds(handle).top);
             legend.open = false;
             await settle();
             const partial = layout.inspector.getSize();
+            const keyTop = bounds(key).top;
             handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
-            expect(layout.inspector.getSize() - partial).toBeGreaterThan(48);
-            expect(bounds(maps).bottom).toBeLessThanOrEqual(bounds(handle).top);
+            const growth = layout.inspector.getSize() - partial;
+            // Landscape can clamp the upper snap point to keep part of the map exposed.
+            expect(growth).toBeGreaterThan(height < 400 ? 32 : 48);
+            expect(bounds(key).top).toBeCloseTo(keyTop - growth, 0);
+            expect(viewports()).toEqual(before);
+            expect(bounds(key).bottom).toBeLessThanOrEqual(bounds(handle).top);
             expect(bounds(monitor).bottom).toBeLessThanOrEqual(height);
             for (const [index, card] of cards.entries()) {
                 expect(card.querySelector('canvas')).toBe(canvases[index]);
@@ -141,6 +150,7 @@ describe('Urban Pulse monitor tab layout', () => {
                 expect(bounds(card.querySelector('.map-caption')!).right).toBeLessThan(bounds(card).right - 40);
             }
             handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+            expect(layout.inspector.getSize()).toBeCloseTo(partial, 0);
             toggle.click();
         }
         frame.style.width = '1440px';

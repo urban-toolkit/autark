@@ -16,6 +16,8 @@ describe('Urbane CSV controls', () => {
         const html = await fetch('/usecases/src/urbane/main.html').then(response => response.text());
         document.body.innerHTML = new DOMParser().parseFromString(html, 'text/html').body.innerHTML;
         document.querySelector<HTMLElement>('#loading-overlay')!.hidden = true;
+        // Leave room for the full import report before expanding the chart.
+        document.getElementById('workspace')!.style.height = '1000px';
         const stylesheet = document.createElement('link');
         stylesheet.rel = 'stylesheet';
         stylesheet.href = '/usecases/src/urbane/main.css';
@@ -61,7 +63,9 @@ describe('Urbane CSV controls', () => {
         const initialHeight = dataPanel.getBoundingClientRect().height;
         const initialChartTop = document.querySelector('#plotBodyParallel')!.getBoundingClientRect().top;
         document.querySelector<HTMLButtonElement>('#csvTab')!.click();
-        expect(dataPanel.getBoundingClientRect().height).toBe(initialHeight);
+        const csv = document.querySelector<HTMLElement>('#csvMenu')!;
+        expect(dataPanel.getBoundingClientRect().height).toBeGreaterThan(initialHeight);
+        expect(csv.scrollHeight).toBeLessThanOrEqual(csv.clientHeight + 1);
         expect(document.querySelector('#plotBodyParallel')!.getBoundingClientRect().top).toBe(initialChartTop);
         expect(document.querySelector<HTMLElement>('#csvMenu')!.hidden).toBe(false);
         expect(document.querySelector<HTMLElement>('#axisMenu')!.hidden).toBe(true);
@@ -132,8 +136,41 @@ describe('Urbane CSV controls', () => {
         document.querySelector<HTMLButtonElement>('#activeTab')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
         expect(document.querySelector('#csvTab')!.getAttribute('aria-selected')).toBe('true');
         expect(document.querySelector<HTMLElement>('#csvMenu')!.hidden).toBe(false);
-        expect(dataPanel.getBoundingClientRect().height).toBe(panel.height);
+        expect(dataPanel.getBoundingClientRect().height).toBeGreaterThan(panel.height);
+        expect(csv.scrollHeight).toBeLessThanOrEqual(csv.clientHeight + 1);
         expect(document.querySelector('#plotBodyParallel')!.getBoundingClientRect().top).toBe(chart.top);
+        const drawer = document.getElementById('inspectorDrawer')!;
+        const grip = drawer.querySelector<HTMLElement>('[data-edge="bottom"]')!;
+        const adjust = (key: string) => grip.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+        const natural = drawer.offsetHeight;
+        const expand = document.getElementById('expandCompare')!;
+        expand.click();
+        expect(csv.scrollHeight).toBeGreaterThan(csv.clientHeight);
+        const bottom = (id: string) => document.getElementById(id)!.getBoundingClientRect().bottom;
+        const top = (id: string) => document.getElementById(id)!.getBoundingClientRect().top;
+        expect(bottom('csvFileHint')).toBeLessThan(top('csvFile'));
+        for (const [previous, next] of [['csvFile', 'csvAggregation'], ['csvAggregation', 'csvValue'], ['csvValue', 'csvLabel']]) {
+            const label = document.getElementById(next)!.closest('label')!;
+            expect(bottom(previous)).toBeLessThan(label.getBoundingClientRect().top);
+        }
+        expect(bottom('csvLabel')).toBeLessThan(top('csvPreview'));
+        expect(bottom('csvApply')).toBeLessThan(top('csvReport'));
+        csv.scrollTop = csv.scrollHeight;
+        expect(top('csvApply')).toBeGreaterThanOrEqual(top('csvMenu'));
+        expect(bottom('csvReport')).toBeLessThanOrEqual(bottom('csvMenu'));
+        expect(drawer.offsetHeight).toBe(natural);
+        expand.click();
+        adjust('ArrowUp');
+        const custom = drawer.offsetHeight;
+        expect(custom).toBeLessThan(natural);
+        document.getElementById('activeTab')!.click();
+        await Promise.resolve();
+        expect(dataPanel.getBoundingClientRect().height).toBe(panel.height);
+        document.getElementById('csvTab')!.click();
+        await Promise.resolve();
+        expect(drawer.offsetHeight).toBe(custom);
+        adjust('Enter');
+        expect(drawer.offsetHeight).toBe(natural);
         stylesheet.remove();
     });
 });

@@ -4,14 +4,29 @@ A browser version of the Shadow Profiler (Miranda et al., *Shadow Accrual Maps*,
 
 ## Using it
 
+Open **City → Analysis** to choose the period and metric for all three modes. Change the date and daily window directly in the panel. Select **Run** to refresh the map. Open **Color range** in the map legend to adjust the color range without running another calculation.
+
+The inspector fits its content and scrolls when space is limited. Drag the bottom or side edge on desktop, or the top handle on phones, to set a preferred size. This browser remembers your choice separately for each mode, tab and desktop or phone layout. A smaller window temporarily limits the inspector without overwriting that choice. Double-click a handle or focus it and press Enter to reset that dimension.
+
+On phones, tap **Inspector** to open it over the map. Drag the handle to resize it. The **Map legend** moves with the inspector while the map stays fixed. Drawing a polygon collapses the inspector so the map stays accessible. Completing or canceling the drawing returns to the editor. Tapping a building in Impact opens its editor. Closing the inspector preserves the current analysis mode.
+
 - **City** shows time in shadow across Manhattan. Pick a period (a solstice or equinox, a 90-day season, a full year, or custom dates of up to 366 days) and a daily window (a preset or custom hours, up to 24 a day). **Gross** is the mean daily total in shadow; **Continuous** is the longest uninterrupted shadow on any one day.
-- **Local** inspects a drawn polygon: its shadow statistics and, with **Analyze**, the buildings that cast its shadow. **Overlap** credits every building along a shaded ray, so the contributions can add up to more than the shaded area; **Nearest caster** credits only the closest, so they partition it.
-- **Impact** edits the scene and compares it with the original. Demolish a building, replace it with a design of one to six stacked blocks (each sized as a percentage of the original footprint's bounds and centered on it), or draw a new footprint. **Compare proposed − baseline** runs both scenes on the same grid and sun samples and maps the difference in minutes per day: red where shadow is added, blue where it is removed.
-- **Monthly** computes a profile for the drawn polygon on the 21st of each month, with an editable weight per month from −1 to 1, and an annual weighted score.
+- **Local** lets you draw a polygon under **Study area**. A dashed blue outline with white vertex markers shows the selected area on the ground in all three modes. Buildings hide the parts of the outline behind them. City still shows the full map. While you redraw, a dashed orange preview shows the replacement. Finish to replace the area, cancel to keep it, or choose **Clear area** to remove it. Under **Shadow contribution**, select **Overlap** and click **Run** to rank the buildings that cast shade inside the polygon and unlock **Impact**. Select a row to highlight that building. Overlap credits every building along a shaded ray, so contributions can add up to more than the shaded area. **Nearest** credits only the closest building and keeps Impact disabled.
+- **Impact** keeps the Overlap map. Deeper reds indicate buildings that cast more time-weighted shade inside the polygon. Unchanged buildings keep their entry colors while you edit. The picked building, additions, and height changes use the map’s highlight color. If the area, period, metric, or buildings change, run **Overlap** again before reentering Impact. Click or tap any building to open its editor.
+- **Monthly** shows two plots for the current study area. The first shows shadow area in hectares on the 21st of each month. The second shows that area multiplied by the monthly weight. Blue represents desired shade and red represents undesired shade. The app samples all twelve months during startup. If the year, daily window or building geometry changes, the next visit to **Monthly** refreshes the samples. Open **Weights** below the charts and change a value between −1 and 1 to enable **Recompute**. This updates scores using the stored areas. Links containing `monthly=1` open the tab.
 
 Dates and times are New York wall-clock time (`America/New_York`). Each day starts at the same local time, also across daylight-saving changes: a time that does not exist moves forward past the gap, and a repeated time uses its first occurrence.
 
-One computation runs at a time; **Cancel** stops it between steps. If the scene is edited while a computation runs, its result is dropped and the status asks to run it again.
+### Comparing a proposal
+
+1. Select a building on the map. For a height change on the existing footprint, enter a height in meters and choose **Apply height**.
+2. To change the footprint, choose **Demolish**. Close the editor to leave the site vacant, or set the new height and choose **Draw footprint**. The dashed brown line marks the original building. Parcel boundaries are unavailable. The new footprint must overlap the original. Finishing the polygon creates the replacement. Canceling leaves the site vacant.
+3. The **Geometry** editor appears after demolition. Set height, width and depth for each of up to six blocks. Removing the base moves the next block down to ground level. The total height updates as you edit. Select a row under **Proposed changes** to revisit that design or a cleared site. Undo restores that building to its original state. **Reset** restores all buildings.
+4. Choose **Compare impact** when the proposal is ready. Both scenes use the same grid and sun samples. Red on the ground shows added shade and blue shows removed shade, in minutes per day. Editing a building clears this result and enables another comparison.
+
+Saved Impact links restore the area and rerun Overlap before opening the editor. A link that only requests Impact without a saved analysis opens Local instead.
+
+During a calculation, the map shows progress and a **Cancel** button. Only one computation runs at a time, and cancellation takes effect between steps. If you edit the scene during a computation, the app discards the result and asks you to run it again.
 
 ## Reading the application
 
