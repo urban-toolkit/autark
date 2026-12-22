@@ -64,11 +64,14 @@ export type PlotConfig = {
      */
     width?: number | 'auto';
     /**
-     * With automatic width, scale existing brush rectangles on resize instead of clearing them.
+     * With automatic width, true scales existing rectangles proportionally. 'data' reprojects
+     * each supported axis from its domain values. Unsupported axes lose their brush visual.
      * Does not emit selection events. Use when resizing keeps the data and axis domains unchanged.
      * Defaults to false.
      */
-    preserveBrushOnResize?: boolean;
+    preserveBrushOnResize?: boolean | 'data';
+    /** Legacy captures the whole chart. Scroll permits native touch scrolling. Brush captures only brush hosts. */
+    touchMode?: 'legacy' | 'scroll' | 'brush';
     /** Plot height in pixels. Defaults to `500`. */
     height?: number;
     /** Display labels for axes and title. */

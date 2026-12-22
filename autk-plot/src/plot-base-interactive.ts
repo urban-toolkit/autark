@@ -99,7 +99,9 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
     private _resizeObserver: ResizeObserver | null = null;
     /** Pending `requestAnimationFrame` id queued by `_resizeObserver`. */
     private _resizeFrame = 0;
-    private readonly _preserveBrushOnResize: boolean;
+    private readonly _preserveBrushOnResize: boolean | 'data';
+    private touchMode: NonNullable<PlotConfig['touchMode']>;
+    private touchBackup?: { ids: AutkId[]; shares?: SelectionShares; brushes: BrushExtent[] };
 
     /**
      * Brush combine mode for multi-brush interactions.
@@ -119,6 +121,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
         super(config);
         this._plotEvents = new EventEmitter();
         this._enabledEvents = config.events ?? [];
+        this.touchMode = config.touchMode ?? 'legacy';
         this._preserveBrushOnResize = config.preserveBrushOnResize ?? false;
         this._selectionProjection = this.resolveSelectionProjection(config.transform, config.topK ? othersLabelOf(config.topK) !== null : false);
         this._pathView = config.provenance?.path === true || config.provenance?.path === 'open';
@@ -143,7 +146,8 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
         this._hoverPainted.clear();
         d3.select(this._div)
             .on('pointerleave.autkHoverClear', null)
-            .on('pointercancel.autkHoverClear', null);
+            .on('pointercancel.autkHoverClear', null)
+            .on('pointerdown.autkTouch', null);
         if (hostOwners.get(this._div) === this) {
             hostOwners.delete(this._div);
             this._div.replaceChildren();
@@ -182,12 +186,18 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
         if (this._div.clientWidth === 0 || this.hostWidth() === this._width) return;
         const previousWidth = Math.max(1, this._width - this._margins.left - this._margins.right);
         const previousHeight = Math.max(1, this._height - this._margins.top - this._margins.bottom);
-        const savedBrushes = this._preserveBrushOnResize
+        const dataBrushes = this._preserveBrushOnResize === 'data' ? this.snapshotBrushes() : [];
+        const savedBrushes = this._preserveBrushOnResize === true
             ? new Map(this._activeBrushes)
             : new Map<string, [number, number, number, number]>();
         this.clearBrushVisuals();
         this._activeBrushes.clear();
         this.draw();
+        for (const { data, dimension } of dataBrushes) {
+            if (!data) continue;
+            const projected = this.projectBrush({ data, dimension });
+            if (projected.applied) this.moveBrush({ dimension, pixels: projected.pixels }, {}, true);
+        }
         if (savedBrushes.size > 0) {
             const scaleX = Math.max(1, this._width - this._margins.left - this._margins.right) / previousWidth;
             const scaleY = Math.max(1, this._height - this._margins.top - this._margins.bottom) / previousHeight;
@@ -379,7 +389,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
         this.moveBrush(extent, options);
     }
 
-    private moveBrush(extent: BrushExtent | null, options: { selection?: readonly AutkId[] }): void {
+    private moveBrush(extent: BrushExtent | null, options: { selection?: readonly AutkId[] }, visualOnly = false): void {
         if (!extent) {
             this._activeBrushes.clear();
             this._selectedMarkDatums.clear();
@@ -438,7 +448,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
         } finally {
             this._suppressBrushEvents = false;
         }
-        if (matched) {
+        if (matched && !visualOnly) {
             if (options.selection === undefined) this.resolveSelectionFromRects(this._activeBrushes);
             this.renderSelection();
         }
@@ -747,14 +757,80 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
         }
     }
 
-    /**
-     * Prevents browser touch gestures from stealing plot interactions.
-     */
+    /** Read local coordinates before redraw, while the old scale and axis offsets still exist. */
+    private snapshotBrushes(): BrushExtent[] {
+        const extents: BrushExtent[] = [];
+        this._div.querySelectorAll<SVGGElement>('.autkBrush').forEach(node => {
+            const rect = d3.brushSelection(node);
+            if (!rect) return;
+            const pixels: BrushExtent['pixels'] = {};
+            if (Array.isArray(rect[0])) {
+                const [[x0,y0],[x1,y1]] = rect as [[number,number],[number,number]];
+                pixels.x = [x0,x1];
+                pixels.y = [y0,y1];
+            } else {
+                pixels[this._enabledEvents.includes(PlotEvent.BRUSH_X) ? 'x' : 'y'] = rect as [number,number];
+            }
+            extents.push(this.brushExtent(pixels, node.getAttribute('autkBrushId') || undefined));
+        });
+        return extents;
+    }
+
+    setTouchMode(mode: NonNullable<PlotConfig['touchMode']>): void {
+        this.touchMode = mode;
+        const plot = this;
+        d3.select(this._div).selectAll<SVGGElement, unknown>('.autkBrush').each(function (_, i) {
+            const brush = plot._brushBehaviors.get(this.getAttribute('autkBrushId') || String(i));
+            if (brush) plot.installBrush(brush, d3.select<SVGGElement, unknown>(this));
+        });
+        this.configureTouchInteractionStyles();
+    }
+
     protected configureTouchInteractionStyles(): void {
         const root = d3.select(this._div);
-        root.selectAll<SVGSVGElement, unknown>('svg').style('touch-action', 'none');
-        root.selectAll<SVGGElement, unknown>('.autkBrush, .autkMarksGroup').style('touch-action', 'none');
-        root.selectAll<SVGRectElement, unknown>('.autkClear').style('touch-action', 'none');
+        const action = this.touchMode === 'legacy' ? 'none' : 'pan-y pinch-zoom';
+        root.selectAll('svg, .autkMarksGroup, .autkClear').style('touch-action', action);
+        root.selectAll('.autkBrush').style('touch-action', this.touchMode === 'scroll' ? action : 'none');
+        root.on('pointerdown.autkTouch', (e: PointerEvent) => {
+            if (e.pointerType === 'touch') this.setPointerHover(null);
+        }, true);
+    }
+
+    private configureBrush(brush: d3.BrushBehavior<unknown>, group: d3.Selection<SVGGElement, unknown, null, undefined>): void {
+        const filter = brush.filter();
+        const plot = this;
+        brush.filter(function (event, datum) {
+            if (event.type === 'touchstart' && plot.touchMode === 'scroll') return false;
+            return filter.call(this, event, datum);
+        });
+
+        group.on('touchstart.autkBackup', (e: TouchEvent) => {
+            if (this.touchMode !== 'scroll' && e.touches.length === 1) {
+                this.touchBackup = { ids: this.selection, shares: this.selectionEventData().shares, brushes: this.snapshotBrushes() };
+            }
+        }, true);
+        this.installBrush(brush, group);
+    }
+
+    private installBrush(brush: d3.BrushBehavior<unknown>, group: d3.Selection<SVGGElement, unknown, null, undefined>): void {
+        // Filtering only touchstart leaves D3 move/end callbacks without a gesture emitter.
+        group.on('touchstart.brush touchmove.brush touchend.brush touchcancel.brush', null);
+        brush.handleSize(this.touchMode === 'legacy' ? 6 : 16)
+            .touchable(() => this.touchMode !== 'scroll' && (navigator.maxTouchPoints > 0 || 'ontouchstart' in group.node()!));
+        group.call(brush);
+        // D3 sets touch-action during installation, so apply the requested policy last.
+        group.style('touch-action', this.touchMode === 'scroll' ? 'pan-y pinch-zoom' : 'none');
+    }
+
+    private cancelledBrush(event: d3.D3BrushEvent<unknown>): boolean {
+        if (event.type !== 'end' || !this.touchBackup) return false;
+        const saved = this.touchBackup;
+        this.touchBackup = undefined;
+        if (event.sourceEvent?.type !== 'touchcancel') return false;
+        this.setSelection(saved.ids, saved.shares);
+        for (const extent of saved.brushes) this.moveBrush(extent, {}, true);
+        this.renderSelection();
+        return true;
     }
 
     /**
@@ -873,6 +949,10 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
                 .on('pointerdown.autkBrushClick', function (event: PointerEvent) {
                     down = [event.clientX, event.clientY];
                 })
+                .on('pointermove.autkBrushClick', (event: PointerEvent) => {
+                    if (down && Math.hypot(event.clientX - down[0], event.clientY - down[1]) > 4) down = null;
+                })
+                .on('pointercancel.autkBrushClick', () => { down = null; })
                 .on('click.autkBrushClick', function (event: MouseEvent) {
                     const moved = down ? Math.hypot(event.clientX - down[0], event.clientY - down[1]) : Infinity;
                     down = null;
@@ -924,6 +1004,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
         const marks = d3.select(this._div).selectAll<d3.BaseType, unknown>('.autkMark');
         const plot = this;
         marks.on('mouseenter.autkHover', function (_event, datum) {
+            if (Reflect.get(_event, 'sourceCapabilities')?.firesTouchEvents) return;
             if ((!(this instanceof SVGElement) && !(this instanceof HTMLElement))) return;
             plot.setPointerHover(this, datum);
         }).on('mouseleave.autkHover', function () {
@@ -938,6 +1019,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
         if (this.hasBrushEvent()) {
             d3.select(this._div).selectAll('.autkBrush')
                 .on('pointermove.autkBrushHover', function (event: PointerEvent) {
+                    if (event.pointerType === 'touch' || event.buttons) return;
                     const hit = plot.markAt(event.clientX, event.clientY);
                     plot.setPointerHover(hit?.element ?? null, hit?.datum);
                 })
@@ -1034,7 +1116,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
                 const brush = d3.brush()
                     .extent([[0, 0], [plot._width - plot._margins.left - plot._margins.right, plot._height - plot._margins.top - plot._margins.bottom]])
                     .on('start brush end', function (event: any) {
-                        if (plot._suppressBrushEvents) return;
+                        if (plot._suppressBrushEvents || plot.cancelledBrush(event)) return;
                         const phase = event.type as BrushPhase;
                         const source: PlotEventSource = event.sourceEvent ? 'pointer' : 'api';
                         if (event.selection) {
@@ -1051,7 +1133,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
                         }
                     });
                 plot._brushBehaviors.set(brushKey, brush);
-                cBrush.call(brush);
+                plot.configureBrush(brush, cBrush);
             });
     }
 
@@ -1076,7 +1158,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
                 const brush = d3.brushX()
                     .extent(extent)
                     .on('start brush end', function (event: any) {
-                        if (plot._suppressBrushEvents) return;
+                        if (plot._suppressBrushEvents || plot.cancelledBrush(event)) return;
                         const phase = event.type as BrushPhase;
                         const source: PlotEventSource = event.sourceEvent ? 'pointer' : 'api';
                         if (event.selection) {
@@ -1096,7 +1178,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
                         }
                     });
                 plot._brushBehaviors.set(brushKey, brush);
-                cBrush.call(brush);
+                plot.configureBrush(brush, cBrush);
             });
     }
 
@@ -1122,7 +1204,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
                 const brush = d3.brushY()
                     .extent(extent)
                     .on('start brush end', function (event: any) {
-                        if (plot._suppressBrushEvents) return;
+                        if (plot._suppressBrushEvents || plot.cancelledBrush(event)) return;
                         const phase = event.type as BrushPhase;
                         const source: PlotEventSource = event.sourceEvent ? 'pointer' : 'api';
                         if (event.selection) {
@@ -1155,7 +1237,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
                         }
                     });
                 plot._brushBehaviors.set(brushKey, brush);
-                cBrush.call(brush);
+                plot.configureBrush(brush, cBrush);
             });
     }
 
