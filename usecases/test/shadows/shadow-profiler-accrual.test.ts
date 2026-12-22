@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { accumulateShadows } from '../../src/shadows/engine/accrual';
-import { computeInstantShadows } from '../../src/shadows/engine/instant';
-import type { ShadowVector } from '../../src/shadows/engine/reference';
+import { accumulateShadows } from './reference-accrual';
+import { computeInstantShadows } from '../../src/shadows/src/compute-raycast';
+import type { ShadowVector } from '../../src/shadows/src/geometry';
 
-vi.mock('../../src/shadows/engine/instant', () => ({ computeInstantShadows: vi.fn() }));
+vi.mock('../../src/shadows/src/compute-raycast', () => ({ computeInstantShadows: vi.fn() }));
 const receivers: ShadowVector[] = [[0, 0, 0], [0, 0, 20]];
 const direction: ShadowVector = [1, 0, 1];
 

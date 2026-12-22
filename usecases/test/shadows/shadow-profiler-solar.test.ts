@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { solarPosition } from '../../src/shadows/engine/solar';
+import { solarPosition } from '../../src/shadows/src/solar';
 
 describe('instantaneous solar position', () => {
     it('agrees with the published NREL SPA reference to within 0.2 degrees', () => {

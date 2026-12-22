@@ -269,6 +269,16 @@ describe('selections and the layer menu', () => {
         expect(events).toEqual([{ layerId: id, selection: [] }]);
     });
 
+    it('says so too when a control of the application takes Click away', () => {
+        const { map, events, selectionOf } = openMenu();
+        map.controls.layers.setInteraction('photo', false, true);
+        map.setSelection('photo', first);
+        expect(events).toEqual([]);
+        map.controls.layers.setInteraction('photo', true, false);
+        expect(selectionOf('photo')).toEqual([]);
+        expect(events).toEqual([{ layerId: 'photo', selection: [] }]);
+    });
+
     it('says so for the layer that gives up Click to another one', () => {
         const { map, events, selectionOf, switchTo } = openMenu();
         switchTo('parks', 'Click');

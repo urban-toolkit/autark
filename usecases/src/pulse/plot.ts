@@ -194,7 +194,6 @@ export class UrbanPulsePlots {
         );
         this.beatRowsMeta = rowsMeta;
 
-        const width = Math.max(300, host.clientWidth || 460);
         const height = Math.max(166, 26 + pulses.length * 118);
 
         this.beatPlot = new AutkPlot(host, {
@@ -203,7 +202,7 @@ export class UrbanPulsePlots {
             collection,
             attributes: { axis: ['bin', 'value'] },
             labels: { title: ' ' },
-            width,
+            width: 'auto',
             height,
             margins: { top: 8, right: 10, bottom: 8, left: 6 },
             events: [PlotEvent.CLICK],

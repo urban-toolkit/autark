@@ -1,7 +1,7 @@
+import { traceInstantShadow } from './reference-ray';
 import { describe, expect, it } from 'vitest';
-import { selectShadowCasters } from '../../src/shadows/engine/casters';
-import { traceInstantShadow } from '../../src/shadows/engine/reference';
-import type { ShadowTriangle, ShadowVector } from '../../src/shadows/engine/reference';
+import { selectShadowCasters } from '../../src/shadows/src/compute-raycast';
+import type { ShadowTriangle, ShadowVector } from '../../src/shadows/src/geometry';
 
 const receiver: ShadowVector = [0, 0, 0];
 const longCaster: ShadowTriangle = { sourceId: 'distant', vertices: [[2000, -10, 250], [2000, 10, 250], [2000, 0, 350]] };

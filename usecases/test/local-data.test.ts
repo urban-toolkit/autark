@@ -19,7 +19,7 @@ vi.mock('@urban-toolkit/autk-db', async (importOriginal) => ({
     },
 }));
 import { NiteroiData } from '../src/niteroi/data';
-import { ShadowsData } from '../src/shadows/data';
+import { ShadowsData } from '../src/shadows/src/db';
 
 afterEach(() => vi.clearAllMocks());
 

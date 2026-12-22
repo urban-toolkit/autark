@@ -61,6 +61,55 @@ map.fitBounds();
 map.draw();
 ```
 
+### Use map controls outside the map
+
+`map.controls` is available with or without the standalone UI. Each model exposes `getState()` and `subscribe(listener)`. Read the initial snapshot when mounting, then read again on each notification. The returned function unsubscribes.
+
+```ts
+const map = new AutkMap(canvas, { showUi: false })
+const { layers, legend, selection } = map.controls
+const off = legend.subscribe(() => console.log(legend.getState()?.title))
+await map.init()
+// After loading a colorable layer named Parks
+layers.setVisible('Parks', true)
+layers.setInteraction('Parks', true, false) // hover, click
+legend.select('Parks')
+selection.toggle('rectangle')
+off()
+```
+
+`layers.setOrder(ids)` uses the map's bottom-first order. `legend.select(null)` clears thematic coloring. Legend snapshots include sampled colors, category labels and normalized tick positions. `selection.undo()` targets the active selection or the last nonempty selection. See the optional [integrated controls](../autk/README.md#compose-map-controls-with-autark-ui) for a ready-made presentation. The standalone build keeps its own controls and requires no UI package.
+
+### Keep a study area visible while drawing
+
+Use `RegionDrawer.setBoundary` to keep a dashed outline and vertex markers while the user draws a replacement. On flat maps, `boundaryPlacement: 'ground'` draws the committed boundary above ground layers and below buildings. The default `'overlay'` draws above the canvas. Terrain maps and live drawing previews always use the overlay. Neither placement intercepts picking while the drawing tool is off.
+
+```ts
+import { RegionDrawer, RegionDrawerEvent } from '@urban-toolkit/autk-map'
+
+const drawer = new RegionDrawer(map, map.canvas.parentElement!, { boundaryPlacement: 'ground' })
+drawer.events.on(RegionDrawerEvent.REGION, ({ ring }) => {
+  drawer.setBoundary(ring, '#304689')
+  drawer.setTool('none')
+})
+drawer.setTool('polygon')
+```
+
+Call `drawer.setBoundary(null)` to clear the outline. Canceling a drawing leaves the outline unchanged.
+
+### Place the legend in an inspector
+
+When a scale would cover the map, give the built-in legend a separate container. It follows the active layer and fits the container's width. The default placement is over the lower-right corner of the map.
+
+```ts
+const map = new AutkMap(canvas, {
+  legendContainer: document.querySelector<HTMLElement>('#legendSlot')!,
+});
+await map.init();
+```
+
+`showUi` still controls whether the legend is enabled. Destroying the map removes its legend and leaves the container in place.
+
 ## Documentation
 
 - [User Guide (`autk-map`)](https://autarkjs.org/autk-map/)

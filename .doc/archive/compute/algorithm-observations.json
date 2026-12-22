@@ -1,0 +1,283 @@
+{
+  "environment": "Chrome 159.0.8154.110, Apple Metal 3, Node 26.13.0",
+  "errors": {
+    "descriptive-statistics": 8.84871429462919e-08,
+    "standardize": 1.8762824471885153e-07,
+    "linear-regression": 5.018343296470107e-07,
+    "knn-regression": 1.9073486345888568e-07,
+    "knn-classification": 0,
+    "pca": 2.645513914600883e-07,
+    "eigenvalues": 1.52858403046352e-07,
+    "kmeans": 0,
+    "inertia": 4.135194075161053e-06,
+    "dbscan": 0,
+    "moran-i": 2.4740631821007497e-08,
+    "min-max": 4.082467319754812e-08,
+    "ridge-regression": 6.270243844141987e-07,
+    "kde": 2.2269276991893072e-08,
+    "correlation-matrix": 4.0395876088616944e-09,
+    "logistic-regression": 2.273358470181175e-06,
+    "shortest-path": 0,
+    "shortest-path-predecessor": 0,
+    "multi-source-shortest-path": 0,
+    "multi-source-shortest-path-predecessor": 0
+  },
+  "benchmarks": [
+    {
+      "algorithm": "descriptive-statistics",
+      "n": 1024,
+      "medianMs": 4.6,
+      "peakBytes": 24632,
+      "controlBytes": 0,
+      "outputBytes": 48
+    },
+    {
+      "algorithm": "standardize",
+      "n": 1024,
+      "medianMs": 2.5,
+      "peakBytes": 24632,
+      "controlBytes": 0,
+      "outputBytes": 8192
+    },
+    {
+      "algorithm": "linear-regression",
+      "n": 1024,
+      "medianMs": 7.6,
+      "peakBytes": 49236,
+      "controlBytes": 4,
+      "outputBytes": 4096
+    },
+    {
+      "algorithm": "kmeans",
+      "n": 1024,
+      "medianMs": 18.2,
+      "peakBytes": 20624,
+      "controlBytes": 56,
+      "outputBytes": 4096
+    },
+    {
+      "algorithm": "pca",
+      "n": 1024,
+      "medianMs": 3.8,
+      "peakBytes": 24648,
+      "controlBytes": 0,
+      "outputBytes": 8192
+    },
+    {
+      "algorithm": "knn-classification",
+      "n": 1024,
+      "medianMs": 4.9,
+      "peakBytes": 53248,
+      "controlBytes": 0,
+      "outputBytes": 4096
+    },
+    {
+      "algorithm": "knn-regression",
+      "n": 1024,
+      "medianMs": 1.9,
+      "peakBytes": 53248,
+      "controlBytes": 0,
+      "outputBytes": 4096
+    },
+    {
+      "algorithm": "dbscan",
+      "n": 1024,
+      "medianMs": 3.5,
+      "peakBytes": 68184,
+      "controlBytes": 4,
+      "outputBytes": 4096
+    },
+    {
+      "algorithm": "moran-i",
+      "n": 1024,
+      "medianMs": 3.8,
+      "peakBytes": 36872,
+      "controlBytes": 4,
+      "outputBytes": 4
+    },
+    {
+      "algorithm": "min-max",
+      "n": 1024,
+      "medianMs": 0.7,
+      "peakBytes": 16400,
+      "controlBytes": 0,
+      "outputBytes": 8192
+    },
+    {
+      "algorithm": "correlation-matrix",
+      "n": 1024,
+      "medianMs": 2.7,
+      "peakBytes": 24632,
+      "controlBytes": 0,
+      "outputBytes": 16
+    },
+    {
+      "algorithm": "kde",
+      "n": 1024,
+      "medianMs": 0.3,
+      "peakBytes": 12288,
+      "controlBytes": 0,
+      "outputBytes": 4096
+    },
+    {
+      "algorithm": "ridge-regression",
+      "n": 1024,
+      "medianMs": 7.2,
+      "peakBytes": 49236,
+      "controlBytes": 4,
+      "outputBytes": 4096
+    },
+    {
+      "algorithm": "logistic-regression",
+      "n": 1024,
+      "medianMs": 126.5,
+      "peakBytes": 36932,
+      "controlBytes": 60,
+      "outputBytes": 4096
+    },
+    {
+      "algorithm": "shortest-path",
+      "n": 1024,
+      "medianMs": 2.6,
+      "peakBytes": 36864,
+      "controlBytes": 20,
+      "outputBytes": 8192
+    },
+    {
+      "algorithm": "multi-source-shortest-path",
+      "n": 1024,
+      "medianMs": 3.3,
+      "peakBytes": 36864,
+      "controlBytes": 20,
+      "outputBytes": 8192
+    },
+    {
+      "algorithm": "descriptive-statistics",
+      "n": 8192,
+      "medianMs": 3.6,
+      "peakBytes": 196888,
+      "controlBytes": 0,
+      "outputBytes": 48
+    },
+    {
+      "algorithm": "standardize",
+      "n": 8192,
+      "medianMs": 2.7,
+      "peakBytes": 196888,
+      "controlBytes": 0,
+      "outputBytes": 65536
+    },
+    {
+      "algorithm": "linear-regression",
+      "n": 8192,
+      "medianMs": 7.5,
+      "peakBytes": 393636,
+      "controlBytes": 4,
+      "outputBytes": 32768
+    },
+    {
+      "algorithm": "kmeans",
+      "n": 8192,
+      "medianMs": 47.5,
+      "peakBytes": 164656,
+      "controlBytes": 152,
+      "outputBytes": 32768
+    },
+    {
+      "algorithm": "pca",
+      "n": 8192,
+      "medianMs": 3.9,
+      "peakBytes": 196888,
+      "controlBytes": 0,
+      "outputBytes": 65536
+    },
+    {
+      "algorithm": "knn-classification",
+      "n": 8192,
+      "medianMs": 5.2,
+      "peakBytes": 425984,
+      "controlBytes": 0,
+      "outputBytes": 32768
+    },
+    {
+      "algorithm": "knn-regression",
+      "n": 8192,
+      "medianMs": 4.8,
+      "peakBytes": 425984,
+      "controlBytes": 0,
+      "outputBytes": 32768
+    },
+    {
+      "algorithm": "dbscan",
+      "n": 8192,
+      "medianMs": 3.9,
+      "peakBytes": 553232,
+      "controlBytes": 4,
+      "outputBytes": 32768
+    },
+    {
+      "algorithm": "moran-i",
+      "n": 8192,
+      "medianMs": 3.6,
+      "peakBytes": 294920,
+      "controlBytes": 4,
+      "outputBytes": 4
+    },
+    {
+      "algorithm": "min-max",
+      "n": 8192,
+      "medianMs": 0.8,
+      "peakBytes": 131088,
+      "controlBytes": 0,
+      "outputBytes": 65536
+    },
+    {
+      "algorithm": "correlation-matrix",
+      "n": 8192,
+      "medianMs": 2.7,
+      "peakBytes": 196888,
+      "controlBytes": 0,
+      "outputBytes": 16
+    },
+    {
+      "algorithm": "kde",
+      "n": 8192,
+      "medianMs": 0.6,
+      "peakBytes": 98304,
+      "controlBytes": 0,
+      "outputBytes": 32768
+    },
+    {
+      "algorithm": "ridge-regression",
+      "n": 8192,
+      "medianMs": 7.7,
+      "peakBytes": 393636,
+      "controlBytes": 4,
+      "outputBytes": 32768
+    },
+    {
+      "algorithm": "logistic-regression",
+      "n": 8192,
+      "medianMs": 126,
+      "peakBytes": 294980,
+      "controlBytes": 60,
+      "outputBytes": 32768
+    },
+    {
+      "algorithm": "shortest-path",
+      "n": 8192,
+      "medianMs": 2.9,
+      "peakBytes": 294912,
+      "controlBytes": 20,
+      "outputBytes": 65536
+    },
+    {
+      "algorithm": "multi-source-shortest-path",
+      "n": 8192,
+      "medianMs": 3.4,
+      "peakBytes": 294912,
+      "controlBytes": 20,
+      "outputBytes": 65536
+    }
+  ]
+}

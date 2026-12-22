@@ -1,58 +1,20 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { choices } from '@urban-toolkit/autk-ui';
-import { formatEditChipLabel, renderEditChips } from '../../src/shadows/ui';
+import { editsCodec } from '../../src/shadows/src/ui/view';
 import { applyCameraPose, cameraParam } from '../../src/shared/camera-param';
-import type { BuildingEdit } from '../../src/shadows/engine/scenarios';
+import type { BuildingEdit } from '../../src/shadows/src/scenario';
 
-class MockChipElement {
-    tagName: string;
-    className = '';
-    textContent = '';
-    children: MockChipElement[] = [];
-
-    constructor(tagName: string) {
-        this.tagName = tagName;
-    }
-
-    replaceChildren(...nodes: MockChipElement[]): void {
-        this.children = [...nodes];
-    }
-}
-
-describe('Shadow Profiler scenario chips (XSS safety)', () => {
-    const originalDocument = globalThis.document;
-
-    afterEach(() => {
-        if (originalDocument === undefined) {
-            delete (globalThis as { document?: Document }).document;
-        } else {
-            globalThis.document = originalDocument;
-        }
-    });
-
-    it('renders ordinary IDs and literal HTML punctuation via textContent without parsing markup', () => {
-        (globalThis as unknown as { document: { createElement: (tag: string) => MockChipElement } }).document = {
-            createElement: (tag: string) => new MockChipElement(tag),
-        };
-
-        const host = new MockChipElement('div');
-        const maliciousId = '<img src=x onerror=alert(1)>';
-        const edits: BuildingEdit[] = [
-            { kind: 'demolish', sourceId: 'way/42' },
-            { kind: 'replace', sourceId: maliciousId, heightMeters: 120 },
-            { kind: 'add', sourceId: 'tower-1', footprint: [[0, 0], [1, 0], [1, 1], [0, 0]], heightMeters: 85 },
-        ];
-
-        renderEditChips(host as unknown as HTMLElement, edits);
-
-        expect(host.children).toHaveLength(3);
-        expect(host.children[0].className).toBe('edit-chip');
-        expect(host.children[0].textContent).toBe(formatEditChipLabel(edits[0]));
-        expect(host.children[0].textContent).toBe('− Demolished #way/42');
-        expect(host.children[1].textContent).toBe(`↕ #${maliciousId} → 120m`);
-        expect(host.children[1].children).toHaveLength(0);
-        expect(host.children[2].textContent).toBe('+ Added 85m');
-    });
+it('round-trips a replacement, its original site and a legacy freestanding addition', () => {
+    const design = {
+        footprint: [[0, 0], [1, 0], [1, 1], [0, 0]] as [number, number][],
+        blocks: [{ height: 80, width: 100, depth: 100 }], heightMeters: 80,
+    };
+    const edits: BuildingEdit[] = [
+        { kind: 'redevelop', sourceId: 'way/42:west;A', ...design },
+        { kind: 'add', sourceId: 'proposed-tower-1', ...design },
+    ];
+    expect(editsCodec.parse(editsCodec.format(edits)!)).toEqual(edits);
+    expect(editsCodec.parse('b:%zz:80,100,100:0,0,1,0,1,1,0,0')).toEqual([]);
 });
 
 describe('cameraParam full orientation codec', () => {

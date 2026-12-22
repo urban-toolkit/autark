@@ -6,9 +6,9 @@ import {
     computeRoiMetrics,
     DEFAULT_MONTHLY_WEIGHTS,
     monthlySamplesToCollection,
-} from '../../src/shadows/engine/metrics';
-import { buildDailySampleInstants, localWallTimeToUtc } from '../../src/shadows/engine/time';
-import { MANHATTAN_SHADOW_CRS, MANHATTAN_TIME_ZONE } from '../../src/shadows/config';
+} from '../../src/shadows/src/metrics';
+import { buildDailySampleInstants, localWallTimeToUtc } from '../../src/shadows/src/solar';
+import { MANHATTAN_SHADOW_CRS, MANHATTAN_TIME_ZONE } from '../../src/shadows/src/data';
 import { createCoordinateTransform, DEFAULT_WORKSPACE_CRS } from '@urban-toolkit/autk-core';
 
 describe('Shadow Profiler IANA timezone & DST scheduling', () => {

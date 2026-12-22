@@ -18,6 +18,7 @@
   "type": "module",
   "files": [
     "dist",
+    "COMPONENTS.md",
     "README.md"
   ],
   "main": "./dist/index.cjs",
@@ -59,9 +60,13 @@
     "build": "node ../.github/scripts/build-package.mjs",
     "preview": "vite preview",
     "format": "prettier --write .",
-    "doc": "typedoc --options typedoc.json"
+    "doc": "typedoc --options typedoc.json",
+    "test:browser": "playwright test",
+    "test:visual": "playwright test --project=chromium visual.spec.ts"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
     "prettier": "^3.9.10",
     "typedoc": "^0.28.20",
     "typedoc-plugin-markdown": "^4.14.0",

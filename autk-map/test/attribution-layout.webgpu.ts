@@ -61,7 +61,7 @@ export async function runWebGpuCases() {
             }
         }
         ui.destroy();
-        assert(!host.querySelector('.autk-map-branding') && !host.querySelector('#autkMapLegend'), 'Destroy must remove overlays');
+        assert(!host.querySelector('.autk-map-branding') && !host.contains(legend), 'Destroy must remove overlays');
         return { status: 'passed', checks };
     } finally {
         ui.destroy();

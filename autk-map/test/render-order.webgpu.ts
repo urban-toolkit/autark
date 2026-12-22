@@ -1,5 +1,6 @@
 import { forkSamples, roadForks } from '../../autk-core/test/road-forks';
 import { AutkMap } from '../src/map';
+import { RegionDrawer } from '../src/region-drawer';
 import { AutkPlot, PlotEvent } from '../../autk-plot/src';
 import type { SpriteLayer } from '../src/layer-sprite';
 import type { MapClickEventData, MapEventData } from '../src/types-events';
@@ -335,6 +336,45 @@ export async function runWebGpuCases() {
         const flat = (map as unknown as { _flatRenderPath: { renderFrame(pickOnly?: boolean): void } })._flatRenderPath;
         const beginPick = renderer.beginPickingRenderPass;
         const beginMain = renderer.beginMainRenderPass;
+        // Capture the production flat pass. A vertex and its adjoining dashes cross the front roof.
+        const drawer = new RegionDrawer(map, host, { boundaryPlacement: 'ground' });
+        const finish = renderer.finish;
+        renderer.beginMainRenderPass = () => renderer.commandEncoder.beginRenderPass({
+            colorAttachments: [{ view: multisampled.createView(), resolveTarget: output.createView(),
+                loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }],
+            depthStencilAttachment: { view: depth.createView(), depthLoadOp: 'clear', depthStoreOp: 'store', depthClearValue: 0 },
+        });
+        renderer.finish = () => {
+            renderer.commandEncoder.copyTextureToBuffer({ texture: output }, { buffer: readback, bytesPerRow: 512 }, [128, 128]);
+            finish.call(renderer);
+        };
+        const frame = async () => {
+            flat.renderFrame();
+            await readback.mapAsync(GPUMapMode.READ);
+            const data = new Uint8Array(readback.getMappedRange()).slice();
+            readback.unmap();
+            return data;
+        };
+        try {
+            const plain = await frame();
+            drawer.setBoundary([[8, 64], [64, 64], [120, 64], [120, 100], [8, 100]]
+                .map(([x, y]) => map.screenToLonLat(x, y)!), '#ff00ff');
+            const selected = await frame();
+            assert(!host.querySelector('.autk-draw-overlay polygon'), 'Committed ground outline also drew over the canvas');
+            for (let x = 57; x < 72; x++) {
+                near(rgba(selected, x, 64), rgba(plain, x, 64), 'Boundary painted over the building');
+            }
+            near(rgba(selected, 8, 64), [255, 255, 255, 255], 'Exposed vertex');
+            near(rgba(selected, 18, 64), [255, 0, 255, 255], 'Exposed dash');
+            near(rgba(selected, 23, 64), rgba(plain, 23, 64), 'Dash gap');
+            drawer.setBoundary(null);
+            identical(plain, await frame(), 'Clearing the selection left a boundary');
+            checks.push('dashed ground boundaries and vertices render below buildings');
+        } finally {
+            drawer.destroy();
+            renderer.beginMainRenderPass = beginMain;
+            renderer.finish = finish;
+        }
         let pickPasses = 0;
         let mainPasses = 0;
         renderer.beginPickingRenderPass = (...args) => { pickPasses++; return beginPick.apply(renderer, args); };

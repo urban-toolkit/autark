@@ -1,3 +1,4 @@
+import { bindPulseLayout } from '../../src/pulse/layout';
 import { allocateFeatureId } from '@urban-toolkit/autk-core';
 import { PulseIndex } from '../../src/pulse/selection';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -40,11 +41,29 @@ describe('Urban Pulse beat controls', () => {
             selectedPulseIds: new Set(), overviewPulseIds: new Set(), overviewFilterActive: false, similarityFilterActive: false,
             selectionSource: undefined, hoveredPulseId: undefined, searchReferenceIds: new Set(),
             useRawBeatValues: false, similarityResult: undefined, allPulses: pulses,
-            datasetLabels: new Map([['nyc', 'NYC'], ['sf', 'SF']]), views: [],
+            datasetLabels: new Map([['nyc', 'NYC'], ['sf', 'SF']]),
+            views: ['nyc', 'sf'].map((id) => ({
+                dataset: {
+                    id, label: id, shortLabel: id, timeZone: 'UTC', bounds: [0, 0, 1, 1],
+                    coverage: { start: '', end: '', resolutions: ['hour'] }, pulseFile: '', eventsFile: '',
+                },
+                pulses: pulses.filter(p => p.datasetId === id),
+                basemapAvailable: true,
+                overlay: {
+                    datasetId: id, available: true, visible: true, busy: false, stale: false,
+                    requestedBin: { resolution: 'hour', bin: 0 },
+                },
+            })),
         };
         let render: (snapshot: UrbanPulseStateSnapshot) => void = () => {};
         const hoveredCalls: Array<[string | undefined, InteractionSource | undefined]> = [];
+        const retried: string[] = [];
         const app = {
+            retryOverlay(id: string) { retried.push(id); },
+            togglePulseSelection(id: string) {
+                state.selectedPulseIds = new Set([id]);
+                render(state);
+            },
             pulseIndex: new PulseIndex(pulses),
             getSnapshot: () => state,
             setUseRawBeatValues() {},
@@ -77,7 +96,10 @@ describe('Urban Pulse beat controls', () => {
                 render(state);
             },
         } as unknown as UrbanPulseApp;
-        dispose = initUi(app);
+        const layout = bindPulseLayout(document.getElementById('app')!);
+        layout.inspector.expand();
+        const disposeUi = initUi(app, layout.inspector);
+        dispose = () => { disposeUi(); layout.dispose(); };
         expect(document.querySelector('.beat-timeline')).toBeNull();
         const periods = document.querySelector<HTMLElement>('.beats-card .beat-periods')!;
         const periodButtons = () => periods.querySelectorAll<HTMLButtonElement>('.beat-bin');
@@ -175,15 +197,34 @@ describe('Urban Pulse beat controls', () => {
         expect(reset.getAttribute('aria-label')).toBe('Reset time filters');
         expect(reset.querySelector('svg')).not.toBeNull();
         expect(filterToolbar.querySelector('.beat-legend')).not.toBeNull();
-        for (const width of [1100, 875, 425, 300]) {
+        // A tall beat plot must scroll without compressing the filter controls above it.
+        card.style.height = '220px';
+        for (const width of [1100, 875, 810, 425, 300]) {
             card.style.width = `${width}px`;
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             const bar = toolbar.getBoundingClientRect();
             const title = toolbar.querySelector('.beats-title-group')!.getBoundingClientRect();
             const group = controls.getBoundingClientRect();
             expect(toolbar.scrollWidth).toBe(toolbar.clientWidth);
             expect(periods.scrollWidth).toBe(periods.clientWidth);
             expect(filterToolbar.scrollWidth).toBe(filterToolbar.clientWidth);
-            if (width >= 875) {
+            const hours = Array.from(periodButtons(), button => button.getBoundingClientRect());
+            expect(hours).toHaveLength(24);
+            const toolbarBottom = Math.max(reset.getBoundingClientRect().bottom,
+                ...Array.from(filterToolbar.querySelectorAll('.b-circle'), item => item.getBoundingClientRect().bottom));
+            const firstHourTop = Math.min(...hours.map(hour => hour.top));
+            expect(firstHourTop, `Time filters overlap the hour buttons at ${width}px`).toBeGreaterThan(toolbarBottom);
+            const dots = Array.from(periods.querySelectorAll('.beat-filter-dot'), dot => dot.getBoundingClientRect());
+            expect(Math.max(...dots.map(dot => dot.bottom))).toBeLessThan(
+                document.getElementById('beatPlotHost')!.getBoundingClientRect().top,
+            );
+            for (const [index, hour] of hours.entries()) {
+                expect(dots[index].top).toBe(dots[0].top);
+                expect(hour.left + hour.width / 2).toBeCloseTo(dots[index].left + dots[index].width / 2, 0);
+                const next = hours[index + 1];
+                if (next) expect(next.left >= hour.right || next.top >= hour.bottom || hour.top >= next.bottom).toBe(true);
+            }
+            if (width >= 810) {
                 expect(group.top).toBeLessThan(title.bottom);
                 expect(group.left).toBeGreaterThan(title.right);
                 expect(group.height).toBe(type.getBoundingClientRect().height);
@@ -191,13 +232,24 @@ describe('Urban Pulse beat controls', () => {
                 expect(group.top).toBeGreaterThan(title.bottom);
                 expect(Math.abs(group.left - title.left)).toBeLessThan(1);
             }
-            for (const control of controls.children) {
+            const more = controls.querySelector<HTMLButtonElement>('.autk-more')!;
+            const menu = controls.querySelector<HTMLElement>('[role="dialog"]')!;
+            expect(more.hidden).toBe(!menu.children.length);
+            if (width === 300) {
+                expect(more.hidden).toBe(false);
+                more.click();
+                expect(menu.hidden).toBe(false);
+                expect(menu.contains(document.querySelector('#beatRawToggle'))).toBe(true);
+                more.click();
+            }
+            for (const control of controls.querySelectorAll(':scope > :not([hidden])')) {
                 const rect = control.getBoundingClientRect();
                 expect(rect.left).toBeGreaterThanOrEqual(bar.left);
                 expect(rect.right).toBeLessThanOrEqual(bar.right);
             }
         }
         card.style.width = '';
+        card.style.height = '';
         expect(document.querySelectorAll('#clearBeatFilters')).toHaveLength(1);
         for (const beatType of ['significant', 'maxima', 'function']) {
             type.value = beatType;
@@ -220,7 +272,7 @@ describe('Urban Pulse beat controls', () => {
         state.similarityResult = searchSimilarPulses([pulses[1], pulses[5]], pulses);
         render(state);
         expect(disabledSorts()).toEqual([]);
-        expect(document.querySelector<HTMLButtonElement>('[data-panel="similarityPanel"]')?.getAttribute('aria-selected')).toBe('true');
+        expect(document.querySelector<HTMLButtonElement>('[role="tab"][aria-controls="similarityPanel"]')?.getAttribute('aria-selected')).toBe('true');
         expect(document.querySelector('#beatPlotHost .up-beat-pin')).toBeNull();
         expect(document.querySelector('#similarityPlotHost')?.textContent).toContain(pulses[1].id);
         expect(document.querySelector('#similarityPlotHost')?.textContent).toContain(pulses[5].id);
@@ -238,7 +290,7 @@ describe('Urban Pulse beat controls', () => {
         state.selectedPulseIds = new Set([pulses[0].id, pulses[4].id]);
         render(state);
         for (const [panelId, hostId] of [['similarityPanel', 'similarityPlotHost'], ['rankPanel', 'rankHostHour'], ['rankPanel', 'rankHostDay'], ['rankPanel', 'rankHostMonth']]) {
-            document.querySelector<HTMLButtonElement>(`[data-panel="${panelId}"]`)!.click();
+            document.querySelector<HTMLButtonElement>(`[role="tab"][aria-controls="${panelId}"]`)!.click();
             const host = document.getElementById(hostId)!;
             const svg = host.querySelector('svg')!;
             const mark = host.querySelectorAll<SVGElement>('.autkMark')[2].getBoundingClientRect();
@@ -253,14 +305,14 @@ describe('Urban Pulse beat controls', () => {
             const bounds = ['x', 'y', 'width', 'height'].map(name => brush.getAttribute(name));
             expect(Number(bounds[2])).toBeGreaterThan(0);
             const selected = [...state.selectedPulseIds].sort();
-            document.querySelector<HTMLButtonElement>('[data-panel="pulsesPanel"]')!.click();
-            document.querySelector<HTMLButtonElement>(`[data-panel="${panelId}"]`)!.click();
+            document.querySelector<HTMLButtonElement>('[role="tab"][aria-controls="pulsesPanel"]')!.click();
+            document.querySelector<HTMLButtonElement>(`[role="tab"][aria-controls="${panelId}"]`)!.click();
             await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
             expect(host.querySelector('svg')).toBe(svg);
             expect(['x', 'y', 'width', 'height'].map(name => host.querySelector('.autkBrush .selection')!.getAttribute(name))).toEqual(bounds);
             expect([...state.selectedPulseIds].sort()).toEqual(selected);
         }
-        document.querySelector<HTMLButtonElement>('[data-panel="similarityPanel"]')!.click();
+        document.querySelector<HTMLButtonElement>('[role="tab"][aria-controls="similarityPanel"]')!.click();
         state.selectedPulseIds.clear();
         render(state);
         expect(count()).toBe(0); // Map query references do not repopulate a cleared result selection.
@@ -275,5 +327,34 @@ describe('Urban Pulse beat controls', () => {
         expect(document.querySelectorAll('#similarityPlotHost .autkMark')).toHaveLength(0);
         expect(document.querySelector('#similarityPlotHost svg')).not.toBeNull();
         expect(count()).toBe(0);
+
+        document.getElementById('pulsesTab')!.click();
+        const row = document.querySelector<HTMLButtonElement>('#pulseList .autk-row-action')!;
+        row.focus();
+        row.click();
+        expect(row.getAttribute('aria-pressed')).toBe('true');
+        expect(document.activeElement).toBe(row);
+
+        const overlay = state.views[1].overlay;
+        overlay.busy = true;
+        render(state);
+        expect(document.getElementById('mapBusy1')!.hidden).toBe(false);
+        expect(document.getElementById('mapBusy0')!.hidden).toBe(true);
+        expect(document.activeElement).toBe(row);
+        overlay.busy = false;
+        overlay.errorMessage = 'Events unavailable';
+        render(state);
+        const retry = document.getElementById('mapRetry1')!;
+        expect(retry.getBoundingClientRect().width).toBeGreaterThan(0);
+        retry.click();
+        expect(retried).toEqual(['sf']);
+        overlay.available = false;
+        render(state);
+        expect(retry.getBoundingClientRect().width).toBe(0);
+        expect(document.getElementById('mapStatusWrap1')!.hidden).toBe(false);
+        dispose!();
+        dispose = undefined;
+        retry.click();
+        expect(retried).toEqual(['sf']);
     });
 });

@@ -5,8 +5,8 @@ import {
     buildDiffDisplayBand,
     computeScenarioDiffMetrics,
     computeSignedDelta,
-} from '../../src/shadows/engine/scenarios';
-import type { RoiMask } from '../../src/shadows/engine/metrics';
+} from '../../src/shadows/src/scenario';
+import type { RoiMask } from '../../src/shadows/src/metrics';
 
 function makeBaseline(): FeatureCollection {
     return {
@@ -74,6 +74,21 @@ describe('Shadow Profiler scenario editing and signed diff (Task 6)', () => {
         expect(proposed.features[0].properties?.height).toBe(150);
         expect(proposed.features[1].properties?.height).toBe(220);
         expect(proposed.features[1].properties?.scenarioAdded).toBe(true);
+    });
+
+    it('requires the replacement footprint to intersect the cleared building at ground level', () => {
+        const baseline = makeBaseline();
+        const replace = (x: number) => applyScenarioEdits(baseline, [{
+            kind: 'redevelop', sourceId: 'bldg-1', heightMeters: 60,
+            footprint: [[x, 2], [x + 4, 2], [x + 4, 6], [x, 6], [x, 2]],
+        }], 'EPSG:4326');
+        expect(() => replace(20)).toThrow(/overlaps/);
+        expect(() => replace(10)).toThrow(/overlaps/);
+        const proposed = replace(8);
+        expect(proposed.features).toHaveLength(2);
+        expect(proposed.features[1].properties).toMatchObject({ building_id: 'bldg-1', height: 60 });
+        expect(proposed.features[1].geometry).not.toEqual(baseline.features[0].geometry);
+        expect(baseline.features[0].properties?.height).toBe(40);
     });
 
     it('computes signed addition/removal metrics and >30m / >60m affected areas accurately', () => {

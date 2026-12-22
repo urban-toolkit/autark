@@ -96,3 +96,36 @@ Autark is developed by a team of researchers from UFF, FGV, NYU, and UIC.
 Autark is part of [OSCUR](https://oscur.org/), the Open-Source Cyberinfrastructure for Urban Computing project, supported by the National Science Foundation under Awards [#2411221](https://www.nsf.gov/awardsearch/show-award/?AWD_ID=2411221), [#2411222](https://www.nsf.gov/awardsearch/show-award/?AWD_ID=2411222), and [#2411223](https://www.nsf.gov/awardsearch/show-award/?AWD_ID=2411223), with additional support from CNPq and FAPERJ. Any opinions, findings, and conclusions or recommendations expressed in this material are those of the authors and do not necessarily reflect the views of the National Science Foundation or other funding agencies.
 
 <a href="https://oscur.org/"><img src="https://raw.githubusercontent.com/urban-toolkit/autark/main/.doc/images/oscur-logo-gray.png" alt="OSCUR: Open-Source Cyberinfrastructure for Urban Computing" width="220"></a>
+
+## Compose map controls with Autark UI
+
+The optional `@urban-toolkit/autk/map-ui` entry connects map control models to standard UI components. Each adapter returns an element and a disposal function. Attach only the controls your application needs.
+
+```ts
+import '@urban-toolkit/autk-ui/styles.css'
+import { AutkMap } from '@urban-toolkit/autk/map'
+import { layerPanel, legendPanel, selectionToolbar } from '@urban-toolkit/autk/map-ui'
+import { overlay, workspaceLayout } from '@urban-toolkit/autk-ui/dom'
+
+const canvas = document.createElement('canvas')
+canvas.style.cssText = 'width:100%;height:100%'
+const map = new AutkMap(canvas, { showUi: false })
+const layers = layerPanel(map.controls.layers)
+const scale = legendPanel(map.controls.legend)
+const tools = selectionToolbar(map.controls.selection, { flow: false })
+const view = overlay({ content: canvas, topCenter: tools })
+
+const workspace = workspaceLayout({
+  panels: {
+    view: { content: view, desktop: 'background' },
+    layers: { content: layers, desktop: 'right' },
+    scale: { content: scale, desktop: 'bottom' },
+  },
+  desktop: { right: { width: 340, resizable: true } },
+})
+workspace.element.style.height = '80dvh'
+document.body.append(workspace.element)
+await map.init()
+```
+
+Load layers normally. The scale follows the active thematic layer and hides when none is active. To release the view, dispose the three adapters, the workspace and the overlay, then call `map.destroy()`. The standalone map UI remains the default when `showUi` is omitted.

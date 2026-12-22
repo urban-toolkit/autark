@@ -43,6 +43,18 @@ module.exports = [
         },
     },
     {
+        // Built-in definitions use the same public surface as third-party algorithms.
+        files: ['autk-compute/src/algorithms/builtin/**/*.ts'],
+        rules: {
+            'no-restricted-imports': ['error', {
+                patterns: [{
+                    regex: '^(?!(?:\\.\\./){3}index$)\\.{1,2}/',
+                    message: 'Use the public Compute API from ../../../index in algorithm definitions.',
+                }],
+            }],
+        },
+    },
+    {
         files: ['**/*.{js,mjs,cjs}'],
         languageOptions: {
             ecmaVersion: 'latest',

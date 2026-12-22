@@ -16,9 +16,16 @@ if (!existsSync(chrome)) throw new Error('Chrome not found; set CHROME_BIN to a 
 console.log(`Node ${process.version}; ${execFileSync(chrome, ['--version'], { encoding: 'utf8' }).trim()}`);
 await mkdir(resolve(root, '.cache'), { recursive: true });
 const profile = await mkdtemp(resolve(root, '.cache/autk-webgpu-'));
-const server = await createServer({ root, configFile: false, plugins: [glsl(), autarkDbAssets()],
+const server = await createServer({ root, configFile: false,
+    // Gallery pages resolve their bundled datasets from the public root.
+    ...(testModule.startsWith('/gallery/test/') ? {
+        publicDir: resolve(root, 'gallery/public'),
+        cacheDir: resolve(profile, 'vite'),
+        optimizeDeps: { entries: ['gallery/src/autk-compute/*.html'], include: ['@duckdb/duckdb-wasm'] },
+    } : {}),
+    plugins: [glsl(), autarkDbAssets()],
     resolve: { alias: { '@urban-toolkit/autk-core': resolve(root, 'autk-core/src/index.ts') } },
-    server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/.cache/**'] } } });
+    server: { host: '127.0.0.1', port: 0, hmr: false, watch: { ignored: ['**/.cache/**'] } } });
 let browser;
 let socket;
 try {

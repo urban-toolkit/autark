@@ -1,0 +1,498 @@
+/* Composable rows for panel headers, control groups, and inline feedback. */
+.autk-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  gap: var(--autk-space-sm);
+}
+
+.autk-row > .autk-select { min-width: 0; }
+
+.autk-row[data-align='between'] {
+  justify-content: space-between;
+}
+
+.autk-row[data-align='fill'] {
+  align-items: stretch;
+}
+
+.autk-row[data-align='fill']:not([data-stacked='true']) > * {
+  flex: 1 1 auto;
+}
+
+.autk-row[data-align='fill'] > button.autk-btn {
+  height: auto;
+  min-height: var(--autk-control-md);
+}
+
+/* ─── Floating Layout (Container-Scoped by Default) ─────────────────────────── */
+.autk-floating-layout {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--autk-canvas-bg);
+}
+
+.autk-floating-layout[data-full-viewport='true'] {
+  width: 100vw;
+  height: 100dvh;
+}
+
+.autk-floating-stage {
+  position: absolute;
+  inset: 0;
+}
+
+.autk-floating-slot {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  gap: var(--autk-space-sm);
+  pointer-events: none;
+}
+
+.autk-floating-slot > * {
+  pointer-events: auto;
+}
+
+.autk-slot-top-left {
+  top: 10px;
+  left: var(--autk-top-left-offset, 12px);
+  align-items: center;
+}
+
+.autk-floating-layout:has(.autk-floating-stage [data-autk-stage-inset='top-left']) .autk-slot-top-left {
+  left: var(--autk-top-left-offset, 58px);
+}
+
+.autk-slot-top-center {
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  flex-direction: column;
+  align-items: center;
+}
+
+.autk-slot-top-right {
+  top: 10px;
+  right: 12px;
+  align-items: center;
+}
+
+.autk-slot-bottom-left {
+  bottom: 14px;
+  left: 12px;
+  align-items: flex-end;
+}
+
+.autk-slot-bottom-center {
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  align-items: center;
+}
+
+.autk-slot-bottom-right {
+  bottom: var(--autk-bottom-right-offset, 12px);
+  right: 12px;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+/* ─── Bar Panel (Brand Pill, Toolbar, Dock) ─────────────────────────────────── */
+.autk-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--autk-space-sm);
+  min-height: var(--autk-control-lg);
+  padding: 4px 10px;
+  background: var(--autk-glass);
+  backdrop-filter: var(--autk-blur);
+  border: 1px solid var(--autk-border);
+  border-radius: var(--autk-radius-pill);
+  box-shadow: var(--autk-shadow-float);
+}
+
+.autk-bar[data-brand='true'] {
+  height: var(--autk-control-lg);
+  padding: 0 14px;
+}
+
+.autk-bar[data-brand='true']:has(.autk-brand-badge) {
+  padding: 0 16px 0 6px;
+}
+
+.autk-bar-sep {
+  display: inline-block;
+  width: 1px;
+  height: 20px;
+  background: var(--autk-border-strong);
+  flex: 0 0 auto;
+}
+
+.autk-brand-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--autk-control-sm);
+  height: var(--autk-control-sm);
+  padding: 3px;
+  background: var(--autk-surface);
+  border: 1px solid var(--autk-border-strong);
+  border-radius: 50%;
+}
+
+.autk-brand-title {
+  margin: 0;
+  font-size: var(--autk-text-md);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.015em;
+  color: var(--autk-ink);
+  white-space: nowrap;
+}
+
+/* ─── Slide-In Drawer ───────────────────────────────────────────────────────── */
+.autk-drawer {
+  position: absolute;
+  top: 10px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  width: var(--autk-drawer-width, 360px);
+  max-width: calc(100% - 20px);
+  --autk-drawer-available: calc(100% - 20px - var(--autk-drawer-bottom-clearance, 0px));
+  max-height: var(--autk-drawer-available);
+  background: var(--autk-surface);
+  border: 1px solid var(--autk-border);
+  border-radius: var(--autk-radius-card);
+  box-shadow: var(--autk-shadow-float);
+  transition: transform 0.22s var(--autk-ease), opacity 0.18s var(--autk-ease);
+}
+
+.autk-drawer[data-side='right'] {
+  right: 10px;
+}
+
+.autk-drawer[data-side='left'] {
+  left: 10px;
+}
+
+.autk-drawer[data-open='false'] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.autk-drawer[data-side='right'][data-open='false'] {
+  transform: translateX(calc(100% + 24px));
+}
+
+.autk-drawer[data-side='left'][data-open='false'] {
+  transform: translateX(calc(-100% - 24px));
+}
+
+.autk-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--autk-space-sm);
+  padding: var(--autk-space-md) var(--autk-panel-inset);
+  border-bottom: 1px solid var(--autk-border);
+}
+
+.autk-drawer-header:has(+ .autk-tablist) {
+  border-bottom: 0;
+  padding-bottom: var(--autk-space-xs);
+}
+
+.autk-drawer-title {
+  margin: 0;
+  font-size: var(--autk-text-md);
+  font-weight: 600;
+  color: var(--autk-ink);
+}
+
+.autk-drawer-header > .autk-drawer-close,
+.autk-modal-header > .autk-modal-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  width: var(--autk-control-sm);
+  height: var(--autk-control-sm);
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+  background: transparent;
+  color: var(--autk-ink-secondary);
+  border: 0;
+  border-radius: var(--autk-radius-sm);
+  cursor: pointer;
+}
+
+.autk-drawer-header > .autk-drawer-close:hover,
+.autk-modal-header > .autk-modal-close:hover {
+  background: var(--autk-surface-hover);
+  color: var(--autk-ink);
+}
+
+.autk-drawer-body {
+  padding: var(--autk-space-lg) var(--autk-panel-inset);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--autk-space-md);
+}
+
+/* ─── Grid Layout & Panel ───────────────────────────────────────────────────── */
+.autk-grid-layout {
+  display: grid;
+  grid-template-columns: var(--autk-grid-columns, minmax(0, 1fr));
+  grid-template-rows: var(--autk-grid-rows, minmax(0, 1fr));
+  gap: var(--autk-layout-gap, var(--autk-space-md));
+  width: 100%;
+  height: 100%;
+  padding: var(--autk-space-md);
+  background: var(--autk-canvas-bg);
+}
+
+.autk-grid-layout[data-full-viewport='true'] {
+  width: 100vw;
+  height: 100dvh;
+}
+
+.autk-grid-slot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--autk-space-md);
+  min-width: 0;
+  min-height: 0;
+}
+
+.autk-grid-slot[data-autk-grid-branded] {
+  position: relative;
+}
+
+.autk-grid-brand {
+  --autk-grid-brand-inset: 12px;
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-start: var(--autk-grid-brand-inset);
+  max-inline-size: calc(100% - var(--autk-grid-brand-inset) - 12px);
+  z-index: 21;
+}
+
+.autk-grid-slot:has([data-autk-stage-inset='top-left']) > .autk-grid-brand {
+  --autk-grid-brand-inset: 58px;
+}
+
+.autk-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--autk-surface);
+  border: 1px solid var(--autk-border);
+  border-radius: var(--autk-radius-card);
+  box-shadow: var(--autk-shadow-sm);
+  overflow: hidden;
+}
+
+.autk-panel[data-floating='true'] {
+  flex: 0 0 auto;
+  background: var(--autk-glass);
+  backdrop-filter: var(--autk-blur);
+  box-shadow: var(--autk-shadow-float);
+}
+
+.autk-panel-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--autk-space-sm);
+  padding: var(--autk-space-md) var(--autk-panel-inset);
+  border-bottom: 1px solid var(--autk-border);
+}
+
+.autk-panel-header:has(> .autk-tablist) {
+  padding-bottom: 0;
+}
+
+.autk-panel-header > .autk-tablist {
+  align-self: flex-end;
+  border-bottom: 0;
+}
+
+.autk-panel-title-group {
+  display: flex;
+  align-items: baseline;
+  gap: var(--autk-space-sm);
+  min-width: 0;
+}
+
+.autk-panel-title {
+  margin: 0;
+  font-size: var(--autk-text-md);
+  font-weight: 600;
+  color: var(--autk-ink);
+}
+
+.autk-panel-subtitle {
+  font-size: var(--autk-text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--autk-ink-muted);
+}
+
+.autk-panel > .autk-note {
+  padding: 8px 14px 0;
+}
+
+.autk-panel-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--autk-space-md) var(--autk-panel-inset);
+  overflow-y: auto;
+}
+
+/* Keep control rows at their full wrapped height when the panel scrolls. */
+.autk-panel-body > .autk-row {
+  flex-shrink: 0;
+}
+
+.autk-panel-body[data-flush='true'] {
+  padding: 0;
+  overflow: hidden;
+}
+
+[data-autk-grid-variant] {
+  grid-template-columns: var(--autk-grid-columns, minmax(0, 1fr));
+  grid-template-rows: var(--autk-grid-rows, minmax(0, 1fr));
+  gap: var(--autk-layout-gap, var(--autk-space-md));
+}
+[data-autk-grid-variant][hidden], [data-autk-omitted] { display: none !important; }
+.autk-row[data-stacked='true'] { flex-direction: column; align-items: stretch; }
+.autk-slot-left { left: 12px; top: 50%; transform: translateY(-50%); }
+.autk-slot-right { right: 12px; top: 50%; transform: translateY(-50%); }
+.autk-slot-banner { top: 60px; left: 50%; transform: translateX(-50%); }
+
+/* The stage stays full bleed. All edge controls participate in intrinsic grid sizing. */
+.autk-floating-layout[data-avoid-overlap='true'] {
+  container: autk-floating / size;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+  padding: 10px;
+  gap: 0 var(--autk-layout-gap, var(--autk-space-sm));
+  align-items: start;
+  justify-items: center;
+}
+[data-avoid-overlap='true'] > [data-autk-region] {
+  position: relative;
+  inset: auto;
+  transform: none;
+  z-index: 20;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  overflow-wrap: anywhere;
+}
+[data-avoid-overlap='true'] > .autk-bar[data-autk-region] { min-height: var(--autk-control-lg); }
+[data-avoid-overlap='true'] > .autk-floating-slot {
+  flex-wrap: wrap;
+  gap: var(--autk-layout-gap, var(--autk-space-sm));
+}
+[data-avoid-overlap='true'] > .autk-floating-slot:not(:has(> :not([hidden], [data-open='false']))),
+[data-avoid-overlap='true'] > [data-autk-region][data-open='false'] { display: none; }
+[data-avoid-overlap='true'] > .autk-floating-slot > * { min-width: 0; max-width: 100%; }
+[data-avoid-overlap='true'] > .autk-floating-slot > :is(.autk-drawer, .autk-progress-banner, .autk-guide-bar) {
+  position: relative;
+  inset: auto;
+  transform: none;
+  max-height: 100%;
+}
+[data-avoid-overlap='true'] > [data-autk-region^='top'],
+[data-avoid-overlap='true'] > [data-autk-region='banner'] { margin-bottom: var(--autk-layout-gap, var(--autk-space-sm)); }
+[data-avoid-overlap='true'] > [data-autk-region^='bottom'] {
+  align-self: end;
+  margin-top: var(--autk-layout-gap, var(--autk-space-sm));
+}
+[data-autk-region='topLeft'] { grid-area: 1 / 1; justify-self: start; }
+[data-autk-region='topCenter'] { grid-area: 1 / 2 / 2 / 4; }
+[data-autk-region='topRight'] { grid-area: 1 / 4; justify-self: end; }
+[data-autk-region='banner'] { grid-area: 3 / 1 / 4 / -1; }
+[data-autk-region='left'] { grid-area: 4 / 1 / 5 / 3; justify-self: start; }
+[data-autk-region='right'] { grid-area: 4 / 3 / 5 / -1; justify-self: end; }
+[data-autk-region='bottomLeft'] { grid-area: 6 / 1; justify-self: start; }
+[data-autk-region='bottomCenter'] { grid-area: 6 / 2 / 7 / 4; }
+[data-autk-region='bottomRight'] { grid-area: 6 / 4; justify-self: end; }
+[data-avoid-overlap='true'] > :is([data-autk-region='left'], [data-autk-region='right']) {
+  height: 100%;
+  overflow: auto;
+  align-content: start;
+}
+[data-avoid-overlap='true']:not(:has(> [data-autk-region='left']:not(:empty, [hidden], [data-open='false']))) > [data-autk-region='right'],
+[data-avoid-overlap='true']:not(:has(> [data-autk-region='right']:not(:empty, [hidden], [data-open='false']))) > [data-autk-region='left'] {
+  grid-column: 1 / -1;
+}
+[data-avoid-overlap='true'] > .autk-floating-slot > .autk-drawer { height: 100%; }
+[data-avoid-overlap='true'] > [data-autk-region='topLeft'] { margin-left: var(--autk-top-left-offset, 0px); }
+[data-avoid-overlap='true'] > [data-autk-region='bottomRight'] { margin-bottom: var(--autk-bottom-right-offset, 0px); }
+
+/* Keep the header and tab strip fixed. Nested panels contribute their natural
+   height until the drawer reaches the remaining space in the layout. */
+[data-avoid-overlap='true'] > .autk-drawer,
+[data-avoid-overlap='true'] > .autk-floating-slot > .autk-drawer {
+  --autk-drawer-available: 100%;
+}
+.autk-drawer[data-fit-content]:not([data-sheet]) {
+  height: var(--autk-drawer-height, auto);
+  max-height: min(var(--autk-drawer-available), var(--autk-drawer-max, 100%));
+  align-self: start;
+}
+.autk-drawer > .autk-panel {
+  border: 0;
+  box-shadow: none;
+}
+.autk-drawer[data-fit-content] > .autk-panel { flex: 1 1 auto; }
+.autk-drawer:has(> .autk-resize-handle:is([data-edge='left'], [data-edge='right']):not([hidden])) {
+  & > .autk-panel { --autk-panel-inset: var(--autk-space-xl); }
+
+  /* Keep sticky table cells and plot layers below the grip and outside its drag area. */
+  & > :is(.autk-panel, .autk-drawer-body) { isolation: isolate; }
+  & > .autk-drawer-body[data-flush='true'],
+  & > .autk-panel > :is(.autk-drawer-body, .autk-panel-body)[data-flush='true'] {
+    margin-inline: var(--autk-space-md);
+  }
+}
+.autk-drawer-header, .autk-panel > .autk-tablist { flex: none; }
+.autk-drawer-body:not([data-flush='true']) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.autk-drawer-body:not([data-flush='true']) > * { flex-shrink: 0; }
+.autk-drawer > .autk-resize-handle[data-edge='bottom'] {
+  height: 18px;
+  width: 100%;
+  cursor: ns-resize;
+}
+.autk-drawer > .autk-resize-handle[data-edge='bottom']::before {
+  width: 38px;
+  height: 3px;
+}
+.autk-drawer[data-sheet] > .autk-resize-handle[data-edge='bottom'] { display: none; }
+.autk-panel[data-fit-content] {
+  flex: 0 1 auto;
+  height: auto;
+  max-height: 100%;
+}
+.autk-panel[data-fit-content] > .autk-panel-body { flex: 1 1 auto; }
+.autk-panel[data-fit-content] > .autk-panel-body:not([data-flush='true']) > * { flex-shrink: 0; }

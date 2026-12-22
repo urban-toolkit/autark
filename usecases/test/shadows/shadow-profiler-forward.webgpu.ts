@@ -1,6 +1,8 @@
-import { computeDepthShadows } from '../../src/shadows/engine/depth';
-import { computeForwardAccrual, interpolateIntervalDirections } from '../../src/shadows/engine/forward';
-import type { ShadowTriangle, ShadowVector } from '../../src/shadows/engine/reference';
+import { computeAreaShadows } from '../../src/shadows/src/compute-shadow';
+import { computeDepthShadows } from './reference-depth';
+import { computeForwardAccrual, interpolateIntervalDirections } from '../../src/shadows/src/compute-forward';
+import { PREVIEW_BOUNDS } from '../../src/shadows/src/grid';
+import type { ShadowTriangle, ShadowVector } from '../../src/shadows/src/geometry';
 
 /** Hardware WebGPU verification of Task 8: Forward Shadow Accrual Maps vs conventional per-sample depth maps. */
 export async function runWebGpuCases() {
@@ -85,6 +87,19 @@ export async function runWebGpuCases() {
         assert(batched.continuousMinutes[i] === forward.continuousMinutes[i], `Batched continuous stitching mismatch at ${i}`);
     }
     checks.push('Multi-batch Forward Accrual (3 batches) stitches gross and continuous runs identically to single-batch');
+
+    // Exercise the application's opt-in path, including its surface and raster aggregation.
+    const area = await computeAreaShadows(
+        [450000, 4636000], triangles, PREVIEW_BOUNDS, '2024-06-21T18:00:00Z', 0, 1,
+        { method: 'forward', gridSize: 4 },
+    );
+    assert(area.validMinutes === 1 && area.evaluatedSamples === 1, 'Expected one daylight sample');
+    const raster = area.raster.features[0].properties!;
+    assert(raster.gross.length === 16 && raster.continuous.length === 16, 'Expected a 4 by 4 ground grid');
+    assert(area.buildings.length === 2 && area.buildings.every(b =>
+        b.grossMinutes > 0 && b.grossMinutes <= 1 && b.grossMinutes === b.continuousMinutes),
+    'Expected one sample of area-weighted surface exposure for each building');
+    checks.push('Forward area query returns a ground grid and area-weighted building results');
 
     return { status: 'passed', checks };
 }

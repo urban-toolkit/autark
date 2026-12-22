@@ -6,8 +6,9 @@ import { buildMassingFeature, defaultMassingBlocks, type MassingBlock } from '..
 import { VIEW_RANGE_MAP_UNITS } from './config';
 export type ProposalBlock = MassingBlock;
 export const defaultBlocks = defaultMassingBlocks;
-export type ImpactView = 'existing' | 'proposed' | 'difference';
-export type VisibilityChange = { id: string; existing: number; proposed: number; delta: number };
+export type ImpactView = 'existing' | 'proposed';
+type Comparison = { existing: number; proposed: number; delta: number };
+export type VisibilityChange = Comparison & { id: string; coverage?: Comparison };
 /** Only absolute changes strictly greater than this many percentage points count as impacts. */
 export const IMPACT_CHANGE_THRESHOLD = 1;
 
@@ -153,20 +154,30 @@ export async function computeImpact(
       ],
       viewpoints: { collection: scene.viewpoints, sampling: { directions: VIEW_DIRECTIONS } },
       camera: { fov: 45, clip: { near: 1, far: VIEW_RANGE_MAP_UNITS } },
-      aggregation: { type: 'objects' },
+      aggregation: { type: 'objects', coverage: 'tile-pixels' },
       tileSize: 96,
     });
     // Compute reports visibility per viewpoint. Give each camera height the same weight.
     const ratios = new Map<string, number>();
+    const pixels = new Map<string, number>();
     for (const feature of result.features) {
       const objects = feature.properties?.compute?.render?.objects as
-        Record<string, { sampleRatio: number }> | undefined;
-      for (const [key, { sampleRatio }] of Object.entries(objects ?? {})) {
+        Record<string, { sampleRatio: number; coverage?: { fraction: number } }> | undefined;
+      for (const [key, { sampleRatio, coverage }] of Object.entries(objects ?? {})) {
         const id = decodeURIComponent(key.slice('buildings:'.length));
+        if (coverage) pixels.set(id, (pixels.get(id) ?? 0) + coverage.fraction / result.features.length);
         ratios.set(id, (ratios.get(id) ?? 0) + sampleRatio / result.features.length);
       }
     }
-    return ratios;
+    return { ratios, pixels };
   };
-  return compareVisibility(ids, await measure(scene.existing), await measure(scene.proposed));
+  const before = await measure(scene.existing);
+  const after = await measure(scene.proposed);
+  // Keep the map and threshold on the original measurement. Report image share alongside it.
+  return compareVisibility(ids, before.ratios, after.ratios).map((row) => {
+    if (!before.pixels.has(row.id) && !after.pixels.has(row.id)) return row;
+    const existing = (before.pixels.get(row.id) ?? 0) * 100;
+    const proposed = (after.pixels.get(row.id) ?? 0) * 100;
+    return { ...row, coverage: { existing, proposed, delta: proposed - existing } };
+  });
 }

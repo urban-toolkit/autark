@@ -35,7 +35,11 @@ export type Scenario = {
 /** One visit to the proposal editor. The map and the results panel read the same scenario. */
 export class ProposalSession {
   public scenario: Scenario;
-  public drawingFootprint = false;
+  private pendingBlocks?: ProposalBlock[];
+
+  public get drawingFootprint() {
+    return !!this.pendingBlocks;
+  }
   private readonly measurement = new Latest();
   private readonly search = new Latest();
   private loadedRoads = false;
@@ -95,16 +99,23 @@ export class ProposalSession {
   }
 
   public demolishSite(): void {
-    this.drawingFootprint = false;
+    this.pendingBlocks = undefined;
     this.map.setFootprintTool?.('none');
 
-    this.replaceDesign({ proposal: null });
+    this.replaceDesign({ proposal: null, customFootprint: undefined });
   }
 
-  public setFootprintDrawing(active: boolean): void {
-    this.drawingFootprint = active;
-    this.map.setFootprintTool(active ? 'polygon' : 'none');
+  public setFootprintDrawing(blocks: ProposalBlock[] | null): void {
+    this.pendingBlocks = blocks ?? undefined;
+    this.map.setFootprintTool(blocks ? 'polygon' : 'none');
     this.onChange();
+  }
+
+  public finishFootprint(footprint: Feature): void {
+    const blocks = this.pendingBlocks;
+    if (!blocks) return;
+    this.pendingBlocks = undefined;
+    this.updateProposal(blocks, footprint);
   }
 
   public updateProposal(blocks: ProposalBlock[], customFootprint?: Feature | null): void {
@@ -127,13 +138,12 @@ export class ProposalSession {
     if (this.scenario.analysis === analysis) return;
     this.measurement.cancel();
     this.search.cancel();
-    const computed = analysis === 'sky' ? this.scenario.skyComputed : this.scenario.computed;
     this.scenario = {
       ...this.scenario,
       analysis,
       loadingRoads: analysis === 'sky' && !this.loadedRoads,
       running: false,
-      view: computed ? 'difference' : 'proposed',
+      view: 'proposed',
     };
     this.renderImpact();
     if (analysis !== 'sky' || this.loadedRoads) return;
@@ -181,7 +191,7 @@ export class ProposalSession {
         scenario.changes = changes;
         scenario.computed = true;
       }
-      scenario.view = 'difference';
+      scenario.view = 'proposed';
       this.renderImpact();
     } catch (error) {
       if (current()) throw error;
@@ -194,8 +204,7 @@ export class ProposalSession {
   }
 
   public setImpactView(view: ImpactView): void {
-    const computed = this.scenario.analysis === 'sky' ? this.scenario.skyComputed : this.scenario.computed;
-    if (view === 'difference' && !computed) return;
+    if (view === this.scenario.view) return;
     this.scenario.view = view;
     this.renderImpact();
   }

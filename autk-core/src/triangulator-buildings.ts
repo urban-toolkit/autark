@@ -52,13 +52,15 @@ export class TriangulatorBuildings {
     }
 
     /** Contiguous XYZ and rebased indices. Exact shared edges within each feature
-     * emit only exposed wall spans. Component counts define ranges in source order. */
-    static buildPackedMesh(geojson: FeatureCollection<Geometry | null>, origin: number[], allowZeroHeightBuildings = false, layerId = 'buildings') {
-        return TriangulatorBuildings.write(geojson, origin, allowZeroHeightBuildings, layerId);
+     * emit only exposed wall spans. Component counts define ranges in source order.
+     * The optional callback reports triangle ranges by original feature, part and polygon. */
+    static buildPackedMesh(geojson: FeatureCollection<Geometry | null>, origin: number[], allowZeroHeightBuildings = false, layerId = 'buildings',
+        onPart?: (feature: number, geometry: number, polygon: number, firstTriangle: number, triangleCount: number) => void) {
+        return TriangulatorBuildings.write(geojson, origin, allowZeroHeightBuildings, layerId, undefined, onPart);
     }
 
     private static write(geojson: FeatureCollection<Geometry | null>, origin: number[], allowZeroHeightBuildings: boolean,
-        layerId: string, legacy?: LayerGeometry[]) {
+        layerId: string, legacy?: LayerGeometry[], onPart?: Parameters<typeof TriangulatorBuildings.buildPackedMesh>[4]) {
         const writer = new BuildingMeshWriter(geojson.features.length, legacy);
         const comps: LayerComponent[] = [];
         const diagnostics = new GeometryDiagnostics(layerId);
@@ -72,6 +74,7 @@ export class TriangulatorBuildings {
             const start = writer.points;
             const first = writer.triangles;
             for (const part of buildingFacades(feature, allowZeroHeightBuildings, diagnostics, fId)) {
+                const startTriangle = writer.triangles;
                 const flat = (part.properties?.['roof:shape'] ?? 'flat') === 'flat';
                 writer.writePart(fId, part, origin, flat);
                 if (!flat) {
@@ -80,6 +83,7 @@ export class TriangulatorBuildings {
                         writer.append(fId, chunk.flatCoords, chunk.flatIds);
                     }
                 }
+                onPart?.(fId, part.geometryIndex, part.polygonIndex, startTriangle, writer.triangles - startTriangle);
             }
             comps.push({ nPoints: writer.points - start, nTriangles: writer.triangles - first,
                 featureIndex: fId, featureId: feature.id });

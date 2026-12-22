@@ -1,8 +1,11 @@
 import { UrbaneApp } from './src/app';
 import { initUi } from './src/ui';
-import { hideLoading, setLoadingState, showError } from '../shared/ui';
+import { loadingOverlay } from '@urban-toolkit/autk-ui/dom';
 
 async function main(): Promise<void> {
+  const loading = loadingOverlay({ title: 'Preparing Manhattan', fullViewport: true });
+  document.getElementById('loading-overlay')!.replaceWith(loading.element);
+  const app = new UrbaneApp();
   try {
     const canvas = document.querySelector('canvas');
     const plotTable = document.querySelector('#plotBodyTable') as HTMLElement;
@@ -12,14 +15,26 @@ async function main(): Promise<void> {
       throw new Error('Canvas or plot body element not found.');
     }
 
-    const app = new UrbaneApp();
-    await app.init({ canvas, plotDivParallel: plotPcoords, plotDivTable: plotTable, onProgress: setLoadingState });
+    await app.init({
+      canvas,
+      legendContainer: document.getElementById('legendSlot')!,
+      plotDivParallel: plotPcoords,
+      plotDivTable: plotTable,
+      onProgress: loading.setState,
+    });
 
-    initUi(app);
-    hideLoading();
+    const disposeUi = initUi(app);
+    window.addEventListener('pagehide', (event) => {
+      if (!event.persisted) {
+        disposeUi();
+        app.destroy();
+      }
+    });
+    loading.hide();
   } catch (error) {
+    app.destroy();
     console.error(error);
-    showError('Failed to load the Urbane case study.', 'Please verify the dataset paths and reload the page.');
+    loading.showError('Failed to load the Urbane case study.', 'Please verify the dataset paths and reload the page.');
   }
 }
 

@@ -27,10 +27,19 @@ export type DrawTool = 'none' | 'polygon' | 'rectangle' | 'arrow';
 
 type XY = [number, number];
 
+interface Boundary {
+    ring: readonly (readonly [number, number])[];
+    color?: string;
+    /** Set to false for detailed reference outlines. Defaults to true. */
+    markers?: boolean;
+}
+
 /** Options of a `RegionDrawer`. */
 export interface RegionDrawerOptions {
     /** Stroke and fill of the shape being drawn. Called on every redraw, so it can follow a selection's color. */
     color?: () => string;
+    /** Draw committed outlines below buildings on flat maps. Live previews and terrain use SVG. */
+    boundaryPlacement?: 'overlay' | 'ground';
 }
 
 /** Event names emitted by {@link RegionDrawer}. */
@@ -72,6 +81,7 @@ export class RegionDrawer {
     private _isDestroyed = false;
     private readonly _svg: SVGSVGElement;
     private readonly _host: HTMLElement;
+    private _boundaries: (Boundary & { ring: Ring })[] = [];
     /** Polygon vertices, fixed on the ground when placed. */
     private _points: LonLat[] = [];
     /** The pointer, in pixels from the canvas corner. */
@@ -122,7 +132,7 @@ export class RegionDrawer {
         document.addEventListener('keydown', this._onKey);
         this._unsubscribeCamera = map.camera instanceof MapCamera
             ? map.camera.addChangeListener(() => {
-                if (!this._isDestroyed && (this._points.length > 0 || this._drag !== null)) {
+                if (!this._isDestroyed && (this._boundaries.length || this._points.length > 0 || this._drag !== null)) {
                     this.scheduleDraw();
                 }
             })
@@ -133,6 +143,34 @@ export class RegionDrawer {
     /** The active tool. */
     get tool(): DrawTool {
         return this._tool;
+    }
+
+    /**
+     * Show a noninteractive dashed outline and vertex markers for a WGS84 polygon.
+     * The outline follows the camera and survives cancellation and tool changes. Pass null to clear it.
+     * @example
+     * drawer.events.on(RegionDrawerEvent.REGION, ({ ring }) => drawer.setBoundary(ring));
+     */
+    setBoundary(ring: readonly (readonly [number, number])[] | null, color?: string): void {
+        this.setBoundaries(ring ? [{ ring, color }] : []);
+    }
+
+    /** Display several persistent WGS84 outlines alongside a drawing in progress. */
+    setBoundaries(boundaries: readonly Boundary[]): void {
+        if (this._isDestroyed) return;
+        this._boundaries = boundaries.flatMap(({ ring, color, markers }) => {
+            const vertices: Ring = ring.map(([lon, lat]) => [lon, lat]);
+            // SVG polygons close themselves. Avoid a duplicate marker at the first vertex.
+            const last = vertices[vertices.length - 1];
+            if (last && last[0] === vertices[0][0] && last[1] === vertices[0][1]) vertices.pop();
+            return vertices.length >= 3 ? [{ ring: vertices, color, markers }] : [];
+        });
+        if (this.options.boundaryPlacement === 'ground') {
+            this.map.setGroundBoundaries(this, this._boundaries.map(({ ring, color, markers }) => ({
+                ring, color: color ?? this.options.color?.() ?? '#1f77b4', markers: markers !== false,
+            })));
+        }
+        this.draw();
     }
 
     /** Switches tools, dropping any shape in progress. `none` gives the pointer back to the map. */
@@ -159,6 +197,8 @@ export class RegionDrawer {
     destroy(): void {
         if (this._isDestroyed) return;
         this._isDestroyed = true;
+        if (this.options.boundaryPlacement === 'ground') this.map.setGroundBoundaries(this, []);
+        this._boundaries = [];
         this._points = [];
         this._drag = null;
         this._cursor = null;
@@ -368,14 +408,35 @@ export class RegionDrawer {
         return projected;
     }
 
+    private drawVertices(vertices: XY[], stroke: string): void {
+        for (const [cx, cy] of vertices) {
+            this.shape('circle', { cx, cy, r: 4, fill: '#fff', stroke, 'stroke-width': 2, 'pointer-events': 'none' });
+        }
+    }
+
     private draw(): void {
         this._svg.replaceChildren();
         if (this._isDestroyed) return;
         const [ox, oy] = this.canvasOffset();
         const shift = ([x, y]: XY): XY => [x + ox, y + oy];
         const color = this.options.color?.() ?? '#1f77b4';
-        const outline = { fill: color, 'fill-opacity': 0.15, stroke: color, 'stroke-width': 2, 'stroke-dasharray': '5 4' };
+        const dashed = { 'stroke-width': 2, 'stroke-dasharray': '5 4' };
+        const outline = { ...dashed, fill: color, 'fill-opacity': 0.15, stroke: color };
         const points = (list: XY[]) => list.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+        const ground = this.options.boundaryPlacement === 'ground' && !this.map.hasTerrain;
+        for (const boundary of ground ? [] : this._boundaries) {
+            const path = this.projectPath(boundary.ring, true, shift);
+            if (path) {
+                const stroke = boundary.color ?? color;
+                const edge = { ...dashed, points: points(path), fill: 'none', 'stroke-linejoin': 'round', 'pointer-events': 'none' };
+                this.shape('polygon', { ...edge, stroke: '#fff', 'stroke-width': 4, 'stroke-opacity': 0.85 });
+                this.shape('polygon', { ...edge, stroke });
+                if (boundary.markers === false) continue;
+                // Only mark the original corners, not the samples used to follow terrain.
+                const stride = path.length / boundary.ring.length;
+                this.drawVertices(stride === 1 ? path : path.filter((_, i) => i % stride === 0), stroke);
+            }
+        }
         if (this._tool === 'polygon' && this._points.length) {
             const cursorLonLat = this._cursor ? this.lonLat(this._cursor) : null;
             const ringLonLats = cursorLonLat ? [...this._points, cursorLonLat] : this._points;
@@ -388,7 +449,7 @@ export class RegionDrawer {
                         this.shape(ringLonLats.length >= 3 ? 'polygon' : 'polyline', { ...outline, points: points(polyPts) });
                     }
                 }
-                for (const [cx, cy] of placed) this.shape('circle', { cx, cy, r: 4, fill: '#fff', stroke: color, 'stroke-width': 2 });
+                this.drawVertices(placed, color);
             }
         }
         if (!this._drag) return;

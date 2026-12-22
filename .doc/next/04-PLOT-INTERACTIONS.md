@@ -1,75 +1,57 @@
-# 4. Restore analytical brushes and expose axis actions
+# 4. Restoring the question behind a chart brush
 
-[Takeaways](AUTARK-TAKEAWAYS.md) · [Predicate semantics](03-ANALYTICAL-WORKFLOWS.md) · [Next — compute](05-COMPUTE.md)
+Urban Chronicles lets users return to a saved lot filter after changing the chart. The original implementation had to reconstruct a nonlinear scale and inspect SVG bars to put the selection rectangle back in the right place. The chart already knew how it had drawn those marks, but the application had to reconstruct that knowledge from the rendered result.
 
-## Implementation status
+Consider a brush covering 2,000–5,000 square feet. On a linear axis from 0 to 10,000, that rectangle spans 20–50% of the chart. If the maximum doubles, replaying the same fractions selects 4,000–10,000. The rectangle looks familiar while the analytical question has changed.
 
-**Implemented on `feat/plot-interactions`.** [`setBrushExtent`](../../autk-plot/REFERENCE.md#restoring-a-brush) now accepts a data-only input. Existing pixel and normalized calls retain their behavior. The original audit at `f4a8fa2d` found that axis actions were already covered by style events.
+## What Plot now restores
 
-| Area | Outcome |
+`setBrushExtent()` now accepts data coordinates. Plot uses the active scales to calculate the rectangle, including reversed axes and nonlinear scales. Existing pixel and normalized inputs still work. Which input to save depends on what the user expects to recover.
+
+| What should survive a redraw? | What the application should keep |
 | --- | --- |
-| Data coordinates | [Brush axes](../../autk-plot/src/brush-axis.ts) read and project numeric ranges and category keys using the resolved chart scales. |
-| Urban Chronicles | [Lot filters](../../usecases/src/chronicles/lot-filter-plots.ts) restore symlog ranges and bin keys directly. Disjoint bins retain a selection without a rectangle. |
-| TaxiVis | [Scatter and histogram](../../usecases/src/taxivis/autkplot.ts) restore numeric bounds and inclusive bin keys. Application SQL still owns overflow semantics. |
-| Urban Pulse | Preserve normalized box replay with explicit session IDs. |
-| Urbane | Preserve `PlotEvent.STYLE_CHANGE` and `MapEvent.STYLE_CHANGE`. No extra axis callback is needed. |
+| The same numeric interval or adjacent categories | The data bounds or category keys |
+| The same fraction of the chart | A normalized rectangle, as in [Urban Pulse](../../usecases/src/pulse/plot.ts) |
+| The exact same lots | Their session IDs, or durable keys resolved after a reload |
 
-## What the seven extensions reveal
+## Restore the lot area filter
 
-| App | Extension | Interaction to support in the library | App-owned behavior |
-| --- | --- | --- | --- |
-| [TaxiVis](../../usecases/src/taxivis/autkplot.ts) | Lines and histogram | Restore intervals and inclusive bin edges | Overlapping queries, missing hours, time-window shading |
-| [Pulse](../../usecases/src/pulse/plot.ts) | Similarity and beats | Preserve an exact selection alongside a box | Rank components, binary beats and time-bin actions |
-| [Chronicles](../../usecases/src/chronicles/matrix-plot.ts) | Matrix, [lineage](../../usecases/src/chronicles/lineage-timeline.ts) and [footprints](../../usecases/src/chronicles/parcel-history-plot.ts) | Stable provenance, keyboard focus and selection across redraws | Missing observations, parcel links and hierarchy |
-
-## Three meanings of restoration
-
-A brush from x = 20 to 40 on a 0–100 axis occupies 20–40% of the width. Change the domain to 0–200. A screen-relative box still occupies 20–40% but now covers values 40–80. Restoring the original question requires 10–20%. Restoring an exact cohort after replacing a sample requires resolving saved keys against the new collection. None of these meanings implies the other two.
-
-**Current API example.** This mirrors [Pulse's box replay](../../usecases/src/pulse/plot.ts#L339). Pass the already resolved session IDs with the box. Calling `setSelection` afterward would erase the brush.
-
-```ts
-import type { AutkId } from '@urban-toolkit/autk-core'
-import type { AutkPlot } from '@urban-toolkit/autk-plot'
-
-export function restoreBox(plot: AutkPlot, ids: readonly AutkId[]) {
-  plot.setBrushExtent({
-    pixels: {},
-    normalized: { x: [0.2, 0.4], y: [0.1, 0.9] }
-  }, { selection: ids })
-}
-```
-
-## Restore the same data interval
+Enable the corresponding brush event when creating the chart. Pass only `data` to project the saved interval onto the new axis. With the maximum at 20,000, Plot places the brush at 10–25% of the width.
 
 ```ts
 import type { AutkPlot } from '@urban-toolkit/autk-plot'
 
 export function restoreArea(plot: AutkPlot) {
-  return plot.setBrushExtent({
-    data: { x: { kind: 'numeric', domain: [2000, 5000] } }
+  const result = plot.setBrushExtent({
+    data: { x: { kind: 'numeric', domain: [2000, 5000] } },
   })
+  if (!result.applied) console.warn(result.reason)
 }
 ```
 
-Use `domain` for numeric bounds in data units and `pixels` for visual coordinates. The [next release notes](../RELEASE-NEXT.md) cover the breaking rename from `range` to `domain`.
+**Migration for numeric brushes.** Rename `range` to `domain` in event handlers and saved data bounds on both axes. The numbers stay in data units. Passing a complete old event extent can still replay its visual coordinates, so extract `data` when the values should govern restoration.
 
-Passing an entire event extent keeps the original normalized or pixel replay behavior. To use the current scales, pass only `data` and the optional `dimension`. Handle a rejected replay explicitly. A chart cannot represent disjoint categories with one rectangle.
+An interval partly inside the new domain appears clipped. Keep the original bounds for the database query. If the interval falls entirely outside the domain, Plot returns a reason and leaves the previous brush in place.
 
-The implemented [color change event](../../autk-plot/REFERENCE.md#linking-an-axis-color-to-another-view) uses the existing `PlotEvent` emitter. Plot sends the dimension key even when two axes share a visible label. Click, Enter and Space each emit once. `updateStyle` applies incoming changes silently. [Urbane’s WebGPU test](../../usecases/test/urbane/urbane-colors.webgpu.ts) covers both directions.
+## Restore two districts and the selected lots within them
 
-### Rules for brush replay
+A user might select only some lots in districts A and B. The rectangle describes the two districts, while the IDs describe the exact lots. In the same file, pass both in one call.
 
-- **Numeric.** Validate finite ordered endpoints, project through the active scale and sort pixel positions after projection. This handles reversed y and non-linear scales. Clip partial overlap for display and retain the original predicate in app state. A wholly outside interval leaves the plot unchanged and returns a reason.
-- **Categorical.** Match keys against the current domain and include full bands for adjacent keys. Reject missing or disjoint keys without moving the brush. Callers can clear the old brush and highlight the actual IDs instead.
-- **Histogram.** For inclusive bin indices 3 through 5, draw from edge 3 to edge 6. An overflow bin represents an unbounded data interval. The [query compiler](03-ANALYTICAL-WORKFLOWS.md) owns that meaning. A custom histogram needs to provide edge information or use its current normalized path.
-- **State.** A null brush clears. A valid rectangle with zero matching rows stays visible. Explicit IDs override geometric hit-testing. Never publish a second user brush event during replay. Reapply saved dimensions only to their matching axes.
+```ts
+import type { AutkId } from '@urban-toolkit/autk-core'
 
-## Regression coverage
+export function restoreDistricts(bars: AutkPlot, ids: readonly AutkId[]) {
+  const result = bars.setBrushExtent({
+    data: { x: { kind: 'categorical', keys: ['A', 'B'] } },
+  }, { selection: ids })
+  if (!result.applied) bars.setSelection(ids)
+}
+```
 
-- [Plot brush tests](../../autk-plot/test/brush-extent.browser.ts) cover symlog round trips, reversed axes, changed domains and widths, clipping, empty selections, unsupported scales, named axes and unpadded bins.
-- [Chronicles](../../usecases/test/browser/urban-chronicles-matrix.browser.ts) checks adjacent and disjoint bins with reordered session IDs.
-- [TaxiVis](../../usecases/test/browser/taxivis-brush.browser.ts) checks silent restoration of a scatterplot and the last two histogram bins.
-- [Pulse](../../usecases/test/browser/urban-pulse-rank-brush.browser.ts) retains normalized replay. [Urbane](../../usecases/test/browser/urbane-axis.browser.ts) covers keyboard actions and resizing.
+If the districts move apart, a single rectangle would include unrelated districts. The fallback highlights the saved lots and clears the rectangle. [Chronicles](../../usecases/src/chronicles/lot-filter-plots.ts) uses this pattern for disjoint bins. Replay is silent, so restoring a saved view does not trigger another user query.
 
-**Defer broader chart APIs.** Exercise `checkPlot` and `checkTransform` on the registrations and `updateCollection` for data-only changes. Seek a second paged-view consumer before promoting matrix navigation. Count external SVG reads and reconstructed scales eliminated, alongside selection correctness.
+## What happened to axis actions?
+
+[Urbane](../../usecases/src/urbane/src/plot.ts) also needed to tell the map which parallel coordinates axis the user activated. The existing `PlotEvent.STYLE_CHANGE` already supplies the field key and style change for a click or keyboard action. Even axes with identical labels have distinct keys. A receiving plot applies `updateStyle(changes)` silently, avoiding a loop between views.
+
+[Brush API](../../autk-plot/REFERENCE.md#restoring-a-brush) · [Next — Building analyses with Compute](05-COMPUTE.md)

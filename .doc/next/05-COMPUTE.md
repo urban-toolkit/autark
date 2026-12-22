@@ -1,118 +1,95 @@
-# 5. Separate visibility metrics from GPU resource ownership
+# 5. From individual GPU calls to reusable analyses
 
-[Takeaways](AUTARK-TAKEAWAYS.md) · [Urbane](AUTARK-USAGE.md#urbane) · [Shadows](AUTARK-USAGE.md#shadows) · [Next — UI](06-WORKSPACE-UI.md)
+The [earlier Compute API](10-PUBLIC-API.md#compute) gave applications two main ways to work on the GPU. They could evaluate a formula over features with `gpgpuPipeline()` or measure a scene from a set of viewpoints with `renderPipeline()`. Both worked well when one call answered the question.
 
-**Decision.** Investigate two independent changes. Give Urbane an optional per-object pixel metric through `ComputeRender`. For Shadows, benchmark a reusable depth implementation built on the exported `GpuPipeline` before adding another public compute abstraction.
+[Shadows](../../usecases/src/shadows/src/compute-temporal.ts) shows why that was only a starting point. To measure continuous shade, the application needs observations for many sun directions, their order in time and a way to count consecutive shaded intervals. To identify the building responsible, it also needs [ray intersections](../../usecases/src/shadows/src/compute-attribution.ts). Returning a JavaScript collection after each step would force the application to move intermediate results back and forth.
 
-## Finding ownership
+The same problem comes up in machine learning. Principal component analysis (PCA) needs centering, a covariance matrix, an eigensolver and a projection. An author implementing another method should be able to reuse those operations without writing WebGPU setup code or borrowing private helpers from PCA.
 
-See the [classification definitions](AUTARK-TAKEAWAYS.md#how-to-read-the-classifications).
+## What changed in the engine
 
-| Finding | Classification | Owner and action |
-| --- | --- | --- |
-| Urbane needs per-object projected pixel coverage | Missing library capability | Add an optional `autk-compute` metric. The current sample ratio counts views with hits and behaves according to that definition. |
-| Shadows recreates depth resources per direction | Application implementation opportunity · prospective optimization | Pilot reuse with the existing `GpuPipeline` helpers and compare it with the current renderer. The performance benefit is unmeasured. |
-| A reusable depth session could help future analyses | Missing library capability · conditional proposal | Consider a public API after a performance and correctness comparison and evidence of a second consumer. |
-| Direction clustering, accrual and attribution | Application responsibility | Keep research policies in Shadows and validate modeling differences independently of resource management. |
+The engine now supports two levels of use. You can ask for a complete analysis by name, or compose the operations that implement it. **Built-in and external algorithms use the same public workspace methods.** A single algorithm definition can serve applications that need ordinary JavaScript results and applications that want to continue computing on the GPU.
 
-## What already works
+| What you want to do | Where to start |
+| --- | --- |
+| Discover the 16 built-ins and any extensions, then analyze a collection | `listAlgorithms()` and `run()` |
+| Learn a model once and apply it to new observations | `fit()` and `model.predict()` |
+| Learn scaling on training data and reuse it for new predictions | `pipeline()` combines scaling and prediction in one fitted model |
+| Evaluate a custom formula, measure image coverage or find a ray hit | `gpgpuPipeline()`, `renderPipeline()` or `raycastPipeline()` |
+| Query the same geometry from many viewpoints or directions | `prepareRender()` or `prepareRaycast()` |
+| Feed one operation into the next or count uninterrupted intervals | `workspace()` or `reduceRuns()` |
 
-[Urbane](../../usecases/src/urbane/src/compute-score.ts) delegates weighted scoring to `ComputeGpgpu` and [sky sampling](../../usecases/src/urbane/src/compute-sky.ts) to `ComputeRender`. The app selects the inputs and interpretation. The toolkit handles data binding and execution. [Shadows](../../usecases/src/shadows/engine/scene.ts) reuses core meshes but [runs depth](../../usecases/src/shadows/engine/area.ts) in both live area branches. Its [instant comparison](../../usecases/src/shadows/engine/instant.ts) uses `ComputeGpgpu`. The reference import in the initial bundle overstates live adoption.
+Existing calls such as `new ComputeGpgpu().run()` still use the same implementation as their engine counterparts. You can adopt the new operations as you need them.
 
-**Current API example.** This reduced Urbane configuration assumes a unique `urbaneId` on every input building and prepared viewpoint features. The app supplies eight heights, and the renderer samples 36 directions at each.
+## A complete algorithm in one call
+
+Suppose a planning study starts with four building heights. The analyst wants the mean. In a WebGPU browser, the only inputs are the collection and the property to summarize.
 
 ```ts
-import { ComputeRender } from '@urban-toolkit/autk-compute'
+import { AutkComputeEngine } from '@urban-toolkit/autk-compute'
 import type { FeatureCollection } from 'geojson'
 
-export function visibility(buildings: FeatureCollection, eyes: FeatureCollection) {
-  return new ComputeRender().run({
-    layers: [{
-      id: 'buildings', type: 'buildings', collection: buildings,
-      objectIdProperty: 'urbaneId'
-    }],
-    viewpoints: { collection: eyes, sampling: { directions: 36 } },
-    camera: { fov: 45, clip: { near: 1, far: 1500 } },
-    aggregation: { type: 'objects' },
-    tileSize: 96
+const engine = new AutkComputeEngine()
+const buildings: FeatureCollection<null> = {
+  type: 'FeatureCollection',
+  features: [2, 4, 10, 12].map(height => ({
+    type: 'Feature', geometry: null, properties: { height },
+  })),
+}
+
+const result = await engine.run({
+  algorithm: 'descriptive-statistics',
+  collection: buildings,
+  attributes: ['height'],
+})
+console.log(result.statistics!.height.mean) // 7
+```
+
+Compute packs the heights into a four-row column. The registered algorithm receives all four observations together. That distinction matters for clustering, regression and neighborhood analysis, where an individual feature's result depends on other rows. The engine also accepts [structured fields](../archive/compute/FIELDS.md) such as geometry, time series and images.
+
+A million buildings can make even a simple calculation expensive. You can add `batchSize: 65536` to the same call to limit how many rows travel together. Compute combines the partial statistics on the GPU, including the differences between batch means. The answer still describes the entire city. [Measurements and examples](../archive/compute/SCALING.md) show the trade-off between memory and execution time.
+
+## A question that takes two passes
+
+The planner now wants to know how many meters of building height would need to be removed to meet an 8 m limit. Averaging first would hide both violations because the mean is only 7 m. Instead, compute the excess for each building and then sum the results.
+
+```ts
+const excess = await engine.workspace(async gpu => {
+  const heights = await gpu.gpgpuPipeline({
+    collection: buildings,
+    variableMapping: { h: 'height' },
+    wgslBody: 'return max(h - 8.0, 0.0);',
   })
-}
+  const total = await gpu.reduce(heights.output, 'sum')
+  return (await gpu.read(total))[0]
+})
+console.log(excess) // 6
 ```
 
-## Track A. How much of the image does an object cover?
+The one line of WGSL produces `[0, 0, 2, 4]`. The workspace passes that column directly into a reduction. Only the total, 6 m, reaches JavaScript in this example. The workspace releases its matrices when the callback ends. Some iterative algorithms also read small values to check convergence.
 
-The [count shader](../../autk-compute/src/shaders/render-count.wgsl#L47) increments class counts for visible pixels. For objects it sets a flag in an object-by-sample buffer. The [CPU reduction](../../autk-compute/src/compute-render.ts#L1083) counts positive samples. The area covered is unavailable after that operation.
+For a one-off study, the formula can stay in the application. When other analyses need the same operation, [register an algorithm](../archive/compute/ML-AND-EXTENSIBILITY.md#48-check-register-inspect-and-remove-an-algorithm) to give it a name, parameters and an execution function. The [taxi trip example](../../gallery/src/autk-compute/long-trips.ts) does this for the Brier score, which measures the error in predicted probabilities.
 
-Use a synthetic pair of 8 × 8 tiles per viewpoint. Assume both walls appear in both tiles and contribute the following visible pixels after depth testing.
+## How the code fits together
 
-| Object | Pixels in each tile | Samples with a hit | Existing sample ratio | Proposed pixel fraction |
-| --- | --- | ---: | ---: | ---: |
-| Thin edge | 1 and 1 | 2 | 100% | 2 / 128 = 1.5625% |
-| Wide facade | 32 and 32 | 2 | 100% | 64 / 128 = 50% |
-| Hidden wall | 0 and 0 | 0 | Absent from sparse result | Absent, read as zero for a known object |
-
-**Proposed API.** Preserve the current object aggregation and sparse key format. The new option requests additional fields per viewpoint. Denominators include all rendered pixels, including background. This definition measures projected image area. It makes no claim about hemispherical exposure or total surface area.
-
-```ts
-type ObjectAggregation = { type: 'objects'; coverage?: 'tile-pixels' }
-type ObjectMetric = {
-  visible: true
-  sampleRatio: number
-  coverage?: { visiblePixels: number; totalPixels: number; fraction: number }
-}
-export const coverageMode: ObjectAggregation = {
-  type: 'objects', coverage: 'tile-pixels'
-}
-export function percent(metric: ObjectMetric): number {
-  if (!metric.coverage) throw new Error('Pixel coverage was not requested')
-  return 100 * metric.coverage.fraction
-}
+```text
+autk-compute/src/
+├── engine.ts             Public entry point for an analysis
+├── algorithms/           Registration, training, prediction and saved models
+│   └── builtin/          Algorithm definitions grouped by family
+├── pipelines/            gpgpu/ for formulas, render/ for pixels, raycast/ for hits
+└── workspace/
+    ├── workspace.ts      Compose operations and control which results to read
+    ├── stdlib/           Reusable math, geometry, spatial indexes and graph operations
+    └── runtime/          WebGPU devices, buffers and shader execution
 ```
 
-Only interpret absence as zero for an object known to have been included in a successful run. Missing scene input and failed sampling should remain distinguishable. When combining viewpoints, sum numerators and denominators if their sample counts differ.
+Follow [PCA](../../autk-compute/src/algorithms/builtin/dimensionality/pca.ts) to see the division of work. The algorithm chooses how many components to keep. It calls `gpu.moments()`, `gpu.covariance()`, `gpu.symmetricEigen()` and `gpu.multiply()` for the mathematics. The [workspace](../../autk-compute/src/workspace/workspace.ts) manages the intermediate matrices, and the runtime submits the GPU work.
 
-**Implementation sequence**
+In Shadows, the application chooses the solar model, observation times and rules for crediting buildings. Compute provides the reusable scene, ray queries and numerical operations.
 
-1. Pin the current hit metric, encoded object keys and sparse output with [render tests](../../autk-compute/test/render-webgpu-cases.ts). Add known visible, hidden and partially clipped fixtures.
-2. In coverage mode, increment the existing per-sample object slot for each passing pixel. Preserve binary flags on the default path. Retain positive-sample counting and accumulate pixel totals separately across batches. Check per-tile counter bounds and use a sufficiently wide host accumulator for totals.
-3. Verify that each sample's summed visible object pixels never exceeds its area. Compare single-batch and split-batch totals. Test duplicate identifiers, multiple layers and zero samples. Measure atomic contention and readback cost.
-4. Show both metrics on fixed [Urbane viewpoints](../../usecases/src/urbane/src/compute-impact.ts) in a pilot. Keep labels and baselines distinct. Switching the default metric requires separate scientific validation.
+## How the results were checked
 
-## Track B. Which depth resources can survive multiple directions?
+The [validation suite](../archive/compute/ALGORITHM-VALIDATION.md) compares all 16 built-ins with independent NumPy, SciPy, scikit-learn and PySAL results. It measures execution time, matrix storage and transfers separately. The timings describe one device and specific datasets. The accuracy checks measure agreement with the reference implementations.
 
-[Shadows' depth routine](../../usecases/src/shadows/engine/depth.ts) projects receivers and triangles for each direction, requests a device, builds two pipelines, allocates resources, reads classifications and destroys the device. The direction-dependent projection makes reusing unchanged projected vertices incorrect. Device acquisition, shader modules, compatible pipelines and buffer capacity are better first candidates.
-
-The [public pipeline base](../../autk-compute/src/compute-pipeline.ts) already provides protected device access, staging buffers, readback and error scopes. Prototype a subclass in the app. Never destroy a borrowed device. Dispose only owned resources and rebuild them after [device loss](../../autk-compute/src/device-manager.ts).
-
-**Conditional proposal.** If the pilot demonstrates a benefit and another analysis can use it, expose a scene-scoped depth session. This sketch uses flat XYZ coordinates in a documented local metric frame.
-
-```ts
-interface DepthSession {
-  classify(input: {
-    receivers: Float32Array
-    towardLight: readonly [number, number, number]
-    resolution: number
-    biasMeters: number
-  }): Promise<Uint8Array>
-  dispose(): Promise<void>
-}
-declare function openDepthSession(scene: {
-  triangles: Float32Array
-  revision: string
-}): Promise<DepthSession>
-
-export async function evaluate(triangles: Float32Array, receivers: Float32Array) {
-  const session = await openDepthSession({ triangles, revision: 'scene-1' })
-  try {
-    return await session.classify({
-      receivers, towardLight: [0, 0, 1], resolution: 4096, biasMeters: 1
-    })
-  } finally {
-    await session.dispose()
-  }
-}
-```
-
-Define one status byte per receiver in input order. Reserve 0 for illuminated, 1 for occluded and 2 for below-horizon light. Validate finite coordinates, triangle stride, nonzero direction and device limits. Serialize calls while buffers are shared. Disposal waits for submitted work, rejects new calls and is idempotent. Replace the session when the scene revision changes.
-
-**Evidence required.** Compare the existing implementation, shared-device-only variant and cached-pipeline variant with identical directions, receiver order, bias and meshes. Record setup, projection, uploads, submission, readback and peak allocations. Compare classifications independently for ground, roofs and facades. First require agreement with the current depth algorithm, then compare both against ray references. The [previous diagnostic](PAPER-APPS.md#automated-evidence) already found surface disagreements. Reusing resources cannot resolve a modeling error. Keep direction clustering, accrual periods and caster attribution in Shadows.
+[104 runnable examples](../archive/compute/EXAMPLES.md) · [API reference](../archive/compute/REFERENCE.md) · [Source guide](../archive/compute/ARCHITECTURE.md) · [Next — Workspace UI](06-WORKSPACE-UI.md)

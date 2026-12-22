@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { choice, choices, date, decimal, flag, interval, list, text } from '../src/index';
-import { buttonGroup, checkbox, dateInput, multiSelect, numberInput, rangeInterval, select, textInput } from '../src/dom';
+import { buttonGroup, checkbox, dateInput, multiSelect, numberInput, rangeInterval, rowAction, select, textInput } from '../src/dom';
 
 class MockElement extends EventTarget {
   attributes = new Map<string, string>();
@@ -32,6 +32,18 @@ class MockElement extends EventTarget {
 describe('native controls', () => {
   beforeEach(() => vi.stubGlobal('document', { createElement: () => new MockElement() }));
   afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps row details editable without rebinding the action', () => {
+    const onClick = vi.fn();
+    const row = rowAction({ label: 'Districts', detail: '4', onClick, className: 'districts' });
+    expect(row.element.className).toBe('autk-btn autk-row-action districts');
+    expect(row.label.textContent).toBe('Districts');
+    row.detail.textContent = '5';
+    row.element.dispatchEvent(new Event('click'));
+    row.dispose();
+    row.element.dispatchEvent(new Event('click'));
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
 
   it('syncs checkbox and select through edits, restores, and disposal', () => {
     const view = choices({ roads: flag(), mode: choice(['2d', '3d'], '2d') });

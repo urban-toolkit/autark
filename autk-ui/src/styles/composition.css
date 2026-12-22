@@ -1,0 +1,229 @@
+/* Compositions share spacing and typography even in static markup. */
+:where(.autk-stack, .autk-cell-grid, .autk-section, .autk-field, .autk-control-row, .autk-row) {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  font-family: var(--autk-font-sans);
+  color: var(--autk-ink);
+  font-size: var(--autk-text-sm);
+}
+
+:where(.autk-ui-root, .autk-panel, .autk-drawer, .autk-bar) [hidden],
+:is(.autk-drawer, .autk-stack, .autk-row, .autk-section, .autk-control-row, .autk-field)[hidden] {
+  display: none !important;
+}
+
+.autk-stack, .autk-section, .autk-field, .autk-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--autk-space-sm);
+}
+
+.autk-stack[data-sized='true'], .autk-cell-grid {
+  display: grid;
+  gap: var(--autk-layout-gap, var(--autk-space-md));
+}
+
+.autk-stack[data-sized='true'] { grid-template-columns: minmax(0, 1fr); }
+.autk-cell-grid { grid-template-columns: var(--autk-grid-columns, minmax(0, 1fr)); }
+.autk-cell-grid[data-stacked='true'] { grid-template-columns: minmax(0, 1fr); }
+.autk-cell-grid > *, .autk-stack > * { min-width: 0; }
+
+.autk-section {
+  flex: none;
+}
+
+:is(.autk-stack, .autk-drawer-body, .autk-panel-body) > .autk-section + .autk-section {
+  border-top: 1px solid var(--autk-border);
+  padding-top: var(--autk-space-md);
+}
+
+.autk-section[data-size='compact'] {
+  gap: var(--autk-space-xs);
+}
+
+.autk-section-title {
+  margin: 0;
+  font: 600 var(--autk-text-sm)/1.4 var(--autk-font-sans);
+  color: var(--autk-ink);
+}
+
+.autk-card {
+  padding: var(--autk-space-md);
+  border: 1px solid var(--autk-border);
+  border-radius: var(--autk-radius-control);
+  background: var(--autk-surface-subtle);
+}
+
+.autk-field, .autk-fieldset legend {
+  gap: var(--autk-space-xs);
+  font-size: var(--autk-text-xs);
+  font-weight: 500;
+  color: var(--autk-ink-secondary);
+}
+
+.autk-field > :is(input, textarea, select) {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+}
+
+.autk-field > input[type='file']::file-selector-button {
+  padding: var(--autk-space-xs) var(--autk-space-sm);
+  margin-right: var(--autk-space-sm);
+  font: inherit;
+  color: var(--autk-ink);
+  background: var(--autk-surface-hover);
+  border: 1px solid var(--autk-border);
+  border-radius: var(--autk-radius-sm);
+  cursor: pointer;
+}
+
+.autk-fieldset {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: var(--autk-space-sm);
+  gap: var(--autk-space-sm);
+  background: var(--autk-surface);
+  border: 1px solid var(--autk-border);
+  border-radius: var(--autk-radius-control);
+}
+
+.autk-fieldset > .autk-btn { grid-column: 1 / -1; }
+
+.autk-control-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(5rem, 30%);
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  align-items: center;
+  gap: var(--autk-space-sm);
+  padding: var(--autk-space-xs);
+  font-size: var(--autk-text-xs);
+  border-radius: var(--autk-radius-sm);
+}
+
+.autk-control-row:hover { background: var(--autk-surface-subtle); }
+.autk-control-row > :first-child { overflow-wrap: anywhere; min-width: 0; }
+.autk-control-row[data-value='true'] > :nth-child(3) {
+  color: var(--autk-ink-secondary);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.autk-stack:has(> .autk-control-row) { container-type: inline-size; }
+@container (max-width: 26rem) {
+  .autk-control-row[data-trailing='true'][data-value='true'] {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-auto-flow: row;
+  }
+  .autk-control-row[data-trailing='true'][data-value='true'] > :last-child {
+    grid-area: 1 / 2;
+  }
+}
+
+.autk-note:empty { display: none; }
+.autk-note[data-tone='error'] { color: var(--autk-loss); }
+.autk-field > [aria-invalid='true'] { border-color: var(--autk-loss); }
+
+.autk-alert {
+  flex: none;
+  margin: var(--autk-space-sm) var(--autk-space-md);
+  padding: var(--autk-space-sm);
+  font-size: var(--autk-text-xs);
+  background: var(--autk-loss-soft);
+  color: var(--autk-loss);
+  border-radius: var(--autk-radius-control);
+}
+
+.autk-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.autk-bar > .autk-segmented {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+.autk-bar:has(.autk-segmented) { padding: var(--autk-space-xs); }
+.autk-bar .autk-segmented > button { padding-inline: var(--autk-space-sm); }
+.autk-bar .autk-segmented[data-size='compact'] > button {
+  padding-inline: var(--autk-space-xs);
+  font-size: var(--autk-text-xs);
+}
+
+:is(.autk-panel, .autk-drawer, .autk-bar, .autk-ui-root) button.autk-btn[data-size='compact'] {
+  padding-inline: var(--autk-space-sm);
+  height: var(--autk-control-sm);
+  font-size: var(--autk-text-xs);
+}
+
+:is(.autk-panel, .autk-drawer, .autk-ui-root) button.autk-btn.autk-card-action {
+  height: auto;
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  padding: var(--autk-space-sm) var(--autk-space-md);
+  font-size: var(--autk-text-xs);
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.autk-drawer-body[data-flush='true'] {
+  padding: 0;
+  gap: 0;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+/* Tabs contribute their natural height inside a fitted inspector. */
+:is(.autk-drawer[data-fit-content], .autk-panel[data-autk-grid-title]) :is(.autk-drawer-body[data-flush='true'], .autk-tabs, .autk-tab-panel) {
+  flex-basis: auto;
+}
+
+:is(.autk-drawer, .autk-panel[data-autk-grid-title]) .autk-tablist {
+  padding-inline: var(--autk-space-sm);
+  flex: none;
+}
+:is(.autk-drawer, .autk-panel[data-autk-grid-title]) .autk-tablist > .autk-tab { padding-inline: var(--autk-space-sm); }
+:is(.autk-drawer, .autk-panel[data-autk-grid-title]) .autk-tab-panel {
+  padding: var(--autk-space-md);
+  overflow: auto;
+
+  /* Scroll the tab before compressing forms below their controls' natural height.
+     Explicitly sized stacks and flexible plot hosts can still fit the viewport. */
+  & > :where(.autk-stack:not([data-sized='true']), .autk-field, .autk-fieldset, .autk-control-row, .autk-row) {
+    flex-shrink: 0;
+  }
+}
+
+/* Opt in on a table host. Inline renderer defaults need explicit overrides. */
+.autk-table-theme table {
+  font-family: var(--autk-font-sans) !important;
+  font-size: var(--autk-text-xs) !important;
+  color: var(--autk-ink) !important;
+  background: var(--autk-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.autk-table-theme th {
+  font-weight: 600;
+  color: var(--autk-ink-secondary) !important;
+  background: var(--autk-surface-subtle) !important;
+  border-bottom: 1px solid var(--autk-border) !important;
+}
+
+.autk-table-theme tr { border-bottom-color: var(--autk-border) !important; }
+.autk-table-theme th:is([aria-sort='ascending'], [aria-sort='descending'], [style*='underline']) {
+  color: var(--autk-accent) !important;
+}

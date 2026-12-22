@@ -117,12 +117,290 @@ The [Node regression test](https://github.com/urban-toolkit/autark/blob/main/aut
 
 ### Layouts & Panels (`@urban-toolkit/autk-ui/dom`)
 
-Import `@urban-toolkit/autk-ui/tokens.css` (design tokens only) or `@urban-toolkit/autk-ui/styles.css` (tokens + component styles), then compose layouts and panels:
+Import `@urban-toolkit/autk-ui/styles.css` once for the default design. Use `@urban-toolkit/autk-ui/tokens.css` alone when supplying the entire stylesheet yourself. A component exposes its DOM node as `element`. Layouts accept either a component or a node. The application determines what an edit, command or selection means.
 
-- **Layouts (expose named slots):** `floatingLayout` (full-bleed `stage` + `topLeft`, `topCenter`, `topRight`, `bottomLeft`, `bottomCenter`, `bottomRight`) and `gridLayout` (declarative CSS Grid with named `areas` and `slots`).
-- **Panels (work in any slot or standalone):** `panel` (`flush` / `floating`), `bar` (brand pill, toolbar, or dock with separators), `drawer`, `modal`, `popover`.
-- **Feedback:** `loadingOverlay`, `progressBanner`, `guideBar`, `errorToast`.
-- **Controls & summaries:** `segmented`, `toggles`, `tabs`, `rangeSlider`, `kpiGrid`.
+| Task | Public components |
+| --- | --- |
+| Arrange a workspace | `workspaceLayout`, `bindWorkspace` |
+| Compose content | `stack`, `row`, `grid`, `overlay`, `panel`, `section` |
+| Navigate | `tabs`, `breadcrumb`, `accordion`, `menu` |
+| Run actions | `button`, `iconButton`, `buttonGroup`, `rowAction`, `toolbar`, `dropdownButton` |
+| Edit fields | `field`, `fieldGroup`, `controlRow`, `textInput`, `numberInput`, `dateInput`, `colorInput`, `rangeSlider`, `rangeInterval` |
+| Choose values | `select`, `multiSelect`, `checkbox`, `switchControl`, `radioGroup`, `segmented`, `toggles` |
+| Explain a state | `tooltip`, `loadingOverlay`, `progressBanner`, `guideBar`, `errorToast`, `alert`, `emptyState` |
+| Summarize values | `stat`, `kpiGrid`, `keyValue`, `list`, `table` |
+| Open a layer | `drawer`, `modal`, `popover` |
+
+See the [component contracts](./COMPONENTS.md) for visual behavior, keyboard interaction, accessibility responsibilities and browser checks for each component.
+
+### Share one setting between controls
+
+A researcher might use a wide radio group in an inspector and a compact selector in a toolbar. Both follow the same model. No synchronization callbacks or local CSS are required.
+
+```ts
+import '@urban-toolkit/autk-ui/styles.css'
+import { choices, choice, flag } from '@urban-toolkit/autk-ui'
+import * as ui from '@urban-toolkit/autk-ui/dom'
+
+const view = choices({ mode: choice(['Before', 'After'], 'Before'), labels: flag() })
+const mode = ui.radioGroup(view, 'mode', { label: 'Scenario' })
+const compact = ui.select(view, 'mode', { label: 'Scenario' })
+const labels = ui.switch(view, 'labels', { label: 'Show labels' })
+const tools = ui.toolbar({ label: 'Map', items: [compact, labels] })
+document.body.append(ui.stack([tools, mode]).element)
+```
+
+Call `dispose()` on the three controls when removing them. The named import `switchControl` is the same function as `ui.switch`. The root `list` codec stores choices. The DOM function `ui.list` displays items. Use `ui.table` for a small formatted summary with column headers and a caption. Analytical tables, brushing and sorting belong to the visualization layer.
+
+### Give panels a responsive workspace
+
+Use `workspaceLayout()` to build a page or `bindWorkspace(host, options)` to arrange existing elements. Give the host a definite height. Regions decide how much space to use. Panels supply the content and choose their destinations.
+
+```ts
+import '@urban-toolkit/autk-ui/styles.css'
+import { workspaceLayout } from '@urban-toolkit/autk-ui/dom'
+
+const host = document.getElementById('app')!
+host.style.height = '80dvh'
+const layout = workspaceLayout({
+  title: 'Districts',
+  panels: {
+    map: { content: document.getElementById('map')!, desktop: 'background' },
+    scale: { content: document.getElementById('scale')!, desktop: 'bottom', mobile: 'pinned' },
+    chart: {
+      content: document.getElementById('chart')!, label: 'Population',
+      desktop: 'right', mobile: 'inspector',
+      movable: { desktop: ['left', 'right'], mobile: ['pinned', 'inspector'] },
+    },
+  },
+  desktop: {
+    right: { behavior: 'dock', width: 400, resizable: true, collapsible: true },
+    left: { behavior: 'overlay', width: 340 },
+  },
+  mobile: { below: 800 },
+})
+host.append(layout.element)
+```
+
+- **Desktop.** The background occupies the remaining area. Left, right, top and bottom regions can reserve space (`dock`, the default) or share a separate grid over the background (`overlay`). Empty regions release their space. Set `arrangement` to `stack`, `row` or `grid` to group several panels. A preexisting overlay can supply its own `mount` and manage its own interaction.
+- **Mobile.** Below 961 CSS pixels by default, the background stays primary, bottom panels are pinned and other edge panels enter a collapsible inspector. Override a panel's `mobile` destination as needed. Pinned content scrolls past 32% of the workspace height. The inspector fits its content. Set `mobile.inspector.snapPoints` to `[0.4, 0.8]` for two fixed stops.
+- **Mobile overlays.** The inspector opens over the background by default. Opening, resizing or collapsing it keeps the map viewport fixed. Pinned controls follow its top edge. The floating layout keeps controls in the exposed area. Use `mobile.background.minSize` to reserve space for them. For content that should resize with the inspector, set `mobile: { inspector: { behavior: 'dock' } }`.
+- **Customization.** Set `movable: true` on a panel or `customizable: true` on the workspace for labeled placement menus. Restrict destinations with lists or lock a panel with `movable: false`. Programmatic moves are available by default. The original placement is always allowed.
+- **Lifetime.** Use `layout.controller('chart')` for a stable handle to the chart's current region. Call `layout.dispose()` to release the bindings. The application still owns its maps, charts and controls.
+
+```ts
+const initial = layout.getState()
+layout.move('chart', layout.mode === 'mobile' ? 'pinned' : 'left')
+layout.restore(initial)
+```
+
+Snapshots contain independent desktop and mobile placements, collapse choices and user sizes. They can be serialized as JSON. The app chooses where to persist them. Restoration validates the panel IDs and destinations before changing the layout.
+
+Use `row([a, b])` and `stack([a, b])` for groups, `grid({ children: [a, b], columns: 2 })` for a regular grid and `overlay({ content: map, topRight: tools })` for controls on a view. `split()` is a two-column grid convenience. `gridLayout()` and `floatingLayout()` remain available for named tracks and individual slots.
+
+### Remember inspector sizes
+
+A side drawer and a mobile workspace inspector grow with their content until they reach the available height. Resizing the width leaves automatic height intact. Resizing the height saves a preference for the current view. Double-click the handle or focus it and press Enter to return to the default.
+
+```ts
+import { drawer } from '@urban-toolkit/autk-ui/dom'
+
+const inspector = drawer({
+  title: 'District', open: true, resizable: true,
+  sizeKey: 'districts.inspector.desktop',
+})
+inspector.body.innerHTML = `<p>Population density</p>
+  <details id="weights"><summary>Weights</summary>
+    <label>Population <input type="range" /></label>
+  </details>`
+document.body.append(inspector.element)
+```
+
+Open **Weights**, resize the drawer and close **Weights**. The summary fits again. Reopening **Weights** restores its preferred height. The same behavior applies to visible tab panels. Give custom views a stable `data-autk-view` value, or put the attribute on an element with an ID and toggle `hidden`. Use `contentKey` to supply a custom identity when these elements change. Avoid keys based on live values or individual data rows.
+
+Preferences live with the binding. A unique `sizeKey` opts into local browser storage across reloads. Use separate names for each presentation, such as `mobile: { inspector: { sizeKey: 'districts.inspector.mobile' } }`. If storage is unavailable, resizing still works in memory. Applications with custom controls can reuse `contentSizes()` to bind a view to a restore callback and save explicit edits.
+
+### Compose a responsive inspector
+
+Use the public stylesheet for default control sizes, spacing and interaction states. Layout functions accept existing HTML elements and component objects with an `element` property. They leave child lifetimes with the caller.
+
+```ts
+import '@urban-toolkit/autk-ui/styles.css'
+import { button, field, section, split, stack, toolbar } from '@urban-toolkit/autk-ui/dom'
+
+const map = document.createElement('canvas')
+const name = field({ label: 'Name', input: document.createElement('input') })
+const save = button({
+  label: 'Save',
+  onClick: () => name.setError(name.input.value.trim() ? '' : 'Enter a name.'),
+})
+const actions = toolbar({ label: 'Editing', items: [save] })
+const inspector = section({ title: 'District', content: stack([name, actions]) })
+const layout = split({ children: [map, inspector], ratio: [3, 2], collapseBelow: 720 })
+document.body.append(layout.element)
+```
+
+The split measures its container. It keeps children mounted as the panes stack. On teardown, call `layout.dispose()` to stop observing the container and `save.dispose()` to remove the button listener.
+
+Use `row()` for wrapping groups and `controlRow()` for a leading label, control, optional value and trailing action. The equivalent classes are `.autk-row` and `.autk-control-row`. Use `.autk-section`, `.autk-field`, `.autk-fieldset` and `.autk-card` for static forms. Apply `.autk-table-theme` to a table's parent to opt into the shared typography and header colors.
+
+Scope token overrides to one workspace. For example, the following rule makes standard inputs and buttons taller and increases the spacing between stacked items.
+
+```css
+.my-workspace {
+  --autk-control-md: 38px;
+  --autk-space-sm: 10px;
+}
+```
+
+### Fit a workspace to its container
+
+Use `gridLayout()` when the views share space. This example keeps the same map and inspector mounted. The app bar fills its row. On a phone the inspector starts collapsed, leaving room to explore the map.
+
+```ts
+import * as ui from '@urban-toolkit/autk-ui/dom'
+
+function arrange(host: HTMLElement, map: HTMLElement, charts: HTMLElement) {
+  const workspace = ui.gridLayout({
+    areas: ['header header', 'map inspector'],
+    columns: ['1fr', '320px'],
+    rows: ['auto', '1fr'],
+    regions: {
+      header: ui.bar({ brand: { title: 'Districts' } }),
+      map: { content: map, minSize: 280 },
+      inspector: {
+        content: charts, title: 'Details',
+        resizable: true, collapsible: true, minSize: 180,
+      },
+    },
+    responsive: [{
+      below: 720,
+      areas: ['header', 'map', 'inspector'],
+      rows: ['auto', '3fr', '2fr'],
+      regions: {
+        map: { minSize: 120 },
+        inspector: { initiallyCollapsed: true, snapPoints: [0.4, 0.8] },
+      },
+    }],
+  })
+  host.append(workspace.element)
+  return workspace
+}
+```
+
+Give the host a defined height. The first matching `below` or `heightBelow` rule wins. When a rule specifies both limits, both must match. The rule's `regions` override individual settings while retaining the content and callbacks. Each template remembers its own collapse state and open size. An omitted region stays mounted but hidden.
+
+On selection the application can call `workspace.regions.inspector.expand()`. The controller also offers `collapse()`, `toggle()`, `isCollapsed()`, `getSize()` and `setSize(pixels)`. Expand a collapsed region before setting its size. Omitted regions ignore commands. The original `workspace.slots` remain available for mounting content. Call `workspace.dispose()` when finished.
+
+Use `bindGrid(host, options)` for elements already mounted as direct children. Its return value is still a cleanup function. Access the same controllers through `release.regions` and call `release()` to restore the original markup. The [responsive inspector example](../gallery/src/autk-ui/responsive-inspector.ts) uses the built-in collapse control and opens the panel on district selection. Observe state changes through `onCollapsedChange`. The optional `onSizeChange` reports user and programmatic resizing in pixels. Passive reflow does not generate size events.
+
+#### Sizing and interaction
+
+- Give each interactive region an independent row or column and a flexible `fr` neighbor on that axis. Use one array entry per track. Headers can span columns. A region with `title` gets a heading outside its scrolling content. Use `label` for an accessible name without a visible heading.
+- `minSize` and `maxSize` include the controls. They also apply to flexible neighbors on the interactive axis. When the requested minimums cannot fit, open panes shrink first, then the grid relaxes the neighbors' minimums. The original preferences return when space allows.
+- Drag the separator or focus it and use the arrow keys. Home and End select the limits. Tap the separator or press Enter to cycle snap points. The fractions exclude fixed tracks, gaps and padding. The earlier template-level `snapPoints: { inspector: [...] }` form still works and takes precedence over the region's stops.
+- For a custom handle, combine `sizeState()` with `bindResize()`. Pass a measured range with `available`, `min`, `max` and `value` in pixels to `state.bounds(range)` and `state.resize(pixels, range)`. A free resize keeps a pixel preference and a snapped resize tracks a fraction. The same helper drives grid regions and drawers. See [adaptive controls](../gallery/src/autk-ui/adaptive-controls.ts).
+
+Use `floatingLayout()` when the map should fill the host behind the controls. Put the inspector and legend in separate regions so the legend can grow without a hard-coded bottom offset.
+
+```ts
+const workspace = ui.floatingLayout({
+  stage: map,
+  avoidOverlap: true,
+  regions: { topCenter: tools, right: inspector, bottomRight: legend },
+})
+host.append(workspace.element)
+```
+
+For long content, set `maxHeight` in pixels and `overflow: 'auto'` on a panel or drawer. Dispose the workspace and its controls when the view is removed.
+
+### Adapt controls without rebuilding a view
+
+Panel headers wrap automatically. Opt into changes that affect interaction with `adaptive` or `overflow`. For example, a district explorer can keep the same scenario selection, toolbar actions and inspector while its host changes size.
+
+```ts
+import '@urban-toolkit/autk-ui/styles.css'
+import { choice, choices } from '@urban-toolkit/autk-ui'
+import * as ui from '@urban-toolkit/autk-ui/dom'
+
+const view = choices({ mode: choice(['Existing', 'Proposed'], 'Existing') })
+const inspector = ui.drawer({ title: 'District', adaptive: true, resizable: true })
+const reset = ui.button({ label: 'Reset', onClick: () => view.set('mode', 'Existing') })
+const open = ui.button({ label: 'Inspect', onClick: () => inspector.setOpen(true) })
+const mode = ui.segmented(view, 'mode', { label: 'Scenario', text: String, adaptive: true })
+const tools = ui.toolbar({
+  label: 'District tools',
+  overflow: 'auto',
+  items: [{ control: mode, priority: 2 }, { control: open, priority: 1 }, reset],
+})
+const layout = ui.floatingLayout({
+  fullViewport: true,
+  avoidOverlap: true,
+  regions: { topCenter: tools, right: inspector },
+})
+document.body.append(layout.element)
+```
+
+- A drawer uses its containing layout. In portrait below 680 px, drag or tap the handle to resize the bottom sheet. Arrow keys, Home, End and Enter also work. Customize the fractions with `adaptive: { below: 720, snapPoints: [0.25, 0.5, 0.8], initial: 0.5 }`. The layout reserves space for other regions. Use `resizable: true` for an adjustable side width.
+- A toolbar moves lower-priority controls into More options first. Ties move from the end. Tab through the controls and press Escape to return to the trigger. Give the toolbar a bounded width.
+- A single-choice group uses a native selector below 420 px. For a specific sizing reference, pass `adaptive: { container: host, below: 480 }`. Both presentations invoke the same actions.
+- `compactHeader: true` shares a row between a short brand and navigation. Use `compactHeader: 'center'` for a centered caption with icon-sized edge controls. Both enable coordinated layout.
+
+For existing markup, `bindResponsive()` reports the host size. `bindCompactSelection()` reads the direct buttons' pressed or current-step states. `bindOverflow()` accepts direct children with priorities. These functions return cleanup callbacks. `bindResize()` attaches pointer and keyboard resizing to a dedicated handle and returns `sync()` and `dispose()`. Dispose controls and layout bindings when removing the workspace.
+
+### Bind existing controls
+
+- `bindDrawer({ element, trigger, closeButton, escape: true })` returns `setOpen`, `isOpen` and `dispose`. The trigger reflects the open state, and the closed drawer is inert. Pass a predicate for `escape` to defer to an active tool. The listener handles Escape inside the drawer or on its trigger.
+- `bindRange(view, key, { input, readout, label, min, max, step, format })` keeps a native slider and optional readout in sync with the accepted model value. Return a clamped value from the model's `edit` hook to enforce application limits.
+- `bindSegmented({ entries, pick, state, subscribe })` binds existing button/value pairs to a selection. The application provides the action and a function returning the pressed, disabled and title state for each value.
+
+- `bindField(view, key, { element, read, write })` connects a native input, text area, select or fieldset. The model codec validates the value. Use `commit: 'input'` for live preview. Field, range, segmented and tab bindings return an unsubscribe function.
+- `bindOverlay({ element, anchor, topLayer: true })` gives custom content the same placement, dismissal and focus behavior used by standard overlays. The caller supplies accessible markup and wires its trigger to `toggle()`. Set `modal: true` to isolate the background and trap focus. Use `focus` and `dismiss` for finer control. Call `dispose()` to release listeners and observers.
+- `bindModal(backdrop, { dialog, closeButton })` takes a labeled dialog. `bindPopover(element, { anchor, toggleOnClick: true })` connects a focusable popup to a trigger. Both return `setOpen`, `isOpen` and `dispose`. Set `placement` to a side and alignment such as `'right-start'`. The default placement flips near an edge. Set `topLayer: true` to escape a clipping ancestor on browsers with native popover support.
+
+For custom controls, `navigationIndex` maps arrow keys, Home and End to indices. Call `trapFocus`, `bindDismissal` and `bindPosition` when a custom layer opens. Each returns a cleanup function to call on close. Use `positionAnchored` for one-time placement. The gallery includes [a standalone picker](https://autarkjs.org/gallery/src/autk-ui/custom-interaction.html) that combines these helpers.
+
+### Keep a chart mounted across tab changes
+
+Use `tabs()` to generate a tab list and empty panels. If your page already has buttons and chart hosts, `bindTabs()` connects them to the same keyboard, focus, visibility, and ARIA behavior. It preserves existing IDs and leaves each element in place. Put the buttons inside the tab list in the same order as the choices.
+
+```html
+<div id="views" class="autk-tablist">
+  <button type="button" id="mapTab" class="autk-tab">Map</button>
+  <button type="button" id="chartTab" class="autk-tab">Chart</button>
+</div>
+<div id="mapPanel" class="autk-tab-panel"><canvas></canvas></div>
+<div id="chartPanel" class="autk-tab-panel" hidden></div>
+```
+
+```ts
+import '@urban-toolkit/autk-ui/styles.css'
+import { choice, choices } from '@urban-toolkit/autk-ui'
+import { bindTabs, rowAction } from '@urban-toolkit/autk-ui/dom'
+
+const view = choices({ tab: choice(['map', 'chart'], 'map') })
+const unbind = bindTabs(view, 'tab', {
+  label: 'Views',
+  tablist: document.getElementById('views')!,
+  tab: key => ({
+    button: document.querySelector<HTMLButtonElement>(`#${key}Tab`)!,
+    panel: document.getElementById(`${key}Panel`)!,
+  }),
+})
+
+const districts = rowAction({
+  label: 'Show districts on map',
+  detail: '12 selected',
+  onClick: () => { view.set('tab', 'map') },
+})
+document.getElementById('chartPanel')!.append(districts.element)
+```
+
+Update `districts.detail.textContent` as the selection changes to keep the focused button mounted. Call `districts.dispose()` and `unbind()` when the view closes. The application chooses what each action does and when a newly visible plot needs to be measured.
+
+Use `.autk-section[data-size="compact"]` to group closely related fields with a smaller gap while keeping the divider between sections.
+
+For static HTML, `.autk-row` wraps controls and `data-align="between"` separates groups. Use `row(controls, { align: 'fill' })` or `.autk-row[data-align="fill"]` to distribute spare width among controls and stretch action buttons to the row height. On `.autk-tablist`, `data-align="fill"` gives each tab an equal share of the available width. Combine `.autk-row` with `.autk-panel-header` to wrap a toolbar. Use `.autk-note` for secondary text, `.autk-badge` for short status values (neutral by default, with `data-tone="accent"` or `"error"`), and `.autk-action-list` on a list containing row actions.
 
 ### Camera and polygon links
 

@@ -1,0 +1,34 @@
+import { csvParse } from 'd3-dsv';
+
+// Anchor a regular grid at 74.02° W, 40.70° N. Use integer units of 0.00001°
+// to keep pickups on a boundary in the same cell across implementations.
+export function taxiCells(csv: string) {
+    const cells = new Map<number, { trips: number; fare: number; minutes: number }>();
+    for (const row of csvParse(csv)) {
+        if (!(+row.fare_usd > 0)) continue;
+        const x = Math.floor((Math.round(+row.pickup_lon * 100000) + 7402000) / 500);
+        const y = Math.floor((Math.round(+row.pickup_lat * 100000) - 4070000) / 400);
+        const id = 100 * y + x + 1;
+        const cell = cells.get(id) ?? { trips: 0, fare: 0, minutes: 0 };
+        cell.trips++;
+        cell.fare += +row.fare_usd;
+        cell.minutes += +row.duration_sec / 60;
+        cells.set(id, cell);
+    }
+    const features = [...cells]
+        .filter(([, cell]) => cell.trips >= 10)
+        .sort(([a], [b]) => a - b)
+        .map(([autkId, { trips, fare, minutes }]) => ({
+            type: 'Feature' as const,
+            geometry: null,
+            autkId,
+            properties: { trips, fare: fare / trips, minutes: minutes / trips },
+        }));
+    return { type: 'FeatureCollection' as const, features };
+}
+
+export function adjacentCells(collection: ReturnType<typeof taxiCells>, diagonals: boolean) {
+    const offsets = diagonals ? [-101, -100, -99, -1, 1, 99, 100, 101] : [-100, -1, 1, 100];
+    const ids = new Set(collection.features.map((f) => f.autkId));
+    return new Map([...ids].map((id) => [id, offsets.map((delta) => id + delta).filter((other) => ids.has(other))]));
+}

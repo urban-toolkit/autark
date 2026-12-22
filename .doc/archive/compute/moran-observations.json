@@ -1,0 +1,126 @@
+{
+  "environment": "Node v26.13.0; Google Chrome 159.0.8154.110, Apple Metal 3",
+  "validation": {
+    "passed": [
+      "moran-pysal-taxi-grid",
+      "moran-permutation-tails-and-transfers"
+    ],
+    "observations": [
+      {
+        "key": "fare4",
+        "moranI": 0.7203884720802307,
+        "pValue": 0.0010000000474974513,
+        "permutations": 999,
+        "seed": 73,
+        "expected": -0.005747126436781609
+      },
+      {
+        "key": "minutes4",
+        "moranI": 0.6357939839363098,
+        "pValue": 0.0010000000474974513,
+        "permutations": 999,
+        "seed": 73,
+        "expected": -0.005747126436781609
+      },
+      {
+        "key": "fare8",
+        "moranI": 0.6385546326637268,
+        "pValue": 0.0010000000474974513,
+        "permutations": 999,
+        "seed": 73,
+        "expected": -0.005747126436781609
+      },
+      {
+        "key": "minutes8",
+        "moranI": 0.5320107936859131,
+        "pValue": 0.0010000000474974513,
+        "permutations": 999,
+        "seed": 73,
+        "expected": -0.005747126436781609
+      }
+    ],
+    "small": 0.08000000566244125
+  },
+  "timings": [
+    {
+      "n": 175,
+      "permutations": 0,
+      "medianMs": 3.5,
+      "statistic": 0.7203884720802307
+    },
+    {
+      "n": 175,
+      "permutations": 99,
+      "medianMs": 4.7,
+      "statistic": 0.7203884720802307,
+      "pValue": 0.009999999776482582
+    },
+    {
+      "n": 175,
+      "permutations": 999,
+      "medianMs": 5.8,
+      "statistic": 0.7203884720802307,
+      "pValue": 0.0010000000474974513
+    },
+    {
+      "n": 1024,
+      "permutations": 0,
+      "medianMs": 2.6,
+      "statistic": -1
+    },
+    {
+      "n": 1024,
+      "permutations": 99,
+      "medianMs": 4.7,
+      "statistic": -1,
+      "pValue": 1
+    },
+    {
+      "n": 1024,
+      "permutations": 999,
+      "medianMs": 7.1,
+      "statistic": -1,
+      "pValue": 1
+    },
+    {
+      "n": 8192,
+      "permutations": 0,
+      "medianMs": 2.8,
+      "statistic": -1
+    },
+    {
+      "n": 8192,
+      "permutations": 99,
+      "medianMs": 7.2,
+      "statistic": -1,
+      "pValue": 1
+    },
+    {
+      "n": 8192,
+      "permutations": 999,
+      "medianMs": 24.9,
+      "statistic": -1,
+      "pValue": 1
+    },
+    {
+      "n": 32768,
+      "permutations": 0,
+      "medianMs": 2.9,
+      "statistic": -1
+    },
+    {
+      "n": 32768,
+      "permutations": 99,
+      "medianMs": 34.9,
+      "statistic": -1,
+      "pValue": 1
+    },
+    {
+      "n": 32768,
+      "permutations": 999,
+      "medianMs": 329.1,
+      "statistic": -1,
+      "pValue": 1
+    }
+  ]
+}

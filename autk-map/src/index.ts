@@ -133,3 +133,5 @@ export type {
 } from './types-events';
 
 export type { ElevationValidationOptions, ElevationValidationStats } from '@urban-toolkit/autk-core';
+
+export type { MapControls } from './controls';

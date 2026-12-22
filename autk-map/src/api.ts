@@ -72,6 +72,8 @@ export interface MapOptions {
      * - `MapUiConfig`: enables only keys explicitly set to `true` (omitted keys default to `false`).
      */
     showUi?: boolean | MapUiConfig;
+    /** Mount the enabled legend in an application layout instead of over the canvas. */
+    legendContainer?: HTMLElement;
 }
 
 /** Returns optional pointer tooltip content for a session feature ID in the target layer. */

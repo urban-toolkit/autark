@@ -1,9 +1,23 @@
-import { ComputeGpgpu } from '../src/compute-gpgpu';
-import { getSharedGpuDevice } from '../src/device-manager';
+import { runWebGpuCases as runScaleCases } from './algorithms/scale.webgpu';
+import { runWebGpuCases as runReleaseCases } from './algorithms/release.webgpu';
+import { runWebGpuCases as runReferenceCases } from './algorithms/reference.webgpu';
+import { runWebGpuCases as runRandomCases } from './workspace/stdlib/random/random.webgpu';
+import { runWebGpuCases as runMoranCases } from './algorithms/moran.webgpu';
+import { runWebGpuCases as runNeighborhoodCases } from './algorithms/neighborhood.webgpu';
+import { runWebGpuCases as runIndexCases } from './workspace/stdlib/spatial/spatial-index.webgpu';
+import { runWebGpuCases as runPcaSpatialCases } from './algorithms/pca-spatial.webgpu';
+import { runWebGpuCases as runPrimitiveCases } from './workspace/primitives.webgpu';
+import { runWebGpuCases as runFieldCases } from './workspace/stdlib/data/fields.webgpu';
+import { runWebGpuCases as runResidentCases } from './algorithms/resident.webgpu';
+import { runWebGpuCases as runSurfaceCases } from './pipelines/render/surface.webgpu';
+import { runWebGpuCases as runRayCases } from './pipelines/raycast/raycast.webgpu';
+import { ComputeGpgpu } from '../src/pipelines/gpgpu/gpgpu';
+import { getSharedGpuDevice } from '../src/workspace/runtime/device-manager';
 import type { Geometry } from 'geojson';
-import type { GpgpuPipelineParams } from '../src/api';
+import type { GpgpuPipelineParams } from '../src/pipelines/types';
 import { ROAD_LENGTH_WGSL } from '../../gallery/src/autk-map/road-length';
-import { runWebGpuCases as runRenderCases } from './render-webgpu-cases';
+import { runWebGpuCases as runAnalyticsCases } from './algorithms/analytics.webgpu';
+import { runWebGpuCases as runRenderCases } from './pipelines/render/render-webgpu-cases';
 
 /** Actual GPU checks; run with node autk-compute/test/run-webgpu.mjs (not Vitest's Node mocks). */
 export async function runWebGpuCases() {
@@ -135,6 +149,25 @@ export async function runWebGpuCases() {
     if (polygonResult.features[0].properties?.compute.holes !== 1) throw new Error('Unexpected polygon hole count');
     passed.push('multipolygon-ring-ownership');
     passed.push(...(await runRenderCases()).passed);
+    await runSurfaceCases();
+    passed.push('surface-ray-directional-composition');
+    await runRayCases();
+    passed.push('raycast');
+    passed.push(...(await runReleaseCases()).passed);
+    passed.push(...(await runScaleCases()).passed);
+    passed.push(...(await runReferenceCases()).passed);
+    passed.push(...(await runRandomCases()).passed);
+    passed.push(...(await runMoranCases()).passed);
+    passed.push(...(await runNeighborhoodCases()).passed);
+    passed.push(...(await runIndexCases()).passed);
+    passed.push(...(await runPrimitiveCases()).passed);
+    passed.push(...(await runPcaSpatialCases()).passed);
+    await runAnalyticsCases();
+    await runResidentCases();
+    passed.push('pipeline-replay', 'structured-models-and-parameters');
+    passed.push(...(await runFieldCases()).passed);
+    passed.push('resident-pipeline-parity-and-transfer-budget');
+    passed.push('scopes-reductions-models-extensions');
     await device.queue.onSubmittedWorkDone();
     if (uncaptured.length) throw new Error(`Uncaptured GPU errors: ${uncaptured.join('; ')}`);
     const info = device.adapterInfo;

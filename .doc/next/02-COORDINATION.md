@@ -1,43 +1,58 @@
-# 2. Coordination changes
+# 2. How views agree on a feature
 
-[Takeaways](AUTARK-TAKEAWAYS.md) · [Recurring work](AUTARK-USAGE.md#recurring-work) · [Next — analytical expressions](03-ANALYTICAL-WORKFLOWS.md)
+Urban Pulse shows the same records on two maps, in three rankings and in a similarity view. Each view can sort or filter the data differently. A click on the first similarity result used to travel through several conversions before the application could highlight the corresponding row in a ranking. Pulse maintained six separate lookups to do that work.
 
-## Review closed
+Even a single map can have several orders. Suppose a layer contains lots A, B and C. B has no drawable geometry, so C is the second shape on the map, the third record in the source and perhaps the first row in a sorted chart. With zero-based positions, a map click on C would send 1. Reading row 1 in the source would select B.
 
-All nine coordination issues and the first four steps of the [`autkId` roadmap](coordination/AUTK-ID.md#implementation-roadmap) are complete and merged into `main`. The next review covers [analytical workflows](03-ANALYTICAL-WORKFLOWS.md).
+## What changed in the selection API
 
-Core assigns missing session IDs at load. Each consumer resolves them against its own data order. Applications that use array positions for numeric selections must migrate to feature IDs.
+Core now assigns a top-level `feature.autkId` to each feature missing one. Map picks, Plot selections and other feature interactions carry these session IDs. Each consumer translates the IDs into its own local positions. [Urban Pulse](../../usecases/src/pulse/selection.ts) now keeps one application lookup for the city-specific keys it saves and restores.
 
-[API and migration example](coordination/AUTK-ID.md#proposed-public-api) · [Package impact](coordination/AUTK-ID.md#package-impact) · [Implementation roadmap](coordination/AUTK-ID.md#implementation-roadmap) · [Use-case impact report](coordination/USECASE-IMPACT.md)
+**Numeric selections changed meaning.** Existing handlers that pass selections directly between views can stay in place when both views share the same identified features. Convert any array positions you supply yourself. For example, to select the first source row, replace `plot.setSelection([0])` with `plot.setSelection(plot.getFeatureIndex().idsAt([0]))`.
 
-## Completed work
+## Follow one lot through a reorder
 
-| Group | Scope | Result |
-| --- | --- | --- |
-| A | Geometry consistency | Map and ComputeRender share Core geometry under the [FeatureCollection contract](coordination/FEATURE-COLLECTION-CONTRACT.md). See [implementation details](coordination/TRIANGULATION.md#group-a-implementation) and [measurements](coordination/TRIANGULATION.md#measured-performance). |
-| B | Feature ownership and identity | Picking, database updates and mesh aggregation preserve the association between geometry and source features. |
-| C | Application state and restoration | Shared links restore cameras, regions and selections across navigation and delayed loads. |
+The [FeatureIndex](../../autk-core/src/feature-identity.ts) constructor fills in missing IDs on the original features. Here we select C from the source and find it in a chart that omits B and lists C first.
 
-## Issue index
+```ts
+import { FeatureIndex } from '@urban-toolkit/autk-core'
+import type { FeatureCollection } from 'geojson'
 
-| Group | Issue | Packages | What to verify |
-| --- | --- | --- | --- |
-| A | [Vector loading and layer inference](coordination/VECTOR-LOADING.md) | Core, DB, map | Direct and DB-backed loads agree on geometry family and coordinates. |
-| A | [Triangulation](coordination/TRIANGULATION.md) | Core, Map, ComputeRender | Shared geometry construction, coverage and feature ownership for every supported layer. |
-| A | [Building heights](coordination/BUILDING-HEIGHTS.md) | Core, map, compute | Window viewpoints correspond to rendered facades. |
-| B | [Map picking](coordination/MAP-PICKING.md) | Map | Picks and masks follow the correct source feature after skipped geometry. |
-| B | [GeoJSON keys](coordination/DB-KEYS.md) | DB | Import and update apply consistent key validation. |
-| B | [Mesh ownership](coordination/COMPUTE-AGGREGATION.md) | Compute | Invalid geometry references cannot contribute to object zero. |
-| C | [Selection restoration](coordination/SELECTION-RESTORATION.md) | UI, map, plot | Delayed results cannot overwrite newer selections. |
-| C | [Camera state](coordination/CAMERA-STATE.md) | UI, map | Current and legacy camera links restore the same view. |
-| C | [Polygon ring state](coordination/RING-STATE.md) | UI, apps | Existing region links preserve precision, closure and ring boundaries. |
+const lots: FeatureCollection<null> = {
+  type: 'FeatureCollection',
+  features: ['A', 'B', 'C'].map(key => ({
+    type: 'Feature', geometry: null, properties: { key },
+  })),
+}
 
-## Deferred work
+const selected = new FeatureIndex(lots).idsAt([2])
+const chart = { ...lots, features: [lots.features[2], lots.features[0]] }
+console.log(new FeatureIndex(chart).positionsOf(selected)) // [0]
+```
 
-These follow-ups remain open for a future cycle.
+C moved from position 2 to position 0. Its ID stayed the same. An index describes one snapshot of the order, so rebuild it after reordering. When a view contains only a subset, `positionsOf()` skips IDs absent from that view.
 
-| Follow-up | Next action |
-| --- | --- |
-| [Coordinated 5.1.0 release](coordination/AUTK-ID.md#implementation-roadmap) | Complete step 5. Publish migration examples, rerun release checks and verify packed consumers before publishing the packages together. |
-| [Building consistency diagnostic](coordination/BUILDING-HEIGHTS.md#deferred-building-consistency-diagnostic) | Audit Manhattan for coincident walls across features, duplicate footprints, orphan parts, overlapping volumes and conflicting ownership. Use One Worldwide Plaza and Home Insurance Plaza as regression cases. Flag ambiguous ownership for review. |
-| [Road junction refinements](coordination/TRIANGULATION.md#shared-road-junctions) | Investigate remaining overlaps on very short segments, shallow forks and intersections where offset edges meet behind a branch. Check coverage and feature ownership in both Map and ComputeRender. |
+## Connect a map to a sorted plot
+
+Once both views use the same identified lots, the application only needs to decide which layer should drive the plot. With picking enabled for `lots`, the handler can pass the selection straight through.
+
+```ts
+import { MapEvent, type AutkMap, type MapClickEventData } from '@urban-toolkit/autk-map'
+import type { AutkPlot } from '@urban-toolkit/autk-plot'
+
+export function linkLots(map: AutkMap, plot: AutkPlot) {
+  const onClick = ({ layerId, selection }: MapClickEventData) => {
+    if (layerId === 'lots') plot.setSelection(selection)
+  }
+  map.events.on(MapEvent.CLICK, onClick)
+  return () => map.events.off(MapEvent.CLICK, onClick)
+}
+```
+
+Call the returned function when either view closes. For a shared URL, save a durable key such as a parcel number and resolve it against the newly loaded data. The [camera and region helpers](06-WORKSPACE-UI.md) restore the view. The application decides when the data is ready to restore its selection.
+
+## Why this also matters for geometry
+
+Map and Compute now share [Core geometry builders](../archive/coordination/TRIANGULATION.md) and [building height rules](../archive/coordination/BUILDING-HEIGHTS.md). A building can produce many triangles, and a feature with invalid geometry can produce none. Keeping the source identity through those steps lets the app associate a pick or visibility measurement with the building that produced it. For studies that estimate missing heights, supply the same estimates to both views.
+
+[Next — When a selection needs a filter](03-ANALYTICAL-WORKFLOWS.md)

@@ -6,96 +6,93 @@
     <title>Urban Pulse — Cross-City Rhythm Explorer</title>
     <link rel="stylesheet" href="./main.css" />
 </head>
-<body>
-    <div id="loading-overlay" role="status" aria-live="polite">
-        <div id="loading-box">
-            <div id="loading-spinner"></div>
-            <h2 id="loading-title">Preparing Urban Pulse</h2>
-            <p id="loading-text"></p>
-            <p id="loading-note"></p>
+<body class="autk-ui-root">
+    <div id="loading-overlay" class="autk-loading-overlay" data-full-viewport="true" role="status" aria-live="polite">
+        <div id="loading-box" class="autk-loading-box">
+            <div id="loading-spinner" class="autk-loading-spinner" aria-hidden="true"></div>
+            <h2 id="loading-title" class="autk-loading-title">Preparing Urban Pulse</h2>
+            <p id="loading-text" class="autk-loading-text"></p>
+            <p id="loading-note" class="autk-loading-note"></p>
         </div>
     </div>
 
-    <main id="app">
+    <header class="autk-bar brand-pill" data-brand="true">
+        <span class="autk-brand-badge brand-badge" aria-hidden="true"><img src="../shared/autark-logo.svg" alt="" width="20" height="20" /></span>
+        <h1 class="autk-brand-title">Urban Pulse</h1>
+    </header>
+    <main id="app" class="autk-grid-layout">
         <section class="maps-column" aria-label="City pulse maps">
-            <article class="map-card" aria-labelledby="mapTitle0">
-                <header class="brand-pill">
-                    <span class="brand-badge" aria-hidden="true"><img src="../shared/autark-logo.svg" alt="" width="24" height="24" /></span>
-                    <h1>Urban Pulse</h1>
-                </header>
-                <div class="map-caption">
-                    <h2 id="mapTitle0"><span class="city-swatch nyc" aria-hidden="true"></span><span id="mapName0">New York City</span></h2>
-                    <span id="mapBadge0" class="bin-badge" data-state="loading">Loading…</span>
+            <article class="autk-panel autk-floating-layout map-card" data-avoid-overlap="true" data-compact-header="center" aria-labelledby="mapTitle0">
+                <div class="autk-bar map-caption" data-autk-region="topCenter">
+                    <h2 class="autk-row map-name" id="mapTitle0"><span class="city-swatch nyc" aria-hidden="true"></span><span id="mapName0">New York City</span></h2>
+                    <span id="mapBadge0" class="autk-badge">Loading…</span>
                 </div>
-                <div class="map-stage">
+                <div class="map-stage autk-floating-stage">
                     <canvas id="mapCanvas0" aria-label="Interactive pulse map for New York City"></canvas>
-                    <div id="mapBusy0" class="map-loading" hidden>
-                        <span class="spinner" aria-hidden="true"></span>
-                        <span>Updating…</span>
-                    </div>
-                    <div class="map-error-bar" id="mapStatusWrap0">
-                        <p id="mapStatus0" class="map-error-text" role="status" hidden></p>
-                        <button type="button" id="mapRetry0" class="primary" hidden>Retry</button>
+                    <div class="autk-error-toast autk-row" id="mapStatusWrap0" hidden>
+                        <p id="mapStatus0" class="autk-note" role="status"></p>
                     </div>
                 </div>
             </article>
 
-            <article class="map-card" aria-labelledby="mapTitle1">
-                <div class="map-caption">
-                    <h2 id="mapTitle1"><span class="city-swatch sf" aria-hidden="true"></span><span id="mapName1">San Francisco</span></h2>
-                    <span id="mapBadge1" class="bin-badge" data-state="loading">Loading…</span>
+            <article class="autk-panel autk-floating-layout map-card" data-avoid-overlap="true" data-compact-header="center" aria-labelledby="mapTitle1">
+                <div class="autk-bar map-caption" data-autk-region="topCenter">
+                    <h2 class="autk-row map-name" id="mapTitle1"><span class="city-swatch sf" aria-hidden="true"></span><span id="mapName1">San Francisco</span></h2>
+                    <span id="mapBadge1" class="autk-badge">Loading…</span>
                 </div>
-                <div class="map-stage">
+                <div class="map-stage autk-floating-stage">
                     <canvas id="mapCanvas1" aria-label="Interactive pulse map for San Francisco"></canvas>
-                    <div id="mapBusy1" class="map-loading" hidden>
-                        <span class="spinner" aria-hidden="true"></span>
-                        <span>Updating…</span>
-                    </div>
-                    <div class="map-error-bar" id="mapStatusWrap1">
-                        <p id="mapStatus1" class="map-error-text" role="status" hidden></p>
-                        <button type="button" id="mapRetry1" class="primary" hidden>Retry</button>
+                    <div class="autk-error-toast autk-row" id="mapStatusWrap1" hidden>
+                        <p id="mapStatus1" class="autk-note" role="status"></p>
                     </div>
                 </div>
             </article>
         </section>
 
-        <aside class="monitor-column" aria-label="Pulse Monitor">
-            <section class="monitor-card explorer-card" aria-label="Pulse Monitor rank and similarity">
-                <div class="toolbar monitor-toolbar">
-                    <div class="beats-title-group">
-                        <h2>Pulse Monitor</h2>
-                        <span id="selectionCount" class="chart-note"></span>
+        <aside id="legendPanel" class="autk-panel autk-accordion autk-legend" data-autk-region="bottomRight" aria-label="Map legend">
+            <details open>
+                <summary hidden>Map legend</summary>
+                <div id="legendSlot"></div>
+            </details>
+        </aside>
+
+        <aside id="pulseInspector" class="monitor-column" aria-label="Pulse Monitor">
+            <section class="autk-panel explorer-card" aria-label="Pulse Monitor rank and similarity">
+                <div class="autk-panel-header autk-row monitor-toolbar">
+                    <div class="autk-panel-title-group beats-title-group">
+                        <h2 class="autk-panel-title">Pulse Monitor</h2>
+                        <span id="selectionCount" class="autk-note"></span>
                     </div>
-                    <div id="monitorTabs" class="tabs" role="tablist" aria-label="Pulse Monitor views">
-                        <button type="button" role="tab" aria-selected="true" id="rankTab" aria-controls="rankPanel" data-panel="rankPanel">Rank Overview</button>
-                        <button type="button" role="tab" aria-selected="false" id="similarityTab" aria-controls="similarityPanel" data-panel="similarityPanel" tabindex="-1">Similarity Search</button>
-                        <button type="button" role="tab" aria-selected="false" id="pulsesTab" aria-controls="pulsesPanel" data-panel="pulsesPanel" tabindex="-1">Pulses</button>
+                    <div id="monitorTabs" class="autk-tablist" role="tablist" aria-label="Pulse Monitor views">
+                        <button type="button" class="autk-tab" role="tab" aria-selected="true" id="rankTab" aria-controls="rankPanel">Rank Overview</button>
+                        <button type="button" class="autk-tab" role="tab" aria-selected="false" id="similarityTab" aria-controls="similarityPanel" tabindex="-1">Similarity Search</button>
+                        <button type="button" class="autk-tab" role="tab" aria-selected="false" id="pulsesTab" aria-controls="pulsesPanel" tabindex="-1">Pulses</button>
                     </div>
                 </div>
 
-                <p id="monitorGuide" class="monitor-guide">Brush a rank plot to filter results, or draw a map region to find similar pulses.</p>
+                <p id="monitorGuide" class="autk-note">Brush a rank plot to filter results, or draw a map region to find similar pulses.</p>
 
-                <div id="rankPanel" role="tabpanel" aria-labelledby="rankTab" class="card-body explorer-panel">
+                <div id="rankPanel" role="tabpanel" aria-labelledby="rankTab" class="autk-panel-body autk-tab-panel explorer-panel">
                     <div class="trio-grid" aria-label="Rank scatterplots by temporal resolution">
                         <div class="trio-col" data-res-col="hour">
-                            <button type="button" class="trio-col-head" data-resolution="hour" aria-pressed="true"><span>Hour of day</span><span class="chart-note">24 bins</span></button>
+                            <button type="button" class="autk-btn autk-row-action trio-col-head" data-resolution="hour" aria-pressed="true" title="Hour of day"><span>Hour</span><span class="autk-note">24 bins</span></button>
                             <div id="rankHostHour" class="plot-host"></div>
                         </div>
                         <div class="trio-col" data-res-col="dayOfWeek">
-                            <button type="button" class="trio-col-head" data-resolution="dayOfWeek" aria-pressed="false"><span>Day of week</span><span class="chart-note">7 bins</span></button>
+                            <button type="button" class="autk-btn autk-row-action trio-col-head" data-resolution="dayOfWeek" aria-pressed="false" title="Day of week"><span>Day</span><span class="autk-note">7 bins</span></button>
                             <div id="rankHostDay" class="plot-host"></div>
                         </div>
                         <div class="trio-col" data-res-col="month">
-                            <button type="button" class="trio-col-head" data-resolution="month" aria-pressed="false"><span>Month of year</span><span class="chart-note">12 bins</span></button>
+                            <button type="button" class="autk-btn autk-row-action trio-col-head" data-resolution="month" aria-pressed="false" title="Month of year"><span>Month</span><span class="autk-note">12 bins</span></button>
                             <div id="rankHostMonth" class="plot-host"></div>
                         </div>
                     </div>
                 </div>
 
-                <div id="similarityPanel" role="tabpanel" aria-labelledby="similarityTab" class="card-body explorer-panel" hidden>
-                    <div class="similarity-header">
-                        <span id="similarityScope" class="chart-note"></span>
-                        <select id="similarityCityScope" aria-label="Similarity candidate cities">
+                <div id="similarityPanel" role="tabpanel" aria-labelledby="similarityTab" class="autk-panel-body autk-tab-panel explorer-panel" hidden>
+                    <div class="autk-row" data-align="between">
+                        <span id="similarityScope" class="autk-note"></span>
+                        <select class="autk-select" id="similarityCityScope" aria-label="Similarity candidate cities">
                             <option value="both">Both cities</option>
                             <option value="same">Same city</option>
                             <option value="other">Other city</option>
@@ -104,41 +101,30 @@
                     <div id="similarityPlotHost" class="plot-host"></div>
                 </div>
 
-                <div id="pulsesPanel" role="tabpanel" aria-labelledby="pulsesTab" class="card-body explorer-panel" hidden>
+                <div id="pulsesPanel" role="tabpanel" aria-labelledby="pulsesTab" class="autk-panel-body autk-tab-panel explorer-panel" hidden>
                     <div id="pulseList" class="pulses-grid"></div>
                 </div>
             </section>
 
-            <section class="monitor-card beats-card" aria-labelledby="beatsTitle">
-                <div class="toolbar beats-toolbar">
-                    <div class="beats-title-group">
-                        <h2 id="beatsTitle">Pulse Beats</h2>
-                        <span id="beatSummary" class="chart-note"></span>
+            <section class="autk-panel beats-card" aria-labelledby="beatsTitle">
+                <div class="autk-panel-header autk-row beats-toolbar">
+                    <div class="autk-panel-title-group beats-title-group">
+                        <h2 class="autk-panel-title" id="beatsTitle">Pulse Beats</h2>
+                        <span id="beatSummary" class="autk-note"></span>
                     </div>
-                    <div class="beats-controls" role="group" aria-label="Beat display controls">
-                        <select id="beatType" aria-label="Beat type">
-                            <option value="function">Function beats</option>
-                            <option value="significant">Significant beats</option>
-                            <option value="maxima">Maxima beats</option>
-                        </select>
-                        <select id="beatSort" aria-label="Sort beats">
-                            <option value="rank">Sort: Overall rank</option>
-                            <option id="beatSimilaritySort" value="similarity" disabled>Sort: Similarity</option>
-                        </select>
-                        <label class="basemap-toggle" title="Show original activity values instead of normalized values. Applies to Function beats only."><input id="beatRawToggle" type="checkbox" /> Original values</label>
-                    </div>
+                    <div id="beatControls" class="autk-row beats-controls" role="group" aria-label="Beat display controls"></div>
                 </div>
-                <div class="card-body beats-body">
-                    <div class="beat-filter-toolbar">
-                        <div class="beat-filter-heading">
-                            <span class="chart-note" title="Click dots to cycle Significant → Local only → Not a maximum → Off. Active filters combine.">Time filters</span>
-                            <button id="clearBeatFilters" type="button" aria-label="Reset time filters" title="Reset time filters" disabled>
+                <div class="autk-panel-body">
+                    <div class="autk-row beat-filter-toolbar" data-align="between">
+                        <div class="autk-row">
+                            <span class="autk-note" title="Click dots to cycle Significant → Local only → Not a maximum → Off. Active filters combine.">Time filters</span>
+                            <button class="autk-btn" id="clearBeatFilters" type="button" aria-label="Reset time filters" title="Reset time filters" disabled>
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <path d="M3 12a9 9 0 1 1 3 6.7M3 5v7h7" />
                                 </svg>
                             </button>
                         </div>
-                        <span class="beat-legend" role="group" aria-label="Beat circle legend">
+                        <span class="autk-row autk-note beat-legend" role="group" aria-label="Beat circle legend">
                             <span class="b-circle sig">Significant</span>
                             <span class="b-circle max">Maximum</span>
                             <span class="b-circle none">None</span>

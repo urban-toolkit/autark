@@ -46,6 +46,22 @@ function extractGroundGeometries(source: Feature): GeometryCollection['geometrie
     return ground;
 }
 
+function groundPolygons(ground: GeometryCollection['geometries']) {
+    const xy = (ring: Position[]) => ring.map(([x, y]): [number, number] => [x, y]);
+    return ground.flatMap(geom => {
+        if (geom.type === 'Polygon') return [geom.coordinates.map(xy)];
+        if (geom.type === 'MultiPolygon') return geom.coordinates.map(poly => poly.map(xy));
+        const rings = geom.type === 'LineString' ? [geom.coordinates] : geom.type === 'MultiLineString' ? geom.coordinates : [];
+        return rings.filter(ring => ring.length >= 3).map(ring => [xy(ring)]);
+    });
+}
+
+/** Workspace coordinates, with holes retained for footprint intersection tests. */
+export function buildingFootprint(source: Feature) {
+    const polygons = groundPolygons(extractGroundGeometries(source));
+    return polygons.length > 1 ? union(polygons) : polygons;
+}
+
 /**
  * Builds a vertical stack of massing blocks from a base footprint (either an existing
  * building feature or a newly drawn polygon feature).
@@ -68,14 +84,7 @@ export function buildMassingFeature(
     const bounds = computeBoundingBox({ type: 'GeometryCollection', geometries: ground })!;
     const cx = (bounds.minLon + bounds.maxLon) / 2;
     const cy = (bounds.minLat + bounds.maxLat) / 2;
-    const xy = (ring: Position[]) => ring.map(([x, y]): [number, number] => [x, y]);
-    const polygons = ground.flatMap(geom => {
-        if (geom.type === 'Polygon') return [geom.coordinates.map(xy)];
-        if (geom.type === 'MultiPolygon') return geom.coordinates.map(poly => poly.map(xy));
-        const rings = geom.type === 'LineString' ? [geom.coordinates] : geom.type === 'MultiLineString' ? geom.coordinates : [];
-        return rings.filter(ring => ring.length >= 3).map(ring => [xy(ring)]);
-    });
-
+    const polygons = groundPolygons(ground);
     let plate: ReturnType<typeof union> | undefined;
     let top = 0;
 
@@ -131,13 +140,15 @@ export interface MassingEditorController {
 
 /**
  * Renders the shared multi-block massing editor (`Height (m)`, `Width (%)`, `Depth (%)`)
- * used identically in Urbane and Shadow Profiler.
+ * for Urbane and Shadow Profiler. When the base can be removed, the next block
+ * becomes the new base. Every design retains at least one block.
  */
 export function createMassingEditor(
     host: HTMLElement,
     addBtn: HTMLButtonElement,
     initialBlocks: readonly MassingBlock[] = defaultMassingBlocks(),
     onChange?: (blocks: MassingBlock[]) => void,
+    options: { removableBase?: boolean } = {},
 ): MassingEditorController {
     const readBlocks = (): MassingBlock[] => [...host.querySelectorAll('fieldset')].map(row => ({
         height: row.querySelector<HTMLInputElement>('[name="height"]')!.valueAsNumber,
@@ -150,6 +161,7 @@ export function createMassingEditor(
         addBtn.disabled = blocks.length >= 6;
         blocks.forEach((block, i) => {
             const row = document.createElement('fieldset');
+            row.className = 'autk-fieldset';
             const caption = document.createElement('legend');
             caption.textContent = i === 0 ? 'Block 1 · base' : `Block ${i + 1}`;
             row.append(caption);
@@ -161,11 +173,10 @@ export function createMassingEditor(
             ] as const;
 
             for (const [field, label, min, max, step] of fields) {
-                const container = document.createElement('label');
-                container.textContent = label;
                 const input = document.createElement('input');
                 Object.assign(input, {
                     type: 'number',
+                    className: 'autk-input',
                     name: field,
                     min: String(min),
                     max: String(max),
@@ -173,6 +184,9 @@ export function createMassingEditor(
                     value: String(block[field]),
                     required: true,
                 });
+                const container = document.createElement('label');
+                container.className = 'autk-field';
+                container.textContent = label;
                 if (field !== 'height') {
                     input.title = 'Percentage of the footprint bounds, clipped to the block below';
                 }
@@ -181,11 +195,13 @@ export function createMassingEditor(
                 row.append(container);
             }
 
-            if (i > 0) {
+            if (i > 0 || options.removableBase) {
                 const remove = document.createElement('button');
                 remove.type = 'button';
-                remove.className = 'block-remove-btn';
+                remove.className = 'autk-btn block-remove-btn';
+                remove.dataset.size = 'compact';
                 remove.textContent = 'Remove';
+                remove.disabled = blocks.length === 1;
                 remove.setAttribute('aria-label', `Remove block ${i + 1}`);
                 remove.addEventListener('click', () => {
                     const next = readBlocks().filter((_, index) => index !== i);

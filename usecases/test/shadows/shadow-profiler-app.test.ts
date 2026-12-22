@@ -1,25 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ShadowsApp } from '../../src/shadows/app';
-import { NO_DAYLIGHT, computeAreaShadows } from '../../src/shadows/engine/area';
-import { accumulateSourceAttributionAsync } from '../../src/shadows/engine/attribution';
+import { ShadowsApp } from '../../src/shadows/src/app';
+import { NO_DAYLIGHT, computeAreaShadows } from '../../src/shadows/src/compute-shadow';
+import { accumulateSourceAttributionAsync } from '../../src/shadows/src/compute-attribution';
 
 // The app with its GPU work, map and data stubbed: these tests cover only how runs meet scene edits.
-vi.mock('../../src/shadows/map', () => ({ ShadowsMap: class {} }));
-vi.mock('../../src/shadows/data', () => ({ ShadowsData: class {} }));
-vi.mock('../../src/shadows/engine/area', async original => ({
-    ...await original<typeof import('../../src/shadows/engine/area')>(),
+vi.mock('../../src/shadows/src/map', () => ({ ShadowsMap: class {} }));
+vi.mock('../../src/shadows/src/db', () => ({ ShadowsData: class {} }));
+vi.mock('../../src/shadows/src/compute-shadow', async original => ({
+    ...await original<typeof import('../../src/shadows/src/compute-shadow')>(),
     computeAreaShadows: vi.fn(),
 }));
-vi.mock('../../src/shadows/engine/attribution', () => ({ accumulateSourceAttributionAsync: vi.fn() }));
-vi.mock('../../src/shadows/engine/scene', () => ({
+vi.mock('../../src/shadows/src/compute-attribution', () => ({ accumulateSourceAttributionAsync: vi.fn() }));
+vi.mock('../../src/shadows/src/geometry', () => ({
     prepareShadowScene: (buildings: { name: string }) => ({ origin: [0, 0, 0], triangles: [buildings.name] }),
 }));
-vi.mock('../../src/shadows/engine/preview', () => ({
+vi.mock('../../src/shadows/src/grid', () => ({
     buildPreviewGrid: () => ({ receivers: [[0, 0, 0]] }),
     gridSunDirection: () => [0, 0.5, 0.8],
 }));
-vi.mock('../../src/shadows/engine/metrics', async original => ({
-    ...await original<typeof import('../../src/shadows/engine/metrics')>(),
+vi.mock('../../src/shadows/src/metrics', async original => ({
+    ...await original<typeof import('../../src/shadows/src/metrics')>(),
     buildRoiMask: () => ({ mask: [1], cellAreaM2: 1 }),
 }));
 
@@ -91,6 +91,23 @@ describe('runs started before a scene edit', () => {
         expect(app.monthlyRawGrids).toBeUndefined();
     });
 
+    it('reuses sampled areas for weight changes and drops them when the window changes', async () => {
+        const { app } = editedApp();
+        const result = areaResult();
+        result.raster.features[0].properties.gross[0] = 120;
+        vi.mocked(computeAreaShadows).mockResolvedValue(result as any);
+        const onMonthlyChange = vi.fn();
+        app.setCallbacks({ onMonthlyChange });
+        await app.computeMonthlyProfile(2024, '08:00', 4);
+        expect(onMonthlyChange.mock.calls[0][0][0].score).toBe(-0.5);
+        app.setMonthlyWeights(Array(12).fill(0.5));
+        expect(onMonthlyChange.mock.calls[1][0][0].score).toBe(0.25);
+        app.clearMonthlyProfile();
+        app.setMonthlyWeights(Array(12).fill(1));
+        expect(onMonthlyChange).toHaveBeenCalledTimes(2);
+        expect(computeAreaShadows).toHaveBeenCalledTimes(12);
+    });
+
     it('a monthly profile reports a failed month instead of counting it as no shadow', async () => {
         const { app } = editedApp();
         vi.mocked(computeAreaShadows).mockRejectedValueOnce(new Error('GPU device lost'));
@@ -136,13 +153,13 @@ describe('restoration and cancellation', () => {
         expect(map.showBuildingAttribution).not.toHaveBeenCalled();
     });
 
-    it('keeps a canceled lot and a rejected edit out of the committed scene', () => {
+    it('keeps an unanchored drawing and a rejected edit out of the committed scene', () => {
         const { app, map } = editedApp();
         const original = { type: 'FeatureCollection', features: [{ id: 'a', properties: { height: 10 } }] };
         app.baselineBuildings = app.buildings = original;
         app.scenarioEdits = [];
         app.lastScenarioDiff = { removedMax: 5, addedMax: 10 };
-        app.startVacantLotDraw([{ height: 60, width: 100, depth: 100 }]);
+        expect(() => app.startVacantLotDraw([{ height: 60, width: 100, depth: 100 }])).toThrow(/cleared site/);
         app.setRoiTool('none');
         expect(() => app.addScenarioEdit({ kind: 'replace', sourceId: 'a', heightMeters: -1 })).toThrow();
         expect(app.scenarioRevision).toBe(1);
@@ -179,7 +196,13 @@ describe('restoration and cancellation', () => {
             footprint: [[-74, 40.71], [-73.99, 40.71], [-73.99, 40.72], [-74, 40.71]],
         };
         const demolition = { kind: 'demolish', sourceId: addition.sourceId };
+        const raised = { kind: 'replace', sourceId: addition.sourceId, heightMeters: 105 };
+        const revised = app.setScenarioEdits([addition, raised]);
+        expect(revised.applied).toHaveLength(1);
+        expect(revised.applied[0]).toMatchObject({ kind: 'add', footprint: addition.footprint, heightMeters: 105 });
+        expect(app.buildings.features[0].properties.height).toBe(105);
         const restored = app.setScenarioEdits([addition, demolition]);
+        expect(restored.applied).toEqual([]);
         expect(restored.skippedIds).toEqual([]);
         expect(app.buildings.features).toHaveLength(0);
     });

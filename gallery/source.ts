@@ -1,3 +1,4 @@
+import { computeSource } from './src/autk-compute/lessons';
 import { exampleCode } from './code';
 import { uiExampleSource } from './src/autk-ui/example-source';
 import { ROAD_LENGTH_WGSL } from './src/autk-map/road-length';
@@ -15,6 +16,8 @@ export function exampleSource(id: string, state: Record<string, string>): string
     if (uiSource !== undefined) return uiSource;
     const provider = state['source-select'] || 'osmLight';
     const variant = state.variant;
+    const lesson = computeSource(id);
+    if (lesson) return lesson;
     switch (id) {
         case 'D01': {
             const [layer, file, type, style] = variant === 'lines'
@@ -116,8 +119,10 @@ for (const { name, type } of db.getLayersMetadata()) {
 map.updateRenderInfo('table_osm_buildings', { isClick: true });
 map.fitBounds();
 
-map.events.on(MapEvent.CLICK, ({ selection }) => {
-  const picked = selection.map(id => buildings.features[id]);
+map.events.on(MapEvent.CLICK, ({ selection, layerId }) => {
+  if (layerId !== 'table_osm_buildings') return;
+  const positions = map.getFeatureIndex(layerId).positionsOf(selection);
+  const picked = positions.map(i => buildings.features[i]);
   const heights = picked.map(feature => Number(feature.properties?.height) || 0);
   console.log(picked.length, 'selected; tallest', Math.max(0, ...heights));
 });

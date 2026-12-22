@@ -1,3 +1,4 @@
+import { legendPanel, selectionToolbar } from '@urban-toolkit/autk/map-ui';
 import type { FeatureCollection, Point } from 'geojson';
 import {
     AutkMap,
@@ -49,11 +50,25 @@ export class UrbanPulseMap implements MapAdapter {
     private regionsHandler?: (rings: Ring[]) => void;
     private suppressingRegions = false;
 
-    public constructor(canvas: HTMLCanvasElement, showDensityLegend = false) {
+    public constructor(canvas: HTMLCanvasElement, showDensityLegend = false, legendContainer?: HTMLElement) {
         this.map = new AutkMap(canvas, {
-            showUi: { selection: true, selectionFlow: false, legend: showDensityLegend },
+            showUi: legendContainer ? false : { selection: true, selectionFlow: false, legend: showDensityLegend },
             selectionColor: '#126a82',
         });
+        if (legendContainer) {
+            const tools = selectionToolbar(this.map.controls.selection, { vertical: true, flow: false });
+            const slot = document.createElement('div');
+            slot.className = 'autk-floating-slot autk-slot-top-right';
+            slot.append(tools.element);
+            canvas.parentElement!.append(slot);
+            const key = showDensityLegend ? legendPanel(this.map.controls.legend) : undefined;
+            if (key) legendContainer.append(key.element);
+            this.map.onDestroy(() => {
+                key?.dispose();
+                tools.dispose();
+                slot.remove();
+            });
+        }
     }
 
     public async init(

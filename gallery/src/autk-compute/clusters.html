@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Autark — Discover Manhattan taxi trip patterns</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="./study.css" />
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-compute/">Compute guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Analytics</p>
+            <h1 id="example-title">Discover Manhattan taxi trip patterns</h1>
+            <p class="description">Standardize trip attributes and cluster Manhattan yellow cab rides on the GPU. See how distance and duration shape the groups.</p>
+        </section>
+        <div class="controls">
+            <label>Clusters <select id="groups" disabled><option>3</option><option>4</option><option>5</option><option>2</option></select></label>
+            <label>Inputs <select id="fields" disabled><option>Distance + duration</option><option>Add metered fare</option></select></label>
+        </div>
+        <div id="app" class="example-workspace">
+            <section class="map-panel" aria-label="Distance and duration">
+                <div class="panel-header"><h2>Distance and duration</h2></div>
+                <div class="chart-host" id="chart" aria-label="Distance and duration"></div>
+                <div class="panel-footer"><span data-example-status role="status">Loading observations…</span></div>
+            </section>
+            <aside class="details-panel">
+                <div class="panel-header"><h2>Trip profiles</h2></div>
+                <div id="results" aria-live="polite"></div>
+                <p class="reading">Each dot is a ride. Profiles show group averages in the original units. K-means labels have no inherent order.</p>
+            </aside>
+        </div>
+        <p class="credit">NYC Open Data · 2015 yellow taxi sample. Distances are straight lines between recorded endpoints, not driven miles.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./clusters.ts"></script>
+</body>
+</html>

@@ -59,7 +59,7 @@ Every exported DOM control has a rule in `styles.css`. Some controls share base 
 | `select`, `multiSelect`, `numberInput`, `textInput`, `dateInput` | Shared field borders, padding, typography, and surfaces. Menus, date pickers, and number steppers use the browser's native UI. |
 | `checkbox`, `rangeSlider`, `rangeInterval` | Layout and accent color around native checkbox and slider widgets. |
 
-App-specific controls and content you append to a slot can use the same tokens in their own CSS. The source files list the available [design tokens](src/tokens.css) and [component styles](src/styles.css).
+App-specific controls and content you append to a slot can use the same tokens in their own CSS. The source files list the available [design tokens](src/styles/tokens.css) and [component styles](src/styles.css).
 
 ## 1. Define a shareable view
 

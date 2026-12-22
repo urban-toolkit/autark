@@ -2,7 +2,7 @@
 
 **Status — Deferred to a future cycle.** Keep the current implementation in place. This report records a design for review. The proposed calls below are unavailable until implemented and verified.
 
-[API alignment](09-API-ALIGNMET.md) · [Public API snapshot](10-PUBLIC-API.md) · [Urbane review](11-URBANE-API-REVIEW.md) · [Module boundaries](analytical-workflows/MODULE-INTEROPERABILITY.md)
+[API alignment](09-API-ALIGNMET.md) · [Public API snapshot](10-PUBLIC-API.md) · [Urbane review](11-URBANE-API-REVIEW.md) · [Module boundaries](../archive/analytical-workflows/MODULE-INTEROPERABILITY.md)
 
 ## 1. Decision to revisit
 
@@ -22,7 +22,7 @@ Today, [Niterói's map](../../usecases/src/niteroi/map.ts) and [plots](../../use
 | [Plot](../../autk-plot/src/plot.ts) | `plot.updateStyle` silently updates the color field and scale in place. | Accept appearance overrides on the individual chart and repaint it. |
 | [Plot defaults](../../autk-plot/src/plot-style.ts) | Static defaults affect multiple charts. Hover uses a fixed color. | Keep static APIs and use them as fallbacks where an instance has no override. |
 | [Map events](../../autk-map/src/types-events.ts) and [Plot events](../../autk-plot/src/types-events.ts) | Both expose `STYLE_CHANGE` with different emission rules. | Document origin and scope before extending notifications. Preserve existing subscribers. |
-| [UI](../../autk-ui/src/selection.ts) | `linked<T>()` supports explicit application coordination. | Reuse unchanged. |
+| [UI](../../autk-ui/src/coordination/linked.ts) | `linked<T>()` supports explicit application coordination. | Reuse unchanged. |
 | DB and Compute | Supply data and analytical results. | No changes. |
 
 ## 3. Proposed contract
@@ -164,7 +164,7 @@ encodings.publish({ colorAttribute: 'height' });
 | Point radius | Map uses local planar units. Plot uses pixels. Let the app translate a shared size preference. |
 | Layer opacity, borders and building height | Keep existing Map settings. Evaluate Plot opacity separately if a real application needs it. |
 | Visibility, feature exclusion, filtering and selection | Preserve distinct semantics. Hiding a layer and filtering an analytical population have different effects. |
-| Axis domains, ticks, layout and annotations | Keep in Plot. [Shadows](../../usecases/src/shadows/charts.ts) is a candidate for a separate review of chart reconstruction and domain changes. |
+| Axis domains, ticks, layout and annotations | Keep in Plot. [Shadows](../../usecases/src/shadows/src/plot.ts) is a candidate for a separate review of chart reconstruction and domain changes. |
 | Camera and projection | Keep in Map. |
 | Data-driven size and opacity, universal themes and automatic synchronization | Outside this proposal. |
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
-import { fillMissingBuildingHeights } from '../../src/shadows/engine/heights';
-import { prepareShadowScene } from '../../src/shadows/engine/scene';
+import { fillMissingBuildingHeights } from '../../src/shadows/src/data';
+import { prepareShadowScene } from '../../src/shadows/src/geometry';
 
 const ring = [[-87.63, 41.88], [-87.6299, 41.88], [-87.6299, 41.8801], [-87.63, 41.8801], [-87.63, 41.88]];
 function building(id: string, properties: Record<string, unknown>): Feature<Geometry> {

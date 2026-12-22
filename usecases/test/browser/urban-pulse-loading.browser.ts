@@ -10,7 +10,8 @@ describe('shared use-case startup loader', () => {
             const page = new DOMParser().parseFromString(html, 'text/html');
             const frame = document.createElement('iframe');
             frame.style.cssText = 'width:800px;height:600px;border:0';
-            frame.srcdoc = `<!doctype html><link rel="stylesheet" href="${path}/main.css">${page.querySelector('#loading-overlay')!.outerHTML}`;
+            // Compare the same rem-based loader at a common root text size.
+            frame.srcdoc = `<!doctype html><link rel="stylesheet" href="${path}/main.css"><style>:root {font-size: 16px}</style>${page.querySelector('#loading-overlay')!.outerHTML}`;
             await new Promise<void>(resolve => { frame.onload = () => resolve(); document.body.append(frame); });
             const doc = frame.contentDocument!;
             const overlay = doc.getElementById('loading-overlay')!;
@@ -21,8 +22,8 @@ describe('shared use-case startup loader', () => {
             doc.getElementById('loading-note')!.textContent = 'Loading map geometry and original event records for the selected location. '.repeat(5);
             expect(spinner.offsetTop + box.offsetTop).toBe(before);
             expect(css(spinner).width).toBe('34px');
-            expect(css(spinner).animationName).toBe('autk-loading-spin');
-            overlay.classList.add('error');
+            expect(css(spinner).animationName).toBe('autk-spin');
+            overlay.dataset.error = 'true';
             expect(css(spinner).visibility).toBe('hidden');
             expect(spinner.offsetTop + box.offsetTop).toBe(before);
             return [before, css(overlay).backgroundColor, css(box).backgroundColor, css(box).padding,

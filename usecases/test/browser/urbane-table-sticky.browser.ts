@@ -3,9 +3,14 @@ import type { FeatureCollection } from 'geojson';
 import { AutkPlot, PlotEvent } from '../../../autk-plot/src';
 
 let stylesheet: HTMLLinkElement;
-afterEach(() => { stylesheet?.remove(); document.body.replaceChildren(); });
+afterEach(() => {
+    stylesheet?.remove();
+    document.body.classList.remove('autk-ui-root');
+    document.body.replaceChildren();
+});
 
 it('keeps Urbane sticky names opaque when unselected and retains selection colors', async () => {
+    document.body.classList.add('autk-ui-root');
     stylesheet = document.createElement('link');
     stylesheet.rel = 'stylesheet';
     stylesheet.href = '/usecases/src/urbane/main.css';
@@ -16,6 +21,7 @@ it('keeps Urbane sticky names opaque when unselected and retains selection color
     });
     const host = document.body.appendChild(document.createElement('div'));
     host.id = 'plotBodyTable';
+    host.className = 'autk-table-theme';
     host.style.width = '200px';
     const collection: FeatureCollection = { type: 'FeatureCollection', features: ['First neighborhood', 'Second neighborhood'].map(label => ({
         type: 'Feature', geometry: { type: 'Point', coordinates: [0, 0] },

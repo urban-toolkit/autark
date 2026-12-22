@@ -1,4 +1,6 @@
-# Compute public API
+# Compute public API at cc8304f7
+
+For the current workspace, use the [Compute guide](../05-COMPUTE.md), [examples](../../archive/compute/EXAMPLES.md) and [engine API](../../archive/compute/REFERENCE.md#api-summary). The inventory below records the earlier revision.
 
 [Report and counting rules](../10-PUBLIC-API.md) · [Entry point](../../../autk-compute/src/index.ts) · [Package manifest](../../../autk-compute/package.json)
 
@@ -8,10 +10,10 @@
 
 | Class | Declared methods | Source |
 | --- | ---: | --- |
-| [`AutkComputeEngine`](#autkcomputeengine) | 2 | [`compute.ts`](../../../autk-compute/src/compute.ts) |
-| [`ComputeGpgpu`](#computegpgpu) | 1 | [`compute-gpgpu.ts`](../../../autk-compute/src/compute-gpgpu.ts) |
-| [`ComputeRender`](#computerender) | 1 | [`compute-render.ts`](../../../autk-compute/src/compute-render.ts) |
-| [`GpuPipeline`](#gpupipeline) | 0 | [`compute-pipeline.ts`](../../../autk-compute/src/compute-pipeline.ts) |
+| [`AutkComputeEngine`](#autkcomputeengine) | 2 | [`engine.ts`](../../../autk-compute/src/engine.ts) |
+| [`ComputeGpgpu`](#computegpgpu) | 1 | [`pipelines/gpgpu/gpgpu.ts`](../../../autk-compute/src/pipelines/gpgpu/gpgpu.ts) |
+| [`ComputeRender`](#computerender) | 1 | [`pipelines/render/render.ts`](../../../autk-compute/src/pipelines/render/render.ts) |
+| [`GpuPipeline`](#gpupipeline) | 0 | [`workspace/runtime/gpu-pipeline.ts`](../../../autk-compute/src/workspace/runtime/gpu-pipeline.ts) |
 
 ### AutkComputeEngine
 
@@ -47,7 +49,7 @@ abstract class GpuPipeline {
 
 ## Functions
 
-[`viewpoint.ts`](../../../autk-compute/src/viewpoint.ts)
+[`pipelines/render/viewpoint.ts`](../../../autk-compute/src/pipelines/render/viewpoint.ts)
 
 ```typescript
 function buildCameraMatrices(samples: CameraSample[], origin: [
@@ -64,5 +66,5 @@ Each link opens the source that defines the listed types.
 
 | Source | Names |
 | --- | --- |
-| [`api.ts`](../../../autk-compute/src/api.ts) | `GpgpuPipelineParams`, `RenderAggregation`, `RenderCameraOptions`, `RenderLayer`, `RenderPipelineParams`, `RenderViewpoints`, `RenderViewpointStrategy`, `RenderViewSampling` |
-| [`viewpoint.ts`](../../../autk-compute/src/viewpoint.ts) | `CameraSample`, `ViewOrigin` |
+| [`pipelines/types.ts`](../../../autk-compute/src/pipelines/types.ts) | `GpgpuPipelineParams`, `RenderAggregation`, `RenderCameraOptions`, `RenderLayer`, `RenderPipelineParams`, `RenderViewpoints`, `RenderViewpointStrategy`, `RenderViewSampling` |
+| [`pipelines/render/viewpoint.ts`](../../../autk-compute/src/pipelines/render/viewpoint.ts) | `CameraSample`, `ViewOrigin` |

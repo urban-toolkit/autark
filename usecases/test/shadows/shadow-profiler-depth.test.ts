@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { computeDepthShadows } from '../../src/shadows/engine/depth';
-import type { ShadowTriangle } from '../../src/shadows/engine/reference';
+import { computeDepthShadows } from './reference-depth';
+import type { ShadowTriangle } from '../../src/shadows/src/geometry';
 
 const triangle: ShadowTriangle = { sourceId: 'building', vertices: [[0, 0, 0], [1, 0, 0], [0, 0, 1]] };
 

@@ -4,9 +4,11 @@
 
 `@urban-toolkit/autk-ui/dom` at `cc8304f7` exposes 26 runtime names and 23 type-only names.
 
+This is a historical inventory. See the [current component catalog](../../../autk-ui/README.md#layouts--panels-urban-toolkitautk-uidom) and [current bindings](../../../autk-ui/README.md#bind-existing-controls) for the updated API.
+
 ## Functions
 
-[`actions.ts`](../../../autk-ui/src/actions.ts)
+[`actions.ts`](../../../autk-ui/src/components/actions.ts)
 
 ```typescript
 function button(options: ActionOptions): {
@@ -31,7 +33,7 @@ function iconButton(options: IconButtonOptions): {
 };
 ```
 
-[`controls.ts`](../../../autk-ui/src/controls.ts)
+[`controls.ts`](../../../autk-ui/src/components/controls.ts)
 
 ```typescript
 function rangeSlider<K extends string, F extends Fields & Record<K, Codec<number>>>(settings: Choices<F>, key: K, options: RangeSliderOptions): {
@@ -58,7 +60,7 @@ function toggles<K extends string, F extends Fields & Record<K, ChoiceList<strin
 };
 ```
 
-[`feedback.ts`](../../../autk-ui/src/feedback.ts)
+[`feedback.ts`](../../../autk-ui/src/components/feedback.ts)
 
 ```typescript
 function errorToast(): {
@@ -92,7 +94,7 @@ function progressBanner(options?: ProgressBannerOptions): {
 };
 ```
 
-[`form-controls.ts`](../../../autk-ui/src/form-controls.ts)
+[`form-controls.ts`](../../../autk-ui/src/components/inputs.ts)
 
 ```typescript
 function checkbox<K extends string, F extends Fields & Record<K, Codec<boolean>>>(view: Choices<F>, key: K, options: FieldControlOptions<Values<F>>): {
@@ -139,7 +141,7 @@ function textInput<K extends string, F extends Fields & Record<K, Codec<string>>
 };
 ```
 
-[`layout.ts`](../../../autk-ui/src/layout.ts)
+[`layout.ts`](../../../autk-ui/src/layout/workspace.ts)
 
 ```typescript
 function bar(options?: BarOptions): {
@@ -215,8 +217,8 @@ Each link opens the source that defines the listed types.
 
 | Source | Names |
 | --- | --- |
-| [`actions.ts`](../../../autk-ui/src/actions.ts) | `ActionOptions`, `IconButtonOptions` |
-| [`controls.ts`](../../../autk-ui/src/controls.ts) | `ButtonOptions`, `RangeSliderOptions`, `TabsOptions` |
-| [`feedback.ts`](../../../autk-ui/src/feedback.ts) | `GuideBarOptions`, `LoadingOverlayOptions`, `ProgressBannerOptions` |
-| [`form-controls.ts`](../../../autk-ui/src/form-controls.ts) | `EditableControlOptions`, `FieldControlOptions`, `NumberInputOptions`, `RangeIntervalOptions`, `SelectOptions` |
-| [`layout.ts`](../../../autk-ui/src/layout.ts) | `BarOptions`, `DrawerOptions`, `FloatingLayoutOptions`, `FloatingSlots`, `GridLayoutOptions`, `KpiTile`, `ModalOptions`, `PanelOptions`, `PopoverOptions`, `PopoverPlacement` |
+| [`actions.ts`](../../../autk-ui/src/components/actions.ts) | `ActionOptions`, `IconButtonOptions` |
+| [`controls.ts`](../../../autk-ui/src/components/controls.ts) | `ButtonOptions`, `RangeSliderOptions`, `TabsOptions` |
+| [`feedback.ts`](../../../autk-ui/src/components/feedback.ts) | `GuideBarOptions`, `LoadingOverlayOptions`, `ProgressBannerOptions` |
+| [`form-controls.ts`](../../../autk-ui/src/components/inputs.ts) | `EditableControlOptions`, `FieldControlOptions`, `NumberInputOptions`, `RangeIntervalOptions`, `SelectOptions` |
+| [`layout.ts`](../../../autk-ui/src/layout/workspace.ts) | `BarOptions`, `DrawerOptions`, `FloatingLayoutOptions`, `FloatingSlots`, `GridLayoutOptions`, `KpiTile`, `ModalOptions`, `PanelOptions`, `PopoverOptions`, `PopoverPlacement` |

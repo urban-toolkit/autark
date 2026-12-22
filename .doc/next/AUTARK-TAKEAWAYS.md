@@ -19,7 +19,7 @@ Each section links to a design report with source evidence, code examples, propo
 
 The reports also identify responsibilities that belong to the application, such as analytical policy, and evidence still needed for a proposal. Labels distinguish observed failures from conditional proposals and unmeasured effects. The documented failures in this study do not establish a library defect.
 
-**The DuckDB startup failure belongs to the demo deployment.** The original production build placed worker and WASM files in a custom directory. Three apps used the documented sibling lookup, while TaxiVis and Chronicles used the public `assetBaseUrl` option successfully. The demo configuration has since been corrected. A clearer deployment recipe is a separate usability improvement for `autk-db`. [Package foundation](01-PACKAGE-FOUNDATION.md#finding-ownership)
+**The DuckDB startup failure belongs to the demo deployment.** The original production build placed worker and WASM files in a custom directory. Three apps used the documented sibling lookup, while TaxiVis and Chronicles used the public `assetBaseUrl` option successfully. The demo configuration has since been corrected. A clearer deployment recipe is a separate usability improvement for `autk-db`. [Package foundation](01-PACKAGE-FOUNDATION.md#deploy-under-a-prefix)
 
 ## 1. Five very different applications use the same foundation
 
@@ -64,7 +64,7 @@ A selected object might appear as a database identifier, a map position, a plot 
 
 [TaxiVis](AUTARK-USAGE.md#taxivis) shows what a stronger contract can accomplish. A map gesture becomes an editable `NamedSelection` that `selectionSql` can compile for the database. Similar opportunities include a reversible feature index, typed filter expressions, explicit selection restoration, spatial measurements with units and temporal domains for recurring intervals.
 
-Use [session identities](coordination/AUTK-ID.md#session-identity) for linked interactions, resolve them locally through the source positions and preserve domain keys for independent datasets and saved state.
+Use [session identities](../archive/coordination/AUTK-ID.md#session-identity) for linked interactions, resolve them locally through the source positions and preserve domain keys for independent datasets and saved state.
 
 ## 4. Plot extensibility is working and needs stronger public interaction APIs
 
@@ -76,15 +76,13 @@ The strongest evidence for improvement comes from the work around those charts. 
 
 Prioritize data-space brush replay, scale conversion and typed axis events. Evaluate reusable pagination, navigation and plot configuration updates as more consumers emerge. Keep scientific marks easy to implement as extensions.
 
-## 5. Compute has the most room to expand into new research tasks
+## 5. Compute supports reusable research workflows
 
-[Design report 5 — Visibility metrics and GPU resources](05-COMPUTE.md)
+[Compute guide](05-COMPUTE.md) · [Runnable examples](../archive/compute/EXAMPLES.md) · [Accuracy and performance](../archive/compute/IMPLEMENTATION-REVIEW.md)
 
-[Urbane](AUTARK-USAGE.md#urbane) runs scoring and sampled rendering through Autark pipelines. [Shadows](AUTARK-USAGE.md#shadows) reuses core meshes, runs a reference calculation through compute and implements its live depth pass directly in WebGPU.
+[Urbane](AUTARK-USAGE.md#urbane) combines scoring and camera measurements. [Shadows](AUTARK-USAGE.md#shadows) composes depth queries, ray intersections and ordered reductions. Both applications own the sampling policy and interpretation of the results.
 
-The Shadows engine contains 2,874 TypeScript lines, about 59% of the app. That figure includes research logic, reference code and experiments. Only part of it is a candidate for reuse.
-
-Evaluate depth rendering, persistent GPU resources, batched viewpoints, per-object pixel coverage, aggregation and reusable visibility operations. First test the existing `GpuPipeline` helpers and measure setup, upload, execution and readback costs. Keep choices about sampling, attribution and scientific metrics explicit.
+For a new algorithm, start with a small fixture and an independent answer. Use [a workspace](../archive/compute/WORKSPACE.md) to avoid downloading intermediate results and [a fitted pipeline](../archive/compute/MODELS.md) to reuse preprocessing on new data.
 
 ## 6. UI can reduce the cost of coordinating analytical workspaces
 
@@ -141,6 +139,6 @@ The [implementation roadmap](AUTARK-USAGE.md#library-roadmap) gives individual p
 | Stage | First deliverable | Evidence needed to continue |
 | --- | --- | --- |
 | Establish a baseline | [Built-page smoke tests](01-PACKAGE-FOUNDATION.md) and [paired task fixtures](08-BENCHMARKS.md) | Confirm that each task reaches real data and record existing failures independently. |
-| Extract small shared rules | [Feature positions and keys](coordination/AUTK-ID.md) and [building height resolver](07-MEASUREMENT.md) | Verify positions after geometry omissions, keys after reordering and part elevations against the current mesh. These can proceed independently. |
+| Extract small shared rules | [Feature positions and keys](../archive/coordination/AUTK-ID.md) and [building height resolver](07-MEASUREMENT.md) | Verify positions after geometry omissions, keys after reordering and part elevations against the current mesh. These can proceed independently. |
 | Restore a complete query | [Typed predicates](03-ANALYTICAL-WORKFLOWS.md), [data-space brushes](04-PLOT-INTERACTIONS.md) and [workspace adapters](06-WORKSPACE-UI.md) | Reopen a saved filter after resizing and verify the same underlying rows, chart context and final UI state. |
 | Evaluate new scientific operations | [Explicit distance basis](07-MEASUREMENT.md) and [pixel coverage and depth reuse](05-COMPUTE.md) | Compare new measurements to independent references. Report any intentional change separately from performance improvements. |

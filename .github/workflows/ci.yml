@@ -39,6 +39,20 @@ jobs:
       - name: Build, test, and typecheck
         run: make test typecheck
 
+      - name: Check UI behavior, accessibility and visual references
+        run: |
+          npm exec -- playwright install chromium --only-shell firefox webkit
+          npm run test:browser -w autk-ui
+
+      - name: Preserve UI failure traces and screenshot differences
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-browser-failures
+          path: .cache/ui-browser
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Validate package artifacts
         run: npm run validate:packages
 

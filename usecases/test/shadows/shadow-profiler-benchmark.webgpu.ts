@@ -1,12 +1,12 @@
 import { AutkDb, isVectorFeatureCollection } from '@urban-toolkit/autk-db';
-import { CHICAGO_AREA, CHICAGO_PBF } from '../../src/shadows/config';
-import { prepareShadowScene } from '../../src/shadows/engine/scene';
-import { fillMissingBuildingHeights } from '../../src/shadows/engine/heights';
-import { filterPillars } from '../../src/shadows/engine/footprint';
-import { buildPreviewGrid, gridSunDirection } from '../../src/shadows/engine/preview';
-import { selectShadowCasters } from '../../src/shadows/engine/casters';
-import { computeInstantShadows } from '../../src/shadows/engine/instant';
-import { computeDepthShadows } from '../../src/shadows/engine/depth';
+import { CHICAGO_AREA, CHICAGO_PBF } from '../../src/shadows/src/data';
+import { prepareShadowScene } from '../../src/shadows/src/geometry';
+import { fillMissingBuildingHeights } from '../../src/shadows/src/data';
+import { filterPillars } from '../../src/shadows/src/data';
+import { buildPreviewGrid, gridSunDirection } from '../../src/shadows/src/grid';
+import { selectShadowCasters } from '../../src/shadows/src/compute-raycast';
+import { computeInstantShadows } from './reference-instant';
+import { computeDepthShadows } from './reference-depth';
 
 /** Manual benchmark: loads the local PBF; wall-clock timings include uploads and readbacks. */
 export async function runWebGpuCases() {
@@ -23,7 +23,7 @@ export async function runWebGpuCases() {
     const scene = prepareShadowScene(estimate.collection, db.getWorkspaceConfiguration().crs);
     const receivers = buildPreviewGrid(scene.origin).receivers;
     const directions = ['2024-06-21T18:07:30Z', '2024-06-21T18:22:30Z', '2024-06-21T18:37:30Z', '2024-06-21T18:52:30Z']
-        .map(gridSunDirection);
+        .map((timestamp) => gridSunDirection(timestamp));
     const selectionStart = performance.now();
     const casters = selectShadowCasters(scene.triangles, receivers, directions);
     const selectionMs = performance.now() - selectionStart;
