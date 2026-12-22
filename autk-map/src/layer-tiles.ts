@@ -146,8 +146,6 @@ export class TileLayer extends Layer {
 
     private _selected: TileSet;
     private _hovered: TileSet;
-    /** The tile the pointer hovers, or `null` when it hovers none or `setHoveredIds` chose the tiles. */
-    private _hoveredTile: TileIndex | null = null;
     /** Built when a tile is first selected or hovered. */
     private _marksPipeline: PipelineTileMarks | null = null;
     private _marksAreDirty = true;
@@ -296,7 +294,6 @@ export class TileLayer extends Layer {
         const hovered = this.tilesOf(ids);
         if (!hovered) return;
         this._hovered = hovered;
-        this._hoveredTile = null;
         this.markTilesDirty();
     }
 
@@ -305,14 +302,13 @@ export class TileLayer extends Layer {
      *
      * @param tile - A tile no finer than `pickZoom`, or `null` for none. One that a pick would refuse, because the
      *   selection would hold too many tiles, hovers none.
-     * @returns Whether the hovered tiles changed.
+     * @returns Whether the hovered tiles changed. They do not when {@link setHoveredIds} hovered the same ones before.
      */
     setHoveredTile(tile: TileIndex | null): boolean {
         const next = tile && this._selected.sizeWith(tile, true) <= MAX_SELECTED_TILES ? tile : null;
-        if (next ? this._hoveredTile !== null && sameTile(next, this._hoveredTile) : this._hovered.size === 0) return false;
+        if (next ? this._hovered.holdsOnly(next) : this._hovered.size === 0) return false;
         this._hovered = new TileSet(this.pickZoom);
         if (next) this._hovered.fill(next, true);
-        this._hoveredTile = next;
         this.markTilesDirty();
         return true;
     }

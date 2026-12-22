@@ -86,6 +86,15 @@ export class TileSet {
     }
 
     /**
+     * Whether the set holds all the tiles inside a tile, and no others.
+     *
+     * @param tile - A tile no finer than the set's zoom.
+     */
+    holdsOnly(tile: TileIndex): boolean {
+        return this._size === 4 ** (this.zoom - tile.z) && this.part(tile) === true;
+    }
+
+    /**
      * How many tiles the set would have after {@link fill}.
      *
      * @param tile - A tile no finer than the set's zoom.
