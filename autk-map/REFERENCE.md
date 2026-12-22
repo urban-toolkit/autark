@@ -13,8 +13,9 @@ turning off hover. Strings display as text.
 Use `map.style.setHighlightColor()` and `map.style.setHoverColor()` to configure the
 selection and hover colors. Hover temporarily takes precedence on the hovered feature.
 The layer menu cycles through Interaction only, Hover, Click, and Hover + Click. Taking Click
-away from a layer clears its selection; when the menu does it, the map sends `MapEvent.CLICK`
+away from a layer clears its selection. When the menu clears one, the map sends `MapEvent.CLICK`
 with an empty selection for that layer. `updateRenderInfo` and `setSelection` send no event.
+Highlights that code sets on layers without Click stay when another layer gets it.
 Tile layers take clicks and hover too, and list tiles instead of features: see [Selecting tiles](#selecting-tiles).
 
 For named region selections, pass `selectionColor: '#126a82'` to the `AutkMap`

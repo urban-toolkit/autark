@@ -268,10 +268,10 @@ export class AutkMapUi {
      * Activates a layer for picking without overriding an explicit legend selection.
      *
      * The provided layer is first validated against the current layer manager.
-     * When a valid layer is found, this method makes picking exclusive by
-     * disabling `isClick` on every other registered layer before enabling it on
-     * the selected one. Unless the user explicitly chose a legend, the legend
-     * follows the picking layer.
+     * When a valid layer is found, this method enables `isClick` on it. The
+     * layer that had Click before, if any, gives it up along with its selection.
+     * Highlights that code set on other layers stay. Unless the user explicitly
+     * chose a legend, the legend follows the picking layer.
      *
      * Calls with `null` or with a layer object that is no longer the currently
      * registered instance are ignored.
@@ -284,13 +284,7 @@ export class AutkMapUi {
         if (!layer) return;
         if (!this._legendSelectionExplicit) this._activeLayer = layer;
 
-        // Exclusive isClick: disable on all other vector layers
-        this._map.layerManager.layers.forEach((l: Layer) => {
-            if (l.layerInfo.id !== layer.layerInfo.id) {
-                this.map.updateRenderInfo(l.layerInfo.id, { renderInfo: { isClick: false } });
-            }
-        });
-
+        // This also takes Click, and the selection, from the layer that had it.
         this.map.updateRenderInfo(layer.layerInfo.id, { renderInfo: { isClick: true } });
         this.updateLegendContent();
     }
@@ -1072,13 +1066,14 @@ export class AutkMapUi {
             `<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${icon}</svg>`, true, () => {
                 const id = layer.layerInfo.id;
                 if (this.map.layerManager.searchByLayerId(id) !== layer) return;
-                const selecting = this.map.layerManager.layers.filter(each => each.highlightedIds.length > 0);
+                // Only the layer that has Click can lose its selection here: this one, or the one that gives Click up to it.
+                const clicked = this.map.activeClickLayer;
+                const hadSelection = clicked !== null && clicked.highlightedIds.length > 0;
                 this.map.updateRenderInfo(id, { isHover: Boolean(next & 1) });
                 if ((next & 2) && !picked) this.changeActiveLayer(layer);
                 else if (!(next & 2) && picked) this.map.updateRenderInfo(id, { isClick: false });
-                // Tell listeners which selections this cleared: the layer's own, or that of a layer that gave up Click to it.
-                for (const each of selecting) {
-                    if (each.highlightedIds.length === 0) this.map.events.emit(MapEvent.CLICK, { layerId: each.layerInfo.id, selection: [] });
+                if (hadSelection && clicked.highlightedIds.length === 0) {
+                    this.map.events.emit(MapEvent.CLICK, { layerId: clicked.layerInfo.id, selection: [] });
                 }
             });
         if (layer.supportsHighlight) {
