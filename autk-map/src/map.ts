@@ -1484,13 +1484,11 @@ export class AutkMap {
 
     /** Hovers the tiles a pick would take, and lists them only when the pointer is over another tile than before. */
     private hoverTile(layer: TileLayer, tile: TileIndex | null): void {
-        const changed = layer.setHoveredTile(tile);
-        if (!changed && (!this.hovered || this.hovered.layer === layer)) return;
+        if (!layer.setHoveredTile(tile)) return;
         if (this.hovered && this.hovered.layer !== layer) this.hovered.layer.setHoveredIds([]);
-        const hadHover = this.hovered !== null;
         const ids = layer.hoveredIds;
         this.hovered = ids.length ? { layer, ids } : null;
-        if (ids.length || hadHover) this._mapEvents.emit(MapEvent.HOVER, { layerId: layer.layerInfo.id, selection: ids, source: 'pointer' });
+        this._mapEvents.emit(MapEvent.HOVER, { layerId: layer.layerInfo.id, selection: ids, source: 'pointer' });
     }
 
     /** @internal Clears transient hover state and invalidates queued and in-flight reads. */

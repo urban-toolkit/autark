@@ -4,6 +4,7 @@ import { DEFAULT_WORKSPACE_CRS, lonLatToCrs } from '@urban-toolkit/autk-core';
 import { AutkMap } from '../src/map';
 import type { LoadTilesParams } from '../src/api';
 import type { TileLayer } from '../src/layer-tiles';
+import type { VectorLayer } from '../src/layer-vector';
 import { tileLonLatBounds } from '../src/tile-index';
 import type { TileIndex } from '../src/tile-index';
 import { MapEvent } from '../src/types-events';
@@ -335,9 +336,7 @@ describe('selecting tiles of the map', () => {
 
     it('selects on one layer at a time', async () => {
         const { map, photo, doubleClick } = await openMap({ zoom: 17.4 });
-        const parks: FeatureCollection = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {},
-            geometry: { type: 'Polygon', coordinates: [[[0, 0], [100, 0], [100, 100], [0, 0]]] } }] };
-        map.loadCollection('parks', { collection: parks, type: 'polygons' });
+        loadParks(map);
         expect(await doubleClick([400, 300])).not.toEqual([]);
 
         map.updateRenderInfo('parks', { isClick: true });
@@ -352,9 +351,17 @@ describe('selecting tiles of the map', () => {
     });
 });
 
+/** Adds a layer with one polygon to the map. */
+function loadParks(map: AutkMap): VectorLayer {
+    const collection: FeatureCollection = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {},
+        geometry: { type: 'Polygon', coordinates: [[[0, 0], [100, 0], [100, 100], [0, 0]]] } }] };
+    map.loadCollection('parks', { collection, type: 'polygons' });
+    return map.layerManager.searchByLayerId('parks') as VectorLayer;
+}
+
 describe('hovering tiles of the map', () => {
-    async function openHoverMap(): Promise<OpenMap> {
-        const opened = await openMap({ zoom: 17.4 });
+    async function openHoverMap(view: View = { zoom: 17.4 }): Promise<OpenMap> {
+        const opened = await openMap(view);
         opened.map.updateRenderInfo('photo', { isHover: true });
         return opened;
     }
@@ -388,6 +395,19 @@ describe('hovering tiles of the map', () => {
         expect(hovers).toEqual([
             { layerId: 'photo', selection: [5, 6], source: 'api' }, { layerId: 'photo', selection: [], source: 'api' },
         ]);
+    });
+
+    it('leaves a hover that code set on another layer while the pointer is over no tile', async () => {
+        const { map, hovers, moveTo } = await openHoverMap({ zoom: 17, pitch: -1.4 });
+        const parks = loadParks(map) as unknown as { hoveredIds: number[] };
+        map.setHover('parks', [0]);
+        await moveTo([WIDTH / 2, 10]); // the sky
+        expect(parks.hoveredIds).toEqual([0]);
+        expect(hovers.map(({ layerId }) => layerId)).toEqual(['parks']);
+
+        await moveTo([WIDTH / 2, HEIGHT - 10]);
+        expect(parks.hoveredIds).toEqual([]);
+        expect(hovers.map(({ layerId }) => layerId)).toEqual(['parks', 'photo']);
     });
 });
 
