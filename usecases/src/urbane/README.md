@@ -2,6 +2,16 @@
 
 Explore Manhattan neighborhoods and buildings with linked indicators. Choose a development site, test a hypothetical replacement, and compare its effects on a target building's outward view or on nearby roads' sky exposure.
 
+## Interface design
+
+[Urbane's HTML](main.html) uses the public Autark UI classes. Use the library's spacing, control sizes, input states and typography for standard controls. Reserve [local CSS](main.css) for plot geometry, the sticky name column, building dimensions and impact encodings.
+
+Urbane mounts only the integrated legend. Its workflow and display controls determine layer visibility. On desktop the inspector floats over the map. At widths up to 960 pixels the map display controls sit below the map and above the inspector. Open **Map legend** in its own row between the display controls and the inspector. The legend remains accessible when the inspector is collapsed. Tap **Inspector** at the bottom to access the chart and tabs. Drag the handle or use the arrow keys to switch between partial and expanded heights. The chevron collapses the panel. An explicit open or closed state in the URL overrides the initial layout.
+
+On desktop, the active legend floats at the lower right of the map. The layout reserves space below the inspector for the legend, which stays visible when you close the inspector. In both layouts, Impact mode shows the site and change categories together. The [browser test](../../test/browser/urbane-scenario-cards.browser.ts) checks that the controls stay in their own regions and the existing editor survives resizing.
+
+[The inspector](src/ui/workspace.ts) attaches shared drawer and tab behavior to existing elements. This keeps plot hosts mounted during navigation. When drawing a footprint, Escape is reserved for canceling the drawing. [The indicator editor](src/ui/indicators.ts) combines `controlRow` and `bindRange` with Urbane's own weight budget and scoring policy.
+
 ## Reading the code
 
 Run `make dev APP=usecases OPEN=/src/urbane/main.html` from the repository root. Start with [main.ts](main.ts). It finds the canvas and chart containers, initializes `UrbaneApp`, and connects the controls. The implementation lives in [src/](src/), with controls in [src/ui/](src/ui/) and GPU code in [src/shaders/](src/shaders/).
@@ -25,7 +35,7 @@ Follow one interaction at a time.
 
 - **Load the map.** In [app.ts](src/app.ts), follow `init` from top to bottom. [db.ts](src/db.ts) loads and joins collections with AutkDb. [data.ts](src/data.ts) splits roads into segments before [compute-sky.ts](src/compute-sky.ts) measures sky exposure. Look for the write back to the database before the neighborhood join. This makes the join use the same segments as the map.
 - **Select a neighborhood.** Follow `connectMap` and `updateSelection` in [app.ts](src/app.ts). [map.ts](src/map.ts) and [plot.ts](src/plot.ts) receive the same scored collection. Map and Plot exchange `AutkId[]`. The app resolves positions with `FeatureIndex` only when it needs to read a feature.
-- **Change the color.** Click a parallel coordinates axis, toggle the active layer's legend in Map, or choose a field in the dropdown. Follow `connectColors` in [app.ts](src/app.ts). The app links the field through `linked`, forwards the active layer's palette and domain to Plot, and ignores other layers. `PlotEvent.STYLE_CHANGE` and `MapEvent.STYLE_CHANGE` use Core's `StyleChange`. Plot applies incoming changes silently with `updateStyle`, keeping the brush and selection intact.
+- **Change the color.** Click a parallel coordinates axis or choose a field in the **Color by** dropdown. Follow `connectColors` in [app.ts](src/app.ts). The app links the field through `linked`, forwards the active layer's palette and domain to Plot, and ignores other layers. `PlotEvent.STYLE_CHANGE` and `MapEvent.STYLE_CHANGE` use Core's `StyleChange`. Plot applies incoming changes silently with `updateStyle`, keeping the brush and selection intact.
 - **Import observations.** [ui.ts](src/ui.ts) connects the controls, [ui/workspace.ts](src/ui/workspace.ts) manages shareable display settings and switches tabs. [ui/csv.ts](src/ui/csv.ts) handles the file preview. [data.ts](src/data.ts) parses observations and attaches the joined values to the current features.
 - **Test a design.** Start at [ui/proposal.ts](src/ui/proposal.ts), then open [app-scenario.ts](src/app-scenario.ts). Each `ProposalSession` tracks a single visit to the editor. Compare how [compute-impact.ts](src/compute-impact.ts) measures visibility from a building and [compute-sky.ts](src/compute-sky.ts) measures changes along roads. The two `Latest` guards handle different lifetimes. Changing the design invalidates a measurement. The [road search](src/db.ts) stays valid until the user changes analysis or closes the site.
 
@@ -66,7 +76,7 @@ Select one building and open **Impact analysis**. The design, analysis, and resu
 
 Impact deltas use **percentage points**, not relative percent changes: 19.4% → 9.0% is −10.4 percentage points. Both analyses classify a gain or loss only when the **absolute unrounded change is strictly greater than 1 percentage point**. Values from −1 to +1 inclusive count as unchanged, stay neutral on the map, and do not appear in the impacted-element list; raw computed values are preserved.
 
-The workflow buttons remain interactive; the instruction text lets pointer input pass through to the map. On narrow screens, the step row scrolls horizontally within the panel without resizing the map. The startup spinner is anchored independently of message height, with a separately animated ring so changing or wrapping progress text cannot move or restart it.
+The instruction text lets pointer input pass through to the map. On narrow screens a compact selector provides the same workflow steps as the desktop buttons. The startup spinner is anchored independently of message height, with a separately animated ring so changing or wrapping progress text cannot move or restart it.
 
 Typography and spacing are shared across exploration, import controls, scenario cards, and plots: one system-font stack, a small type hierarchy, consistent control heights and corner radii, tabular numerals, and common focus/disabled states. Plot typography overrides are scoped to Urbane and do not change other applications.
 

@@ -9,13 +9,13 @@
  * selection stay aligned with the current map contents.
  */
 
-import { ColorMap } from '@urban-toolkit/autk-core';
+import { MapControlState } from './controls';
 import type { ColorRGB } from '@urban-toolkit/autk-core';
 import type { MapUiConfig } from './api';
 import { AUTARK_CREDIT, createAttributionElement, mergeCredits } from './attribution';
 import type { TileCredit } from './attribution';
 import type { Layer } from './layer';
-import { fitsHorizontalCategoricalLegend, legendLabelPlacements } from './legend-labels';
+import { fitsHorizontalCategoricalLegend } from './legend-labels';
 import type { AutkMap } from './map';
 import type { SelectionTool } from './selection-overlay';
 
@@ -87,11 +87,10 @@ export class AutkMapUi {
     protected _map: AutkMap;
     /** Margin in CSS pixels used to place floating UI panels. */
     protected _uiMargin: number = 10;
-    /** Currently active layer shown in the legend panel. */
-    protected _activeLayer: Layer | null = null;
-    /** A menu selection (including none) takes priority over automatic legend refreshes. */
-    private _legendSelectionExplicit = false;
-    /** Root menu icon element toggling submenu visibility. */
+    /** State shared with optional map controls. */
+    private state: MapControlState;
+    private releaseControls?: () => void;
+    /** Floating menu button. */
     protected _menuIcon: HTMLDivElement | null = null;
     /** Submenu container listing layers and controls. */
     protected _subMenu: HTMLDivElement | null = null;
@@ -114,6 +113,7 @@ export class AutkMapUi {
     private _attribution: TileCredit[] = [];
     private _attributionEl: HTMLElement | null = null;
     private _brandingResizeObserver: ResizeObserver | null = null;
+    private _legendResizeFrame?: number;
 
     /**
      * Creates a UI controller bound to a map instance.
@@ -122,18 +122,39 @@ export class AutkMapUi {
      *
      * @param map Parent map whose canvas, layers, and update APIs are used by the UI.
      */
-    constructor(map: AutkMap) {
+    constructor(map: AutkMap, private readonly legendContainer?: HTMLElement, state = new MapControlState(map)) {
+        this.state = state;
+        this.bindControls();
         this._map = map;
+    }
+
+    private bindControls() {
+        if (this.releaseControls) return;
+        const legend = this.state.legend.subscribe(() => this.syncLegendVisibility());
+        const layers = this.state.layers.subscribe(() => {
+            if (this._subMenu?.style.visibility === 'visible') this.populateLayerList();
+        });
+        this.releaseControls = () => {
+            legend();
+            layers();
+            this.releaseControls = undefined;
+        };
     }
 
     /** Parent map reference. */
     get map(): AutkMap { return this._map; }
     /** Updates the parent map reference used by subsequent UI operations. */
-    set map(map: AutkMap) { this._map = map; }
+    set map(map: AutkMap) {
+        if (map === this._map) return;
+        this.releaseControls?.();
+        this._map = map;
+        this.state = new MapControlState(map);
+        this.bindControls();
+    }
     /** Layer currently used for legend display and pick activation. */
-    get activeLayer(): Layer | null { return this._activeLayer; }
+    get activeLayer(): Layer | null { return this.state.active; }
     /** Sets the cached active layer reference used by legend synchronization. */
-    set activeLayer(layer: Layer | null) { this._activeLayer = layer; }
+    set activeLayer(layer: Layer | null) { this.state.active = layer; }
 
     // ── Resize ────────────────────────────────────────────────────────────────
 
@@ -163,7 +184,7 @@ export class AutkMapUi {
             this._subMenu.style.top  = (this.map.canvas.offsetTop  + 35 + 2 * this._uiMargin) + 'px';
             this._subMenu.style.left = (this.map.canvas.offsetLeft + this._uiMargin) + 'px';
         }
-        if (this._legend) {
+        if (this._legend && !this.legendContainer) {
             const availableWidth = Math.max(0, this.map.canvas.clientWidth - 2 * this._uiMargin - 4);
             const availableHeight = Math.max(0, this.map.canvas.clientHeight - 2 * this._uiMargin - 4);
             const categoryList = this._legend.querySelector<HTMLElement>('.autk-map-legend-categories');
@@ -205,7 +226,7 @@ export class AutkMapUi {
         }
         if (this._attributionEl) {
             // Constrain the watermark instead of moving other overlays out of its way.
-            this._attributionEl.style.maxWidth = this._legend?.style.visibility === 'visible'
+            this._attributionEl.style.maxWidth = !this.legendContainer && this._legend?.style.visibility === 'visible'
                 ? `${Math.max(0, this.map.canvas.clientWidth - this._legend.offsetWidth - 3 * this._uiMargin - 2)}px`
                 : 'calc(100% - 20px)';
         }
@@ -236,9 +257,18 @@ export class AutkMapUi {
         this.map.canvas.parentElement.appendChild(this._branding);
         this.renderAttribution();
         if (typeof ResizeObserver !== 'undefined') {
-            this._brandingResizeObserver = new ResizeObserver(() => this.handleResize());
+            this._brandingResizeObserver = new ResizeObserver(() => {
+                // Fitting category rows can change the observed legend's own height,
+                // particularly when a compact workspace reveals a hidden legend.
+                if (!this._legend || this.legendContainer) return this.handleResize();
+                if (this._legendResizeFrame !== undefined) return;
+                this._legendResizeFrame = requestAnimationFrame(() => {
+                    this._legendResizeFrame = undefined;
+                    this.handleResize();
+                });
+            });
             this._brandingResizeObserver.observe(this.map.canvas);
-            if (this._legend) this._brandingResizeObserver.observe(this._legend);
+            if (this._legend && !this.legendContainer) this._brandingResizeObserver.observe(this._legend);
         }
         this.handleResize();
     }
@@ -282,19 +312,7 @@ export class AutkMapUi {
      * @returns Updates layer render state and refreshes the legend when activation succeeds.
      */
     changeActiveLayer(layer: Layer | null): void {
-        layer = this._resolveActiveLayer(layer);
-        if (!layer) return;
-        if (!this._legendSelectionExplicit) this._activeLayer = layer;
-
-        // Exclusive isClick: disable on all other vector layers
-        this._map.layerManager.layers.forEach((l: Layer) => {
-            if (l.layerInfo.id !== layer.layerInfo.id) {
-                this.map.updateRenderInfo(l.layerInfo.id, { renderInfo: { isClick: false } });
-            }
-        });
-
-        this.map.updateRenderInfo(layer.layerInfo.id, { renderInfo: { isClick: true } });
-        this.updateLegendContent();
+        this.state.activate(layer);
     }
 
     // ── Public API ────────────────────────────────────────────────────────────
@@ -318,6 +336,8 @@ export class AutkMapUi {
      * and hiding disabled panels without losing map state.
      */
     applyConfig(config: Required<MapUiConfig>): void {
+        this.bindControls();
+        const hadToolbar = this._uiConfig.selection || this._uiConfig.selectionFlow;
         this._uiConfig = { ...config };
 
         if (config.menu) {
@@ -330,12 +350,8 @@ export class AutkMapUi {
             if (this._subMenu) this._subMenu.style.visibility = 'hidden';
         }
 
-        if (config.legend) {
-            this.buildLegend();
-            this.syncLegendVisibility();
-        } else if (this._legend) {
-            this._legend.style.visibility = 'hidden';
-        }
+        if (config.legend) this.buildLegend();
+        this.syncLegendVisibility();
 
         if (config.selection || config.selectionFlow) {
             this.buildSelectionPanel();
@@ -343,7 +359,7 @@ export class AutkMapUi {
             this.refreshSelectionUi();
         } else {
             if (this._selectionPanel) this._selectionPanel.style.display = 'none';
-            if (this.map.selectionTool !== 'none') {
+            if (hadToolbar && this.map.selectionTool !== 'none') {
                 this.map.setSelectionTool('none');
             }
         }
@@ -357,6 +373,7 @@ export class AutkMapUi {
 
     /** Updates the selection panel tooltip/aria status without rendering an intrusive flyout bubble. */
     setSelectionStatus(message: string | null): void {
+        this.state.refreshSelection(message);
         if (this._selectionPanel) {
             if (message) this._selectionPanel.setAttribute('data-selection-status', message);
             else this._selectionPanel.removeAttribute('data-selection-status');
@@ -365,14 +382,12 @@ export class AutkMapUi {
 
     /** Synchronizes the vertical icon rail (draw tools and move/undo/delete controls). */
     refreshSelectionUi(): void {
+        this.state.refreshSelection();
         if (!this._selectionPanel || !this._selectionDrawStack || !this._selectionEditStack) {
             return;
         }
 
-        const selections = this.map.namedSelections;
-        const currentTool = this.map.selectionTool;
-        const hasRegions = selections.some((s) => s.places.some((p) => p.kind === 'region'));
-        const hasItems = selections.some((s) => !s.isEmpty);
+        const { tool: currentTool, hasRegions, hasItems } = this.state.selection.getState();
         const accentColor = '#126a82';
 
         const makeRailButton = (opts: {
@@ -453,7 +468,7 @@ export class AutkMapUi {
                 hasBottomBorder: idx < visibleDrawTools.length - 1,
                 dataAttr: ['data-selection-tool', tool.id],
                 onClick: () => {
-                    this.map.setSelectionTool(isActive ? 'none' : tool.id);
+                    this.state.selection.toggle(tool.id);
                 },
             }));
         });
@@ -471,7 +486,7 @@ export class AutkMapUi {
             hasBottomBorder: true,
             dataAttr: ['data-selection-tool', 'move'],
             onClick: () => {
-                this.map.setSelectionTool(moveActive ? 'none' : 'move');
+                this.state.selection.toggle('move');
             },
         }));
 
@@ -482,11 +497,7 @@ export class AutkMapUi {
             hasBottomBorder: true,
             dataAttr: ['data-selection-action', 'undo'],
             onClick: () => {
-                const active = this.map.activeNamedSelection;
-                const target = active && !active.isEmpty
-                    ? active
-                    : [...this.map.namedSelections].reverse().find((s) => !s.isEmpty);
-                if (target) this.map.undoNamedSelection(target);
+                this.state.selection.undo();
             },
         }));
 
@@ -500,7 +511,7 @@ export class AutkMapUi {
             hasBottomBorder: false,
             dataAttr: ['data-selection-tool', 'delete'],
             onClick: () => {
-                this.map.setSelectionTool(deleteActive ? 'none' : 'delete');
+                this.state.selection.toggle('delete');
             },
         }));
 
@@ -521,6 +532,8 @@ export class AutkMapUi {
         }
 
         this._brandingResizeObserver?.disconnect();
+        if (this._legendResizeFrame !== undefined) cancelAnimationFrame(this._legendResizeFrame);
+        this._legendResizeFrame = undefined;
         this._branding?.remove();
         this._branding = null;
         this._attributionEl = null;
@@ -540,8 +553,7 @@ export class AutkMapUi {
         this._selectionDrawStack = null;
         this._selectionEditStack = null;
         this._performanceOverlay = null;
-        this._activeLayer = null;
-        this._legendSelectionExplicit = false;
+        this.releaseControls?.();
     }
 
     /**
@@ -571,10 +583,10 @@ export class AutkMapUi {
      * @returns Synchronizes legend visibility with the remaining layer state.
      */
     handleLayerRemoved(layerId: string): void {
-        if (this._activeLayer?.layerInfo.id === layerId) {
-            this._activeLayer = null;
+        if (this.state.active?.layerInfo.id === layerId) {
+            this.state.active = null;
         }
-        this.syncLegendVisibility();
+        this.state.refreshLegend(null);
     }
 
     /**
@@ -588,11 +600,7 @@ export class AutkMapUi {
      * @returns Recomputes legend visibility and content for the current active layer.
      */
     refreshLegend(layer: Layer | null): void {
-        const resolvedLayer = this._resolveActiveLayer(layer);
-        if (!this._legendSelectionExplicit && resolvedLayer && resolvedLayer.layerRenderInfo.isColorMap) {
-            this._activeLayer = resolvedLayer;
-        }
-        this.syncLegendVisibility();
+        this.state.refreshLegend(layer);
         this.refreshLayerList();
     }
 
@@ -606,8 +614,7 @@ export class AutkMapUi {
      * @returns Re-renders the visible layer rows when the submenu is open.
      */
     refreshLayerList(): void {
-        if (this._subMenu?.style.visibility !== 'visible') return;
-        this.populateLayerList();
+        this.state.refreshLayers();
     }
 
     // ── State sync ────────────────────────────────────────────────────────────
@@ -625,13 +632,14 @@ export class AutkMapUi {
         if (!this._legend) return;
         if (!this._uiConfig.legend) {
             this._legend.style.visibility = 'hidden';
+            if (this.legendContainer) this._legend.style.display = 'none';
             this.handleResize();
             return;
         }
-        this._activeLayer = this._resolveActiveLayer(this._activeLayer);
-        const isColorMap = this._activeLayer?.layerRenderInfo.isColorMap ?? false;
+        const isColorMap = this.state.active?.layerRenderInfo.isColorMap ?? false;
         this._legend.style.visibility = isColorMap ? 'visible' : 'hidden';
         this.updateLegendContent();
+        if (this.legendContainer) this._legend.style.display = isColorMap ? 'flex' : 'none';
         this.handleResize();
     }
 
@@ -781,16 +789,16 @@ export class AutkMapUi {
     }
 
     /**
-     * Creates the floating legend container.
+     * Creates the map-owned legend in the requested container or over the canvas.
      *
-     * The legend is positioned in the lower-right corner of the map canvas and
+     * By default the legend sits in the lower-right corner of the map canvas and
      * remains hidden until an active layer with color-map rendering is available.
      *
      * Repeated calls are ignored after the element has been created.
      *
      * @param width Legend width in CSS pixels.
      * @param height Legend height in CSS pixels.
-     * @returns Inserts the legend container into the canvas parent element.
+     * @returns Mounts the legend once.
      */
     protected buildLegend(width = 250, height = 80): void {
         if (this._legend) return;
@@ -798,19 +806,23 @@ export class AutkMapUi {
         this._legend = document.createElement('div');
         this._legend.id = this.scopedId('autkMapLegend');
         Object.assign(this._legend.style, {
-            position: 'absolute', display: 'flex', flexDirection: 'column', zIndex: '11', visibility: 'hidden',
-            backgroundColor: '#fff', border: 'none', borderRadius: '10px',
-            boxShadow: '0 4px 16px rgba(0,0,0,0.15)',
+            display: 'flex', flexDirection: 'column', visibility: 'hidden', overflow: 'hidden',
+            boxSizing: 'border-box', width: width + 'px', height: 'auto',
             fontFamily: 'system-ui, sans-serif', fontSize: '14px',
-            boxSizing: 'border-box',
-            width: width + 'px', height: 'auto',
-            overflow: 'hidden',
-            left: (this.map.canvas.offsetLeft + this.map.canvas.clientWidth  - 2 - width  - this._uiMargin) + 'px',
-            top:  (this.map.canvas.offsetTop  + this.map.canvas.clientHeight - 2 - height - this._uiMargin) + 'px',
         });
-
-        this.map.canvas.parentElement?.appendChild(this._legend);
-        this._brandingResizeObserver?.observe(this._legend);
+        if (this.legendContainer) {
+            Object.assign(this._legend.style, { maxWidth: '100%', marginInline: 'auto' });
+            this.legendContainer.appendChild(this._legend);
+        } else {
+            Object.assign(this._legend.style, {
+                position: 'absolute', zIndex: '11', backgroundColor: '#fff', border: 'none',
+                borderRadius: '10px', boxShadow: '0 4px 16px rgba(0,0,0,0.15)',
+                left: (this.map.canvas.offsetLeft + this.map.canvas.clientWidth - 2 - width - this._uiMargin) + 'px',
+                top: (this.map.canvas.offsetTop + this.map.canvas.clientHeight - 2 - height - this._uiMargin) + 'px',
+            });
+            this.map.canvas.parentElement?.appendChild(this._legend);
+            this._brandingResizeObserver?.observe(this._legend);
+        }
         this.handleResize();
     }
 
@@ -885,18 +897,16 @@ export class AutkMapUi {
     protected updateLegendContent(width = 250, height = 80): void {
         if (!this._legend) return;
 
-        this._activeLayer = this._resolveActiveLayer(this._activeLayer);
-        if (!this._activeLayer) {
+        const legend = this.state.legend.getState();
+        if (!legend) {
             this._legend.innerHTML = '';
             return;
         }
 
         this._legend.innerHTML = '';
-        Object.assign(this._legend.style, { display: 'flex', flexDirection: 'column', height: 'auto', overflow: 'hidden' });
-
         const title = document.createElement('div');
-        title.textContent = this._activeLayer.layerInfo.id;
-        title.title = this._activeLayer.layerInfo.id;
+        title.textContent = legend.title;
+        title.title = legend.title;
         Object.assign(title.style, {
             flexShrink: '0', backgroundColor: '#fff',
             padding: '8px 14px 6px', fontWeight: '600', fontSize: '13px', lineHeight: '1.25',
@@ -908,14 +918,7 @@ export class AutkMapUi {
         const innerWidth  = width - 4 * padding;
         const svgHeight   = Math.max(40, height - 40);
 
-        const { config, computedDomain, computedLabels } = this._activeLayer.layerRenderInfo.colormap;
-        const scale = config.interpolator ?? config;
-        const labels = computedLabels ?? [];
-        const isCategorical = ColorMap.isCategorical(scale);
-        const samplingDomain = ColorMap.getSamplingDomain(scale, computedDomain);
-        const colorMap = isCategorical
-            ? ColorMap.getColorArray(scale, labels.length, labels)
-            : ColorMap.getColorArray(scale, 100, samplingDomain);
+        const { categorical: isCategorical, labels, colors: colorMap, ticks } = legend;
 
         const useCompactCategorical = isCategorical && fitsHorizontalCategoricalLegend(
             labels,
@@ -971,11 +974,7 @@ export class AutkMapUi {
             .style('stroke', (d) => `rgb(${d.r},${d.g},${d.b})`)
             .style('stroke-width', '1px');
 
-        const textData = legendLabelPlacements(labels, innerWidth, rectWidth, isCategorical);
-        if (!isCategorical && config.type === 'diverging' && samplingDomain?.length === 3 && textData.length === 3) {
-            textData[1].pos = Number(samplingDomain[1]) * innerWidth;
-        }
-
+        const textData = ticks.map(tick => ({ ...tick, pos: tick.pos * innerWidth }));
         g.selectAll('text').data(textData).join('text')
             .text((d) => d.label)
             .attr('x', (d) => d.pos).attr('y', rectY + rectH + 13)
@@ -1019,27 +1018,16 @@ export class AutkMapUi {
             padding: '4px 10px 4px 14px',
         });
 
-        const eyeBtn = this.makeIconButton(EYE_SVG, !layer.layerRenderInfo.isSkip, () => {
-            this.map.updateRenderInfo(layer.layerInfo.id, { renderInfo: { isSkip: !layer.layerRenderInfo.isSkip } });
-        });
+        const model = this.state.layers;
+        const item = this.state.describe(layer);
+        const eyeBtn = this.makeIconButton(EYE_SVG, item.visible, () => model.setVisible(item.id, !item.visible));
+        eyeBtn.setAttribute('aria-label', 'Show ' + item.id);
 
         const paletteBtn = layer.layerInfo.typeLayer === 'tiles'
             ? makeButtonSpacer()
             : (() => {
-                const selected = this._activeLayer === layer && this._legend?.style.visibility === 'visible';
-                const button = this.makeIconButton(RAMP_SVG, selected, () => {
-                    this._legendSelectionExplicit = true;
-                    this._activeLayer = selected ? null : layer;
-                    // The selected legend owns thematic coloring; all other layers use their base colors.
-                    for (const candidate of this.map.layerManager.layers) {
-                        const enabled = !selected && candidate === layer;
-                        if (candidate.supportsColorMap && Boolean(candidate.layerRenderInfo.isColorMap) !== enabled) {
-                            this.map.updateRenderInfo(candidate.layerInfo.id, { renderInfo: { isColorMap: enabled } });
-                        }
-                    }
-                    this.syncLegendVisibility();
-                    this.refreshLayerList();
-                });
+                const selected = item.selected;
+                const button = this.makeIconButton(RAMP_SVG, selected, () => model.toggleLegend(item.id));
                 button.setAttribute('aria-label', `Show legend for ${layer.layerInfo.id}`);
                 button.setAttribute('aria-pressed', String(selected));
                 button.title = selected ? 'Hide legend' : 'Show legend';
@@ -1048,18 +1036,13 @@ export class AutkMapUi {
                 return button;
             })();
 
-        const hovered = this.map.activeHoverLayer === layer;
-        const picked = Boolean(layer.layerRenderInfo.isClick);
-        const mode = Number(hovered) + 2 * Number(picked);
+        const mode = Number(item.hover) + 2 * Number(item.click);
         const next = (mode + 1) % INTERACTION_MODES.length;
         const { label, icon } = INTERACTION_MODES[mode];
         const modeBtn = !layer.supportsHighlight ? makeButtonSpacer() : this.makeIconButton(
             `<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${icon}</svg>`, true, () => {
-                const id = layer.layerInfo.id;
-                if (this.map.layerManager.searchByLayerId(id) !== layer) return;
-                this.map.updateRenderInfo(id, { isHover: Boolean(next & 1) });
-                if ((next & 2) && !picked) this.changeActiveLayer(layer);
-                else if (!(next & 2) && picked) this.map.updateRenderInfo(id, { isClick: false });
+                if (this.map.layerManager.searchByLayerId(item.id) === layer)
+                    model.setInteraction(item.id, Boolean(next & 1), Boolean(next & 2));
             });
         if (layer.supportsHighlight) {
             const nextLabel = INTERACTION_MODES[next].label;
@@ -1132,24 +1115,7 @@ export class AutkMapUi {
         return d;
     }
 
-    /**
-     * Resolves a cached layer reference against the current layer manager.
-     *
-     * This guards against stale references after layers are removed or replaced.
-     * The layer is returned only when the current manager resolves the same
-     * object instance for the layer id.
-     *
-     * @param layer Candidate layer reference.
-     * @returns The current registered layer instance, or `null` when the reference is stale.
-     */
-    private _resolveActiveLayer(layer: Layer | null): Layer | null {
-        if (!layer) {
-            return null;
-        }
 
-        const currentLayer = this.map.layerManager.searchByLayerId(layer.layerInfo.id);
-        return currentLayer === layer ? currentLayer : null;
-    }
 }
 
 /** An empty element as wide as a layer-row icon button, so rows without that button stay aligned. */

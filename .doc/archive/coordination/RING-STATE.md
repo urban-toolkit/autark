@@ -4,7 +4,7 @@
 
 ## Implemented in Group C
 
-The [region codecs](../../../autk-ui/src/regions.ts) preserve point order and explicit closure. Each app keeps its existing wire format.
+The [region codecs](../../../autk-ui/src/state/regions.ts) preserve point order and explicit closure. Each app keeps its existing wire format.
 
 | App | Coordinates | Ring boundaries |
 | --- | --- | --- |

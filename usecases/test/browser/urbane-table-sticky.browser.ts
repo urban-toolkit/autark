@@ -16,6 +16,7 @@ it('keeps Urbane sticky names opaque when unselected and retains selection color
     });
     const host = document.body.appendChild(document.createElement('div'));
     host.id = 'plotBodyTable';
+    host.className = 'autk-table-theme';
     host.style.width = '200px';
     const collection: FeatureCollection = { type: 'FeatureCollection', features: ['First neighborhood', 'Second neighborhood'].map(label => ({
         type: 'Feature', geometry: { type: 'Point', coordinates: [0, 0] },

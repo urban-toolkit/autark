@@ -8,6 +8,16 @@
   --autk-text-md: 0.95rem;     /* 15px — app title, section headers */
   --autk-text-lg: 1.125rem;    /* 18px — KPI primary metrics */
 
+  /* Spacing and control sizes */
+  --autk-space-xs: 4px;
+  --autk-space-sm: 8px;
+  --autk-space-md: 12px;
+  --autk-space-lg: 16px;
+  --autk-space-xl: 24px;
+  --autk-control-sm: 28px;
+  --autk-control-md: 32px;
+  --autk-control-lg: 40px;
+
   /* Surfaces & Frosted Glass */
   --autk-canvas-bg: #eef2f6;
   --autk-glass: rgba(255, 255, 255, 0.88);
@@ -32,9 +42,9 @@
   --autk-accent-soft: rgba(29, 78, 216, 0.10);
   --autk-warning: #d97706;
   --autk-warning-soft: rgba(217, 119, 6, 0.12);
-  --autk-loss: #dc2626;
+  --autk-loss: #b91c1c;
   --autk-loss-soft: rgba(220, 38, 38, 0.10);
-  --autk-gain: #0284c7;
+  --autk-gain: #0369a1;
   --autk-gain-soft: rgba(2, 132, 199, 0.10);
 
   /* Architectural Corner Radii */

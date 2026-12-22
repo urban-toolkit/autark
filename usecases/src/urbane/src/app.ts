@@ -35,6 +35,10 @@ import { UrbanePlots } from './plot';
 export class UrbaneApp {
   private readonly data = new UrbaneData();
   private map!: UrbaneMap;
+
+  public destroy() {
+    this.map?.destroy();
+  }
   private plots!: UrbanePlots;
   private neighborhoods!: FeatureCollection;
   private activeBuildings!: FeatureCollection;
@@ -75,6 +79,7 @@ export class UrbaneApp {
 
   public async init(args: {
     canvas: HTMLCanvasElement;
+    legendContainer?: HTMLElement;
     plotDivParallel: HTMLElement;
     plotDivTable: HTMLElement;
     onProgress: (message: string, note?: string) => void;
@@ -98,7 +103,7 @@ export class UrbaneApp {
 
     // Both views receive the same scored collection and therefore share feature identities.
     args.onProgress('Initializing map and charts…');
-    this.map = new UrbaneMap(args.canvas);
+    this.map = new UrbaneMap(args.canvas, args.legendContainer);
     await this.map.init(
       this.data.getLayersMetadata(),
       (name) => this.data.getLayer(name),

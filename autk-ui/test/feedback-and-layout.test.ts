@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { choice, choices, integer, Latest } from '../src/index';
 import {
   bar,
+  bindTabs,
   drawer,
   errorToast,
   floatingLayout,
@@ -164,6 +165,39 @@ describe('Layer 3 controls, feedback, and container-scoped layout shells', () =>
     }
   });
 
+  it('bindTabs preserves app-owned content and IDs and detaches both directions', () => {
+    installMockDocument();
+    const view = choices({ tab: choice(['list', 'chart'], 'chart') });
+    const tablist = document.createElement('nav');
+    const makeTab = () => {
+      const button = document.createElement('button');
+      tablist.append(button);
+      return { button, panel: document.createElement('section') };
+    };
+    const slots = { list: makeTab(), chart: makeTab() };
+    const canvas = document.createElement('canvas');
+    slots.chart.panel.append(canvas);
+    slots.chart.panel.id = 'plot';
+    slots.chart.button.id = 'show-plot';
+    const dispose = bindTabs(view, 'tab', {
+      label: 'Views', tablist, tab: (value) => slots[value], history: 'push',
+    });
+    expect(slots.chart.button.getAttribute('aria-controls')).toBe('plot');
+    expect(slots.chart.panel.getAttribute('aria-labelledby')).toBe('show-plot');
+    expect(slots.list.panel.hidden).toBe(true);
+    slots.list.button.dispatchEvent(new Event('click'));
+    expect(view.value.tab).toBe('list');
+    expect(slots.chart.panel.hidden).toBe(true);
+    view.set('tab', 'chart');
+    expect(slots.chart.panel.contains(canvas)).toBe(true);
+    expect(slots.chart.panel.hidden).toBe(false);
+    dispose();
+    slots.list.button.dispatchEvent(new Event('click'));
+    expect(view.value.tab).toBe('chart');
+    view.set('tab', 'list');
+    expect(slots.chart.panel.hidden).toBe(false);
+  });
+
   it('tabs: syncs aria-selected/hidden panels and supports Arrow/Home/End keyboard navigation', () => {
     installMockDocument();
     const view = choices({ panel: choice(['rank', 'similarity', 'pulses'], 'rank') });
@@ -297,6 +331,7 @@ describe('Layer 3 controls, feedback, and container-scoped layout shells', () =>
     expect(layoutEl.style.getPropertyValue('--autk-top-left-offset')).toBe('58px');
     expect(layoutEl.style.getPropertyValue('--autk-bottom-right-offset')).toBe('112px');
     expect(Object.keys(layout.slots)).toEqual([
+      'left', 'right', 'banner',
       'topLeft',
       'topCenter',
       'topRight',

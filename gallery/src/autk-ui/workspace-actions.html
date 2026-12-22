@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Autark — Navigate a workspace with the keyboard</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="./ui-gallery.css" />
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/introduction.html">Guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">App state &amp; UI</p>
+            <h1 id="example-title">Navigate a workspace with the keyboard</h1>
+            <p class="description">Combine a breadcrumb, a toolbar, a dropdown and a vertical menu. Both menus use the same keyboard behavior.</p>
+        </section>
+        <div id="app" class="autk-ui-root autk-card"></div>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+</body>
+<script type="module" src="/src/autk-ui/workspace-actions.ts"></script>
+
+</html>

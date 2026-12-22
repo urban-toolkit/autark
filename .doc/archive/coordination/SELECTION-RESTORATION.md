@@ -4,7 +4,7 @@
 
 ## Implemented in Group C
 
-[Linked channels](../../../autk-ui/src/selection.ts) replay the current value to a newly connected view. Applications resolve saved domain keys against loaded data. Session feature IDs stay local to that data load.
+[Linked channels](../../../autk-ui/src/coordination/linked.ts) replay the current value to a newly connected view. Applications resolve saved domain keys against loaded data. Session feature IDs stay local to that data load.
 
 [TaxiVis](../../../usecases/src/taxivis/main.ts) subscribes before either map opens. Navigation invalidates pending refreshes and the current [startup request](../../../usecases/src/taxivis/navigation.ts). The next replay reads the latest snapshot and reuses initialized maps. A stale mount cannot activate a pane, focus its canvas or save over history. Disposal invalidates outstanding work and removes listeners.
 

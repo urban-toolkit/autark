@@ -5,7 +5,7 @@ import { UrbaneApp } from '../../src/urbane/src/app';
 import { UrbaneMap } from '../../src/urbane/src/map';
 import { UrbanePlots } from '../../src/urbane/src/plot';
 
-/** Exercise real legend buttons and axis labels with a small, already scored population. */
+/** Exercise the shared legend model and axis labels with a small, already scored population. */
 export async function runWebGpuCases() {
   const host = document.createElement('div');
   const canvas = document.createElement('canvas');
@@ -17,7 +17,9 @@ export async function runWebGpuCases() {
   }
   document.body.append(host);
   const app = new UrbaneApp();
-  const view = new UrbaneMap(canvas);
+  const legend = document.createElement('div');
+  host.append(legend);
+  const view = new UrbaneMap(canvas, legend);
   const map = (view as unknown as { map: AutkMap }).map;
   const neighborhoods: FeatureCollection = {
     type: 'FeatureCollection',
@@ -45,7 +47,7 @@ export async function runWebGpuCases() {
   const score = 'compute.score';
   const subway = 'sjoin.count.subway';
   const axis = (field: string) => chart.querySelector<SVGElement>(`[data-autk-axis="${field}"]`)!;
-  const toggle = () => host.querySelector<HTMLButtonElement>('[aria-label="Show legend for neighborhoods"]')!.click();
+  const toggle = () => map.controls.layers.toggleLegend('neighborhoods');
   const check = (condition: boolean, message: string) => {
     if (!condition) throw new Error(message);
   };
@@ -69,7 +71,8 @@ export async function runWebGpuCases() {
     const original = axis(subway);
     original.dispatchEvent(new MouseEvent('click'));
     check(app.thematicColumn === subway, 'An axis click should change the active field');
-    host.querySelector<HTMLElement>('[id^="autkMapUi-"]')!.click();
+    check(!host.querySelector('[id^="autkMapUi-"]'), 'Urbane should have no native layer menu');
+    check(legend.textContent!.includes('neighborhoods'), 'The integrated legend follows the active scale');
     toggle();
     check(
       app.thematicColumn === 'none' && original.getAttribute('aria-pressed') === 'false',

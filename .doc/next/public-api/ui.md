@@ -10,8 +10,8 @@ See the separate [DOM entry point](ui-dom.md) for controls.
 
 | Class | Declared methods | Source |
 | --- | ---: | --- |
-| [`Latest`](#latest) | 2 | [`latest.ts`](../../../autk-ui/src/latest.ts) |
-| [`Opening`](#opening) | 2 | [`latest.ts`](../../../autk-ui/src/latest.ts) |
+| [`Latest`](#latest) | 2 | [`latest.ts`](../../../autk-ui/src/coordination/latest.ts) |
+| [`Opening`](#opening) | 2 | [`latest.ts`](../../../autk-ui/src/coordination/latest.ts) |
 
 ### Latest
 
@@ -34,14 +34,14 @@ class Opening<T> {
 
 ## Functions
 
-[`camera-param.ts`](../../../autk-ui/src/camera-param.ts)
+[`camera-param.ts`](../../../autk-ui/src/state/camera-param.ts)
 
 ```typescript
 function cameraParam(): Codec<CameraPose | null>;
 function normalizeCameraPose(value: CameraSnapshot | readonly number[]): CameraPose | null;
 ```
 
-[`choices.ts`](../../../autk-ui/src/choices.ts)
+[`choices.ts`](../../../autk-ui/src/state/choices.ts)
 
 ```typescript
 function choices<const F extends Fields>(fields: F, { edit }?: {
@@ -49,7 +49,7 @@ function choices<const F extends Fields>(fields: F, { edit }?: {
 }): Choices<F>;
 ```
 
-[`codecs.ts`](../../../autk-ui/src/codecs.ts)
+[`codecs.ts`](../../../autk-ui/src/state/codecs.ts)
 
 ```typescript
 function choice<const T extends string>(options: readonly T[], fallback: NoInfer<T>): Choice<T>;
@@ -83,7 +83,7 @@ function text({ fallback, maxLength }?: {
 }): Codec<string>;
 ```
 
-[`regions.ts`](../../../autk-ui/src/regions.ts)
+[`regions.ts`](../../../autk-ui/src/state/regions.ts)
 
 ```typescript
 function polygonsParam(options: RingOptions): Codec<readonly (readonly Ring[])[]>;
@@ -91,7 +91,7 @@ function ringParam({ digits, separator, requireClosed, geographic }: RingOptions
 function ringsParam(options: RingOptions): Codec<readonly Ring[]>;
 ```
 
-[`selection.ts`](../../../autk-ui/src/selection.ts)
+[`selection.ts`](../../../autk-ui/src/coordination/linked.ts)
 
 ```typescript
 function linked<T>({ initial, equals }: {
@@ -106,7 +106,7 @@ function linked<T>({ initial, equals }: {
 };
 ```
 
-[`url.ts`](../../../autk-ui/src/url.ts)
+[`url.ts`](../../../autk-ui/src/state/url.ts)
 
 ```typescript
 function bindUrl<F extends Fields>(settings: Choices<F>, { part, history }?: UrlOptions, browser?: UrlBrowser): () => void;
@@ -118,9 +118,9 @@ Each link opens the source that defines the listed types.
 
 | Source | Names |
 | --- | --- |
-| [`camera-param.ts`](../../../autk-ui/src/camera-param.ts) | `CameraPose`, `CameraSnapshot` |
-| [`choices.ts`](../../../autk-ui/src/choices.ts) | `ChangeOptions`, `Choices`, `Fields`, `HistoryMode`, `Values` |
-| [`codecs.ts`](../../../autk-ui/src/codecs.ts) | `Choice`, `ChoiceList`, `Codec`, `Interval` |
-| [`latest.ts`](../../../autk-ui/src/latest.ts) | `Current` |
-| [`regions.ts`](../../../autk-ui/src/regions.ts) | `RingOptions` |
-| [`url.ts`](../../../autk-ui/src/url.ts) | `UrlBrowser`, `UrlOptions` |
+| [`camera-param.ts`](../../../autk-ui/src/state/camera-param.ts) | `CameraPose`, `CameraSnapshot` |
+| [`choices.ts`](../../../autk-ui/src/state/choices.ts) | `ChangeOptions`, `Choices`, `Fields`, `HistoryMode`, `Values` |
+| [`codecs.ts`](../../../autk-ui/src/state/codecs.ts) | `Choice`, `ChoiceList`, `Codec`, `Interval` |
+| [`latest.ts`](../../../autk-ui/src/coordination/latest.ts) | `Current` |
+| [`regions.ts`](../../../autk-ui/src/state/regions.ts) | `RingOptions` |
+| [`url.ts`](../../../autk-ui/src/state/url.ts) | `UrlBrowser`, `UrlOptions` |

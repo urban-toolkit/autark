@@ -22,7 +22,7 @@ Today, [Niterói's map](../../usecases/src/niteroi/map.ts) and [plots](../../use
 | [Plot](../../autk-plot/src/plot.ts) | `plot.updateStyle` silently updates the color field and scale in place. | Accept appearance overrides on the individual chart and repaint it. |
 | [Plot defaults](../../autk-plot/src/plot-style.ts) | Static defaults affect multiple charts. Hover uses a fixed color. | Keep static APIs and use them as fallbacks where an instance has no override. |
 | [Map events](../../autk-map/src/types-events.ts) and [Plot events](../../autk-plot/src/types-events.ts) | Both expose `STYLE_CHANGE` with different emission rules. | Document origin and scope before extending notifications. Preserve existing subscribers. |
-| [UI](../../autk-ui/src/selection.ts) | `linked<T>()` supports explicit application coordination. | Reuse unchanged. |
+| [UI](../../autk-ui/src/coordination/linked.ts) | `linked<T>()` supports explicit application coordination. | Reuse unchanged. |
 | DB and Compute | Supply data and analytical results. | No changes. |
 
 ## 3. Proposed contract

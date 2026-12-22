@@ -150,6 +150,7 @@ export function createMassingEditor(
         addBtn.disabled = blocks.length >= 6;
         blocks.forEach((block, i) => {
             const row = document.createElement('fieldset');
+            row.className = 'autk-fieldset';
             const caption = document.createElement('legend');
             caption.textContent = i === 0 ? 'Block 1 · base' : `Block ${i + 1}`;
             row.append(caption);
@@ -162,6 +163,7 @@ export function createMassingEditor(
 
             for (const [field, label, min, max, step] of fields) {
                 const container = document.createElement('label');
+                container.className = 'autk-field';
                 container.textContent = label;
                 const input = document.createElement('input');
                 Object.assign(input, {
@@ -184,7 +186,8 @@ export function createMassingEditor(
             if (i > 0) {
                 const remove = document.createElement('button');
                 remove.type = 'button';
-                remove.className = 'block-remove-btn';
+                remove.className = 'autk-btn block-remove-btn';
+                remove.dataset.size = 'compact';
                 remove.textContent = 'Remove';
                 remove.setAttribute('aria-label', `Remove block ${i + 1}`);
                 remove.addEventListener('click', () => {

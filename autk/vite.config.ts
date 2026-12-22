@@ -15,6 +15,7 @@ export default defineConfig({
         db: resolve(import.meta.dirname, 'src/db.ts'),
         compute: resolve(import.meta.dirname, 'src/compute.ts'),
         plot: resolve(import.meta.dirname, 'src/plot.ts'),
+        'map-ui': resolve(import.meta.dirname, 'src/map-ui.ts'),
         ui: resolve(import.meta.dirname, 'src/ui.ts'),
       },
     },

@@ -5,9 +5,6 @@ import type { Layer } from '../src/layer';
 
 /** Real browser layout: long categorical names must wrap rather than collide. No GPU is needed. */
 export async function runWebGpuCases() {
-    class TestUi extends AutkMapUi {
-        showLegend() { this.buildLegend(); }
-    }
     const labels = ['Bakerloo', 'Central', 'Circle', 'District', 'Hammersmith & City', 'Jubilee',
         'Metropolitan', 'Northern', 'Piccadilly', 'Victoria', 'Waterloo & City'];
     const layer = {
@@ -26,17 +23,30 @@ export async function runWebGpuCases() {
     Object.assign(canvas.style, { display: 'block', width: '960px', height: '400px' });
     host.appendChild(canvas);
     document.body.appendChild(host);
-    const ui = new TestUi({ canvas, layerManager: { searchByLayerId: () => layer } } as unknown as AutkMap);
+    const ui = new AutkMapUi({ canvas, selectionTool: 'none', layerManager: { searchByLayerId: () => layer } } as unknown as AutkMap);
     const assert = (value: boolean, message: string) => { if (!value) throw new Error(message); };
     const settle = async () => {
         for (let i = 0; i < 3; i++) await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     };
     const checks: string[] = [];
+    const resizeErrors: string[] = [];
+    const recordResizeError = (event: ErrorEvent) => {
+        if (event.message.includes('ResizeObserver loop')) resizeErrors.push(event.message);
+    };
+    window.addEventListener('error', recordResizeError);
     try {
         ui.buildBranding();
-        ui.showLegend();
+        ui.buildUi({ menu: false, legend: true, selection: false, selectionFlow: false });
+        const legend = host.querySelector<HTMLElement>('[id^="autkMapLegend-"]')!;
         ui.refreshLegend(layer);
-        const legend = host.querySelector<HTMLElement>('#autkMapLegend')!;
+        await settle();
+        legend.style.display = 'none';
+        canvas.style.height = '320px';
+        await settle();
+        legend.style.display = 'flex';
+        await settle();
+        assert(!resizeErrors.length, 'Showing the resized legend must not cause a resize loop');
+        checks.push('categorical legend can be hidden, resized and reopened');
         for (const [width, height] of [[960, 400], [320, 220], [200, 220]]) {
             canvas.style.width = `${width}px`;
             canvas.style.height = `${height}px`;
@@ -92,8 +102,37 @@ export async function runWebGpuCases() {
         assert(legend.scrollHeight <= legend.clientHeight && legend.scrollWidth <= legend.clientWidth, 'Multi-line continuous legend must grow cleanly without scrollbars');
         assert(legend.getBoundingClientRect().height < 130, 'Continuous legend must remain compact after a categorical legend');
         checks.push('multi-line continuous legend grows without scrollbars');
+
+        const slot = document.createElement('details');
+        slot.style.width = '190px';
+        const heading = document.createElement('summary');
+        heading.textContent = 'Map legend';
+        slot.append(heading);
+        host.after(slot);
+        const inline = new AutkMapUi(ui.map, slot);
+        try {
+            const config = { menu: false, legend: true, selection: false, selectionFlow: false };
+            inline.buildUi(config);
+            inline.refreshLegend(layer);
+            slot.open = true;
+            const key = slot.querySelector<HTMLElement>('[id^="autkMapLegend-"]')!;
+            assert(key.offsetWidth === slot.clientWidth && key.querySelector('svg') !== null, 'Inline legend must fit its host');
+            canvas.style.width = '100px';
+            inline.handleResize();
+            assert(key.offsetWidth === slot.clientWidth, 'Canvas resizing must not clip a docked legend');
+            inline.applyConfig({ ...config, legend: false });
+            assert(key.offsetHeight === 0, 'Disabling an inline legend should release its space');
+            inline.applyConfig(config);
+            assert(key.offsetHeight > 0 && slot.lastElementChild === key, 'Restore the same legend');
+        } finally {
+            inline.destroy();
+            slot.remove();
+        }
+        assert(slot.childElementCount === 1 && slot.firstChild === heading, 'Destroy must preserve caller content');
+        checks.push('inline legend reserves no map space and follows its host');
         return { status: 'passed', checks };
     } finally {
+        window.removeEventListener('error', recordResizeError);
         ui.destroy();
         host.remove();
     }

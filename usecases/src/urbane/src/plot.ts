@@ -1,5 +1,6 @@
 import type { FeatureCollection } from 'geojson';
 import { ensureAutkIds, type AutkId, type ColorMapConfig } from '@urban-toolkit/autk-core';
+import { bindResponsive } from '@urban-toolkit/autk-ui/dom';
 import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
 import { SCORE_FIELD, indicatorFields, type UrbaneLevel } from './config';
 import type { CsvIndicator } from './data';
@@ -8,7 +9,7 @@ export class UrbanePlots {
   private rows!: FeatureCollection;
   private table?: AutkPlot;
   private parallel?: AutkPlot;
-  private chartResize?: ResizeObserver;
+  private releaseSize?: () => void;
   private color = SCORE_FIELD;
   private colorMap?: ColorMapConfig;
 
@@ -85,7 +86,7 @@ export class UrbanePlots {
     indicators: readonly CsvIndicator[] = [],
   ): void {
     this.color = color;
-    this.chartResize?.disconnect();
+    this.releaseSize?.();
     this.parallel?.destroy();
     this.table?.destroy();
     const inputs = indicatorFields(datasets, indicators);
@@ -136,9 +137,7 @@ export class UrbanePlots {
       });
     };
     this.parallel = undefined;
-    drawParallel();
-    this.chartResize = new ResizeObserver(drawParallel);
-    this.chartResize.observe(this.parallelHost);
+    this.releaseSize = bindResponsive(this.parallelHost, drawParallel);
   }
 
   public setSelection(ids: AutkId[]): void {

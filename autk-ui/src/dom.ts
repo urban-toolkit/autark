@@ -1,54 +1,39 @@
-// Autark UI DOM layouts, panels, feedback, and state-bound controls.
+// Browser-only API. The root entry point stays safe to import without a DOM.
+export * from './interaction/selection';
+export * from './interaction/drawer';
+export * from './interaction/field';
+export * from './interaction/keyboard';
+export * from './interaction/dismissal';
+export * from './interaction/focus';
+export * from './interaction/position';
+export * from './interaction/overlay';
+export * from './interaction/overlays';
+export * from './layout/workspace';
+export type { GridRegion, GridRegionOptions, GridRegionSettings, GridRegionController } from './layout/grid-region';
+export { bindResponsive, bindGrid, type GridTemplate, type GridOptions, type PanelSizing } from './layout/responsive';
 export {
-  rangeSlider,
-  segmented,
-  tabs,
-  toggles,
-  type ButtonOptions,
-  type RangeSliderOptions,
-  type TabsOptions,
-} from './controls';
-export {
-  errorToast,
-  guideBar,
-  loadingOverlay,
-  progressBanner,
-  type GuideBarOptions,
-  type LoadingOverlayOptions,
-  type ProgressBannerOptions,
-} from './feedback';
-export {
-  bar,
-  drawer,
-  floatingLayout,
-  gridLayout,
-  kpiGrid,
-  modal,
-  panel,
-  popover,
-  type BarOptions,
-  type DrawerOptions,
-  type FloatingLayoutOptions,
-  type FloatingSlots,
-  type GridLayoutOptions,
-  type KpiTile,
-  type ModalOptions,
-  type PanelOptions,
-  type PopoverOptions,
-  type PopoverPlacement,
-} from './layout';
-export {
-  checkbox,
-  dateInput,
-  multiSelect,
-  numberInput,
-  rangeInterval,
-  select,
-  textInput,
-  type EditableControlOptions,
-  type FieldControlOptions,
-  type NumberInputOptions,
-  type RangeIntervalOptions,
-  type SelectOptions,
-} from './form-controls';
-export { button, buttonGroup, iconButton, type ActionOptions, type IconButtonOptions } from './actions';
+  controlRow,
+  field,
+  fieldGroup,
+  grid,
+  row,
+  section,
+  split,
+  stack,
+  toolbar,
+  type LayoutChild,
+} from './layout/composition';
+export * from './components/actions';
+export * from './components/controls';
+export * from './components/feedback';
+export * from './components/information';
+export * from './components/inputs';
+export * from './components/navigation';
+export * from './components/overlays';
+
+export { bindResize, type ResizeOptions } from './interaction/resize';
+export { bindOverflow, type OverflowOptions } from './layout/overflow';
+export { bindCompactSelection, type CompactSelectionOptions } from './interaction/compact';
+export { sizeState, type SizeOptions, type SizeRange } from './interaction/sizing';
+
+export * from './workspace/workspace';

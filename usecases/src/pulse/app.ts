@@ -93,6 +93,7 @@ export interface UrbanPulseInitParams {
     canvases: [HTMLCanvasElement, HTMLCanvasElement];
     baseUrl?: string;
     onProgress?: (message: string, note?: string) => void;
+    legendContainer?: HTMLElement;
     createMap?: (canvas: HTMLCanvasElement, index: number) => MapAdapter;
     heatmapEngine?: UrbanPulseHeatmapEngine;
 }
@@ -129,7 +130,8 @@ export class UrbanPulseApp {
         canvases,
         baseUrl = import.meta.env.BASE_URL,
         onProgress,
-        createMap = (canvas, index) => new UrbanPulseMap(canvas, index === 1),
+        legendContainer,
+        createMap = (canvas, index) => new UrbanPulseMap(canvas, index === 1, legendContainer),
         heatmapEngine,
     }: UrbanPulseInitParams): Promise<void> {
         onProgress?.('Loading datasets…');

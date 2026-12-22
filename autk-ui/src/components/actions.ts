@@ -41,6 +41,27 @@ export function button(options: ActionOptions) {
   return action(options);
 }
 
+export interface RowActionOptions extends ActionOptions {
+  /** Short trailing value, such as a count, timestamp, or score. */
+  detail: string;
+}
+
+/** A full-width action with a label and independently updatable detail. */
+export function rowAction(options: RowActionOptions) {
+  const control = button({
+    ...options,
+    label: '',
+    className: options.className ? `autk-row-action ${options.className}` : 'autk-row-action',
+  });
+  const label = document.createElement('span');
+  label.textContent = options.label;
+  const detail = document.createElement('span');
+  detail.className = 'autk-note';
+  detail.textContent = options.detail;
+  control.element.append(label, detail);
+  return { ...control, label, detail };
+}
+
 /** Run an app action using a labeled icon button. */
 export function iconButton(options: IconButtonOptions) {
   return action(options, options.icon);

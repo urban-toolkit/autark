@@ -5,7 +5,7 @@ import { setupProposal } from './ui/proposal';
 import { createView, query, setupInspector } from './ui/workspace';
 
 /** Connect the three workflow steps to the same app and URL-backed display settings. */
-export function initUi(app: UrbaneApp): void {
+export function initUi(app: UrbaneApp): () => void {
   const view = createView();
   const levelButton = query<HTMLButtonElement>('levelBtn');
   const backButton = query<HTMLButtonElement>('backBtn');
@@ -19,8 +19,8 @@ export function initUi(app: UrbaneApp): void {
   const status = query('operationStatus');
 
   let busy = false;
-  const refreshInspector = setupInspector(view);
-  const { thematic, refresh: refreshIndicators } = setupIndicators(app, view, act);
+  const inspector = setupInspector(view, () => !app.drawingFootprint);
+  const { thematic, refresh: refreshIndicators, dispose: disposeIndicators } = setupIndicators(app, view, act);
   const refreshCsv = setupCsv(app, act, refresh);
   const proposal = setupProposal(app, view, act);
 
@@ -100,10 +100,10 @@ export function initUi(app: UrbaneApp): void {
     'click',
     () =>
       void act(async () => {
+        view.set('inspector', 'open');
         if (!app.scenario) {
           app.openProposal();
           proposal.resetEditor();
-          view.set('inspector', 'open');
           if (view.value.analysis !== 'view') await app.setImpactAnalysis(view.value.analysis);
         }
       }, true),
@@ -158,7 +158,7 @@ export function initUi(app: UrbaneApp): void {
     query('app').classList.toggle('impact-mode', !!scenario);
     query('impactContent').hidden = !scenario;
 
-    refreshInspector(!!scenario);
+    inspector.refresh(!!scenario, app.drawingFootprint);
     proposal.refresh();
   }
 
@@ -167,7 +167,7 @@ export function initUi(app: UrbaneApp): void {
     view.set('cam', cam, { history: 'replace', source: 'map' });
   });
 
-  view.onChange((next, prev, opts) => {
+  const off = view.onChange((next, prev, opts) => {
     if (opts.source !== 'ui') {
       if (opts.source !== 'app' && next.thematic !== prev.thematic) void act(() => app.updateThematic(next.thematic));
       if (next.basemap !== prev.basemap) {
@@ -196,4 +196,11 @@ export function initUi(app: UrbaneApp): void {
   applyBasemap();
   if (view.value.roads) void act(() => app.setRoads(true));
   if (view.value.cam) app.setCamera?.(view.value.cam);
+  return () => {
+    off();
+    inspector.dispose();
+    proposal.dispose();
+    disposeIndicators();
+    if (app.onChange === refresh) app.onChange = () => {};
+  };
 }

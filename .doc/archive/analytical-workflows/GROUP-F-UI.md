@@ -8,11 +8,11 @@
 
 | Existing API | What it guarantees | What an application still does |
 | --- | --- | --- |
-| [linked](../../../autk-ui/src/selection.ts) | Synchronous delivery, source exclusion, replay on connect, optional equality, replacement under one key and disconnect | Bind one channel to the intended population. Handle asynchronous results and listener exceptions. |
-| [Latest](../../../autk-ui/src/latest.ts) | Invalidates older tickets and signals cooperative cancellation | Guard every awaited success, error and finalization. Keep independent tasks on separate tickets. |
-| [Opening](../../../autk-ui/src/latest.ts) | Shares a pending open and disposes a resource closed during startup | Own mount and teardown, including external listeners |
-| [choices](../../../autk-ui/src/choices.ts) and [bindUrl](../../../autk-ui/src/url.ts) | Codec-based comparison, batched changes and browser history replay | Choose durable keys, decide push versus replace and reject invalid analytical state before an unrestricted query |
-| [Camera](../../../autk-ui/src/camera-param.ts) and [region](../../../autk-ui/src/regions.ts) codecs | Validate and serialize specific values | Choose workspace origin, geographic precision and topology rules |
+| [linked](../../../autk-ui/src/coordination/linked.ts) | Synchronous delivery, source exclusion, replay on connect, optional equality, replacement under one key and disconnect | Bind one channel to the intended population. Handle asynchronous results and listener exceptions. |
+| [Latest](../../../autk-ui/src/coordination/latest.ts) | Invalidates older tickets and signals cooperative cancellation | Guard every awaited success, error and finalization. Keep independent tasks on separate tickets. |
+| [Opening](../../../autk-ui/src/coordination/latest.ts) | Shares a pending open and disposes a resource closed during startup | Own mount and teardown, including external listeners |
+| [choices](../../../autk-ui/src/state/choices.ts) and [bindUrl](../../../autk-ui/src/state/url.ts) | Codec-based comparison, batched changes and browser history replay | Choose durable keys, decide push versus replace and reject invalid analytical state before an unrestricted query |
+| [Camera](../../../autk-ui/src/state/camera-param.ts) and [region](../../../autk-ui/src/state/regions.ts) codecs | Validate and serialize specific values | Choose workspace origin, geographic precision and topology rules |
 
 A linked channel ignores synchronous echoes during delivery. After an await the delivery is over. A late callback can still publish an obsolete result. A generic channel cannot infer which app changes supersede it.
 

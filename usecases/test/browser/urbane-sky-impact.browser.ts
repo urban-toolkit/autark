@@ -65,6 +65,7 @@ it('lets road sky exposure run without a landmark and shows segment changes and 
     expect(metric('No change')).toBe('5');
     expect(metric('Gain')).toBe('24');
     expect(document.querySelector<HTMLElement>('.legend .target')!.hidden).toBe(true);
+    expect(document.querySelector('#impactLegendTitle')!.textContent).toBe('Sky exposure');
     expect(document.querySelector('#impactMeasure')!.textContent).toContain('Sky-exposure');
     expect(document.querySelector<HTMLButtonElement>('[data-view="difference"]')!.disabled).toBe(false);
     expect(guide.textContent).toContain('Define the building design');
@@ -79,6 +80,7 @@ it('lets road sky exposure run without a landmark and shows segment changes and 
         { id: 'neighbor', existing: 20, proposed: 30, delta: 10 }];
     scenario.computed = true;
     app.setImpactAnalysis('view');
+    expect(document.querySelector('#impactLegendTitle')!.textContent).toBe('View impact');
     expect(document.querySelectorAll('#impactResults li')).toHaveLength(1);
     const result = document.querySelector<HTMLButtonElement>('#impactResults button')!;
     expect(result.textContent).toContain('Building neighbor');

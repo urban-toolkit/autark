@@ -51,7 +51,7 @@ describe('workspace library watch builds', () => {
     );
     const lib = loaded?.config.build?.lib;
     const expectedEntry = pkg === 'autk'
-      ? Object.fromEntries(['index', 'core', 'map', 'db', 'compute', 'plot', 'ui'].map(name => [name, resolve(root, `src/${name}.ts`)]))
+      ? Object.fromEntries(['index', 'core', 'map', 'db', 'compute', 'plot', 'ui', 'map-ui'].map(name => [name, resolve(root, `src/${name}.ts`)]))
       : pkg === 'autk-ui'
         ? Object.fromEntries(['index', 'dom'].map(name => [name, resolve(root, `src/${name}.ts`)]))
         : resolve(root, 'src/index.ts');

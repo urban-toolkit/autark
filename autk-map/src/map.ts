@@ -105,6 +105,7 @@ import { PolylineLayer } from './layer-polyline';
 import { composeRgbRaster, isRgbBands, toFloat32Band } from './raster-rgb';
 import type { RasterRgbBands, RasterRgbRange } from './raster-rgb';
 import { SpriteLayer } from './layer-sprite';
+import { MapControlState, type MapControls } from './controls';
 import { AutkMapUi, resolveMapUiConfig } from './map-ui';
 import { SelectionOverlay } from './selection-overlay';
 import type { SelectionTool } from './selection-overlay';
@@ -166,6 +167,9 @@ export class AutkMap {
 
     /** Map UI controller. */
     protected _ui!: AutkMapUi;
+    private readonly controlState = new MapControlState(this);
+    /** Explicit, observable controls, also available with all native controls hidden. */
+    get controls(): MapControls { return this.controlState; }
     /** Whether floating UI elements should be built during initialization. */
     protected _showUi: boolean = true;
     /** Resolved per-element UI visibility configuration. */
@@ -264,7 +268,7 @@ export class AutkMap {
             (outlineWidth) => this.getSelectionOverlayLayers(outlineWidth),
         );
 
-        this._ui = new AutkMapUi(this);
+        this._ui = new AutkMapUi(this, options.legendContainer, this.controlState);
     }
 
     /** Coordinate system shared by normalized data, imagery, and terrain. */
@@ -2285,6 +2289,7 @@ export class AutkMap {
         this._isInitialized = false;
 
         this._ui.destroy();
+        this.controlState.destroy();
         PipelineBuildingSSAO.releaseSharedState(this._renderer);
         this._renderer.destroy();
     }

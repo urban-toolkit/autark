@@ -1,3 +1,4 @@
+import { bindPulseLayout } from '../../src/pulse/layout';
 import { allocateFeatureId, type AutkId } from '@urban-toolkit/autk-core';
 import { PulseIndex } from '../../src/pulse/selection';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -45,7 +46,10 @@ describe('Urban Pulse one-way brush pipeline', () => {
         });
         const app = new UrbanPulseApp();
         Object.assign(app, { views, manifest: { heatmap: { maxCountDomain: 10 } }, pulseIndex: new PulseIndex(pulses) });
-        dispose = initUi(app);
+        const layout = bindPulseLayout(document.getElementById('app')!);
+        layout.inspector.expand();
+        const disposeUi = initUi(app, layout.inspector);
+        dispose = () => { disposeUi(); layout.dispose(); };
         const rankHost = document.getElementById('rankHostHour')!;
         const marks = [...rankHost.querySelectorAll<SVGElement>('.autkMark')].map(mark => mark.getBoundingClientRect());
         const center = (box: DOMRect): [number, number] => [box.left + box.width / 2, box.top + box.height / 2];
@@ -56,10 +60,13 @@ describe('Urban Pulse one-way brush pipeline', () => {
         expect(document.querySelectorAll('#beatPlotHost .up-beat-row')).toHaveLength(4);
         const rankBrush = rankHost.querySelector<SVGRectElement>('.autkBrush .selection')!;
         const originalRankBounds = ['x', 'y', 'width', 'height'].map(name => rankBrush.getAttribute(name));
+        layout.inspector.collapse();
+        expect(layout.inspector.isCollapsed()).toBe(true);
         const region: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]];
         (app as unknown as { handleRegionsChanged(datasetId: string, rings: [number, number][][]): void }).handleRegionsChanged('nyc', [region]);
+        expect(layout.inspector.isCollapsed()).toBe(false);
         const similarityHost = document.getElementById('similarityPlotHost')!;
-        expect(document.querySelector<HTMLButtonElement>('[data-panel="similarityPanel"]')?.getAttribute('aria-selected')).toBe('true');
+        expect(document.querySelector<HTMLButtonElement>('[role="tab"][aria-controls="similarityPanel"]')?.getAttribute('aria-selected')).toBe('true');
         // Four overview candidates and the map reference; reference is outside the overview filter.
         expect(similarityHost.querySelectorAll('.autkMark')).toHaveLength(5);
         const target = center(similarityHost.querySelectorAll<SVGElement>('.autkMark')[1].getBoundingClientRect());
@@ -75,16 +82,16 @@ describe('Urban Pulse one-way brush pipeline', () => {
         }));
         expect([...visibleIds].sort()).toEqual([...state.selectedPulseIds].sort());
         expect(document.querySelectorAll('#beatPlotHost .up-beat-row')).toHaveLength(state.selectedPulseIds.size);
-        document.querySelector<HTMLButtonElement>('[data-panel="rankPanel"]')!.click();
+        document.querySelector<HTMLButtonElement>('[role="tab"][aria-controls="rankPanel"]')!.click();
         expect(['x', 'y', 'width', 'height'].map(name => rankBrush.getAttribute(name))).toEqual(originalRankBounds);
-        document.querySelector<HTMLButtonElement>('[data-panel="similarityPanel"]')!.click();
+        document.querySelector<HTMLButtonElement>('[role="tab"][aria-controls="similarityPanel"]')!.click();
         const overlay = similarityHost.querySelector<SVGRectElement>('.autkBrush .overlay')!.getBoundingClientRect();
         brush(similarityHost, [overlay.left + 2, overlay.top + 2], [overlay.left + 2, overlay.top + 2]);
         state = app.getSnapshot();
         expect(state.similarityFilterActive).toBe(false);
         expect([...state.selectedPulseIds].sort()).toEqual([...state.overviewPulseIds].sort());
         expect(document.querySelectorAll('#beatPlotHost .up-beat-row')).toHaveLength(4);
-        document.querySelector<HTMLButtonElement>('[data-panel="rankPanel"]')!.click();
+        document.querySelector<HTMLButtonElement>('[role="tab"][aria-controls="rankPanel"]')!.click();
         expect(['x', 'y', 'width', 'height'].map(name => rankBrush.getAttribute(name))).toEqual(originalRankBounds);
         await Promise.resolve();
         const params = new URLSearchParams(location.hash.slice(1));
@@ -96,7 +103,7 @@ describe('Urban Pulse one-way brush pipeline', () => {
         history.replaceState(null, '', `#${params}`);
         window.dispatchEvent(new PopStateEvent('popstate'));
         expect([...app.getSnapshot().selectedPulseIds].sort()).toEqual([...state.overviewPulseIds].sort());
-        expect(document.querySelector<HTMLButtonElement>('[data-panel="pulsesPanel"]')?.getAttribute('aria-selected')).toBe('true');
+        expect(document.querySelector<HTMLButtonElement>('[role="tab"][aria-controls="pulsesPanel"]')?.getAttribute('aria-selected')).toBe('true');
         document.querySelector('#pulsesTab')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
         expect(document.querySelector('#rankTab')?.getAttribute('aria-selected')).toBe('true');
         const restored = rankHost.querySelector<SVGRectElement>('.autkBrush .selection')!;
@@ -115,7 +122,9 @@ describe('Urban Pulse one-way brush pipeline', () => {
         }));
         Object.assign(reopened, { views: freshViews, manifest: { heatmap: { maxCountDomain: 10 } }, pulseIndex: new PulseIndex(fresh) });
         history.replaceState(null, '', `#${params}`);
-        dispose = initUi(reopened);
+        const nextLayout = bindPulseLayout(document.getElementById('app')!);
+        const disposeReopened = initUi(reopened, nextLayout.inspector);
+        dispose = () => { disposeReopened(); nextLayout.dispose(); };
         expect([...reopened.getSnapshot().selectedPulseIds].sort()).toEqual([...state.overviewPulseIds].sort());
         for (const view of freshViews) {
             const expected = view.pulses.filter(pulse => state.overviewPulseIds.has(pulse.id));

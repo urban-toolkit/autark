@@ -6,171 +6,212 @@
     <title>Urbane — Urban Development Explorer</title>
     <link rel="stylesheet" href="./main.css" />
 </head>
-<body>
-    <div id="loading-overlay" role="status" aria-live="polite">
-        <div id="loading-box">
-            <div id="loading-spinner"></div>
-            <h2 id="loading-title">Preparing Manhattan</h2>
-            <p id="loading-text"></p>
-            <p id="loading-note"></p>
+<body class="autk-ui-root">
+    <div id="loading-overlay" class="autk-loading-overlay" data-full-viewport="true" role="status" aria-live="polite">
+        <div id="loading-box" class="autk-loading-box">
+            <div id="loading-spinner" class="autk-loading-spinner" aria-hidden="true"></div>
+            <h2 id="loading-title" class="autk-loading-title">Preparing Manhattan</h2>
+            <p id="loading-text" class="autk-loading-text"></p>
+            <p id="loading-note" class="autk-loading-note"></p>
         </div>
     </div>
 
-    <main id="app">
-        <!-- Full-bleed 3D WebGPU Canvas -->
-        <canvas aria-label="Interactive map of Manhattan"></canvas>
+    <div id="titleSlot" class="autk-grid-slot"></div>
+    <div id="workspace">
+        <main id="app" data-avoid-overlap="true" class="autk-ui-root autk-floating-layout">
+            <!-- Full-bleed 3D WebGPU Canvas -->
+            <canvas aria-label="Interactive map of Manhattan"></canvas>
 
-        <!-- Top-left Brand Header (aligned with AutkMap hamburger & Layers submenu) -->
-        <header class="brand-pill glass-pill">
-            <span class="brand-logo-badge"><img class="brand-logo" src="../shared/autark-logo.svg" alt="Autark" /></span>
-            <h1 class="brand-title">Urbane</h1>
-        </header>
-
-        <!-- Top-center Mode Switcher & Auxiliary Panel Toggles -->
-        <nav class="mode-bar glass-pill" aria-label="Analysis modes and panels">
-            <div class="mode-group workflow-steps">
-                <button type="button" id="backBtn" class="mode-btn" aria-label="Step 1: City" aria-current="step">
-                    <span class="step-number" aria-hidden="true">1</span>City
-                </button>
-                <button type="button" id="levelBtn" class="mode-btn" aria-label="Step 2: Local" title="Select one or more neighborhoods first" disabled>
-                    <span class="step-number" aria-hidden="true">2</span>Local
-                </button>
-                <button type="button" id="proposalBtn" class="mode-btn" aria-label="Step 3: Impact" title="Select one building first" disabled>
-                    <span class="step-number" aria-hidden="true">3</span>Impact
-                </button>
-            </div>
-            <span class="mode-divider" aria-hidden="true"></span>
-            <button type="button" id="toggleInspectorBtn" class="mode-btn panel-toggle-btn" aria-pressed="true" title="Toggle Inspector panel">Inspector</button>
-        </nav>
-
-        <!-- Contextual Map Guide Hint -->
-        <div id="mapGuide" class="map-hint" role="status" aria-live="polite">
-            <span id="mapGuideText">Explore the map and charts to select a neighborhood that fits your goals.</span>
-        </div>
-
-        <!-- Centered Floating Progress Banner -->
-        <div id="buildingsLoading" class="progress-banner glass-pill" hidden>
-            <span class="spinner" aria-hidden="true"></span>
-            <span>Preparing buildings…</span>
-        </div>
-        <span id="buildingsLoadingStatus" class="visually-hidden" role="status"></span>
-
-        <!-- Right Contextual Inspector Drawer -->
-        <aside id="inspectorDrawer" class="inspector-drawer glass-card" data-open="true" aria-label="Analysis inspector">
-            <header class="drawer-header">
-                <div class="drawer-title-group">
-                    <h2 id="scope" class="drawer-title" title="Analysis area">Manhattan</h2>
-                </div>
-                <button type="button" id="closeInspectorBtn" class="icon-btn" aria-label="Close inspector">×</button>
+            <!-- Desktop brand, moved above the map on compact screens -->
+            <header class="autk-bar brand-pill" data-autk-region="topLeft" data-brand="true">
+                <span class="autk-brand-badge"><img class="brand-logo" width="20" height="20" src="../shared/autark-logo.svg" alt="Autark" /></span>
+                <h1 class="autk-brand-title">Urbane</h1>
             </header>
 
-            <p id="operationStatus" role="status" hidden></p>
-
-            <!-- Steps 1 & 2: Parallel Coordinates + Tabbed Table / Indicators / Import CSV -->
-            <div id="exploreInspector" class="drawer-body">
-                <section id="comparePanel" class="drawer-parallel" aria-labelledby="compare-title">
-                    <div class="parallel-bar">
-                        <h3 id="compare-title" class="section-heading">Parallel coordinates</h3>
-                        <button type="button" id="expandCompare" class="compact-btn" aria-pressed="false">Expand</button>
-                    </div>
-                    <div id="plotBodyParallel"></div>
-                </section>
-
-                <div id="dataPanel" class="drawer-tabs-shell">
-                    <div class="drawer-tab-panels">
-                        <section id="tablePanel" class="dock-table">
-                            <p id="tableHint" class="chart-note"></p>
-                            <div id="plotBodyTable"></div>
-                        </section>
-
-                        <div id="axisMenu" hidden>
-                            <section id="weightsPanel" aria-label="Active indicators and score weights">
-                                <div id="axisChoices"><div id="weightsSliders"></div></div>
-                                <p id="scoreStatus" class="chart-note" role="status"></p>
-                            </section>
-                        </div>
-
-                        <div id="csvMenu" hidden>
-                            <section id="csvPanel" aria-label="Import numeric indicators">
-                                <label>
-                                    <span class="csv-file-caption">CSV file <span id="csvFileHint" class="chart-note">Requires latitude and longitude in WGS84.</span></span>
-                                    <input id="csvFile" type="file" accept=".csv,text/csv" aria-describedby="csvFileHint" />
-                                </label>
-                                <label>Aggregate
-                                    <select id="csvAggregation">
-                                        <option value="count">Count observations</option>
-                                        <option value="avg">Average numeric values</option>
-                                        <option value="sum">Sum numeric values</option>
-                                    </select>
-                                </label>
-                                <label>Numeric column <select id="csvValue"></select></label>
-                                <label>Indicator label <input id="csvLabel" type="text" maxlength="80" /></label>
-                                <div class="actions">
-                                    <button type="button" id="csvPreview" disabled>Check data</button>
-                                    <button type="button" id="csvApply" class="primary" disabled>Add indicator</button>
-                                </div>
-                                <p id="csvReport" class="chart-note" role="status"></p>
-                            </section>
-                        </div>
-                    </div>
+            <!-- Top-center Mode Switcher & Auxiliary Panel Toggles -->
+            <nav class="autk-bar mode-bar" data-autk-region="topCenter" aria-label="Analysis modes and panels">
+                <div class="autk-segmented workflow-steps" data-size="compact">
+                    <button type="button" id="backBtn" aria-label="Step 1: City" aria-current="step">
+                        <span class="autk-step-badge step-number" aria-hidden="true">1</span>City
+                    </button>
+                    <button type="button" id="levelBtn" aria-label="Step 2: Local" title="Select one or more neighborhoods first" disabled>
+                        <span class="autk-step-badge step-number" aria-hidden="true">2</span>Local
+                    </button>
+                    <button type="button" id="proposalBtn" aria-label="Step 3: Impact" title="Select one building first" disabled>
+                        <span class="autk-step-badge step-number" aria-hidden="true">3</span>Impact
+                    </button>
                 </div>
+                <span class="autk-bar-sep" aria-hidden="true"></span>
+                <button type="button" id="toggleInspectorBtn" class="autk-btn" data-size="compact" aria-expanded="true" title="Toggle Inspector panel" aria-label="Inspector">
+                    Inspector
+                </button>
+            </nav>
+
+            <!-- Contextual Map Guide Hint -->
+            <div id="mapGuide" data-autk-region="banner" class="autk-guide-bar" role="status" aria-live="polite">
+                <span id="mapGuideText">Explore the map and charts to select a neighborhood that fits your goals.</span>
             </div>
 
-            <!-- Step 3: Impact Analysis Inspector -->
-            <div id="impactContent" class="drawer-body impact-body" hidden>
-                <section id="designPanel" class="drawer-section" aria-labelledby="designTitle">
-                    <div class="section-head">
-                        <h3 id="designTitle" class="section-heading">1. Edit Site</h3>
-                        <button type="button" id="resetFootprint" class="compact-btn" hidden>Reset</button>
-                    </div>
+            <!-- Centered Floating Progress Banner -->
+            <div id="buildingsLoading" data-autk-region="banner" class="autk-progress-banner" hidden>
+                <span class="autk-progress-spinner" aria-hidden="true"></span>
+                <span>Preparing buildings…</span>
+            </div>
+            <span id="buildingsLoadingStatus" class="autk-sr-only" role="status"></span>
 
-                    <div id="selectedSiteCard" class="action-card">
-                        <div class="selected-bldg-head">
-                            <span>Selected <strong id="siteStatus">—</strong></span>
-                            <span id="modelDetails" class="chart-note" title="Illustrative design, not a zoning limit"></span>
+            <!-- Right Contextual Inspector Drawer -->
+            <aside id="inspectorDrawer" data-autk-region="right" class="autk-drawer inspector-drawer" data-side="right" data-open="true" aria-label="Analysis inspector">
+                <div id="inspectorContent" class="autk-panel">
+                    <header class="autk-drawer-header">
+                        <div class="autk-panel-title-group">
+                            <h2 id="scope" class="autk-drawer-title" title="Analysis area">Manhattan</h2>
                         </div>
-                        <div class="height-edit-row">
-                            <label class="height-edit-field" for="siteHeightInput">
-                                <span>Height (m)</span>
-                                <input id="siteHeightInput" class="drawer-input" type="number" min="1" max="1000" step="1" value="40" />
-                            </label>
-                            <button type="button" id="applySiteHeight">Apply height</button>
+                        <button type="button" id="closeInspectorBtn" class="autk-drawer-close" aria-label="Close inspector">×</button>
+                    </header>
+
+                    <p id="operationStatus" class="autk-alert" role="status" hidden></p>
+
+                    <!-- Steps 1 & 2: Parallel Coordinates + Tabbed Table / Indicators / Import CSV -->
+                    <div id="exploreInspector" class="autk-drawer-body" data-flush="true">
+                        <section id="comparePanel" class="drawer-parallel autk-stack" aria-labelledby="compare-title">
+                            <div class="autk-row" data-align="between">
+                                <h3 id="compare-title" class="autk-section-title">Parallel coordinates</h3>
+                                <button type="button" id="expandCompare" class="autk-btn" data-size="compact" aria-pressed="false">Expand</button>
+                            </div>
+                            <div id="plotBodyParallel"></div>
+                        </section>
+
+                        <div id="dataPanel" class="autk-tabs">
+                            <div class="autk-tablist" id="inspectorTabs">
+                                <button type="button" class="autk-tab" id="tableTab">Table</button>
+                                <button type="button" class="autk-tab" id="activeTab">Indicators</button>
+                                <button type="button" class="autk-tab" id="csvTab">Import CSV</button>
+                            </div>
+                            <div class="autk-tabs">
+                                <section id="tablePanel" class="autk-tab-panel">
+                                    <p id="tableHint" class="autk-note"></p>
+                                    <div id="plotBodyTable" class="autk-table-theme"></div>
+                                </section>
+
+                                <div id="axisMenu" class="autk-tab-panel" hidden>
+                                    <section id="weightsPanel" class="autk-stack" aria-label="Active indicators and score weights">
+                                        <div id="axisChoices"><div id="weightsSliders" class="autk-stack"></div></div>
+                                        <p id="scoreStatus" class="autk-note" role="status"></p>
+                                    </section>
+                                </div>
+
+                                <div id="csvMenu" class="autk-tab-panel" hidden>
+                                    <section id="csvPanel" class="autk-stack" aria-label="Import numeric indicators">
+                                        <label class="autk-field">
+                                            <span class="autk-row">CSV file <span id="csvFileHint" class="autk-note">Requires latitude and longitude in WGS84.</span></span>
+                                            <input id="csvFile" type="file" accept=".csv,text/csv" aria-describedby="csvFileHint" />
+                                        </label>
+                                        <label class="autk-field">Aggregate
+                                            <select id="csvAggregation">
+                                                <option value="count">Count observations</option>
+                                                <option value="avg">Average numeric values</option>
+                                                <option value="sum">Sum numeric values</option>
+                                            </select>
+                                        </label>
+                                        <label class="autk-field">Numeric column <select id="csvValue"></select></label>
+                                        <label class="autk-field">Indicator label <input id="csvLabel" type="text" maxlength="80" /></label>
+                                        <div class="autk-row">
+                                            <button type="button" id="csvPreview" class="autk-btn" disabled>Check data</button>
+                                            <button type="button" id="csvApply" class="autk-btn autk-btn-primary" disabled>Add indicator</button>
+                                        </div>
+                                        <p id="csvReport" class="autk-note" role="status"></p>
+                                    </section>
+                                </div>
+                            </div>
                         </div>
-                        <button type="button" id="demolishSite" class="danger-outline full-width">Demolish</button>
                     </div>
 
-                    <div id="newBuildingCard" class="action-card" hidden>
-                        <div class="section-head">
-                            <div class="action-card-title">New building</div>
-                            <button type="button" id="addBlock" class="compact-btn">Add block</button>
-                        </div>
-                        <form id="proposalForm">
-                            <div id="proposalBlocks" class="massing-blocks"></div>
-                            <button type="button" id="drawFootprint" class="full-width" aria-pressed="false">Draw footprint</button>
-                            <button type="submit" id="applyProposalBlocks" class="primary full-width" hidden>Apply blocks (<span id="proposalHeightLabel">40</span>m)</button>
-                        </form>
-                    </div>
-                </section>
+                    <!-- Step 3: Impact Analysis Inspector -->
+                    <div id="impactContent" class="autk-drawer-body" hidden>
+                        <section id="designPanel" class="autk-section drawer-section" aria-labelledby="designTitle">
+                            <div class="autk-row" data-align="between">
+                                <h3 id="designTitle" class="autk-section-title">1. Edit Site</h3>
+                                <button type="button" id="resetFootprint" class="autk-btn" data-size="compact" hidden>Reset</button>
+                            </div>
 
-                <section id="impactPanel" class="drawer-section" aria-labelledby="impactTitle">
-                    <h3 id="impactTitle" class="section-heading">2. Impact analysis</h3>
-                    <div class="control-row">
-                        <label for="impactAnalysis">Analysis</label>
-                        <select id="impactAnalysis">
-                            <option value="view">View impact</option>
-                            <option value="sky">Sky exposure</option>
-                        </select>
-                    </div>
-                    <p id="targetStatus" class="chart-note"></p>
-                    <button type="button" id="computeImpact" class="primary full-width">Compute impact</button>
-                    <p id="impactStatus" role="status"></p>
-                </section>
+                            <div id="selectedSiteCard" class="autk-card">
+                                <div class="autk-row autk-note" data-align="between">
+                                    <span>Selected <strong id="siteStatus">—</strong></span>
+                                    <span id="modelDetails" class="autk-note" title="Illustrative design, not a zoning limit"></span>
+                                </div>
+                                <div class="autk-row height-edit-row">
+                                    <label class="autk-field" for="siteHeightInput">
+                                        <span>Height (m)</span>
+                                        <input id="siteHeightInput" class="autk-input" type="number" min="1" max="1000" step="1" value="40" />
+                                    </label>
+                                    <button type="button" id="applySiteHeight" class="autk-btn">Apply height</button>
+                                </div>
+                                <button type="button" id="demolishSite" class="autk-btn autk-btn-danger">Demolish</button>
+                            </div>
 
-                <section id="resultPanel" class="drawer-section" aria-labelledby="resultsTitle">
-                    <h3 id="resultsTitle" class="section-heading">3. Results</h3>
-                    <div id="impactContext" hidden>
-                        <div class="impact-metrics" id="impactMetrics"></div>
-                        <p id="impactLegend" class="legend" aria-label="Map legend">
+                            <div id="newBuildingCard" class="autk-card" hidden>
+                                <div class="autk-row" data-align="between">
+                                    <div class="autk-section-title">New building</div>
+                                    <button type="button" id="addBlock" class="autk-btn" data-size="compact">Add block</button>
+                                </div>
+                                <form id="proposalForm" class="autk-stack">
+                                    <div id="proposalBlocks" class="autk-stack"></div>
+                                    <button type="button" id="drawFootprint" class="autk-btn" aria-pressed="false">Draw footprint</button>
+                                    <button type="submit" id="applyProposalBlocks" class="autk-btn autk-btn-primary" hidden>Apply blocks (<span id="proposalHeightLabel">40</span>m)</button>
+                                </form>
+                            </div>
+                        </section>
+
+                        <section id="impactPanel" class="autk-section drawer-section" aria-labelledby="impactTitle">
+                            <h3 id="impactTitle" class="autk-section-title">2. Impact analysis</h3>
+                            <div class="autk-row" data-align="between">
+                                <label for="impactAnalysis">Analysis</label>
+                                <select id="impactAnalysis" class="autk-select">
+                                    <option value="view">View impact</option>
+                                    <option value="sky">Sky exposure</option>
+                                </select>
+                            </div>
+                            <p id="targetStatus" class="autk-note"></p>
+                            <button type="button" id="computeImpact" class="autk-btn autk-btn-primary">Compute impact</button>
+                            <p id="impactStatus" class="autk-note" role="status"></p>
+                        </section>
+
+                        <section id="resultPanel" class="autk-section drawer-section" aria-labelledby="resultsTitle">
+                            <h3 id="resultsTitle" class="autk-section-title">3. Results</h3>
+                            <div id="impactContext" class="autk-stack" hidden>
+                                <div class="impact-metrics" id="impactMetrics"></div>
+                                <p id="impactMeasure" class="autk-note">Sampled visibility change, in percentage points.</p>
+                            </div>
+                            <div id="impactResults" class="autk-stack" aria-live="polite"></div>
+                        </section>
+                    </div>
+                </div>
+            </aside>
+
+            <aside class="autk-bar autk-row display-card" data-autk-region="bottomCenter" aria-label="Map display">
+                <div class="autk-row" id="exploreTools">
+                    <label for="thematicSelect">Color by</label>
+                    <select id="thematicSelect" class="autk-select"></select>
+                </div>
+                <div class="autk-segmented" id="impactViews" aria-label="Scenario view" hidden>
+                    <button type="button" data-view="existing">Existing</button>
+                    <button type="button" data-view="proposed">Proposed</button>
+                    <button type="button" data-view="difference">Difference</button>
+                </div>
+                <button type="button" class="autk-btn" id="toggleGuide" aria-label="Show instructions" hidden>?</button>
+                <div class="autk-row" id="mapLayers">
+                    <label class="autk-checkbox"><input id="showBasemap" type="checkbox" checked /> Imagery</label>
+                    <label class="autk-checkbox"><input id="showRoads" type="checkbox" /> Roads</label>
+                </div>
+            </aside>
+
+            <aside id="legendPanel" class="autk-panel autk-accordion autk-legend" data-autk-region="bottomRight" aria-label="Map legend">
+                <details open>
+                    <summary hidden>Map legend</summary>
+                    <div id="legendSlot"></div>
+                    <div id="impactLegend" hidden class="autk-color-key">
+                        <strong id="impactLegendTitle"></strong>
+                        <p class="autk-row autk-note legend">
                             <span class="site">Site</span>
                             <span id="impactTargetKey" class="target">Target</span>
                             <span class="loss">Loss</span>
@@ -178,30 +219,11 @@
                             <span id="impactNeutralKey" class="neutral">Other buildings</span>
                             <span id="impactUnmeasuredKey" class="unmeasured" hidden>Not analyzed</span>
                         </p>
-                        <p id="impactMeasure" class="chart-note">Sampled visibility change, in percentage points.</p>
                     </div>
-                    <div id="impactResults" aria-live="polite"></div>
-                </section>
-            </div>
-        </aside>
-
-        <!-- Bottom-right Map Display Card (docked directly above AutkMap legend) -->
-        <aside class="display-card glass-card" aria-label="Map display">
-            <div class="display-row" id="exploreTools">
-                <label for="thematicSelect">Color by</label>
-                <select id="thematicSelect"></select>
-            </div>
-            <div class="segmented" id="impactViews" aria-label="Scenario view" hidden>
-                <button type="button" data-view="existing">Existing</button>
-                <button type="button" data-view="proposed">Proposed</button>
-                <button type="button" data-view="difference">Difference</button>
-            </div>
-            <div class="map-layer-toggles">
-                <label class="basemap-toggle"><input id="showBasemap" type="checkbox" checked /> Imagery</label>
-                <label class="basemap-toggle"><input id="showRoads" type="checkbox" /> Roads</label>
-            </div>
-        </aside>
-    </main>
+                </details>
+            </aside>
+        </main>
+    </div>
 
     <script type="module" src="./main.ts"></script>
 </body>

@@ -1,5 +1,13 @@
-import type { Choice, ChoiceList, Codec } from './codecs';
-import type { Choices, Fields, HistoryMode, Values } from './choices';
+import { bindCompactSelection, type CompactSelectionOptions } from '../interaction/compact';
+import type { Choice, ChoiceList, Codec } from '../state/codecs';
+import type { Choices, Fields, HistoryMode, Values } from '../state/choices';
+import {
+  bindRange,
+  bindSegmented,
+  bindTabs,
+  type TabsOptions,
+  type RangeSliderOptions,
+} from '../interaction/selection';
 
 // DOM controls bound to a `choices()` state model. Controls keep native elements mounted on state changes so keyboard
 // focus is never lost, and return `{ element, ..., dispose() }` for clean teardown.
@@ -35,7 +43,6 @@ function buttons<T extends string, State>(
   element.setAttribute('role', 'group');
   element.setAttribute('aria-label', options.label);
   element.className = options.className ? `${defaultClass} ${options.className}` : defaultClass;
-  const events = new AbortController();
   const entries = values.map((value, index) => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -50,28 +57,20 @@ function buttons<T extends string, State>(
     } else {
       button.textContent = options.text(value);
     }
-    button.addEventListener('click', () => pick(value), { signal: events.signal });
     element.append(button);
     return { value, button };
   });
-  function sync() {
-    const state = read();
-    for (const { value, button } of entries) {
-      const on = isOn(value, state);
-      button.setAttribute('aria-pressed', String(on));
-      button.disabled = options.disabled?.(value, state) ?? false;
-      if (options.title) button.title = options.title(value, on);
-    }
-  }
-  sync();
-  const off = subscribe(sync);
-  return {
-    element,
-    dispose() {
-      off();
-      events.abort();
+  const dispose = bindSegmented({
+    entries,
+    pick,
+    subscribe,
+    state(value) {
+      const state = read();
+      const pressed = isOn(value, state);
+      return { pressed, disabled: options.disabled?.(value, state), title: options.title?.(value, pressed) };
     },
-  };
+  });
+  return { element, dispose };
 }
 
 /**
@@ -80,10 +79,12 @@ function buttons<T extends string, State>(
 export function segmented<K extends string, F extends Fields & Record<K, Choice<string>>>(
   settings: Choices<F>,
   key: K,
-  options: ButtonOptions<F[K]['options'][number], Values<F>>,
+  options: ButtonOptions<F[K]['options'][number], Values<F>> & {
+    adaptive?: boolean | Omit<CompactSelectionOptions, 'label'>;
+  },
 ) {
   const field = settings.fields[key];
-  return buttons(
+  const group = buttons(
     field.options,
     'autk-segmented',
     options,
@@ -92,6 +93,18 @@ export function segmented<K extends string, F extends Fields & Record<K, Choice<
     (value) => settings.set(key, value as Values<F>[K], { history: options.history }),
     settings.onChange,
   );
+  if (!options.adaptive) return group;
+  const stop = bindCompactSelection(group.element, {
+    label: options.label,
+    ...(options.adaptive === true ? {} : options.adaptive),
+  });
+  return {
+    element: group.element,
+    dispose() {
+      stop();
+      group.dispose();
+    },
+  };
 }
 
 /**
@@ -133,18 +146,6 @@ export function toggles<K extends string, F extends Fields & Record<K, ChoiceLis
 
 let nextControlId = 1;
 
-/** Options of `tabs()`. */
-export interface TabsOptions<T extends string> {
-  /** Accessible name of the tablist (`aria-label`). */
-  label: string;
-  /** Visible label for each tab. */
-  text(value: T): string;
-  /** Optional class added to the outer container. */
-  className?: string;
-  /** How the URL records a tab change (default: binding's default). */
-  history?: HistoryMode;
-}
-
 /**
  * Accessible `role="tablist"` bound to a `choice()` field, with ArrowLeft/ArrowRight/Home/End keyboard navigation
  * and one slot element per tab (`panels[option]`).
@@ -155,105 +156,32 @@ export function tabs<K extends string, F extends Fields & Record<K, Choice<strin
   options: TabsOptions<F[K]['options'][number]>,
 ) {
   type Option = F[K]['options'][number];
-  const field = settings.fields[key];
-  const prefix = `autk-tabs-${nextControlId++}`;
   const element = document.createElement('div');
   element.className = options.className ? `autk-tabs ${options.className}` : 'autk-tabs';
-
   const tablist = document.createElement('div');
   tablist.className = 'autk-tablist';
-  tablist.setAttribute('role', 'tablist');
-  tablist.setAttribute('aria-label', options.label);
   element.append(tablist);
 
   const panels = {} as Record<Option, HTMLDivElement>;
-  const events = new AbortController();
-  const entries = field.options.map((value, idx) => {
-    const tabId = `${prefix}-tab-${idx}`;
-    const panelId = `${prefix}-panel-${idx}`;
-
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.id = tabId;
-    button.className = 'autk-tab';
-    button.setAttribute('role', 'tab');
-    button.setAttribute('aria-controls', panelId);
-    button.textContent = options.text(value);
-    button.addEventListener(
-      'click',
-      () => settings.set(key, value as Values<F>[K], { history: options.history }),
-      { signal: events.signal },
-    );
-    tablist.append(button);
-
-    const panel = document.createElement('div');
-    panel.id = panelId;
-    panel.className = 'autk-tab-panel';
-    panel.setAttribute('role', 'tabpanel');
-    panel.setAttribute('aria-labelledby', tabId);
-    element.append(panel);
-    panels[value as Option] = panel;
-
-    return { value: value as Option, button, panel };
-  });
-
-  tablist.addEventListener(
-    'keydown',
-    (event: KeyboardEvent) => {
-      const currentIdx = entries.findIndex((entry) => entry.value === settings.value[key]);
-      if (currentIdx < 0) return;
-      let nextIdx: number;
-      if (event.key === 'ArrowRight') nextIdx = (currentIdx + 1) % entries.length;
-      else if (event.key === 'ArrowLeft') nextIdx = (currentIdx - 1 + entries.length) % entries.length;
-      else if (event.key === 'Home') nextIdx = 0;
-      else if (event.key === 'End') nextIdx = entries.length - 1;
-      else return;
-      event.preventDefault();
-      const target = entries[nextIdx];
-      settings.set(key, target.value as Values<F>[K], { history: options.history });
-      target.button.focus?.();
-    },
-    { signal: events.signal },
-  );
-
-  function sync() {
-    const active = settings.value[key];
-    for (const { value, button, panel } of entries) {
-      const selected = value === active;
-      button.setAttribute('aria-selected', String(selected));
-      button.setAttribute('tabindex', selected ? '0' : '-1');
-      panel.hidden = !selected;
-    }
-  }
-
-  sync();
-  const off = settings.onChange(sync);
-  return {
-    element,
+  const dispose = bindTabs(settings, key, {
     tablist,
-    panels,
-    dispose() {
-      off();
-      events.abort();
-    },
-  };
-}
+    label: options.label,
+    history: options.history,
+    tab(value) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'autk-tab';
+      button.textContent = options.text(value);
+      tablist.append(button);
 
-/** Options of `rangeSlider()`. */
-export interface RangeSliderOptions {
-  /** Visible caption label. */
-  label: string;
-  min: number;
-  max: number;
-  step?: number;
-  /** Formats the numeric value for the `tabular-nums` readout (default: `String(v)`). */
-  format?(value: number): string;
-  /** Optional class added to the wrapper. */
-  className?: string;
-  /** Commit while dragging (default) or when the slider is released. */
-  commit?: 'input' | 'change';
-  /** How the URL records slider input (default: binding's default, usually `'replace'`). */
-  history?: HistoryMode;
+      const panel = document.createElement('div');
+      panel.className = 'autk-tab-panel';
+      element.append(panel);
+      panels[value] = panel;
+      return { button, panel };
+    },
+  });
+  return { element, tablist, panels, dispose };
 }
 
 /**
@@ -278,41 +206,8 @@ export function rangeSlider<K extends string, F extends Fields & Record<K, Codec
   head.append(label, readout);
 
   const input = document.createElement('input');
-  input.type = 'range';
   input.id = inputId;
-  input.min = String(options.min);
-  input.max = String(options.max);
-  if (options.step !== undefined) input.step = String(options.step);
   element.append(head, input);
-
-  const format = options.format ?? ((v: number) => String(v));
-  const events = new AbortController();
-  input.addEventListener(
-    options.commit ?? 'input',
-    () => {
-      const numeric = Number(input.value);
-      if (Number.isFinite(numeric)) {
-        settings.set(key, numeric as Values<F>[K], { history: options.history });
-      }
-    },
-    { signal: events.signal },
-  );
-
-  function sync() {
-    const value = settings.value[key] as number;
-    input.value = String(value);
-    readout.textContent = format(value);
-  }
-
-  sync();
-  const off = settings.onChange(sync);
-  return {
-    element,
-    input,
-    readout,
-    dispose() {
-      off();
-      events.abort();
-    },
-  };
+  const dispose = bindRange(settings, key, { ...options, input, readout });
+  return { element, input, readout, dispose };
 }

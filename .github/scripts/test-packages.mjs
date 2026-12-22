@@ -25,7 +25,7 @@ try {
         if (actual.version !== pkg.version) throw new Error(`${pkg.name}: installed wrong version`);
     }
     const specifiers = [...manifest.packages.map(pkg => pkg.name), '@urban-toolkit/autk-ui/dom',
-        ...['core', 'map', 'db', 'compute', 'plot', 'ui'].map(name => `@urban-toolkit/autk/${name}`)];
+        ...['core', 'map', 'db', 'compute', 'plot', 'ui', 'map-ui'].map(name => `@urban-toolkit/autk/${name}`)];
     const imports = specifiers.map((name, i) => `import * as pkg${i} from '${name}';`).join('\n');
     writeFileSync(resolve(consumer, 'index.ts'), `${imports}\nconsole.log(${specifiers.map((_, i) => `pkg${i}`).join(', ')});\n
         export function configureRenderSizes(map: import('@urban-toolkit/autk-map').AutkMap) {

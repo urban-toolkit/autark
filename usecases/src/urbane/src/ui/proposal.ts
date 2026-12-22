@@ -1,4 +1,4 @@
-import { kpiGrid } from '@urban-toolkit/autk-ui/dom';
+import { button, emptyState, kpiGrid, list, row as layoutRow } from '@urban-toolkit/autk-ui/dom';
 import type { UrbaneApp } from '../app';
 import type { Scenario } from '../app-scenario';
 import { query, type RunAction, type View } from './workspace';
@@ -17,6 +17,11 @@ import { createMassingEditor, totalMassingHeight, type MassingBlock } from '../.
 export function setupProposal(app: UrbaneApp, view: View, act: RunAction) {
   const impactContext = query('impactContext');
   const metrics = kpiGrid();
+  const resultActions: ReturnType<typeof button>[] = [];
+  const clearActions = () => {
+    for (const action of resultActions) action.dispose();
+    resultActions.length = 0;
+  };
   metrics.element.id = 'impactMetrics';
   metrics.element.classList.add('impact-metrics');
   query('impactMetrics').replaceWith(metrics.element);
@@ -147,6 +152,7 @@ export function setupProposal(app: UrbaneApp, view: View, act: RunAction) {
     const sky = scenario.analysis === 'sky';
     const computed = sky ? scenario.skyComputed : scenario.computed;
     impactAnalysis.value = scenario.analysis;
+    query('impactLegendTitle').textContent = impactAnalysis.selectedOptions[0].textContent;
     const target = query('targetStatus');
     if (scenario.loadingRoads) {
       target.textContent = 'Finding nearby road segments…';
@@ -190,26 +196,27 @@ export function setupProposal(app: UrbaneApp, view: View, act: RunAction) {
     }
 
     const results = query('impactResults');
+    clearActions();
     results.replaceChildren();
     if (!computed || !changes.length) {
-      const empty = document.createElement('p');
-      if (scenario.running) {
-        empty.textContent = 'The results will appear here when the analysis finishes.';
-      } else if (computed) {
-        empty.textContent = 'No surrounding elements exceed the impact threshold.';
-      } else {
-        empty.textContent = 'Compute an impact analysis to see the impacted elements.';
-      }
-      results.append(empty);
+      const title = scenario.running
+        ? 'The results will appear here when the analysis finishes.'
+        : computed
+          ? 'No surrounding elements exceed the impact threshold.'
+          : 'Compute an impact analysis to see the impacted elements.';
+      results.append(emptyState({ title }).element);
       return;
     }
 
     const heading = document.createElement('p');
+    heading.className = 'autk-note';
     heading.textContent = `Impacted ${sky ? 'road segments' : 'buildings'} (${changes.length}) · percentage points`;
-    const list = document.createElement('ol');
     for (const row of changes.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))) {
-      const item = document.createElement('li');
-      const button = document.createElement('button');
+      const action = button({
+        label: '',
+        className: 'autk-card-action',
+        onClick: () => app.highlightImpactResult(row.id),
+      });
       const road = sky
         ? scenario.roads.features.find((feature) => feature.properties?.[ROAD_IMPACT_ID] === row.id)
         : undefined;
@@ -218,26 +225,23 @@ export function setupProposal(app: UrbaneApp, view: View, act: RunAction) {
         : buildingTitle(scenario, row.id);
       const name = document.createElement('strong');
       name.textContent = label;
-      const values = document.createElement('span');
-      values.className = 'result-values';
       const comparison = document.createElement('span');
       comparison.textContent = `${row.existing.toFixed(1)}% → ${row.proposed.toFixed(1)}%`;
       const delta = document.createElement('span');
       delta.className = `result-delta ${row.delta < 0 ? 'loss' : 'gain'}`;
       delta.textContent = `${row.delta >= 0 ? '+' : ''}${row.delta.toFixed(1)} percentage points`;
-      values.append(comparison, delta);
-      button.append(name, values);
+      const values = layoutRow([comparison, delta], { align: 'between' });
+      values.element.classList.add('autk-note', 'result-values');
+      action.element.append(name, values.element);
       if (row.coverage) {
         const share = document.createElement('small');
         share.textContent = `Image share ${row.coverage.existing.toFixed(3)}% → ${row.coverage.proposed.toFixed(3)}%`;
-        button.append(share);
+        action.element.append(share);
       }
-      button.addEventListener('click', () => app.highlightImpactResult(row.id));
-      item.append(button);
-      list.append(item);
+      resultActions.push(action);
     }
-    results.append(heading, list);
+    results.append(heading, list(resultActions, { ordered: true, label: heading.textContent }).element);
   }
 
-  return { refresh, resetEditor: () => massingEditor.setBlocks(defaultBlocks()) };
+  return { refresh, resetEditor: () => massingEditor.setBlocks(defaultBlocks()), dispose: clearActions };
 }

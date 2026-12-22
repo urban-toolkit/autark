@@ -1,3 +1,4 @@
+import { node, type LayoutChild } from '../layout/composition';
 // Shared feedback primitives (loading overlay, progress banner, contextual guide bar, and error toast).
 // All primitives are container-scoped by default so multiple views can coexist cleanly.
 
@@ -182,4 +183,31 @@ export function errorToast() {
       element.remove();
     },
   };
+}
+
+/** Inline feedback. Only errors interrupt a screen reader. */
+export function alert(options: { message: string; tone?: 'error' | 'info' | 'success' }) {
+  const element = document.createElement('p');
+  element.className = 'autk-alert';
+  const tone = options.tone ?? 'info';
+  element.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+  element.setAttribute('data-tone', tone);
+  element.textContent = options.message;
+  return { element };
+}
+
+/** Explain why a view is empty and optionally offer a next action. */
+export function emptyState(options: { title: string; hint?: string; action?: LayoutChild }) {
+  const element = document.createElement('div');
+  element.className = 'autk-empty autk-note';
+  const title = document.createElement('strong');
+  title.textContent = options.title;
+  element.append(title);
+  if (options.hint) {
+    const hint = document.createElement('span');
+    hint.textContent = options.hint;
+    element.append(hint);
+  }
+  if (options.action) element.append(node(options.action));
+  return { element, title };
 }

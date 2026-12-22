@@ -119,9 +119,9 @@ A Chrome 159 probe used three neighborhoods and the real `UrbanePlots` class. Cl
 
 ### UI and application coordination
 
-[Urbane UI](../../usecases/src/urbane/src/ui/workspace.ts) already uses `choices`, `bindUrl` and the shared camera codec. Its tab panel switching, keyboard navigation and ARIA state overlap with [`tabs`](../../autk-ui/src/controls.ts). A migration needs to move existing content into the generated panels and preserve history behavior. [`kpiGrid`](../../autk-ui/src/layout.ts) is an optional replacement for metric tile markup.
+[Urbane UI](../../usecases/src/urbane/src/ui/workspace.ts) uses `choices`, `bindUrl` and the shared camera codec. [Tab bindings](../../autk-ui/src/interaction/selection.ts) keep the original chart hosts mounted and preserve history behavior. The [proposal editor](../../usecases/src/urbane/src/ui/proposal.ts) uses [summary components](../../autk-ui/src/components/information.ts) for metrics and ordered impact results.
 
-[`Latest`](../../autk-ui/src/latest.ts) can replace the stale-result counter in `runImpact` if every proposal, target, mode and close action invalidates the request. Keep the app's busy state, weight budget, 250 ms debounce and decision about when to recompute. `linked` is optional for shared selections. Direct callbacks remain appropriate when different levels require different actions.
+[`Latest`](../../autk-ui/src/coordination/latest.ts) can replace the stale-result counter in `runImpact` if every proposal, target, mode and close action invalidates the request. Keep the app's busy state, weight budget, 250 ms debounce and decision about when to recompute. `linked` is optional for shared selections. Direct callbacks remain appropriate when different levels require different actions.
 
 ## Suggested implementation order
 

@@ -1,3 +1,4 @@
+import { legendPanel } from '@urban-toolkit/autk/map-ui';
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
 import type { AutkDb } from '@urban-toolkit/autk-db';
 import {
@@ -37,9 +38,18 @@ export class UrbaneMap {
   private roadsVisible = false;
   private impactRoads?: FeatureCollection;
 
-  public constructor(canvas: HTMLCanvasElement) {
+  public constructor(canvas: HTMLCanvasElement, legendContainer?: HTMLElement) {
     this.canvas = canvas;
-    this.map = new AutkMap(canvas);
+    this.map = new AutkMap(canvas, { showUi: false });
+    if (legendContainer) {
+      const legend = legendPanel(this.map.controls.legend);
+      legendContainer.append(legend.element);
+      this.map.onDestroy(legend.dispose);
+    }
+  }
+
+  public destroy() {
+    this.map.destroy();
   }
 
   public enableFootprintDrawing(onRing: (ring: [number, number][]) => void): void {

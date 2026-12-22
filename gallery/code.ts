@@ -1,3 +1,4 @@
+import { uiExcerpt } from './src/autk-ui/example-source';
 import { computeExcerpt } from './src/autk-compute/lessons';
 import { ROAD_LENGTH_WGSL } from './src/autk-map/road-length';
 
@@ -5,7 +6,7 @@ import { ROAD_LENGTH_WGSL } from './src/autk-map/road-length';
 export function exampleCode(id: string, state: Record<string, string>): string {
     const provider = state['source-select'] || 'osmLight';
     const variant = state.variant;
-    const lesson = computeExcerpt(id);
+    const lesson = uiExcerpt(id) ?? computeExcerpt(id);
     if (lesson) return lesson;
     switch (id) {
         case 'D01': {

@@ -1,6 +1,151 @@
-# 6. Keep interactive workspaces consistent during async updates
+# 6. Build consistent workspaces and coordinate asynchronous updates
 
 [Takeaways](AUTARK-TAKEAWAYS.md) · [Coordination](02-COORDINATION.md) · [Next — measurement](07-MEASUREMENT.md)
+
+The [five-application interface audit](../archive/workspace-ui/INTERFACE-AUDIT.md) found that Pulse used Autark's state and URL helpers while maintaining its own controls and styles. The first pilot uses [public UI components](../../autk-ui/README.md#keep-a-chart-mounted-across-tab-changes) to separate reusable interaction behavior from the analytical decisions that belong to Pulse.
+
+## What belongs in the library
+
+Standard controls should look and behave consistently wherever an application places them. Authors can start with a complete control, attach the same behavior to existing elements, or combine lower-level helpers for a new interaction. The application owns data, layout choices and analytical policy.
+
+```text
+autk-ui/src
+├── state/          Choices, codecs, URL, camera and region state
+├── interaction/    Selection, fields, keyboard, focus, dismissal and positioning
+├── layout/         Stack, row, grid and overlay primitives
+├── workspace/      Regions, placement, responsive presentation and saved arrangements
+├── components/     Actions, inputs, navigation, summaries, feedback and overlays
+├── styles/         Tokens, typography, layout, controls, states and responsive rules
+└── coordination/   Latest, Opening and linked
+```
+
+The package root exports state and coordination and works without a browser. Browser code imports the [DOM API](../../autk-ui/src/dom.ts) and the public stylesheet. The [user guide](../../autk-ui/README.md#layouts--panels-urban-toolkitautk-uidom) lists the controls and shows how to combine them.
+
+### From a standard control to a custom interaction
+
+Try these [gallery](../../gallery/catalog.ts) examples in order. Each runs without a map, GPU or remote data and includes a standalone TypeScript program.
+
+| Example | What to try |
+| --- | --- |
+| [U09 · Layer properties](../../gallery/src/autk-ui/layer-fields.ts) | Connect a switch and four native input types to one model. |
+| [U10 · Filters](../../gallery/src/autk-ui/filter-controls.ts) | Change a radio group and watch the selector follow. Narrow the container to stack the panes. |
+| [U11 · Results](../../gallery/src/autk-ui/result-summary.ts) | Update individual metrics and expand a comparison table. |
+| [U12 · Commands](../../gallery/src/autk-ui/workspace-actions.ts) | Navigate a menu with arrows, Home and End. |
+| [U13 · Feedback](../../gallery/src/autk-ui/request-feedback.ts) | Try a failed or empty request, then retry. |
+| [U14 · Existing fields](../../gallery/src/autk-ui/existing-controls.ts) | Preserve a text area across tab changes. |
+| [U15 · Existing overlays](../../gallery/src/autk-ui/existing-overlays.ts) | Press Escape twice to close a dialog and then its drawer. |
+| [U16 · Custom picker](../../gallery/src/autk-ui/custom-interaction.ts) | Reuse navigation, positioning, dismissal and focus management for a new control. |
+| [U17 · Responsive inspector](../../gallery/src/autk-ui/responsive-inspector.ts) | Select a district and collapse the coverage panel. Reopen it and narrow the window to try the two heights. |
+
+## Adapting the same workspace
+
+A narrow map needs room for exploration. Stacking every desktop control on a new row leaves little space for data. Keep the original views in place and let the surrounding controls change presentation as their container resizes.
+
+| Component | Adaptation |
+| --- | --- |
+| `gridLayout` and `bindGrid` | Make an independent row or column resizable or collapsible. Each template can give the same region different snap points. |
+| `bar` | Fill a grid cell and wrap actions when needed. Stay compact in a floating slot. |
+| `floatingLayout` | Use `compactHeader` for a short brand and navigation, or `'center'` for a caption between icon-sized controls. |
+| `drawer` | Enable `adaptive` for a bottom sheet in narrow portrait hosts. Set `resizable` for an adjustable side panel. |
+| `toolbar` | With `overflow: 'auto'`, the lowest-priority actions move into a More options dialog. |
+| `segmented` | Enable `adaptive` to replace the visible buttons with a native selector. The same application actions run in both presentations. |
+| `select` | Standard and compact selectors share an anchored menu that opens above or below the field. Browsers without customizable selects retain their system picker. |
+| `panel` | Titles and toolbars wrap automatically. The body scrolls within its bounds. |
+
+A docked inspector is a use of the grid. In [U17](../../gallery/src/autk-ui/responsive-inspector.ts) the coverage panel shares the available space with a district list. Use the panel's own control to collapse it. Selecting a district expands it again. Each layout retains the user's last position. Try collapsing it on a narrow screen and widening the window again.
+
+```ts
+// Application behavior after the user selects a district
+release.regions.details.expand()
+```
+
+The [grid guide](../../autk-ui/README.md#fit-a-workspace-to-its-container) shows how to set the minimum space for each view, add a heading and choose initial collapse and snap points per layout. Use a drawer for a temporary overlay. Both use `sizeState()` for sizing preferences and `bindResize()` for direct interaction.
+
+[U18 · Adaptive controls](../../gallery/src/autk-ui/adaptive-controls.ts) shows how to attach these behaviors to existing markup. Drag the example's right edge or use the arrow keys on the separator. The [component guide](../../autk-ui/README.md#adapt-controls-without-rebuilding-a-view) shows the higher-level APIs. [Browser tests](../../autk-ui/test/browser/adaptive.spec.ts) check dragging, focus, selection and node identity in embedded hosts.
+
+## One workspace, two presentations
+
+[U19](../../gallery/src/autk-ui/move-panels.ts) shows why placement belongs to the workspace. Move the statistics while editing a note, then restore the original arrangement. The same input retains its text. Desktop and mobile preferences can travel together in one JSON snapshot. The application decides whether to persist it.
+
+[U20](../../gallery/src/autk-ui/map-controls.ts) uses WebGPU and the gallery's Manhattan dataset. It mounts the layer panel in a desktop dock and the legend below the map. Narrowing the host moves the layers into the inspector while the scale stays accessible. The optional [integration adapters](../../autk/src/map-ui.ts) use the same [map models](../../autk-map/src/controls.ts) as the independent map UI. No map dependency enters the UI package.
+
+## Pulse pilot
+
+Switching from Rank Overview to Similarity Search should leave the existing brush intact. [Pulse](../../usecases/src/pulse/ui.ts) now passes its buttons and mounted plot panels to `bindTabs()`. Both `tabs()` and `bindTabs()` share keyboard navigation, focus, ARIA relationships, and visibility. Pulse decides when selecting a map region opens Similarity Search and which filters to clear.
+
+The [page](../../usecases/src/pulse/main.html) uses shared panel, toolbar, badge, and control styles. Beat controls, per-city progress, retries, and directory rows use the DOM API. Each row stays mounted while the user changes the selection.
+
+The [workspace binding](../../usecases/src/pulse/layout.ts) gives the full-width title bar its own row above both maps. The divider carries the collapse and expand control. The title bar contains only the application identity. On desktop the region starts to the right of the maps. Below 1,121 pixels it starts collapsed at the bottom so both cities are visible. Users can drag the divider or use the arrow keys to give the inspector more space. A new map query opens it directly to Similarity Search. The grid remembers each layout's position independently.
+
+[Local CSS](../../usecases/src/pulse/main.css) handles city colors, plot arrangement, and time labels aligned with the beat marks. The shared grid manages sizing and the toolbar moves lower-priority beat controls into an overflow menu.
+
+## Urbane pilot
+
+**Autark UI owns the default appearance of standard interface elements.** Before adding local CSS, ask whether the same rule would be useful in an unrelated application. A field's focus ring, a drawer's background and a tab's selected state belong in the library. The location of the inspector relative to Manhattan's map legend depends on the application.
+
+The [page](../../usecases/src/urbane/main.html) uses the public stylesheet for navigation, buttons, fields, sections, tabs, the drawer, feedback and table typography. [Local styles](../../usecases/src/urbane/main.css) size chart hosts, keep the first plot column visible, arrange building dimensions and encode impact categories.
+
+Urbane uses a floating drawer on desktop so users can compare designs without changing the map viewport. Pulse dedicates a grid column to its charts. Both [Urbane](../../usecases/src/urbane/src/ui/workspace.ts) and [Pulse](../../usecases/src/pulse/layout.ts) use the [same workspace binding](../../autk-ui/src/workspace/workspace.ts). On phones the grid reserves separate rows for the title, maps, map tools and inspector. Opening the legend takes space from the layout without covering the map or its controls. Tap **Inspector** to open it, drag the handle between 40% and 80% of the available height, or use its chevron to collapse it. The dimensions are subject to minimum sizes.
+
+At widths up to 960 pixels, Urbane moves its existing charts and form into the bottom panel. The workflow selector stays on the map. The display toolbar and **Map legend** occupy separate rows above the inspector. Both stay accessible when the inspector is collapsed. Closing the inspector leaves the map available for selection and drawing. An explicit inspector state in the URL takes precedence over the default layout.
+
+### Keeping the map readable
+
+Urbane and Pulse both use `legendPanel(map.controls.legend)` with native controls hidden. Urbane places the desktop legend in the lower-right grid cell, matching the standalone map's floating card. The inspector ends above the card, even when Impact mode needs extra space for site and change categories. Closing the inspector leaves the legend visible. On phones the same legend becomes a disclosure below the display toolbar. Pulse shows one shared density scale in the lower-right corner of the San Francisco map on desktop. On phones it moves below both maps. Each city has its own integrated selection toolbar.
+
+| Stylesheet | Before | After |
+| --- | ---: | ---: |
+| Urbane | 900 | 101 |
+| Pulse | 488 | 119 |
+| Shared UI source, including tokens | 833 | 1,759 |
+
+The initial estimate for Urbane was 250–350 lines. This comparison counts nonblank source lines including comments against the [audit baseline](../archive/workspace-ui/INTERFACE-AUDIT.md#source-footprint). Shared growth covers both pilots. It excludes compiled copies, unchanged use-case helpers and inline rendering styles. These counts describe maintenance scope. The acceptance test is whether standard controls work and look consistent without local styling.
+
+### How to choose a public component
+
+Keep the DOM-free root import for state, codecs and coordination. Import controls from `@urban-toolkit/autk-ui/dom` and styling from `@urban-toolkit/autk-ui/styles.css`.
+
+| Need | Use |
+| --- | --- |
+| Arrange controls and panels | `row`, `stack`, `split`, `toolbar`, `section` |
+| Align a label, input, readout and secondary action | `field` for labeled inputs and `controlRow` for a compact group |
+| Create a complete control | `tabs`, `drawer`, `rangeSlider`, `segmented`, `toggles` |
+| Keep existing markup and attach the same behavior | `bindTabs`, `bindDrawer`, `bindRange`, `bindSegmented` |
+| Apply the same design to static markup | `.autk-section`, `.autk-field`, `.autk-card`, `.autk-table-theme` and the standard button, tab and panel classes |
+
+**Inspector.** [Urbane](../../usecases/src/urbane/src/ui/workspace.ts) keeps the existing chart hosts mounted when switching tabs. The drawer binding updates its trigger, makes the closed inspector inert and returns keyboard focus. Urbane reserves Escape for footprint drawing when that tool is active and stores the inspector state in browser history.
+
+**Indicator controls.** The [weight row](../../usecases/src/urbane/src/ui/indicators.ts) uses a native slider and a separate numeric readout. The public binding synchronizes them. Urbane knows which axes are active and how much of the weight budget remains. Its `choices` edit hook clamps each edit before scoring.
+
+```ts
+import { bindRange, controlRow } from '@urban-toolkit/autk-ui/dom'
+
+// The caller supplies the weight model and existing DOM elements.
+const unbind = bindRange(view, 'weight', {
+  input: slider, readout: amount, label: 'Accessibility weight',
+  min: 0, max: 1, step: 0.001, format: value => value.toFixed(3),
+})
+const line = controlRow({ leading: enabled, content: slider, value: amount, trailing: invert })
+host.append(line.element)
+```
+
+Call `unbind()` when replacing the row. Even when the user drags past the limit and the model stays at the same value, the slider returns to the accepted value.
+
+### Where to make changes
+
+- [Tokens](../../autk-ui/src/styles/tokens.css) define sizes, spacing, colors and typography. [Component styles](../../autk-ui/src/styles.css) and [composition styles](../../autk-ui/src/styles/composition.css) use them. The build bundles internal styles into the existing stylesheet export.
+- [Composition helpers](../../autk-ui/src/layout/composition.ts) arrange caller-owned elements. [Control bindings](../../autk-ui/src/interaction/selection.ts) and the [drawer binding](../../autk-ui/src/interaction/drawer.ts) also power generated controls.
+- [Browser checks](../../usecases/test/browser/ui-composition.browser.ts) cover local theme overrides, responsive splits, clamped edits, focus and disposal. [Urbane layout checks](../../usecases/test/browser/urbane-camera-layout.browser.ts) verify overlay clearance and pointer targets while preserving the map viewport.
+
+[Component tests](../../usecases/test/browser/ui-catalog.browser.ts) check native semantics, nested dismissal, focus return and clipping. The [gallery check](../../autk-ui/test/gallery-examples.test.ts) compiles the standalone programs and checks coverage of the public DOM functions.
+
+### Verifying the public API
+
+The [component contracts](../../autk-ui/COMPONENTS.md) describe appearance, interaction, accessibility and the test fixture for each component. The [browser suite](../../autk-ui/test/browser/contracts.spec.ts) runs with Chromium, Firefox and WebKit. It checks keyboard and touch input, runs axe on wide and narrow hosts, and exercises nested overlays. [Geometry tests](../../autk-ui/test/browser/layout.spec.ts) resize the host and legend independently. [Visual checks](../../autk-ui/test/browser/visual.spec.ts) compare macOS Chromium against reviewed screenshots.
+
+The public [overlay binding](../../autk-ui/src/interaction/overlay.ts) coordinates dismissal and focus across drawers, dialogs, menus, popovers and tooltips. An application can use the same binding for its own markup. It chooses the content and decides whether Escape should defer to a tool such as footprint drawing.
+
+## Asynchronous updates
 
 **Decision.** Keep `autk-ui` framework-independent. Document three separate responsibilities for starting work, scheduling requests and deciding which result can update the screen. Pilot a small queue in Pulse. Handle exclusive workspace access in DB and preserve existing URL formats through optional adapters.
 
@@ -30,7 +175,7 @@ These are failure cases to test. The presence of a guard is evidence the app han
 
 ## Use the existing guards first
 
-**Current API example.** [Latest](../../autk-ui/src/latest.ts) invalidates a ticket and aborts its signal on the next start. Guard success, error and finalization. Give each independent panel its own instance.
+**Current API example.** [Latest](../../autk-ui/src/coordination/latest.ts) invalidates a ticket and aborts its signal on the next start. Guard success, error and finalization. Give each independent panel its own instance.
 
 ```ts
 import { Latest } from '@urban-toolkit/autk-ui'
@@ -109,7 +254,7 @@ Group C added [camera](../archive/coordination/CAMERA-STATE.md) and [region](../
 - Preserve [TaxiVis' closed query regions](../../usecases/src/taxivis/urlstate.ts), [Pulse's multiple rings](../../usecases/src/pulse/ui.ts) and [Shadows' five-decimal edits](../../usecases/src/shadows/src/ui.ts). Revalidate after rounding. A collapsed polygon must never silently become an unrestricted analytical query.
 - Compare the [shared feedback helper](../../usecases/src/shared/ui.ts) with [DOM controls](../../autk-ui/src/dom.ts) for loading, error and retry behavior. Continue using built-in map tools where supported. Keep proposal and research-specific forms local.
 
-## Implementation roadmap
+## Separate scheduling and URL work for discussion
 
 1. Add delayed promises to [guard tests](../../autk-ui/test/latest.test.ts) and [Pulse tests](../../usecases/test/pulse/urban-pulse-heatmap.test.ts). Include rejection, repeated keys, reentrant requests and disposal.
 2. Compare executed query counts, final bin identity and busy transitions with the current requester. Introduce the DB coordinator in a separate pilot that deliberately interleaves two cities and injects a query failure.

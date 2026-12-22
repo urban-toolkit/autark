@@ -1,0 +1,6 @@
+:where(.autk-accordion summary, .autk-breadcrumb a, .autk-btn, .autk-tab, .autk-drawer-close, .autk-segmented > button, .autk-toggles > button, .autk-field :is(input, select, textarea), .autk-select, .autk-input, .autk-checkbox input):focus-visible {
+  outline: 2px solid var(--autk-accent);
+  outline-offset: 1px;
+}
+
+:is(.autk-popover, .autk-tooltip, .autk-menu, .autk-empty, .autk-fieldset)[hidden] { display: none; }
