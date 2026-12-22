@@ -15,7 +15,6 @@ class FakeNode {
     id = '';
     className = '';
     textContent = '';
-    innerHTML = '';
     type = '';
     title = '';
     disabled = false;
@@ -30,8 +29,19 @@ class FakeNode {
     offsetHeight = 64;
     clientWidth = 800;
     clientHeight = 600;
+    private _html = '';
 
     constructor(readonly tag: string) {}
+
+    get innerHTML(): string {
+        return this._html;
+    }
+
+    /** Drops the children, as a browser does. It keeps the markup as text, without parsing it. */
+    set innerHTML(html: string) {
+        this.replaceChildren();
+        this._html = html;
+    }
 
     setAttribute(name: string, value: string): void {
         this.attributes[name] = value;
