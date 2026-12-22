@@ -14,7 +14,7 @@
 export enum MapEvent {
   /** Selection after a double-click on the active pick layer. */
   CLICK = 'click',
-  /** One hovered feature index, or an empty selection when hover clears. */
+  /** One hovered feature index, the tiles a pick would take on a tile layer, or an empty selection when hover clears. */
   HOVER = 'hover',
   /** Named selection group added, switched, removed, or edited (places/flows/name/color). */
   NAMED_SELECTION = 'namedSelection',

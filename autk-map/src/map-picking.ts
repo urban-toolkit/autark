@@ -12,8 +12,10 @@ import { EventEmitter, type Camera } from '@urban-toolkit/autk-core';
 import { Layer } from './layer';
 import { LayerManager } from './layer-manager';
 import { SpriteLayer } from './layer-sprite';
+import { TileLayer } from './layer-tiles';
 import { VectorLayer } from './layer-vector';
 import { Renderer } from './renderer';
+import type { TileIndex } from './tile-index';
 import { MapEvent } from './types-events';
 import type { MapEventRecord } from './types-events';
 
@@ -39,6 +41,23 @@ export type PendingPick = {
 };
 
 /**
+ * Pending pick or hover sample of a tile layer.
+ *
+ * Tiles need no picking texture: the layer knows which ones the frame drew, so
+ * the request is answered on the CPU once that frame is ready.
+ */
+export type PendingTilePick = {
+    /** Tile layer that takes the pick. */
+    layer: TileLayer;
+    /** X coordinate in canvas CSS pixels. */
+    x: number;
+    /** Y coordinate in canvas CSS pixels. */
+    y: number;
+    /** Hover samples report the tile without touching selection state. */
+    onHover?: (tile: TileIndex | null) => void;
+};
+
+/**
  * Coordinates picking readback and selection event emission.
  *
  * Render paths own the actual picking draw pass, while this controller owns the
@@ -46,7 +65,8 @@ export type PendingPick = {
  */
 export class MapPickingController {
     private destroyed = false;
-    private hoverRequest: PendingPick | null = null;
+    private hoverRequest: PendingPick | PendingTilePick | null = null;
+    private tilePick: PendingTilePick | null = null;
     private hoverInFlight = false;
     private cachedPick?: {
         layer: Layer;
@@ -61,12 +81,14 @@ export class MapPickingController {
     /** Marks the controller destroyed and releases any cached picking state. */
     destroy(): void {
         this.destroyed = true;
-        this.hoverRequest = null;
+        this.hoverRequest = this.tilePick = null;
         this.hoverInFlight = false;
         this.cachedPick = undefined;
     }
 
-    queueHover(request: PendingPick | null): void {
+    queueHover(request: PendingPick | null): void;
+    queueHover(request: PendingTilePick): void;
+    queueHover(request: PendingPick | PendingTilePick | null): void {
         if (this.destroyed) return;
         this.hoverRequest = request;
         if (request && !this.hoverInFlight) this.requestRender();
@@ -114,7 +136,8 @@ export class MapPickingController {
      * Consumes one pending picking request from the active pick-enabled layer.
      *
      * Unsupported layer types have their highlight state cleared and do not
-     * produce a pending pick.
+     * produce a pending pick. Neither do tile layers, whose picks need no
+     * picking pass: they wait for {@link resolveTilePick}.
      *
      * @returns Pending pick data, or `null` when there is no valid request.
      * @throws Never throws.
@@ -128,13 +151,19 @@ export class MapPickingController {
             if (this.hoverInFlight) return null;
             const hover = this.hoverRequest;
             this.hoverRequest = null;
-            return hover;
+            if (!hover || !isTilePick(hover)) return hover;
+            this.tilePick = hover;
+            return null;
         }
 
         if (this.hoverRequest && !this.hoverInFlight) this.requestRender();
         const [x, y] = activeClickLayer.layerRenderInfo.pickedComps;
         activeClickLayer.layerRenderInfo.pickedComps = undefined;
 
+        if (activeClickLayer instanceof TileLayer) {
+            this.tilePick = { layer: activeClickLayer, x, y };
+            return null;
+        }
         if (!(activeClickLayer instanceof VectorLayer) && !(activeClickLayer instanceof SpriteLayer)) {
             activeClickLayer.setSelection([]);
             return null;
@@ -204,4 +233,42 @@ export class MapPickingController {
             if (!this.destroyed && this.hoverRequest && !this.hoverInFlight) this.requestRender();
         });
     }
+
+    /**
+     * Resolves the pick or hover sample of a tile layer that this frame consumed, and emits the selection event.
+     *
+     * A pick selects every tile of the layer's `pickZoom` inside the tile the
+     * frame drew there, or drops them when they are all selected. A pick
+     * outside the tiles clears the selection.
+     *
+     * @param camera Camera the frame was drawn with.
+     * @returns Nothing. Like a readback, it answers after the frame, so an error in a listener stays out of the render loop.
+     * @throws Never throws.
+     * @example
+     * picking.consumePendingPick();
+     * // ...draw the frame, then:
+     * picking.resolveTilePick(camera);
+     */
+    resolveTilePick(camera: Camera): void {
+        const pick = this.tilePick;
+        this.tilePick = null;
+        if (this.destroyed || !pick) return;
+        const { layer, onHover } = pick;
+        const tile = layer.pickAt(camera, pick.x, pick.y)?.tile ?? null;
+        queueMicrotask(() => {
+            if (this.destroyed || this.layerManager.searchByLayerId(layer.layerInfo.id) !== layer) return;
+            if (onHover) {
+                onHover(tile);
+                return;
+            }
+
+            if (!tile) layer.setSelection([]);
+            else if (!layer.toggleTile(tile)) return;
+            this.mapEvents.emit(MapEvent.CLICK, { selection: layer.highlightedIds, layerId: layer.layerInfo.id });
+        });
+    }
+}
+
+function isTilePick(pick: PendingPick | PendingTilePick): pick is PendingTilePick {
+    return pick.layer instanceof TileLayer;
 }

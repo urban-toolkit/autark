@@ -6,6 +6,7 @@ import { MapStyle } from '../src/map-style';
 import { lonLatToCrs } from '@urban-toolkit/autk-core';
 import type { LayerInfo, LayerRenderInfo } from '../src/types-layers';
 import type { Renderer } from '../src/renderer';
+import type { TileIndex } from '../src/tile-index';
 import type { TileSource } from '../src/tile-source';
 
 // ── A device that records instead of drawing ─────────────────────────────────
@@ -44,20 +45,25 @@ function fakeRenderer() {
     getHoverColor: () => ({ r: 0, g: 1, b: 0 }),
     getInvalidValueColor: () => ({ r: 0, g: 0, b: 0 }),
   };
-  const renderer = { device, canvasFormat: 'bgra8unorm', sampleCount: 4, style } as unknown as Renderer;
+  const renderer = { device, canvasFormat: 'bgra8unorm', sampleCount: 4, style, cssWidth: 1600, cssHeight: 1000 } as unknown as Renderer;
   return { renderer, textures, buffers, bindGroups, writes };
 }
 
 function fakePass() {
   const calls: Array<{ bindGroup: unknown; indexCount: number; firstIndex: number; baseVertex: number }> = [];
+  /** Draws of the selected and hovered tiles: the buffer each reads, and its quads or outline segments. */
+  const marks: Array<{ buffer?: string; count: number }> = [];
   let current: unknown = null;
+  let vertices: string | undefined;
   const pass = {
-    setPipeline: () => {}, setVertexBuffer: () => {}, setIndexBuffer: () => {},
+    setPipeline: () => {}, setIndexBuffer: () => {},
+    setVertexBuffer: (slot: number, buffer: Fake) => { if (slot === 0) vertices = buffer.label; },
     setBindGroup: (slot: number, bg: unknown) => { if (slot === 2) current = bg; },
     drawIndexed: (indexCount: number, _i: number, firstIndex: number, baseVertex: number) =>
       calls.push({ bindGroup: current, indexCount, firstIndex, baseVertex }),
+    draw: (_vertices: number, count: number) => marks.push({ buffer: vertices, count }),
   };
-  return { pass: pass as unknown as GPURenderPassEncoder, calls };
+  return { pass: pass as unknown as GPURenderPassEncoder, calls, marks };
 }
 
 // ── Network and images ───────────────────────────────────────────────────────
@@ -528,6 +534,139 @@ describe('hiding a tile layer', () => {
     layer.updateLayerRenderInfo({ opacity: 0.5 });
     show(layer); // already visible
     expect(layer.pendingTiles).toBe(started);
+  });
+});
+
+describe('selecting the tiles of a layer', () => {
+  const sorted = (numbers: readonly number[]) => [...numbers].sort((a, b) => a - b);
+  const markBuffers = (buffers: Fake[]) => buffers.filter((b) => b.label?.startsWith('Tile mark'));
+
+  /** A layer that has drawn its view once, before any image arrived, and the tiles of that view. */
+  function drawnLayer() {
+    const made = makeLayer();
+    made.layer.prepareRender(camera(2000));
+    const asked = requests.map((r) => r.url.replace('.png', '').split('/').slice(-3).map(Number) as [number, number, number]);
+    const finest = Math.max(...asked.map(([z]) => z));
+    const drawn: TileIndex[] = asked.filter(([z]) => z === finest).map(([z, x, y]) => ({ z, x, y }));
+    made.changes.mockClear();
+    const render = (view = camera(2000)) => {
+      made.layer.prepareRender(view);
+      const { pass, calls, marks } = fakePass();
+      made.layer.renderPass(view, pass);
+      return { calls, marks };
+    };
+    return { ...made, drawn, render };
+  }
+
+  it.each([
+    [{}, 19], [{ pickZoom: 17 }, 17], [{ pickZoom: 0 }, 0], [{ source: { ...SOURCE, maxZoom: 28 } }, 26],
+  ])('selects the tiles of the zoom it is given, or of the finest one: %j', (options, pickZoom) => {
+    expect(makeLayer(options).layer.pickZoom).toBe(pickZoom);
+  });
+
+  it.each([-1, 26.5, 27, NaN, '19'])('rejects the pickZoom %s', (pickZoom) => {
+    expect(() => makeLayer({ pickZoom })).toThrow('Tile pickZoom must be an integer from 0 to 26.');
+  });
+
+  it('builds and draws nothing for a layer without selected or hovered tiles', () => {
+    const { buffers, render } = drawnLayer();
+    expect(render().marks).toEqual([]);
+    expect(markBuffers(buffers)).toEqual([]);
+  });
+
+  it('draws the selected and hovered tiles, also before their images arrive', () => {
+    const { layer, changes, drawn, render } = drawnLayer();
+    layer.toggleTile(drawn[0]!);
+    expect(changes).toHaveBeenCalledOnce(); // the map draws another frame
+    const { calls, marks } = render();
+    expect(calls).toEqual([]);
+    expect(marks).toEqual([{ buffer: 'Tile mark fill buffer', count: 1 }, { buffer: 'Tile mark outline buffer', count: 4 }]);
+
+    layer.setHoveredTile(drawn[1]!);
+    expect(changes).toHaveBeenCalledTimes(2);
+    expect(render().marks).toEqual([{ buffer: 'Tile mark fill buffer', count: 2 }, { buffer: 'Tile mark outline buffer', count: 8 }]);
+
+    layer.setHoveredTile(null);
+    layer.setSelection([]);
+    expect(changes).toHaveBeenCalledTimes(4);
+    expect(render().marks).toEqual([]);
+  });
+
+  it('draws them over the images of the layer', async () => {
+    const { layer, drawn, render } = drawnLayer();
+    for (const r of [...requests]) await r.settle();
+    await flush();
+    layer.toggleTile(drawn[0]!);
+    const { calls, marks } = render();
+    expect(calls.length).toBeGreaterThan(0);
+    expect(marks).toHaveLength(2);
+  });
+
+  it('builds the marks again only when the selection, the hover or the tiles in view change', () => {
+    const { layer, writes, drawn, render } = drawnLayer();
+    const uploads = () => writes.filter((w) => w.label === 'Tile mark fill buffer').length;
+    for (const tile of drawn) layer.toggleTile(tile);
+    for (let i = 0; i < 3; i++) render();
+    expect(uploads()).toBe(1);
+    for (let i = 0; i < 3; i++) render(camera(1000)); // closer, so the view draws finer tiles
+    expect(uploads()).toBe(2);
+    layer.setHoveredTile(layer.pickAt(camera(1000), 800, 500)!.tile);
+    for (let i = 0; i < 3; i++) render(camera(1000));
+    expect(uploads()).toBe(3);
+  });
+
+  it('gives back the numbers it was given, and leaves out those without a tile', () => {
+    const { layer } = makeLayer({ pickZoom: 3 });
+    layer.setSelection([10, 63, 0, 64, -1, 1.5, NaN, 10]);
+    expect(sorted(layer.highlightedIds)).toEqual([0, 10, 63]);
+    layer.setHoveredIds([5]);
+    expect(layer.hoveredIds).toEqual([5]);
+    expect(layer.highlightedIds).toHaveLength(3); // hovering leaves the selection alone
+    layer.setSelection([]);
+    expect(layer.highlightedIds).toEqual([]);
+    expect(layer.hoveredIds).toEqual([5]);
+  });
+
+  it('completes a tile selected in part, and drops one selected whole', () => {
+    const { layer } = makeLayer({ pickZoom: 4 });
+    const block = { z: 3, x: 5, y: 2 }; // columns 10 and 11 of rows 4 and 5, in rows of 16
+    layer.setSelection([75, 200]);
+    expect(layer.toggleTile(block)).toBe(true);
+    expect(sorted(layer.highlightedIds)).toEqual([74, 75, 90, 91, 200]);
+    expect(layer.toggleTile(block)).toBe(true);
+    expect(layer.highlightedIds).toEqual([200]);
+    expect(layer.toggleTile({ z: 4, x: 8, y: 12 })).toBe(true); // number 200, on its own
+    expect(layer.highlightedIds).toEqual([]);
+  });
+
+  it('selects at most a million tiles, and says so instead of selecting more', () => {
+    const { layer, changes } = makeLayer({ pickZoom: 19 });
+    const tenAbove = { z: 9, x: 131, y: 190 };
+    expect(layer.toggleTile(tenAbove)).toBe(true); // 1,048,576 tiles
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    warn.mockClear();
+    changes.mockClear();
+
+    expect(layer.toggleTile({ z: 19, x: 0, y: 0 })).toBe(false);
+    expect(layer.toggleTile({ z: 8, x: 65, y: 95 })).toBe(false);
+    const said = "Layer 'imagery': at most 1048576 tiles of zoom 19 can be selected; the selection is unchanged.";
+    expect(warn.mock.calls).toEqual([[said], [said]]);
+    expect(changes).not.toHaveBeenCalled();
+    // A hover shows what a pick would take, which is nothing here.
+    expect(layer.setHoveredTile({ z: 8, x: 65, y: 95 })).toBe(false);
+    expect(layer.hoveredIds).toEqual([]);
+
+    expect(layer.toggleTile(tenAbove)).toBe(true); // still selected whole, so it is dropped
+    expect(layer.highlightedIds).toEqual([]);
+  });
+
+  it('frees the marks with the layer', () => {
+    const { layer, buffers, drawn, render } = drawnLayer();
+    layer.toggleTile(drawn[0]!);
+    render();
+    expect(markBuffers(buffers).length).toBeGreaterThan(0);
+    layer.destroy();
+    expect(markBuffers(buffers).every((b) => b.destroyed)).toBe(true);
   });
 });
 

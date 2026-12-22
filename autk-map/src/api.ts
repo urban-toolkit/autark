@@ -270,6 +270,12 @@ export interface LoadTilesParams {
      * source's lowest zoom exceeds the cap, only the nearest tiles are selected. Defaults to 64.
      */
     maxTiles?: number;
+    /**
+     * Zoom whose tiles people select, an integer from 0 to 26, when `isClick` or `isHover` is on for the layer.
+     * A pick on a larger tile takes every tile of this zoom inside it, and a pick on a smaller one takes the tile
+     * around it. Defaults to the source's finest zoom, or 26 if that is finer. Invalid values are rejected.
+     */
+    pickZoom?: number;
 }
 
 /**
