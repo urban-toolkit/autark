@@ -14,7 +14,7 @@
 export enum MapEvent {
   /** Selection after the configured picking gesture on the active pick layer. */
   CLICK = 'click',
-  /** One hovered session feature ID, or an empty selection when hover clears. */
+  /** One hovered session feature ID, the tiles a pick would take on a tile layer, or an empty selection when hover clears. */
   HOVER = 'hover',
   /** Named selection group added, switched, removed, or edited (places/flows/name/color). */
   NAMED_SELECTION = 'namedSelection',
@@ -64,7 +64,7 @@ export interface MapEventData extends SelectionData<AutkId> {
 export interface MapClickEventData extends MapEventData {
     /** Pointer gesture when the map is configured with `pickOn: 'both'`. */
     gesture?: MapPickGesture;
-    /** Session feature ID hit by that gesture. `null` means it hit no feature. */
+    /** Session feature ID hit by that gesture, or the number of the tile under it on a tile layer. `null` means it hit none. */
     hit?: AutkId | null;
 }
 
