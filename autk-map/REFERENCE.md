@@ -188,7 +188,7 @@ map.loadTiles('imagery', { source: TILE_SOURCES.esriWorldImagery });
 Some servers are asked for a box, not for a tile number. Write `{bbox-epsg-3857}` where the box goes: it becomes the tile's west, south, east and north edges, in EPSG:3857 meters. MapLibre and Mapbox GL have the same placeholder.
 
 ```ts
-// An ArcGIS image service. A map service works the same way, through `MapServer/export`.
+// An ArcGIS image service. A map service works the same way, through `MapServer/export`, with `format=jpg` or `format=png`.
 map.loadTiles('city-photo', {
     source: {
         urlTemplate: 'https://gis.example.org/arcgis/rest/services/Photo/ImageServer/exportImage'
@@ -208,10 +208,10 @@ map.loadTiles('country-photo', {
 });
 ```
 
-* The rest of the URL has to ask for EPSG:3857 and for an image of `tileSize` by `tileSize` pixels, which is 256 by 256 unless the source sets `tileSize`.
-* The server has to let browsers read its images from other sites (CORS).
-* `{bbox-epsg-3857}` works alone, with `{s}`, and beside `{z}`, `{x}` and `{y}`. Without it, a template needs `{z}`, `{x}` and `{y}` or `{reverseY}`, as before.
-* Elevation sources accept it too. Their server has to answer with Terrarium or Mapbox terrain-RGB pixels, in a lossless format.
+* **The rest of the URL.** Ask for EPSG:3857 and for an image of `tileSize` by `tileSize` pixels, which is 256 by 256 unless the source sets `tileSize`. Braces are for placeholders only: encode a JSON parameter, such as ArcGIS's `mosaicRule`, with `encodeURIComponent`, but not the placeholder.
+* **The server.** It has to let browsers read its images from other sites (CORS). An answer that is no image, such as an error report sent with status 200, counts as a missing tile and is not retried.
+* **Other placeholders.** `{bbox-epsg-3857}` works alone, with `{s}`, and beside `{z}`, `{x}` and `{y}`. Without it, a template needs `{z}`, `{x}` and `{y}` or `{reverseY}`.
+* **Elevation.** Elevation sources accept it too. The server has to answer with Terrarium or Mapbox terrain-RGB pixels, exactly `tileSize` by `tileSize`, in a lossless format. It must not blend these colors when it resizes or reprojects, since that gives wrong heights.
 
 #### Selecting tiles
 
