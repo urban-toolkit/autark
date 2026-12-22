@@ -79,7 +79,7 @@ it('draws the sorted 2D stack before compositing buildings, regardless of their 
     const target = {
         start: vi.fn(), beginMainRenderPass: () => ({ end: vi.fn() }), finish: vi.fn(),
     };
-    const picking = { consumePendingPick: () => null, resolvePickingReadback: vi.fn() };
+    const picking = { consumePendingPick: () => null, resolvePickingReadback: vi.fn(), resolveTilePick: vi.fn() };
     const path = new FlatMapRenderPath(target as any, {} as any,
         { layers: [layer('lower'), building, layer('upper')] } as any, picking as any);
     path.renderFrame();
