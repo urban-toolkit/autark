@@ -262,18 +262,18 @@ describe('selections and the layer menu', () => {
 
     it('leaves alone what code selected on layers without Click', () => {
         const { map, events, selectionOf, switchTo } = openMenu();
-        map.setSelection('parks', first);
+        map.setSelection('parks', [0]);
         switchTo('photo', 'Click');
         switchTo('photo', 'Interaction only');
-        expect(selectionOf('parks')).toEqual(first);
+        expect(selectionOf('parks')).toEqual([0]);
         expect(events).toEqual([]);
     });
 
     it('sends one event, whatever else a listener clears when it comes', () => {
         const { map, events, selectionOf, switchTo } = openMenu();
         switchTo('parks', 'Click');
-        map.setSelection('parks', first);
-        map.setSelection('streets', first);
+        map.setSelection('parks', [0]);
+        map.setSelection('streets', [0]);
         map.events.on(MapEvent.CLICK, () => map.setSelection('streets', []));
         switchTo('photo', 'Click');
         expect(selectionOf('streets')).toEqual([]);
