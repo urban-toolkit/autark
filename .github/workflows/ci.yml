@@ -17,10 +17,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 26.11.1
           cache: npm
@@ -46,7 +46,7 @@ jobs:
 
       - name: Preserve UI failure traces and screenshot differences
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ui-browser-failures
           path: .cache/ui-browser
@@ -63,7 +63,7 @@ jobs:
         run: npm run test:packages -- --vite-browser
 
       - name: Setup minimum consumer Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 22.14.0
 
@@ -72,7 +72,7 @@ jobs:
 
       - name: Upload tested release artifacts
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: npm-packages-${{ github.run_id }}-${{ github.run_attempt }}
           path: .cache/npm-release/

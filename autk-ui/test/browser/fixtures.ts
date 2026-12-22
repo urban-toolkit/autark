@@ -9,7 +9,8 @@ const view = choices({
   layers: list(choice(['Roads', 'Parks'], 'Roads'), ['Roads']),
   title: text({ fallback: 'District' }),
   color: text({ fallback: '#006655' }),
-  day: date({ fallback: '2026-07-01' }),
+  // Native macOS date fields can render either MM/DD or DD/MM in Chromium screenshots.
+  day: date({ fallback: '2026-07-07' }),
   weight: integer({ fallback: 50, min: 0, max: 100 }),
   hours: interval({ fallback: [8, 17], min: 0, max: 24 }),
 });
