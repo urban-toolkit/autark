@@ -12,7 +12,7 @@
  * Event names emitted by the map interaction bus.
  */
 export enum MapEvent {
-  /** Selection after the configured picking gesture on the active pick layer. */
+  /** Selection after the configured picking gesture on the active pick layer, or empty when the layer menu clears it. */
   CLICK = 'click',
   /** One hovered session feature ID, the tiles a pick would take on a tile layer, or an empty selection when hover clears. */
   HOVER = 'hover',
@@ -62,7 +62,7 @@ export interface MapEventData extends SelectionData<AutkId> {
 
 /** The pick and resulting selection emitted by the active click layer. */
 export interface MapClickEventData extends MapEventData {
-    /** Pointer gesture when the map is configured with `pickOn: 'both'`. */
+    /** Pointer gesture when the map is configured with `pickOn: 'both'`. Absent when the layer menu clears a selection. */
     gesture?: MapPickGesture;
     /** Session feature ID hit by that gesture, or the number of the tile under it on a tile layer. `null` means it hit none. */
     hit?: AutkId | null;

@@ -10,3 +10,7 @@ Tiles of a tile layer can now be selected and hovered on a flat map, like the fe
 
 - The layer menu shows the interaction button for the basemap too. Once someone turns it on, `MapEvent.CLICK` and `MapEvent.HOVER` carry the basemap's `layerId` and tile numbers instead of feature IDs. Check `layerId` in listeners that expect features.
 - `updateRenderInfo` used to ignore `isClick` and `isHover` for a tile layer. Both now take effect.
+
+## Selections that the layer menu clears in AutkMap
+
+When the layer menu takes Click away from a layer, it clears that layer's selection. The map now sends `MapEvent.CLICK` with an empty `selection` for that layer. With `pickOn: 'both'`, this event has no `gesture`.
