@@ -457,8 +457,7 @@ export class TileLayer extends Layer {
             ? selectAdaptiveTiles(view, this._source, this._options, this._previousAdaptiveTiles, terrain)
             : selectTiles(view, this._source, this._options);
         const tiles = adaptive ? selection?.tiles ?? [] : [];
-        const previousTiles = this._previousAdaptiveTiles;
-        if (tiles.length !== previousTiles.length || tiles.some((tile, i) => !sameTile(tile, previousTiles[i]!))) this._marksAreDirty = true;
+        this._marksAreDirty ||= !holdSameTiles(tiles, this._previousAdaptiveTiles);
         this._previousAdaptiveTiles = tiles;
         const underlay = terrain
             ? selectAdaptiveTiles({ ...view, camera: terrain.camera, viewport: terrain.viewport },
@@ -561,4 +560,11 @@ export class TileLayer extends Layer {
 
 function sameTile(a: TileIndex, b: TileIndex): boolean {
     return a.z === b.z && a.x === b.x && a.y === b.y;
+}
+
+/** Whether two lists without repeats hold the same tiles, in any order: a tilted view lists its tiles in another one as it moves. */
+function holdSameTiles(a: readonly TileIndex[], b: readonly TileIndex[]): boolean {
+    if (a.length !== b.length) return false;
+    const keys = new Set(a.map(tile => tileKey('', tile)));
+    return b.every(tile => keys.has(tileKey('', tile)));
 }

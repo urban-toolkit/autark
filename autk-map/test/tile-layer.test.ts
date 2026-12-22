@@ -615,6 +615,29 @@ describe('selecting the tiles of a layer', () => {
     expect(uploads()).toBe(3);
   });
 
+  it('keeps the marks while a tilted view lists the same tiles in another order', () => {
+    const { layer, writes } = makeLayer({ maxTiles: 64 });
+    const view = camera(2000, 1);
+    layer.prepareRender(view);
+    layer.toggleTile(layer.pickAt(view, 800, 500)!.tile);
+    const inView = () => (layer as unknown as { _previousAdaptiveTiles: TileIndex[] })._previousAdaptiveTiles.map(({ z, x, y }) => `${z}/${x}/${y}`);
+    let before: string[] = [];
+    let builds = 0;
+    let reordered = 0;
+    for (let frame = 0; frame < 30; frame++) {
+      layer.prepareRender(view);
+      layer.renderPass(view, fakePass().pass);
+      const now = inView();
+      if ([...now].sort().join() !== [...before].sort().join()) builds++;
+      else if (now.join() !== before.join()) reordered++;
+      expect(writes.filter((w) => w.label === 'Tile mark fill buffer')).toHaveLength(builds);
+      before = now;
+      view.translate(0.002, 0.001);
+      view.update();
+    }
+    expect(reordered).toBeGreaterThan(0);
+  });
+
   it('gives back the numbers it was given, and leaves out those without a tile', () => {
     const { layer } = makeLayer({ pickZoom: 3 });
     layer.setSelection([10, 63, 0, 64, -1, 1.5, NaN, 10]);
