@@ -415,8 +415,8 @@ function loadParks(map: AutkMap): VectorLayer {
 }
 
 describe('hovering tiles of the map', () => {
-    async function openHoverMap(): Promise<OpenMap> {
-        const opened = await openMap({ zoom: 17.4 });
+    async function openHoverMap(view: View = { zoom: 17.4 }): Promise<OpenMap> {
+        const opened = await openMap(view);
         opened.map.updateRenderInfo('photo', { isHover: true });
         return opened;
     }
@@ -453,6 +453,19 @@ describe('hovering tiles of the map', () => {
         expect(hovers).toEqual([
             { layerId: 'photo', selection: [5, 6], source: 'api' }, { layerId: 'photo', selection: [], source: 'api' },
         ]);
+    });
+
+    it('leaves a hover that code set on another layer while the pointer is over no tile', async () => {
+        const { map, hovers, moveTo } = await openHoverMap({ zoom: 17, pitch: -1.4 });
+        const parks = loadParks(map) as unknown as { hoveredIds: number[] };
+        map.setHover('parks', map.getFeatureIndex('parks').idsAt([0]));
+        await moveTo([WIDTH / 2, 10]); // the sky
+        expect(parks.hoveredIds).toEqual([0]);
+        expect(hovers.map(({ layerId }) => layerId)).toEqual(['parks']);
+
+        await moveTo([WIDTH / 2, HEIGHT - 10]);
+        expect(parks.hoveredIds).toEqual([]);
+        expect(hovers.map(({ layerId }) => layerId)).toEqual(['parks', 'photo']);
     });
 
     it('works beside clicks on another layer, and the other way around', async () => {
