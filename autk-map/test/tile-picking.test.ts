@@ -179,10 +179,10 @@ async function openMap(
 type OpenMap = Awaited<ReturnType<typeof openMap>>;
 
 /** The numbers of the tiles of `pickZoom` inside a tile, row by row. */
-function numbersInside(tile: TileIndex): AutkId[] {
-    const side = 2 ** (PICK_ZOOM - tile.z);
+function numbersInside(tile: TileIndex, pickZoom = PICK_ZOOM): AutkId[] {
+    const side = 2 ** (pickZoom - tile.z);
     return Array.from({ length: side * side }, (_, i) =>
-        (tile.y * side + Math.floor(i / side)) * 2 ** PICK_ZOOM + tile.x * side + i % side) as AutkId[];
+        (tile.y * side + Math.floor(i / side)) * 2 ** pickZoom + tile.x * side + i % side) as AutkId[];
 }
 
 /** The tile of `pickZoom` in the middle of the view. */
@@ -295,6 +295,14 @@ describe('selecting tiles of the map', () => {
         map.setSelection('photo', numbersInside(CENTER_TILE));
         expect(await doubleClick([WIDTH / 2, 10])).toEqual([]);
         expect(photo.highlightedIds).toEqual([]);
+    });
+
+    it('takes a tile in the far corner of a tilted view of a region', async () => {
+        const { map, doubleClick } = await openMap({ zoom: 9, pitch: -1 }, { pickZoom: 12 });
+        const tile = { z: 12, x: 989, y: 1401 };
+        const at = centerOnCanvas(map, tile)!;
+        expect(Math.hypot(...at)).toBeLessThan(15);
+        expect(await doubleClick(at)).toEqual(numbersInside(drawnAround(tile), 12));
     });
 
     it('takes no pick while the layer is hidden, and picks in the new view once it is shown', async () => {

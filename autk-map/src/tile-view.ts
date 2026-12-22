@@ -42,7 +42,12 @@ export function groundLonLat(
     const direction = camera.getWorldRayDirection(x, y);
     // A ray that does not point down never meets the ground; getGroundPoint would return a capped point instead.
     if (!(direction[2] < -1e-6)) return null;
-    if (camera.getProjection() === 'perspective' && -camera.getEye()[2] / direction[2] > camera.getFar()) return null;
+    if (camera.getProjection() === 'perspective') {
+        // The far plane is a depth along the view direction, and a ray toward a corner is longer than the depth it reaches.
+        const forward = camera.getWorldRayDirection(0.5, 0.5);
+        const depthPerUnit = direction[0] * forward[0] + direction[1] * forward[1] + direction[2] * forward[2];
+        if (-camera.getEye()[2] / direction[2] * depthPerUnit > camera.getFar()) return null;
+    }
     const [gx, gy] = camera.getGroundPoint(x, y, Number.MAX_VALUE);
     try {
         const lonLat = crsToLonLat(crs, gx + origin[0]!, gy + origin[1]!);
