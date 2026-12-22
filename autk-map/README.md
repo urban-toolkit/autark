@@ -80,6 +80,23 @@ off()
 
 `layers.setOrder(ids)` uses the map's bottom-first order. `legend.select(null)` clears thematic coloring. Legend snapshots include sampled colors, category labels and normalized tick positions. `selection.undo()` targets the active selection or the last nonempty selection. See the optional [integrated controls](../autk/README.md#compose-map-controls-with-autark-ui) for a ready-made presentation. The standalone build keeps its own controls and requires no UI package.
 
+### Keep a study area visible while drawing
+
+Use `RegionDrawer.setBoundary` to keep a dashed outline and vertex markers while the user draws a replacement. On flat maps, `boundaryPlacement: 'ground'` draws the committed boundary above ground layers and below buildings. The default `'overlay'` draws above the canvas. Terrain maps and live drawing previews always use the overlay. Neither placement intercepts picking while the drawing tool is off.
+
+```ts
+import { RegionDrawer, RegionDrawerEvent } from '@urban-toolkit/autk-map'
+
+const drawer = new RegionDrawer(map, map.canvas.parentElement!, { boundaryPlacement: 'ground' })
+drawer.events.on(RegionDrawerEvent.REGION, ({ ring }) => {
+  drawer.setBoundary(ring, '#304689')
+  drawer.setTool('none')
+})
+drawer.setTool('polygon')
+```
+
+Call `drawer.setBoundary(null)` to clear the outline. Canceling a drawing leaves the outline unchanged.
+
 ### Place the legend in an inspector
 
 When a scale would cover the map, give the built-in legend a separate container. It follows the active layer and fits the container's width. The default placement is over the lower-right corner of the map.

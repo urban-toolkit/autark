@@ -284,3 +284,33 @@ export class MapStyle {
         return normalized as MapStyleShape;
     }
 }
+
+/** Resolve selection colors for the native ground passes. */
+export function parseCssColorToRgb(css: string): ColorRGB {
+    const trimmed = css.trim();
+    const hex6 = /^#([0-9a-f]{6})$/i.exec(trimmed);
+    if (hex6) {
+        const value = parseInt(hex6[1], 16);
+        return { r: (value >> 16) & 255, g: (value >> 8) & 255, b: value & 255, alpha: 1 };
+    }
+    const hex3 = /^#([0-9a-f]{3})$/i.exec(trimmed);
+    if (hex3) {
+        const h = hex3[1];
+        return {
+            r: parseInt(h[0] + h[0], 16),
+            g: parseInt(h[1] + h[1], 16),
+            b: parseInt(h[2] + h[2], 16),
+            alpha: 1,
+        };
+    }
+    const rgb = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(trimmed);
+    if (rgb) {
+        return {
+            r: Math.max(0, Math.min(255, Number(rgb[1]))),
+            g: Math.max(0, Math.min(255, Number(rgb[2]))),
+            b: Math.max(0, Math.min(255, Number(rgb[3]))),
+            alpha: 1,
+        };
+    }
+    return { r: 18, g: 106, b: 130, alpha: 1 };
+}

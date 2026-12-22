@@ -56,7 +56,7 @@ import {
     resolveRenderLayerType,
 } from '@urban-toolkit/autk-core';
 
-import type { ColorRGB, ElevationValidationStats, LonLat } from '@urban-toolkit/autk-core';
+import type { ElevationValidationStats, LonLat } from '@urban-toolkit/autk-core';
 import { MapEvent, type CameraPhase, type MapEventRecord } from './types-events';
 
 import {
@@ -109,7 +109,8 @@ import { MapControlState, type MapControls } from './controls';
 import { AutkMapUi, resolveMapUiConfig } from './map-ui';
 import { SelectionOverlay } from './selection-overlay';
 import type { SelectionTool } from './selection-overlay';
-import { MapStyle } from './map-style';
+import { MapStyle, parseCssColorToRgb } from './map-style';
+import { GroundBoundaries, type GroundBoundary } from './ground-boundaries';
 import { MapCamera } from './map-camera';
 import { FlatMapRenderPath } from './map-flat';
 import { PipelineBuildingSSAO } from './pipeline-triangle-ssao';
@@ -189,6 +190,7 @@ export class AutkMap {
     private _namedSelectionUnsubs = new Map<NamedSelection, () => void>();
     private _selectionOverlay: SelectionOverlay | null = null;
     private _selectionLayers: Layer[] = [];
+    private readonly _groundBoundaries = new GroundBoundaries();
     private _selectionLayersDirty = false;
     private _selectionTool: SelectionTool = 'none';
     private _nextSelectionIndex = 0;
@@ -266,6 +268,7 @@ export class AutkMap {
             this._layerManager,
             this._picking,
             (outlineWidth) => this.getSelectionOverlayLayers(outlineWidth),
+            pass => this._groundBoundaries.render(this, pass),
         );
 
         this._ui = new AutkMapUi(this, options.legendContainer, this.controlState);
@@ -617,6 +620,12 @@ export class AutkMap {
             selections: this._namedSelections,
             changed,
         });
+    }
+
+    /** @internal Each drawer owns only its own persistent outlines. */
+    setGroundBoundaries(owner: object, boundaries: readonly GroundBoundary[]): void {
+        this._groundBoundaries.set(owner, boundaries);
+        this.requestRender();
     }
 
     private invalidateSelectionLayers(): void {
@@ -2259,6 +2268,7 @@ export class AutkMap {
         this._keyEvents.destroyEvents();
         this._mouseEvents.destroyEvents();
         this.resetHover();
+        this._groundBoundaries.destroy();
         this._picking.destroy();
         this._resizeEvents.destroyEvents();
         this._terrainRenderPath?.destroy();
@@ -2682,33 +2692,4 @@ export class AutkMap {
             domainSpec: { type: ColorMapDomainStrategy.MIN_MAX },
         };
     }
-}
-
-function parseCssColorToRgb(css: string): ColorRGB {
-    const trimmed = css.trim();
-    const hex6 = /^#([0-9a-f]{6})$/i.exec(trimmed);
-    if (hex6) {
-        const value = parseInt(hex6[1], 16);
-        return { r: (value >> 16) & 255, g: (value >> 8) & 255, b: value & 255, alpha: 1 };
-    }
-    const hex3 = /^#([0-9a-f]{3})$/i.exec(trimmed);
-    if (hex3) {
-        const h = hex3[1];
-        return {
-            r: parseInt(h[0] + h[0], 16),
-            g: parseInt(h[1] + h[1], 16),
-            b: parseInt(h[2] + h[2], 16),
-            alpha: 1,
-        };
-    }
-    const rgb = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(trimmed);
-    if (rgb) {
-        return {
-            r: Math.max(0, Math.min(255, Number(rgb[1]))),
-            g: Math.max(0, Math.min(255, Number(rgb[2]))),
-            b: Math.max(0, Math.min(255, Number(rgb[3]))),
-            alpha: 1,
-        };
-    }
-    return { r: 18, g: 106, b: 130, alpha: 1 };
 }

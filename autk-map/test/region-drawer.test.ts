@@ -83,6 +83,54 @@ describe('screenToLonLat and lonLatToScreen', () => {
 });
 
 describe('RegionDrawer', () => {
+    it('keeps an unfilled boundary through drawing, cancellation and camera changes until explicitly cleared', () => {
+        const { map, camera } = mapAt();
+        const { drawn, svg, click } = drawer(map);
+        const ring = [[200, 200], [600, 200], [600, 500], [200, 200]].map(([x, y]) => map.screenToLonLat(x, y)!);
+        drawn.setBoundary(ring, '#304689');
+        const boundary = () => svg.children.find(shape => shape.tag === 'polygon' && shape.attributes.stroke === '#304689')!;
+        const markers = () => svg.children.filter(shape => shape.tag === 'circle' && shape.attributes.stroke === '#304689');
+        const before = boundary().attributes.points;
+        expect(before).toContain('200.0,200.0');
+        expect(boundary().attributes).toMatchObject({ fill: 'none', 'stroke-dasharray': '5 4' });
+        expect(svg.children.every(shape => shape.attributes['pointer-events'] === 'none')).toBe(true);
+        expect(markers()).toHaveLength(3);
+        expect(markers()[0].attributes).toMatchObject({ fill: '#fff', r: '4', 'stroke-width': '2' });
+
+        drawn.setTool('polygon');
+        click([350, 350]);
+        click([420, 420]);
+        expect(boundary().attributes.points).toBe(before);
+        expect(markers()).toHaveLength(3);
+        expect(svg.children.filter(shape => shape.tag === 'circle')).toHaveLength(5);
+        expect(drawn.cancel()).toBe(true);
+        drawn.setTool('none');
+        expect(boundary().attributes.points).toBe(before);
+        expect(svg.style.pointerEvents).toBe('none');
+
+        camera.zoom(-1, 0.5, 0.5);
+        camera.update();
+        frames.splice(0).forEach(frame => frame());
+        const [x, y] = map.lonLatToScreen(...ring[0])!;
+        expect(boundary().attributes.points).not.toBe(before);
+        expect(boundary().attributes.points).toContain(`${x.toFixed(1)},${y.toFixed(1)}`);
+        expect(Number(markers()[0].attributes.cx)).toBeCloseTo(x);
+        expect(Number(markers()[0].attributes.cy)).toBeCloseTo(y);
+        Object.defineProperty(map, 'hasTerrain', { value: true });
+        drawn.setBoundary(ring.slice(0, 3), '#304689');
+        expect(boundary().attributes.points.split(' ').length).toBeGreaterThan(3);
+        expect(markers()).toHaveLength(3);
+        drawn.setBoundaries([{ ring, color: '#304689' }, { ring: ring.slice(0, 3), color: '#943b09', markers: false }]);
+        expect(boundary()).toBeDefined();
+        expect(svg.children.some(shape => shape.tag === 'polygon' && shape.attributes.stroke === '#943b09')).toBe(true);
+        expect(svg.children.filter(shape => shape.tag === 'circle')).toHaveLength(3);
+        drawn.setBoundary(null);
+        expect(svg.children).toHaveLength(0);
+        camera.zoom(-1, 0.5, 0.5);
+        expect(frames).toHaveLength(0);
+        drawn.destroy();
+    });
+
     it('keeps a vertex where it was clicked when the map zooms before the polygon is finished', () => {
         const { map, camera } = mapAt();
         const { drawn, click } = drawer(map);
