@@ -42,8 +42,8 @@ export function tileToNumber(tile: TileIndex): number {
  * @returns The tile's zoom, column and row.
  * @throws If the zoom is not an integer from 0 to 26, or has no tile with that number.
  * @example
- * map.events.on(MapEvent.CLICK, ({ selection }) => {
- *     const tiles = selection.map(number => numberToTile(number, 19)); // [{ z, x, y }, ...]
+ * map.events.on(MapEvent.CLICK, ({ layerId, selection }) => {
+ *     if (layerId === 'imagery') console.log(selection.map(number => numberToTile(number, 19))); // [{ z, x, y }, ...]
  * });
  */
 export function numberToTile(number: number, zoom: number): TileIndex {

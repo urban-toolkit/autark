@@ -58,7 +58,10 @@ export interface TilePick {
     hit: TileIndex;
 }
 
-/** A snapshot of what a {@link TileLayer} is doing. Reading it changes nothing and asks for no frame. */
+/**
+ * A snapshot of what a {@link TileLayer} is doing. Reading it changes nothing and asks for no frame.
+ * Here the selection means the tiles chosen to draw the last frame, not those that people select.
+ */
 export interface TileLayerStats {
     /** Whether the layer is drawn. A hidden layer does no work. */
     visible: boolean;
@@ -153,7 +156,7 @@ export class TileLayer extends Layer {
      * Creates a tile layer. GPU resources are created later, by {@link createPipeline}.
      *
      * @param layerInfo - Layer identity and order.
-     * @param layerRenderInfo - Initial render state; only `opacity` and `isSkip` apply.
+     * @param layerRenderInfo - Initial render state; only `opacity`, `isSkip`, `isClick` and `isHover` apply.
      * @param options - Source and tuning.
      * @param getOrigin - Reads the map origin when drawing. Returns `undefined` until the map has one.
      * @throws If the source is invalid or the CRS is not supported.

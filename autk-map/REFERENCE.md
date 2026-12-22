@@ -4,7 +4,7 @@ Detailed API contracts, behavior notes, and edge cases for `@urban-toolkit/autk-
 
 `MapEvent.CLICK` replaces the former selection event without changing the double-click
 gesture. `MapEvent.HOVER` uses the same `{ layerId, selection, source }` payload: one feature
-index on a hit or `[]` on clear. `source` is `pointer` for pointer movement and `api` for
+index on a hit, every tile that a pick would take on a tile layer, or `[]` on clear. `source` is `pointer` for pointer movement and `api` for
 `setHover`; listeners that mirror pointer hover should ignore `api` echoes. Hover leaves the click selection intact. Configure
 its target with `map.updateRenderInfo(layerId, { isHover: true })`. Click and hover can
 be different layers, each exclusive. Set `isHover: false` to stop tracking pointer hover. Optional `map.setTooltip(layerId, id => 'Feature ' + id)` tooltips appear
@@ -197,9 +197,9 @@ map.events.on(MapEvent.CLICK, ({ layerId, selection }) => {
 ```
 
 * **What a pick takes.** The selection holds tiles of one zoom, `pickZoom`: an integer from 0 to 26, by default the source's finest zoom. A pick takes the tile drawn under the pointer, whether or not its image has loaded, and every tile of `pickZoom` inside it. Picking a tile that is selected in part selects the rest of it, and picking one selected whole drops it. When the view is closer than `pickZoom`, a pick takes the tile of `pickZoom` around the one drawn. A pick where the map has no tile, such as the sky of a tilted view, clears the selection. Hovering lights the tiles that a pick would take.
-* **Numbers.** `MapEvent.CLICK`, `MapEvent.HOVER`, `setSelection`, and `setHover` name a tile by its place in the grid of `pickZoom`, counted row by row from the north-west corner: `y * 2 ** pickZoom + x`. `tileToNumber({ z, x, y })` and `numberToTile(number, zoom)` convert between the two. The numbers depend only on `pickZoom`, so they can be saved and put back in another session.
+* **Numbers.** `MapEvent.CLICK`, `MapEvent.HOVER`, `setSelection`, and `setHover` name a tile by its place in the grid of `pickZoom`, counted row by row from the north-west corner: `y * 2 ** pickZoom + x`. `tileToNumber({ z, x, y })` and `numberToTile(number, zoom)` convert between the two. The numbers depend only on `pickZoom`, so they can be saved and put back in another session. The events list the tiles block by block, not in the order they were picked.
 * **Look.** Selected and hovered tiles are drawn over the images in the highlight and hover colors, each tile with an outline. A tile that is both is filled with the hover color. From farther out, a block that is selected whole is one square.
-* **Limits.** At most 1,048,576 tiles can be selected, or hovered, at once. A pick, `setSelection`, or `setHover` that would pass that changes nothing and logs a warning. Tiles cannot be selected on a map with terrain: loading terrain turns `isClick` and `isHover` off for tile layers and clears their selection.
+* **Limits.** At most 1,048,576 tiles can be selected, or hovered, at once. A pick, `setSelection`, or `setHover` that would pass that changes nothing and logs a warning. Both events list every tile, so a `pickZoom` much finer than the view makes long lists: 16 tiles for a pick two zoom levels farther out, and 4,096 for one six levels out. Tiles cannot be selected on a map with terrain: loading terrain turns `isClick` and `isHover` off for tile layers and clears their selection. `setTooltip` does not cover tiles.
 
 ### Render sizing verification
 
