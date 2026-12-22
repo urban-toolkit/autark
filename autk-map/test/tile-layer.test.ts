@@ -649,12 +649,16 @@ describe('selecting the tiles of a layer', () => {
 
     expect(layer.toggleTile({ z: 19, x: 0, y: 0 })).toBe(false);
     expect(layer.toggleTile({ z: 8, x: 65, y: 95 })).toBe(false);
-    const said = "Layer 'imagery': at most 1048576 tiles of zoom 19 can be selected; the selection is unchanged.";
+    const said = "Layer 'imagery': at most 1048576 tiles of zoom 19 can be selected or hovered at once, so nothing changed.";
     expect(warn.mock.calls).toEqual([[said], [said]]);
-    expect(changes).not.toHaveBeenCalled();
     // A hover shows what a pick would take, which is nothing here.
+    expect(layer.setHoveredTile({ z: 19, x: 0, y: 0 })).toBe(false);
     expect(layer.setHoveredTile({ z: 8, x: 65, y: 95 })).toBe(false);
     expect(layer.hoveredIds).toEqual([]);
+    expect(changes).not.toHaveBeenCalled();
+    expect(layer.setHoveredTile({ z: 19, x: 131 * 1024, y: 190 * 1024 })).toBe(true); // selected, so a pick would drop it
+    expect(layer.hoveredIds).toEqual([190 * 1024 * 2 ** 19 + 131 * 1024]);
+    expect(warn).toHaveBeenCalledTimes(2);
 
     expect(layer.toggleTile(tenAbove)).toBe(true); // still selected whole, so it is dropped
     expect(layer.highlightedIds).toEqual([]);

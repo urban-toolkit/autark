@@ -380,7 +380,7 @@ describe('selecting tiles of the map', () => {
         expect(photo.highlightedIds).toEqual(selection);
         expect(clicks).toEqual([]);
         expect(warn).toHaveBeenCalledExactlyOnceWith(
-            "Layer 'photo': at most 1048576 tiles of zoom 19 can be selected; the selection is unchanged.");
+            "Layer 'photo': at most 1048576 tiles of zoom 19 can be selected or hovered at once, so nothing changed.");
     });
 
     it('selects on one layer at a time', async () => {
@@ -453,6 +453,17 @@ describe('hovering tiles of the map', () => {
         expect(hovers).toEqual([
             { layerId: 'photo', selection: [5, 6], source: 'api' }, { layerId: 'photo', selection: [], source: 'api' },
         ]);
+    });
+
+    it('lights no more tiles from code than can be selected', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const { map, hovers, photo } = await openHoverMap();
+        map.setHover('photo', [5, 6] as AutkId[]);
+        map.setHover('photo', Array.from({ length: 4 ** 10 + 1 }, (_, number) => number) as AutkId[]);
+        expect(photo.hoveredIds).toEqual([5, 6]);
+        expect(hovers).toHaveLength(1);
+        expect(warn).toHaveBeenCalledExactlyOnceWith(
+            "Layer 'photo': at most 1048576 tiles of zoom 19 can be selected or hovered at once, so nothing changed.");
     });
 
     it('leaves a hover that code set on another layer while the pointer is over no tile', async () => {
