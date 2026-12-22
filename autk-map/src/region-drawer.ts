@@ -118,6 +118,7 @@ export class RegionDrawer {
         this._svg.addEventListener('pointermove', event => this.move(event));
         this._svg.addEventListener('pointerup', event => this.up(event));
         this._svg.addEventListener('pointercancel', event => this.cancelDrag(event));
+        this._svg.addEventListener('lostpointercapture', event => this.cancelDrag(event));
         this._svg.addEventListener('contextmenu', event => { if (this._tool !== 'none') event.preventDefault(); });
         this._svg.addEventListener('dblclick', event => { event.preventDefault(); this.finishPolygon(); });
         // The overlay covers the canvas, so scrolling must still reach the map to zoom it.
@@ -185,8 +186,11 @@ export class RegionDrawer {
     cancel(): boolean {
         if (this._isDestroyed) return false;
         const had = this._points.length > 0 || this._drag !== null;
+        this.polygonPointer = null;
         this._points = [];
+        const drag = this._drag;
         this._drag = null;
+        if (drag) this.releaseCapture(drag.pointerId);
         this._cursor = null;
         this.cancelScheduledDraw();
         this.draw();
@@ -199,8 +203,11 @@ export class RegionDrawer {
         this._isDestroyed = true;
         if (this.options.boundaryPlacement === 'ground') this.map.setGroundBoundaries(this, []);
         this._boundaries = [];
+        this.polygonPointer = null;
         this._points = [];
+        const drag = this._drag;
         this._drag = null;
+        if (drag) this.releaseCapture(drag.pointerId);
         this._cursor = null;
         this.cancelScheduledDraw();
         this._unsubscribeCamera();
@@ -256,9 +263,19 @@ export class RegionDrawer {
         this._svg.releasePointerCapture(pointerId);
     }
 
+    private polygonPointer: number | null = null;
+
     private down(event: PointerEvent): void {
         if (this._isDestroyed || (event.button !== undefined && event.button !== 0)) return;
-        if (this._tool !== 'rectangle' && this._tool !== 'arrow') return;
+        if (event.pointerType === 'touch' && this._tool === 'polygon') {
+            if (event.isPrimary === false || this.polygonPointer !== null) {
+                this.polygonPointer = null;
+                return;
+            }
+            this.polygonPointer = event.pointerId;
+            return;
+        }
+        if (this._drag || (this._tool !== 'rectangle' && this._tool !== 'arrow')) return;
         const point = this.local(event);
         const from = this.lonLat(point);
         if (!from) return;
@@ -278,6 +295,7 @@ export class RegionDrawer {
     }
 
     private cancelDrag(event: PointerEvent): void {
+        if (event.pointerId === this.polygonPointer) this.polygonPointer = null;
         if (this._isDestroyed || !this._drag || this._drag.pointerId !== event.pointerId) return;
         this._drag = null;
         this.releaseCapture(event.pointerId);
@@ -288,8 +306,12 @@ export class RegionDrawer {
         if (this._isDestroyed || (event.button !== undefined && event.button !== 0)) return;
         const point = this.local(event);
         if (this._tool === 'polygon') {
+            if (event.pointerType === 'touch') {
+                if (event.pointerId !== this.polygonPointer) return;
+                this.polygonPointer = null;
+            }
             const first = this._points.length >= 3 ? this.screen(this._points[0]) : null;
-            if (first && distance(point, first) < CLOSE_AT) {
+            if (first && distance(point, first) < (event.pointerType === 'touch' ? 22 : CLOSE_AT)) {
                 this.finishPolygon();
                 return;
             }
@@ -318,14 +340,16 @@ export class RegionDrawer {
         }
     }
 
-    private finishPolygon(): void {
-        if (this._isDestroyed || this._tool !== 'polygon' || this._points.length < 3) return;
+    /** Emit the same closed WGS84 ring as Enter or closing the first vertex. */
+    finishPolygon(): boolean {
+        if (this._isDestroyed || this._tool !== 'polygon' || this._points.length < 3) return false;
         const ring = this._points;
         this._points = [];
         this._cursor = null;
         this.cancelScheduledDraw();
         this.draw();
         this.events.emit(RegionDrawerEvent.REGION, { ring: closed(ring) });
+        return true;
     }
 
     private shape(name: string, attributes: Record<string, string | number>): SVGElement {

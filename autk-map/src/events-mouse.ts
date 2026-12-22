@@ -33,12 +33,27 @@ export class MouseEvents {
     private _lastPoint: number[];
     /** Current pointer interaction state. */
     private _status: MouseStatus;
+    private owner: { id: number; type: string; startMs: number } | null = null;
+    private static readonly TAP_RADIUS = 8;
+    private static readonly TAP_MS = 500;
+    private readonly onBlur = () => this.cancelGesture();
+    private readonly onVisibility = () => { if (document.hidden) this.cancelGesture(); };
+    private readonly onLost = (event: PointerEvent) => {
+        if (this._activePointers.has(event.pointerId) || this.owner?.id === event.pointerId) {
+            this.cancelGesture();
+        } else {
+            this._map.handleSelectionPointerCancel?.(event);
+        }
+    };
+
     /** Active touch pointers keyed by pointer id, stored in canvas-local CSS pixels. */
     private _activePointers: Map<number, number[]> = new Map();
-    /** Previous two-finger gesture center in canvas-local CSS pixels. */
-    private _lastGestureCenter: number[] | null = null;
-    /** Previous two-finger distance in canvas-local CSS pixels. */
-    private _lastGestureDistance: number | null = null;
+    // Before recognition, compare with the original pair so slow motion accumulates.
+    private pair: { center: number[]; distance: number; angle: number; a: number[]; b: number[] } | null = null;
+    private mode: 'pinch' | 'orbit' | 'twist' | 'pitch' | null = null;
+    private static readonly SCALE_THRESHOLD = Math.log(1.05);
+    private static readonly ANGLE_THRESHOLD = Math.PI / 36;
+    private static readonly PARALLEL_PX = 8;
 
     /** Bound wheel handler reference used for safe add/remove listener calls. */
     private _onWheel: (e: WheelEvent) => void;
@@ -73,7 +88,8 @@ export class MouseEvents {
      * @param map Map instance whose camera navigation and picking behavior are controlled by pointer input.
      * @param pickOn Gesture that triggers feature picking.
      */
-    constructor(map: AutkMap, private readonly pickOn: MapPickGesture | 'both' = 'double-click') {
+    constructor(map: AutkMap, private readonly pickOn: MapPickGesture | 'both' = 'double-click',
+        private readonly touchOrbit: 'centroid' | 'twist' | 'off' = 'centroid') {
         this._map = map;
         this._lastPoint = [0, 0];
         this._status = MouseStatus.IDLE;
@@ -114,6 +130,9 @@ export class MouseEvents {
         canvas.addEventListener('wheel', this._onWheel, { passive: false });
         canvas.addEventListener('contextmenu', this._onContextMenu as any, false);
         if (this.pickOn !== 'click') canvas.addEventListener('dblclick', this._onDblClick, false);
+        canvas.addEventListener('lostpointercapture', this.onLost);
+        window.addEventListener('blur', this.onBlur);
+        document.addEventListener('visibilitychange', this.onVisibility);
         canvas.addEventListener('pointerleave', this.onHoverLeave);
         document.addEventListener('pointerdown', this._onPointerDown, { capture: true });
         document.addEventListener('pointermove', this._onPointerMove, { capture: true });
@@ -140,18 +159,42 @@ export class MouseEvents {
         canvas.removeEventListener('wheel', this._onWheel);
         canvas.removeEventListener('contextmenu', this._onContextMenu as any);
         canvas.removeEventListener('dblclick', this._onDblClick);
+        canvas.removeEventListener('lostpointercapture', this.onLost);
+        window.removeEventListener('blur', this.onBlur);
+        document.removeEventListener('visibilitychange', this.onVisibility);
+        this.cancelGesture(false);
         canvas.removeEventListener('pointerleave', this.onHoverLeave);
-        this.endHover();
-        if (this._wheelEndTimer !== null) {
-            clearTimeout(this._wheelEndTimer);
-            this._wheelEndTimer = null;
-        }
-        this._cameraMovedDuringDrag = false;
-        this._pickPointer = null;
         document.removeEventListener('pointerdown', this._onPointerDown, { capture: true });
         document.removeEventListener('pointermove', this._onPointerMove, { capture: true });
         document.removeEventListener('pointerup',   this._onPointerUp,   { capture: true });
         document.removeEventListener('pointercancel', this._onPointerCancel, { capture: true });
+    }
+
+    /** Abort owned navigation without turning a cancelled press into a pick. */
+    cancelGesture(notify = true): void {
+        const canvas = this._map.renderer.canvas;
+        const contacts = [...this._activePointers.keys()];
+        const moving = this._cameraMovedDuringDrag || this._wheelEndTimer !== null;
+        this.owner = null;
+        this._status = MouseStatus.IDLE;
+        this._pickPointer = null;
+        this._cameraMovedDuringDrag = false;
+        this._activePointers.clear();
+        this._clearGestureState();
+        this.endHover();
+        if (this._wheelEndTimer !== null) clearTimeout(this._wheelEndTimer);
+        this._wheelEndTimer = null;
+        for (const id of contacts) {
+            if (canvas.hasPointerCapture?.(id)) canvas.releasePointerCapture(id);
+        }
+        if (moving && notify) this._map.emitCameraEvent('end', 'pointer');
+    }
+
+    private owns(event: PointerEvent): boolean {
+        if (!this.owner || event.pointerType !== this.owner.type) return false;
+        return event.pointerType === 'touch'
+            ? this._activePointers.has(event.pointerId)
+            : this.owner.id === event.pointerId;
     }
 
     /**
@@ -181,11 +224,15 @@ export class MouseEvents {
         const canvas = this._map.renderer.canvas;
         if (event.target !== canvas) return;
 
+        if (this.owner && (this.owner.type !== 'touch' || event.pointerType !== 'touch' ||
+            this._activePointers.size >= 2 || this._activePointers.has(event.pointerId))) return;
+        if (this._wheelEndTimer !== null) this.cancelGesture();
         this._map.canvas.focus({ preventScroll: true });
 
-        if (this._map.handleSelectionPointerDown?.(event)) return;
+        if (!this.owner && this._map.handleSelectionPointerDown?.(event)) return;
 
         if (event.button === 0 || event.button === 1) {
+            this.owner ??= { id: event.pointerId, type: event.pointerType, startMs: event.timeStamp ?? 0 };
             const canPick = this.pickOn !== 'double-click' && event.button === 0 && !this._activePointers.size &&
                 this._map.selectionTool === 'none';
             this._pickPointer = canPick ? event.pointerId : null;
@@ -210,8 +257,7 @@ export class MouseEvents {
     /**
      * Applies camera pan or orbit while dragging.
      *
-     * If pointerdown was deferred (e.g. by Playwright's recorder), we detect
-     * drag start here by checking `event.buttons` while in the idle state.
+     * Only an accepted canvas press can start navigation.
      * During a drag, `Shift` + primary button rotates the camera by updating
      * yaw and pitch; all other supported drags translate the camera.
      *
@@ -222,20 +268,16 @@ export class MouseEvents {
      * @returns Updates the camera and the stored pointer position while an active drag is in progress.
      */
     pointerMove(event: PointerEvent): void {
+        if (this.owner && !this.owns(event)) return;
         if (this._map.handleSelectionPointerMove?.(event)) return;
 
+        if (!this.owner && (event.buttons || event.pointerType === 'touch')) return;
         if (event.pointerType === 'touch' && this._activePointers.has(event.pointerId)) {
             this._activePointers.set(event.pointerId, this._getPoint(event));
             if (this._activePointers.size >= 2) {
                 this._handleMultiTouchMove(event);
                 return;
             }
-        }
-
-        if (this._status === MouseStatus.IDLE && (event.buttons === 1 || event.buttons === 4)
-                && event.target === this._map.renderer.canvas) {
-            this._lastPoint = this._getPoint(event);
-            this._status = MouseStatus.DRAG;
         }
 
         if (this._status !== MouseStatus.DRAG) {
@@ -267,6 +309,9 @@ export class MouseEvents {
         const dx = -point[0] + this._lastPoint[0];
         const dy =  point[1] - this._lastPoint[1];
         if (dx === 0 && dy === 0) return;
+        // Keep the original anchor until the cumulative excursion crosses the threshold.
+        if (event.pointerType === 'touch' && !this._cameraMovedDuringDrag &&
+            Math.hypot(dx, dy) <= MouseEvents.TAP_RADIUS) return;
         this.endHover();
 
         if (!this._cameraMovedDuringDrag) {
@@ -296,19 +341,31 @@ export class MouseEvents {
      * @returns Resets the interaction state to idle and suppresses the handled release event.
      */
     pointerUp(event: PointerEvent): void {
+        if (this.owner && !this.owns(event)) return;
         const consumed = event.type === 'pointercancel'
             ? this._map.handleSelectionPointerCancel?.(event)
             : this._map.handleSelectionPointerUp?.(event);
         const canvas = this._map.renderer.canvas;
+        if (!this.owner || consumed) return;
+        if (event.type === 'pointercancel') {
+            this.cancelGesture();
+            return;
+        }
         if (event.pointerId === this._pickPointer) {
+            const [x, y] = this._getPoint(event);
+            const validTap = event.pointerType !== 'touch' || (
+                ((event.timeStamp ?? 0) - this.owner.startMs <= MouseEvents.TAP_MS) &&
+                Math.hypot(x - this._lastPoint[0], y - this._lastPoint[1]) <= MouseEvents.TAP_RADIUS &&
+                x >= 0 && x < this._map.renderer.cssWidth && y >= 0 && y < this._map.renderer.cssHeight);
             this._pickPointer = null;
-            if (!consumed && event.type === 'pointerup' && event.target === canvas && !this._cameraMovedDuringDrag &&
+            if (validTap && event.type === 'pointerup' && event.target === canvas && !this._cameraMovedDuringDrag &&
                 this._map.selectionTool === 'none') {
                 this.pickAt(event, 'click');
             }
         }
-        if (consumed) return;
         const wasTouchPointer = this._activePointers.delete(event.pointerId);
+        if (!this._activePointers.size) this.owner = null;
+        else if (this.owner.id === event.pointerId) this.owner.id = this._activePointers.keys().next().value!;
         if (canvas.hasPointerCapture?.(event.pointerId)) {
             canvas.releasePointerCapture(event.pointerId);
         }
@@ -355,6 +412,7 @@ export class MouseEvents {
      * @returns Updates the camera zoom and suppresses the browser's default scroll handling.
      */
     mouseWheel(event: WheelEvent) {
+        if (this.owner) { event.preventDefault(); return; }
         this.endHover();
         event.preventDefault();
         event.stopPropagation();
@@ -404,81 +462,75 @@ export class MouseEvents {
         }
     }
 
-    /**
-     * Applies pinch zoom and two-finger orbit/tilt from active touch pointers.
-     *
-     * Distance changes drive zoom around the gesture midpoint. When the
-     * distance is stable, midpoint movement maps to the same yaw/pitch path as
-     * desktop Shift-drag.
-     *
-     * @param event Pointer move event for one of the active touch pointers.
-     * @returns Updates the camera and cached two-finger gesture state.
-     */
+    /** Lock one interpretation until contact membership changes. */
     private _handleMultiTouchMove(event: PointerEvent): void {
         event.preventDefault();
         event.stopPropagation();
-
-        const gesture = this._getGesture();
-        if (!gesture) return;
-
-        const { center, distance } = gesture;
-        const cssWidth = this._map.renderer.cssWidth;
-        const cssHeight = this._map.renderer.cssHeight;
-
-        if (this._lastGestureCenter && this._lastGestureDistance !== null) {
-            const distanceDelta = distance - this._lastGestureDistance;
-            const centerDx = -center[0] + this._lastGestureCenter[0];
-            const centerDy = center[1] - this._lastGestureCenter[1];
-
-            if (!this._cameraMovedDuringDrag) {
-                this._cameraMovedDuringDrag = true;
-                this._map.emitCameraEvent('start', 'pointer');
-            }
-            if (Math.abs(distanceDelta) > 1) {
-                this._map.camera.zoom(-distanceDelta * 0.01, center[0] / cssWidth, 1.0 - center[1] / cssHeight);
-            } else {
-                this._map.camera.yaw(centerDx / cssWidth);
-                this._map.camera.pitch(centerDy / cssHeight);
-            }
-            this._map.emitCameraEvent('move', 'pointer');
+        const next = this._getGesture();
+        const prev = this.pair;
+        if (!next || !prev || Math.min(next.distance, prev.distance) < 4) {
+            this._updateGestureState();
+            return;
         }
-
-        this._lastGestureCenter = center;
-        this._lastGestureDistance = distance;
+        const scale = Math.log(next.distance / prev.distance);
+        const angle = next.angle - prev.angle;
+        const turn = Math.atan2(Math.sin(angle), Math.cos(angle));
+        const dx = prev.center[0] - next.center[0];
+        const dy = next.center[1] - prev.center[1];
+        if (!this.mode) {
+            const ax = next.a[0] - prev.a[0], ay = next.a[1] - prev.a[1];
+            const bx = next.b[0] - prev.b[0], by = next.b[1] - prev.b[1];
+            const parallel = ax * bx + ay * by > 0;
+            if (parallel && this.touchOrbit === 'centroid' && Math.hypot(dx, dy) >= MouseEvents.PARALLEL_PX) {
+                this.mode = 'orbit';
+            } else if (this.touchOrbit === 'twist' && ay * by > 0 && Math.abs(dy) >= MouseEvents.PARALLEL_PX) {
+                this.mode = 'pitch';
+            } else if (Math.abs(scale) >= MouseEvents.SCALE_THRESHOLD) {
+                this.mode = 'pinch';
+            } else if (this.touchOrbit === 'twist' && !parallel && Math.abs(turn) >= MouseEvents.ANGLE_THRESHOLD &&
+                (ax || ay) && (bx || by)) {
+                this.mode = 'twist';
+            } else return;
+        }
+        this.pair = next;
+        const { cssWidth, cssHeight } = this._map.renderer;
+        if (!cssWidth || !cssHeight) return;
+        if (this.mode === 'pinch' ? !scale : this.mode === 'twist' ? !turn :
+            this.mode === 'pitch' ? !dy : !dx && !dy) return;
+        if (!this._cameraMovedDuringDrag) {
+            this._cameraMovedDuringDrag = true;
+            this._map.emitCameraEvent('start', 'pointer');
+        }
+        const camera = this._map.camera;
+        if (this.mode === 'pinch') {
+            // Camera.zoom moves 0.2 eye heights per unit. Bound outliers from crossing fingers.
+            const delta = 5 * Math.expm1(-Math.max(-0.4, Math.min(0.4, scale)));
+            camera.zoom(delta, next.center[0] / cssWidth, 1 - next.center[1] / cssHeight);
+        } else if (this.mode === 'twist') {
+            camera.yaw(turn);
+        } else {
+            if (this.mode === 'orbit' && dx) camera.yaw(dx / cssWidth);
+            if (dy) camera.pitch(dy / cssHeight);
+        }
+        this._map.emitCameraEvent('move', 'pointer');
     }
 
-    /**
-     * Initializes cached center and distance for the current two-finger gesture.
-     */
     private _updateGestureState(): void {
-        const gesture = this._getGesture();
-        this._lastGestureCenter = gesture?.center ?? null;
-        this._lastGestureDistance = gesture?.distance ?? null;
+        this.mode = null;
+        this.pair = this._getGesture();
     }
 
-    /**
-     * Clears cached two-finger gesture state.
-     */
     private _clearGestureState(): void {
-        this._lastGestureCenter = null;
-        this._lastGestureDistance = null;
+        this.mode = null;
+        this.pair = null;
     }
 
-    /**
-     * Computes the midpoint and distance for the first two active touch pointers.
-     */
-    private _getGesture(): { center: number[], distance: number } | null {
-        const points = Array.from(this._activePointers.values());
-        if (points.length < 2) return null;
-
-        const [a, b] = points;
-        const dx = b[0] - a[0];
-        const dy = b[1] - a[1];
-
-        return {
-            center: [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5],
-            distance: Math.hypot(dx, dy),
-        };
+    private _getGesture() {
+        const [a, b] = this._activePointers.values();
+        if (!a || !b) return null;
+        const dx = b[0] - a[0], dy = b[1] - a[1];
+        return { a, b, center: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
+            distance: Math.hypot(dx, dy), angle: Math.atan2(dy, dx) };
     }
 
     private endHover(): void {

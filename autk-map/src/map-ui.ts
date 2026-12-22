@@ -52,6 +52,7 @@ const DRAW_RAIL_TOOLS: readonly { id: SelectionTool; title: string; icon: string
     { id: 'rectangle', title: 'Draw rectangle region (drag on map)', icon: RAIL_ICON_RECT },
 ];
 
+const coarseControls = () => typeof window !== 'undefined' && !!window.matchMedia?.('(any-pointer: coarse)').matches;
 const EYE_SVG = `<svg viewBox="0 0 16 16" width="20" height="20" fill="#555"><path d="M8 3C4.134 3 1 8 1 8s3.134 5 7 5 7-5 7-5-3.134-5-7-5zm0 8.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7zm0-5.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>`;
 const RAMP_SVG  = `<svg viewBox="0 0 16 16" width="20" height="20"><rect x="1"   y="6" width="3.5" height="5" rx="1" fill="#4169e1"/><rect x="4.5" y="6" width="3"   height="5"        fill="#44cccc"/><rect x="7.5" y="6" width="3"   height="5"        fill="#fdd34d"/><rect x="10.5" y="6" width="3.5" height="5" rx="1" fill="#e04444"/></svg>`;
 const HOVER_ICON = '<path d="m5 4 4 15 3-6 7-2Z" fill="currentColor"/>';
@@ -98,6 +99,7 @@ export class AutkMapUi {
     protected _legend: HTMLDivElement | null = null;
     /** Floating vertical selection editor rail (draw tools and move/undo/delete). */
     protected _selectionPanel: HTMLDivElement | null = null;
+    private _drawingActions: HTMLDivElement | null = null;
     private _selectionDrawStack: HTMLDivElement | null = null;
     private _selectionEditStack: HTMLDivElement | null = null;
     /** Cached 2D canvas context used to measure legend label widths accurately in browsers. */
@@ -416,9 +418,9 @@ export class AutkMapUi {
                 boxSizing: 'border-box',
                 width: '100%',
                 minWidth: '0',
-                height: '32px',
-                minHeight: '32px',
-                maxHeight: '32px',
+                height: coarseControls() ? '44px' : '32px',
+                minHeight: coarseControls() ? '44px' : '32px',
+                maxHeight: coarseControls() ? '44px' : '32px',
                 padding: '0',
                 margin: '0',
                 border: '0',
@@ -474,6 +476,30 @@ export class AutkMapUi {
         });
 
         // ── Stack 2: Edit & Delete (Move, Undo, Delete) ──
+        const actions = this._drawingActions;
+        actions?.remove();
+        actions?.replaceChildren();
+        if (actions && (currentTool === 'polygon' || currentTool === 'rectangle' || currentTool === 'arrow')) {
+            this._selectionPanel.appendChild(actions);
+            const message = document.createElement('span');
+            message.setAttribute('role', 'status');
+            message.style.cssText = 'position:absolute;top:46px;right:0;color:#123;background:white;white-space:nowrap';
+            const action = (key: string, label: string, run: () => void) => {
+                const button = makeRailButton({ title: label + ' drawing', dataAttr: ['data-selection-action', key], onClick: run });
+                button.textContent = label;
+                Object.assign(button.style, { width: 'auto', minWidth: '66px', minHeight: '44px',
+                    maxHeight: '44px', border: '1px solid #94a3b8', borderRadius: '6px', outline: '', lineHeight: 'normal' });
+                actions.appendChild(button);
+            };
+            if (currentTool === 'polygon') action('finish', 'Finish', () => {
+                message.textContent = this.map.finishSelectionPolygon() ? '' : 'Place at least three vertices';
+            });
+            action('cancel', 'Cancel', () => {
+                this.map.cancelSelectionDrawing();
+                this.map.setSelectionTool('none');
+            });
+            actions.appendChild(message);
+        }
         this._selectionEditStack.replaceChildren();
 
         const moveActive = currentTool === 'move';
@@ -549,6 +575,7 @@ export class AutkMapUi {
         this._menuIcon = null;
         this._subMenu = null;
         this._legend = null;
+        this._drawingActions = null;
         this._selectionPanel = null;
         this._selectionDrawStack = null;
         this._selectionEditStack = null;
@@ -663,7 +690,7 @@ export class AutkMapUi {
         this._menuIcon.id = this.scopedId('autkMapUi');
         this._menuIcon.setAttribute('data-autk-stage-inset', 'top-left');
         Object.assign(this._menuIcon.style, {
-            width: '40px', height: '40px', position: 'absolute', display: 'flex',
+            width: coarseControls() ? '44px' : '40px', height: coarseControls() ? '44px' : '40px', position: 'absolute', display: 'flex',
             alignItems: 'center', justifyContent: 'center', zIndex: '11',
             backgroundColor: '#fff', border: 'none', borderRadius: '10px',
             cursor: 'pointer', boxShadow: '0 4px 16px rgba(0,0,0,0.15)',
@@ -672,6 +699,15 @@ export class AutkMapUi {
             left: (this.map.canvas.offsetLeft + this._uiMargin) + 'px',
         });
 
+        this._menuIcon.setAttribute('role','button');
+        this._menuIcon.setAttribute('aria-label','Map layers');
+        this._menuIcon.tabIndex = 0;
+        this._menuIcon.onkeydown = event => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                this._menuIcon?.click();
+            }
+        };
         this._menuIcon.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
             <rect x="8"  y="10"   rx="1.5" ry="1.5" width="24" height="3.5" fill="#666" stroke="none"></rect>
             <rect x="8"  y="18.5" rx="1.5" ry="1.5" width="24" height="3.5" fill="#666" stroke="none"></rect>
@@ -755,9 +791,9 @@ export class AutkMapUi {
         Object.assign(panel.style, {
             boxSizing: 'border-box',
             position: 'absolute', display: 'flex', flexDirection: 'column', gap: '8px',
-            zIndex: '11', width: '34px', padding: '0', margin: '0',
+            zIndex: '11', width: coarseControls() ? '46px' : '34px', padding: '0', margin: '0',
             top: `${this.map.canvas.offsetTop + this._uiMargin}px`,
-            left: `${this.map.canvas.offsetLeft + this.map.canvas.clientWidth - 34 - this._uiMargin}px`,
+            left: `${this.map.canvas.offsetLeft + this.map.canvas.clientWidth - (coarseControls() ? 46 : 34) - this._uiMargin}px`,
         });
         panel.addEventListener('pointerdown', (e) => e.stopPropagation());
 
@@ -765,7 +801,7 @@ export class AutkMapUi {
             const stack = document.createElement('div');
             Object.assign(stack.style, {
                 boxSizing: 'border-box',
-                display: 'flex', flexDirection: 'column', width: '34px',
+                display: 'flex', flexDirection: 'column', width: coarseControls() ? '46px' : '34px',
                 padding: '0', margin: '0',
                 backgroundColor: '#ffffff',
                 border: '1px solid rgba(15, 23, 42, 0.2)',
@@ -779,6 +815,8 @@ export class AutkMapUi {
         const drawStack = makeStack();
         const editStack = makeStack();
 
+        this._drawingActions = document.createElement('div');
+        this._drawingActions.style.cssText = 'position:absolute;right:calc(100% + 8px);top:0;display:flex;gap:6px';
         panel.append(drawStack, editStack);
         this.map.canvas.parentElement.appendChild(panel);
         this._brandingResizeObserver?.observe(panel);
@@ -1022,6 +1060,7 @@ export class AutkMapUi {
         const item = this.state.describe(layer);
         const eyeBtn = this.makeIconButton(EYE_SVG, item.visible, () => model.setVisible(item.id, !item.visible));
         eyeBtn.setAttribute('aria-label', 'Show ' + item.id);
+        eyeBtn.setAttribute('aria-pressed', String(item.visible));
 
         const paletteBtn = layer.layerInfo.typeLayer === 'tiles'
             ? makeButtonSpacer()
@@ -1089,6 +1128,7 @@ export class AutkMapUi {
             alignItems: 'center', justifyContent: 'center',
             opacity: active ? '1' : '0.25',
         });
+        if (coarseControls()) Object.assign(btn.style, { width: '44px', height: '44px', minHeight: '44px', maxHeight: '44px' });
         btn.addEventListener('click', onClick);
         return btn;
     }

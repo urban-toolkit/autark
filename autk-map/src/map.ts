@@ -256,7 +256,7 @@ export class AutkMap {
         this._layerManager = new LayerManager();
 
         this._keyEvents = new KeyEvents(this);
-        this._mouseEvents = new MouseEvents(this, options.pickOn);
+        this._mouseEvents = new MouseEvents(this, options.pickOn, options.touchOrbit);
         this._resizeEvents = new ResizeEvents(this);
         this._mapEvents = new EventEmitter<MapEventRecord>();
         this._picking = new MapPickingController(this._renderer, this._layerManager, this._mapEvents, () => this.requestPickingFrame(),
@@ -486,9 +486,20 @@ export class AutkMap {
         return this._selectionTool;
     }
 
+    /** Submit a draft polygon with three or more vertices through the native drawing handler. */
+    finishSelectionPolygon(): boolean {
+        return !this._isDestroyed && (this._selectionOverlay?.finishPolygon() ?? false);
+    }
+
+    /** Drop only the uncommitted shape, retaining the active tool. */
+    cancelSelectionDrawing(): boolean {
+        return !this._isDestroyed && (this._selectionOverlay?.cancelDrawing() ?? false);
+    }
+
     /** Sets the active tool of the native selection editor. */
     setSelectionTool(tool: SelectionTool): void {
         if (this._isDestroyed) return;
+        if (tool !== this._selectionTool) this._mouseEvents?.cancelGesture();
         this._selectionTool = tool;
         if (this._isInitialized && tool !== 'none') {
             this.ensureSelectionOverlay();
@@ -789,6 +800,7 @@ export class AutkMap {
             ...this._selectionDrawing,
             onStatus: (message) => this._ui.setSelectionStatus(message),
             onToolChange: (tool) => {
+                if (tool !== this._selectionTool) this._mouseEvents?.cancelGesture();
                 this._selectionTool = tool;
                 this._ui.refreshSelectionUi();
             },
