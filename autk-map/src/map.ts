@@ -1014,7 +1014,9 @@ export class AutkMap {
      * @example
      * map.loadTiles('imagery', { source: TILE_SOURCES.esriWorldImagery, pickZoom: 17 });
      * map.updateRenderInfo('imagery', { isClick: true });
-     * map.events.on(MapEvent.CLICK, ({ selection }) => console.log(selection.map(number => numberToTile(number, 17))));
+     * map.events.on(MapEvent.CLICK, ({ layerId, selection }) => {
+     *     if (layerId === 'imagery') console.log(selection.map(number => numberToTile(number, 17)));
+     * });
      */
     loadTiles(id: string, { source, opacity = 1, maxCachedTiles, zoomBias, maxTiles, pickZoom }: LoadTilesParams): void {
         const layerInfo: LayerInfo = {
