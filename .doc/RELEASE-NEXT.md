@@ -13,4 +13,6 @@ Tiles of a tile layer can now be selected and hovered on a flat map, like the fe
 
 ## Selections that the layer menu clears in AutkMap
 
-When the layer menu takes Click away from a layer, it clears that layer's selection. The map now sends `MapEvent.CLICK` with an empty `selection` for that layer. With `pickOn: 'both'`, this event has no `gesture`.
+When the layer menu takes Click away from a layer that has a selection, it clears that selection. The map now sends `MapEvent.CLICK` with an empty `selection` for that layer. With `pickOn: 'both'`, this event has no `gesture`.
+
+Giving Click to a layer, in the menu or with `map.ui.changeActiveLayer()`, also cleared the highlights of every other layer. Now only the layer that had Click loses its selection. Highlights that code sets on layers without Click stay.
