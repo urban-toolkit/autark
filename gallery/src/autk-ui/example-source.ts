@@ -8,7 +8,7 @@ const examples = new Map(catalog
     .filter(example => example.modules[0] === 'autk-ui')
     .map(example => [example.id, example.path.slice('src/autk-ui/'.length, -'.html'.length)]));
 // Keep workspace examples and their standalone code samples in sync.
-const sources = import.meta.glob<string>(['./*.ts', './*.html', '!./example-source.ts'], {
+const sources = import.meta.glob<string>(['./*.{ts,html}', '!./example-source.ts'], {
     eager: true,
     query: '?raw',
     import: 'default',

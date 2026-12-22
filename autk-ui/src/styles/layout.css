@@ -7,8 +7,23 @@
   gap: var(--autk-space-sm);
 }
 
+.autk-row > .autk-select { min-width: 0; }
+
 .autk-row[data-align='between'] {
   justify-content: space-between;
+}
+
+.autk-row[data-align='fill'] {
+  align-items: stretch;
+}
+
+.autk-row[data-align='fill']:not([data-stacked='true']) > * {
+  flex: 1 1 auto;
+}
+
+.autk-row[data-align='fill'] > button.autk-btn {
+  height: auto;
+  min-height: var(--autk-control-md);
 }
 
 /* ─── Floating Layout (Container-Scoped by Default) ─────────────────────────── */
@@ -148,7 +163,8 @@
   flex-direction: column;
   width: var(--autk-drawer-width, 360px);
   max-width: calc(100% - 20px);
-  max-height: calc(100% - 20px - var(--autk-drawer-bottom-clearance, 0px));
+  --autk-drawer-available: calc(100% - 20px - var(--autk-drawer-bottom-clearance, 0px));
+  max-height: var(--autk-drawer-available);
   background: var(--autk-surface);
   border: 1px solid var(--autk-border);
   border-radius: var(--autk-radius-card);
@@ -182,8 +198,13 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--autk-space-sm);
-  padding: 12px 14px;
+  padding: var(--autk-space-md) var(--autk-panel-inset);
   border-bottom: 1px solid var(--autk-border);
+}
+
+.autk-drawer-header:has(+ .autk-tablist) {
+  border-bottom: 0;
+  padding-bottom: var(--autk-space-xs);
 }
 
 .autk-drawer-title {
@@ -218,7 +239,7 @@
 }
 
 .autk-drawer-body {
-  padding: 14px;
+  padding: var(--autk-space-lg) var(--autk-panel-inset);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -293,7 +314,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--autk-space-sm);
-  padding: 10px 14px;
+  padding: var(--autk-space-md) var(--autk-panel-inset);
   border-bottom: 1px solid var(--autk-border);
 }
 
@@ -335,7 +356,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 12px 14px;
+  padding: var(--autk-space-md) var(--autk-panel-inset);
   overflow-y: auto;
 }
 
@@ -423,3 +444,55 @@
 [data-avoid-overlap='true'] > .autk-floating-slot > .autk-drawer { height: 100%; }
 [data-avoid-overlap='true'] > [data-autk-region='topLeft'] { margin-left: var(--autk-top-left-offset, 0px); }
 [data-avoid-overlap='true'] > [data-autk-region='bottomRight'] { margin-bottom: var(--autk-bottom-right-offset, 0px); }
+
+/* Keep the header and tab strip fixed. Nested panels contribute their natural
+   height until the drawer reaches the remaining space in the layout. */
+[data-avoid-overlap='true'] > .autk-drawer,
+[data-avoid-overlap='true'] > .autk-floating-slot > .autk-drawer {
+  --autk-drawer-available: 100%;
+}
+.autk-drawer[data-fit-content]:not([data-sheet]) {
+  height: var(--autk-drawer-height, auto);
+  max-height: min(var(--autk-drawer-available), var(--autk-drawer-max, 100%));
+  align-self: start;
+}
+.autk-drawer > .autk-panel {
+  border: 0;
+  box-shadow: none;
+}
+.autk-drawer[data-fit-content] > .autk-panel { flex: 1 1 auto; }
+.autk-drawer:has(> .autk-resize-handle:is([data-edge='left'], [data-edge='right']):not([hidden])) {
+  & > .autk-panel { --autk-panel-inset: var(--autk-space-xl); }
+
+  /* Keep sticky table cells and plot layers below the grip and outside its drag area. */
+  & > :is(.autk-panel, .autk-drawer-body) { isolation: isolate; }
+  & > .autk-drawer-body[data-flush='true'],
+  & > .autk-panel > :is(.autk-drawer-body, .autk-panel-body)[data-flush='true'] {
+    margin-inline: var(--autk-space-md);
+  }
+}
+.autk-drawer-header, .autk-panel > .autk-tablist { flex: none; }
+.autk-drawer-body:not([data-flush='true']) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.autk-drawer-body:not([data-flush='true']) > * { flex-shrink: 0; }
+.autk-drawer > .autk-resize-handle[data-edge='bottom'] {
+  height: 18px;
+  width: 100%;
+  cursor: ns-resize;
+}
+.autk-drawer > .autk-resize-handle[data-edge='bottom']::before {
+  width: 38px;
+  height: 3px;
+}
+.autk-drawer[data-sheet] > .autk-resize-handle[data-edge='bottom'] { display: none; }
+.autk-panel[data-fit-content] {
+  flex: 0 1 auto;
+  height: auto;
+  max-height: 100%;
+}
+.autk-panel[data-fit-content] > .autk-panel-body { flex: 1 1 auto; }
+.autk-panel[data-fit-content] > .autk-panel-body:not([data-flush='true']) > * { flex-shrink: 0; }

@@ -12,7 +12,7 @@ async function audit(page: Page) {
   expect(problems).toEqual([]);
 }
 
-for (const fixture of ['fields', 'catalog', 'layers', 'floating', 'feedback', 'workspace']) {
+for (const fixture of ['compositions', 'fields', 'catalog', 'layers', 'floating', 'feedback', 'workspace']) {
   test(fixture + ' accessibility and responsive bounds', async ({ page }) => {
     await load(page, fixture);
     await audit(page);
@@ -209,4 +209,141 @@ test('a custom modal waits for insertion and preserves existing inert siblings',
     return { during, after: [element.hidden, saved.inert, late.inert] };
   });
   expect(result).toEqual({ during: [true, true, true], after: [true, true, false] });
+});
+
+test('nested navigation keeps edits local and restores keyboard focus and controls', async ({ page }) => {
+  await load(page, 'compositions');
+  const button = (name: string) => page.getByRole('button', { name });
+  await page.getByLabel('Visible').check();
+  await expect(button('Export')).toBeDisabled();
+  await button('Show buildings').press('Enter');
+  await button('Building 1428').press('Enter');
+  await button('Edit Height').press('Enter');
+  const input = page.getByLabel('Proposed height');
+  await expect(input).toBeFocused();
+  await input.fill('75');
+  await input.press('Escape');
+  await expect(button('Edit Height')).toBeFocused();
+  await button('Edit Height').press('Enter');
+  await expect(input).toHaveValue('45');
+  await input.fill('0');
+  await button('Apply').click();
+  await expect(input).toBeVisible();
+  await input.fill('80');
+  await button('Apply').click();
+  await expect(page.getByText('80 m')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(button('Building 1428')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(button('Show buildings')).toBeFocused();
+  await expect(page.getByLabel('Visible')).toBeChecked();
+  await expect(page.getByText('+6 pp')).toBeVisible();
+});
+
+test('a bound drawer shares width but remembers heights per visible tab and disclosure', async ({ page }) => {
+  async function mount() {
+    await load(page, 'catalog');
+    await page.locator('#example').evaluate(host => {
+      host.innerHTML = `<aside class="autk-drawer" data-side="right" aria-label="Details">
+        <button>Close</button>
+        <section role="tabpanel" id="charts" style="flex:none">
+          <div style="height:180px"></div>
+          <details><summary>Weights</summary><div style="height:110px"></div></details>
+        </section>
+        <section role="tabpanel" id="settings" style="height:270px;flex:none" hidden></section>
+      </aside>`;
+      (window as any).ui.bindDrawer({
+        element: host.querySelector('aside'), closeButton: host.querySelector('button'),
+        open: true, resizable: true, sizeKey: 'test.inspector',
+      });
+    });
+  }
+  await mount();
+  const drawer = page.locator('.autk-drawer');
+  const height = () => drawer.evaluate(el => el.offsetHeight);
+  const grip = page.getByRole('separator', { name: /Resize height/ });
+  const natural = await height();
+  await page.getByRole('separator', { name: 'Resize Details' }).press('ArrowLeft');
+  await grip.press('ArrowDown');
+  const preferred = await height();
+  expect(preferred).toBe(natural + 16);
+  const weights = page.locator('summary');
+  await weights.click();
+  await expect.poll(height).toBe(natural + 110);
+  await grip.press('ArrowDown');
+  await weights.click();
+  await expect.poll(height).toBe(preferred);
+  await drawer.evaluate(el => {
+    el.querySelector<HTMLElement>('#charts')!.hidden = true;
+    el.querySelector<HTMLElement>('#settings')!.hidden = false;
+  });
+  await expect.poll(height).toBeGreaterThan(preferred);
+  expect(await drawer.evaluate(el => el.offsetWidth)).toBe(376);
+  await page.reload();
+  await mount();
+  await expect.poll(height).toBe(preferred);
+  await grip.press('Enter');
+  await expect.poll(height).toBe(natural);
+  await weights.click();
+  await expect.poll(height).toBe(preferred + 110);
+});
+
+test('sticky content leaves the drawer width handle visible and draggable', async ({ page }) => {
+  await load(page, 'catalog');
+  await page.locator('#example').evaluate(host => {
+    host.innerHTML = `<aside class="autk-drawer" data-side="right" aria-label="Inspector">
+      <div class="autk-panel">
+        <button>Close</button>
+        <div class="autk-drawer-body" data-flush="true">
+          <table style="width:100%"><tbody><tr>
+            <td style="position:sticky;left:0;z-index:2;height:260px;background:white">Place</td>
+          </tr></tbody></table>
+        </div>
+      </div>
+    </aside>`;
+    (window as any).ui.bindDrawer({
+      element: host.querySelector('aside'), closeButton: host.querySelector('button'),
+      open: true, resizable: true,
+    });
+  });
+  const drawer = page.locator('.autk-drawer');
+  const width = () => drawer.evaluate(el => el.offsetWidth);
+  const initial = await width();
+  const handle = page.getByRole('separator', { name: 'Resize Inspector' });
+  const grip = (await handle.boundingBox())!;
+  const cell = (await drawer.locator('td').boundingBox())!;
+  expect(cell.x).toBeGreaterThanOrEqual(grip.x + grip.width);
+  const x = grip.x + grip.width / 2;
+  const y = grip.y + grip.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 40, y);
+  await page.mouse.up();
+  await expect.poll(width).toBe(initial + 40);
+});
+
+test('manual drawer sizes persist through reflow and Enter restores natural height', async ({ page }) => {
+  await load(page, 'compositions');
+  const handle = page.getByRole('separator', { name: /Resize height/ });
+  const drawer = page.locator('.autk-drawer');
+  const height = () => drawer.evaluate((el) => el.offsetHeight);
+  await page.evaluate(() => document.fonts.ready);
+  const natural = await height();
+  await handle.press('ArrowDown');
+  expect(await height()).toBe(natural + 16);
+  await page.evaluate(() => (window as any).mounted.drawer.restoreSize({ width: 415, height: 580 }));
+  expect(await height()).toBe(580);
+  expect(await drawer.evaluate(el => el.offsetWidth)).toBe(415);
+  await page.setViewportSize({ width: 850, height: 360 });
+  await expect.poll(height).toBeLessThanOrEqual(360);
+  await page.setViewportSize({ width: 1100, height: 840 });
+  await expect.poll(height).toBe(580);
+  await page.evaluate(() => (window as any).mounted.drawer.restoreSize());
+  await handle.press('Home');
+  expect(await height()).toBeLessThan(natural);
+  const overflow = () => page.locator('.autk-drawer-body').evaluate((el) => el.scrollHeight - el.clientHeight);
+  expect(await overflow()).toBeGreaterThan(0);
+  await handle.press('Enter');
+  expect(await height()).toBe(natural);
+  expect(await overflow()).toBeLessThanOrEqual(1);
 });

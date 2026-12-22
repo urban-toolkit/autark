@@ -7,6 +7,9 @@ async function load(page: Page, name: string) {
 
 test('floating regions negotiate space with a growing legend in an embedded host', async ({ page }) => {
   await load(page, 'floating');
+  // The stage has ample space. A one-line inspector should stay compact.
+  await expect(page.locator('.autk-drawer')).toHaveAttribute('data-fit-content', '');
+  expect(await page.locator('.autk-drawer').evaluate(el => el.clientHeight)).toBeLessThan(150);
   for (const [width, height] of [
     [1070, 700],
     [790, 500],

@@ -5,6 +5,7 @@
   flex-direction: column;
 }
 .autk-workspace-page > .autk-bar { flex: none; border-radius: 0; }
+.autk-grid-slot > .autk-bar[data-brand='true']:only-child { border-radius: 0; }
 .autk-workspace-page > .autk-workspace { flex: 1; }
 .autk-workspace {
   position: relative;
@@ -44,13 +45,32 @@
   pointer-events: none;
   z-index: 2;
 }
-.autk-workspace-overlays > :is([data-workspace-region], .autk-grid-rail) {
+.autk-workspace-overlays > :is([data-workspace-region], .autk-grid-rail):not([data-titled], [data-autk-grid-title], .autk-workspace-group[data-workspace-region='pinned']) {
   pointer-events: auto;
   background: var(--autk-surface);
   border-radius: var(--autk-radius-card);
   box-shadow: var(--autk-shadow-float);
 }
 .autk-workspace-overlays > :is([data-workspace-region='top'], [data-workspace-region='bottom']) { max-height: 32cqh; }
+.autk-workspace[data-workspace-mode='mobile']:has(> .autk-workspace-overlays) { padding: 0; }
+[data-workspace-mode='mobile'] > .autk-floating-layout[data-workspace-region='background'] {
+  padding-bottom: max(10px, var(--autk-workspace-inset-bottom, 0px));
+}
+[data-workspace-mode='mobile'] > .autk-floating-layout > .autk-guide-bar[data-autk-region='banner'] {
+  flex-wrap: nowrap;
+  gap: var(--autk-space-xs);
+  padding: var(--autk-space-xs) var(--autk-space-sm);
+  min-height: var(--autk-control-lg);
+  font-size: var(--autk-text-sm);
+  white-space: nowrap;
+}
+[data-workspace-mode='mobile'] > .autk-floating-layout > .autk-guide-bar[data-autk-region='banner'] > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.autk-workspace-overlays > [data-autk-grid-title] { pointer-events: auto; }
+.autk-workspace-overlays > .autk-grid-rail[data-titled] { box-shadow: var(--autk-shadow-float); }
+.autk-workspace-overlays > .autk-workspace-group[data-workspace-region='pinned'] > * { pointer-events: auto; }
 
 .autk-toolbar-vertical.autk-bar { flex-direction: column; flex-wrap: nowrap; padding: 2px; gap: 1px; }
 .autk-toolbar-vertical .autk-btn { width: var(--autk-control-sm); height: var(--autk-control-sm); padding: 0; }
@@ -93,7 +113,8 @@
   box-shadow: var(--autk-shadow-sm);
 }
 @container (height < 420px) {
-  .autk-workspace-group[data-workspace-region='pinned'] > .autk-accordion details {
+  [data-workspace-region='pinned'] .autk-accordion details,
+  .autk-accordion[data-workspace-region='pinned'] details {
     padding-block: var(--autk-space-xs);
   }
 }

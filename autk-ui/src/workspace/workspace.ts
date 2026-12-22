@@ -9,6 +9,7 @@ import {
   type WorkspaceState,
 } from './arrangement';
 import { present } from './presentation';
+import { contentSizes } from '../interaction/content-sizing';
 
 export type {
   DesktopPlacement,
@@ -26,6 +27,7 @@ export type {
 export function bindWorkspace(host: HTMLElement, options: WorkspaceOptions) {
   const doc = host.ownerDocument;
   const policy = arrangement(options);
+  const sizes = contentSizes(options.mobile?.inspector);
   let state: WorkspaceState = { desktop: policy.initial('desktop'), mobile: policy.initial('mobile') };
   const panels = new Map<string, HTMLElement>();
   const menus = new Map<string, HTMLSelectElement>();
@@ -88,7 +90,7 @@ export function bindWorkspace(host: HTMLElement, options: WorkspaceOptions) {
       menu.value = state[mode].panels[id];
       menu.parentElement!.hidden = places.length === 1;
     }
-    current = present(host, mode, options, state[mode], panels);
+    current = present(host, mode, options, state[mode], panels, sizes);
     if (changed) options.onModeChange?.(mode, current.controllers);
     if (focused && focused !== doc.body && focused.isConnected && doc.activeElement !== focused)
       focused.focus({ preventScroll: true });
@@ -126,6 +128,7 @@ export function bindWorkspace(host: HTMLElement, options: WorkspaceOptions) {
         toggle: () => active()?.toggle(),
         getSize: () => active()?.getSize() ?? 0,
         setSize: (size: number) => active()?.setSize(size),
+        restoreSize: (size?: number) => active()?.restoreSize(size),
       };
     },
     collapse(place: WorkspacePlacement) {

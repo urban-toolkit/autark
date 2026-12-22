@@ -15,10 +15,10 @@ function container(tag: string, className: string, children: readonly LayoutChil
   return element;
 }
 
-/** A wrapping row, optionally distributing groups to opposite edges. */
+/** A wrapping row. Fill lets controls share spare space and match heights. */
 export function row(
   children: readonly LayoutChild[],
-  options: { align?: 'start' | 'between'; collapseBelow?: number } = {},
+  options: { align?: 'start' | 'between' | 'fill'; collapseBelow?: number } = {},
 ) {
   const element = container('div', 'autk-row', children);
   if (options.align) element.setAttribute('data-align', options.align);

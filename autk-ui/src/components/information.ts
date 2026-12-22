@@ -23,9 +23,10 @@ export function stat(tile: KpiTile) {
 
 type Metric = KpiTile | ReturnType<typeof stat>;
 
-export function kpiGrid(tiles: readonly Metric[] = []) {
+export function kpiGrid(tiles: readonly Metric[] = [], options: { size?: 'compact' } = {}) {
   const element = document.createElement('div');
   element.className = 'autk-kpi-grid';
+  if (options.size) element.dataset.size = options.size;
   function render(items: readonly Metric[]) {
     element.replaceChildren();
     element.hidden = items.length === 0;

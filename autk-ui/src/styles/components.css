@@ -24,7 +24,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--autk-space-sm);
   min-height: 0;
   height: var(--autk-control-md);
   padding: 0 var(--autk-space-md);
@@ -98,28 +98,30 @@ button.autk-btn.autk-row-action {
 .autk-btn.autk-btn-primary,
 :is(.autk-ui-root, .autk-floating-layout, .autk-grid-layout, .autk-bar, .autk-panel, .autk-drawer, .autk-modal, .autk-popover) button.autk-btn.autk-btn-primary {
   font-weight: 600;
-  background: var(--autk-accent-soft);
-  color: var(--autk-accent);
-  border: 1px solid color-mix(in srgb, var(--autk-accent) 30%, transparent);
+  background: var(--autk-primary);
+  color: var(--autk-on-primary);
+  border-color: transparent;
 }
 
 .autk-btn.autk-btn-primary:hover:not(:disabled),
 :is(.autk-ui-root, .autk-floating-layout, .autk-grid-layout, .autk-bar, .autk-panel, .autk-drawer, .autk-modal, .autk-popover) button.autk-btn.autk-btn-primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--autk-accent) 16%, transparent);
-  color: var(--autk-accent-hover);
-  border-color: color-mix(in srgb, var(--autk-accent) 45%, transparent);
+  font-weight: 600;
+  background: var(--autk-accent);
+  color: var(--autk-on-primary);
+  border-color: transparent;
 }
 
 .autk-btn.autk-btn-primary:active:not(:disabled),
 :is(.autk-ui-root, .autk-floating-layout, .autk-grid-layout, .autk-bar, .autk-panel, .autk-drawer, .autk-modal, .autk-popover) button.autk-btn.autk-btn-primary:active:not(:disabled) {
-  background: color-mix(in srgb, var(--autk-accent) 22%, transparent);
-  color: var(--autk-accent-hover);
-  border-color: var(--autk-accent);
+  font-weight: 600;
+  background: var(--autk-accent-hover);
+  color: var(--autk-on-primary);
+  border-color: transparent;
 }
 
 .autk-btn.autk-btn-danger,
 :is(.autk-ui-root, .autk-floating-layout, .autk-grid-layout, .autk-bar, .autk-panel, .autk-drawer, .autk-modal, .autk-popover) button.autk-btn.autk-btn-danger {
-  background: var(--autk-surface);
+  background: var(--autk-loss-soft);
   color: var(--autk-loss);
   border: 1px solid color-mix(in srgb, var(--autk-loss) 35%, transparent);
 }
@@ -147,7 +149,7 @@ button.autk-btn.autk-row-action {
 .autk-toggles > button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--autk-space-sm);
   min-height: 0;
   height: var(--autk-control-md);
   padding: 0 10px;
@@ -166,7 +168,7 @@ button.autk-btn.autk-row-action {
   color: var(--autk-ink);
 }
 
-.autk-segmented > button[aria-pressed='true'],
+.autk-segmented > button:is([aria-pressed='true'], [aria-current='step']),
 .autk-toggles > button[aria-pressed='true'] {
   background: var(--autk-surface);
   color: var(--autk-ink);
@@ -194,7 +196,7 @@ button.autk-btn.autk-row-action {
   color: var(--autk-ink-secondary);
 }
 
-button[aria-pressed='true'] .autk-step-badge {
+button:is([aria-pressed='true'], [aria-current='step']) .autk-step-badge {
   background: var(--autk-accent-soft);
   color: var(--autk-accent);
   border: 1px solid color-mix(in srgb, var(--autk-accent) 30%, transparent);
@@ -230,6 +232,16 @@ button[aria-pressed='true'] .autk-step-badge {
   border-radius: 0;
   cursor: pointer;
   transition: color 0.14s var(--autk-ease), border-color 0.14s var(--autk-ease);
+}
+
+.autk-tablist[data-align='fill'] > .autk-tab,
+.autk-row[data-align='fill'] > :is(.autk-segmented, .autk-toggles) > button {
+  flex: 1 1 0;
+  justify-content: center;
+}
+
+.autk-row[data-align='fill'] > :is(.autk-segmented, .autk-toggles) > button {
+  white-space: nowrap;
 }
 
 .autk-tablist > .autk-tab:hover:not(:disabled) {
@@ -277,12 +289,15 @@ button[aria-pressed='true'] .autk-step-badge {
   color: var(--autk-ink);
 }
 
-.autk-range input[type='range'] {
+:is(.autk-range, .autk-field, .autk-control-row) > input[type='range'] {
   width: 100%;
-  height: 4px;
+  min-width: 0;
+  margin: 0;
   accent-color: var(--autk-accent);
   cursor: pointer;
 }
+
+.autk-range input[type='range'] { height: 4px; }
 
 /* ─── Loading Overlay (top-anchored spinner) ────────────────────────────────── */
 .autk-loading-overlay,
@@ -360,7 +375,7 @@ button[aria-pressed='true'] .autk-step-badge {
 }
 
 .autk-loading-overlay[data-error='true'] .autk-loading-title {
-  color: #9a3412;
+  color: var(--autk-loss);
 }
 
 @keyframes autk-spin {
@@ -436,7 +451,7 @@ button[aria-pressed='true'] .autk-step-badge {
   z-index: 60;
   max-width: min(32rem, calc(100% - 28px));
   padding: 12px 14px;
-  background: var(--autk-surface);
+  background: var(--autk-loss-soft);
   color: var(--autk-loss);
   border: 1px solid color-mix(in srgb, var(--autk-loss) 30%, transparent);
   border-radius: var(--autk-radius-card);
@@ -553,6 +568,15 @@ button[aria-pressed='true'] .autk-step-badge {
   gap: var(--autk-space-sm);
 }
 
+.autk-kpi-grid[data-size='compact'] {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+.autk-kpi-grid[data-size='compact'] > .autk-kpi-tile { padding: var(--autk-space-xs); }
+
 .autk-kpi-tile {
   display: flex;
   flex-direction: column;
@@ -586,17 +610,22 @@ button[aria-pressed='true'] .autk-step-badge {
 /* Native form controls and action groups */
 .autk-input,
 .autk-select,
-:where(.autk-field) > :is(input, select, textarea) {
+:where(.autk-field) > :is(input, select, textarea):where(:not([type='range'], [type='checkbox'], [type='radio'])) {
   max-width: 100%;
   min-height: var(--autk-control-md);
   padding: 4px 8px;
   color: var(--autk-ink);
   background: var(--autk-surface);
-  border: 1px solid var(--autk-border-strong);
+  border: 1px solid var(--autk-border);
   border-radius: var(--autk-radius-control);
-  font: 500 var(--autk-text-sm)/1.25 var(--autk-font-sans);
+  font: 400 var(--autk-text-sm)/1.25 var(--autk-font-sans);
 }
 
+:is(select.autk-select, .autk-field > select):enabled { cursor: pointer; }
+
+.autk-field > :is(input, textarea, select):disabled,
+.autk-control-row > input[type='range']:disabled,
+.autk-input:disabled,
 .autk-select:disabled,
 .autk-checkbox:has(input:disabled) {
   opacity: 0.55;
@@ -607,6 +636,7 @@ button[aria-pressed='true'] .autk-step-badge {
 @supports (appearance: base-select) and selector(select::picker(select)) {
   :is(select.autk-select, .autk-field > select):not([multiple], [size]:not([size='1'])) {
     appearance: base-select;
+    align-items: center;
 
     &::picker(select) {
       appearance: base-select;
@@ -666,7 +696,16 @@ button[aria-pressed='true'] .autk-step-badge {
   padding: var(--autk-space-md);
   border-block-end: 1px solid var(--autk-border);
 }
-.autk-accordion summary { cursor: pointer; font-weight: 600; }
+.autk-accordion summary {
+  cursor: pointer;
+  font: 600 var(--autk-text-sm)/1.25 var(--autk-font-sans);
+}
+.autk-accordion summary::marker { color: var(--autk-ink-secondary); }
+.autk-drawer-body .autk-accordion details {
+  border-top: 1px solid var(--autk-border);
+  border-bottom: 0;
+  padding-inline: 0;
+}
 .autk-accordion details[open] > summary { margin-bottom: var(--autk-space-sm); }
 
 .autk-breadcrumb ol {

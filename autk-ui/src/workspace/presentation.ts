@@ -1,7 +1,9 @@
-import { bindGrid } from '../layout/responsive';
+import { bindGrid, bindResponsive } from '../layout/responsive';
 import type { GridRegionController, GridRegionOptions } from '../layout/grid-region';
 import { grid, row, stack } from '../layout/composition';
 import { bindDismissal } from '../interaction/dismissal';
+import { inspectorSettings } from './arrangement';
+import type { contentSizes } from '../interaction/content-sizing';
 import type {
   WorkspaceArrangement,
   WorkspaceMode,
@@ -19,6 +21,7 @@ export function present(
   options: WorkspaceOptions,
   state: WorkspaceArrangement,
   panels: Map<string, HTMLElement>,
+  sizes: ReturnType<typeof contentSizes>,
 ) {
   const mobile = mode === 'mobile';
   const controllers: RegionControllers = {};
@@ -42,14 +45,21 @@ export function present(
         state.regions[place] = { ...state.regions[place], collapsed };
         config.onCollapsedChange?.(collapsed);
       },
+      onSizeReset() {
+        state.regions[place] = { collapsed: false };
+        if (place === 'inspector') sizes.saveHeight();
+        config.onSizeReset?.();
+      },
       onSizeChange(size, snap) {
         state.regions[place] = { collapsed: false, size, snap };
+        if (place === 'inspector') sizes.saveHeight(size);
         config.onSizeChange?.(size, snap);
       },
     };
   }
   const docks: Record<string, GridRegionOptions> = {};
   const overlays: Record<string, GridRegionOptions> = {};
+  const inspector = inspectorSettings(options, state.regions.inspector?.snap);
   for (const [place, items] of regions) {
     const config: WorkspaceRegion =
       place === 'inspector'
@@ -58,12 +68,11 @@ export function present(
             minSize: 112,
             resizable: true,
             collapsible: true,
-            initiallyCollapsed: options.mobile?.inspector?.collapsible !== false,
-            snapPoints: options.mobile?.inspector?.resizable === false ? undefined : [0.4, 0.8],
-            ...options.mobile?.inspector,
+            initiallyCollapsed: inspector.collapsible !== false,
+            ...inspector,
           }
         : place === 'pinned'
-          ? {}
+          ? { behavior: inspector.behavior }
           : mobile
             ? { minSize: 96, ...options.mobile?.background }
             : (options.desktop?.[place] ?? {});
@@ -102,7 +111,7 @@ export function present(
     const space = host.ownerDocument.createElement('div');
     space.setAttribute('aria-hidden', 'true');
     cleanup.push(() => space.remove());
-    return { content: space, minSize: 96 };
+    return { content: space, minSize: mobile ? options.mobile?.background?.minSize ?? 96 : 96 };
   }
   function layout(root: HTMLElement, cells: Record<string, GridRegionOptions>) {
     cells.background ??= background();
@@ -132,7 +141,20 @@ export function present(
       regions: cells,
     });
     cleanup.push(release);
-    Object.assign(controllers, release.regions);
+    for (const [key, controller] of Object.entries(release.regions)) {
+      const place = key as WorkspacePlacement;
+      controllers[place] = {
+        ...controller,
+        restoreSize(size) {
+          controller.restoreSize(size);
+          state.regions[place] = { collapsed: controller.isCollapsed(), size };
+        },
+      };
+      const region = cells[key];
+      if (place === 'inspector' && region.fitContent && region.resizable && !region.snapPoints) {
+        cleanup.push(sizes.bind(region.content as HTMLElement, controllers[place].restoreSize));
+      }
+    }
   }
   host.dataset.workspaceMode = mode;
   layout(host, docks);
@@ -142,6 +164,20 @@ export function present(
     host.append(layer);
     cleanup.push(() => layer.remove());
     layout(layer, overlays);
+    if (mobile) {
+      // The empty track measures the exposed part of the background. Floating controls
+      // can stay in that space while the canvas behind them keeps its full bounds.
+      const exposed = overlays.background.content as HTMLElement;
+      const inset = '--autk-workspace-inset-bottom';
+      const previous = host.style.getPropertyValue(inset);
+      const stop = bindResponsive(exposed, ({ height }) => {
+        host.style.setProperty(inset, Math.max(0, layer.clientHeight - exposed.offsetTop - height) + 'px');
+      }, [layer]);
+      cleanup.push(() => {
+        stop();
+        host.style.setProperty(inset, previous);
+      });
+    }
   }
   return {
     controllers,

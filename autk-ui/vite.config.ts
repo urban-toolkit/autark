@@ -1,4 +1,4 @@
-import { copyFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, copyFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'path';
 import { defineConfig, type Plugin } from 'vite';
 import dts from 'vite-plugin-dts';
@@ -11,6 +11,7 @@ function copyStylesheets(): Plugin {
     buildStart() {
       for (const file of [
         'styles.css',
+        'fonts',
         ...readdirSync(resolve(import.meta.dirname, 'src/styles')).map((name) => 'styles/' + name),
       ]) {
         this.addWatchFile(resolve(import.meta.dirname, 'src', file));
@@ -18,6 +19,7 @@ function copyStylesheets(): Plugin {
     },
     writeBundle() {
       const source = (file: string) => resolve(import.meta.dirname, 'src', file);
+      cpSync(source('fonts'), resolve(import.meta.dirname, 'dist/fonts'), { recursive: true });
       copyFileSync(source('styles/tokens.css'), resolve(import.meta.dirname, 'dist/tokens.css'));
       const styles = readFileSync(source('styles.css'), 'utf8').replace(
         /@import '\.\/(styles\/[^']+\.css)';/g,

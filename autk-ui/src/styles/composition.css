@@ -38,12 +38,14 @@
   padding-top: var(--autk-space-md);
 }
 
+.autk-section[data-size='compact'] {
+  gap: var(--autk-space-xs);
+}
+
 .autk-section-title {
   margin: 0;
-  font: 600 var(--autk-text-xs)/1.4 var(--autk-font-sans);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--autk-ink-secondary);
+  font: 600 var(--autk-text-sm)/1.4 var(--autk-font-sans);
+  color: var(--autk-ink);
 }
 
 .autk-card {
@@ -64,11 +66,6 @@
   box-sizing: border-box;
   min-width: 0;
   width: 100%;
-}
-
-.autk-field > :is(input, textarea, select):disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
 }
 
 .autk-field > input[type='file']::file-selector-button {
@@ -109,12 +106,6 @@
 
 .autk-control-row:hover { background: var(--autk-surface-subtle); }
 .autk-control-row > :first-child { overflow-wrap: anywhere; min-width: 0; }
-.autk-control-row > input[type='range'] {
-  width: 100%;
-  min-width: 0;
-  margin: 0;
-  accent-color: var(--autk-accent);
-}
 .autk-control-row[data-value='true'] > :nth-child(3) {
   color: var(--autk-ink-secondary);
   text-align: right;
@@ -153,18 +144,6 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-.autk-segmented > button[aria-current='step'] {
-  background: var(--autk-surface);
-  color: var(--autk-accent);
-  font-weight: 600;
-  box-shadow: var(--autk-shadow-sm);
-}
-
-.autk-segmented > button[aria-current='step'] .autk-step-badge {
-  background: var(--autk-accent);
-  color: var(--autk-surface);
 }
 
 .autk-bar > .autk-segmented {
@@ -207,6 +186,11 @@
   overflow: hidden;
 }
 
+/* Tabs contribute their natural height inside a fitted inspector. */
+:is(.autk-drawer[data-fit-content], .autk-panel[data-autk-grid-title]) :is(.autk-drawer-body[data-flush='true'], .autk-tabs, .autk-tab-panel) {
+  flex-basis: auto;
+}
+
 :is(.autk-drawer, .autk-panel[data-autk-grid-title]) .autk-tablist {
   padding-inline: var(--autk-space-sm);
   flex: none;
@@ -215,6 +199,12 @@
 :is(.autk-drawer, .autk-panel[data-autk-grid-title]) .autk-tab-panel {
   padding: var(--autk-space-md);
   overflow: auto;
+
+  /* Scroll the tab before compressing forms below their controls' natural height.
+     Explicitly sized stacks and flexible plot hosts can still fit the viewport. */
+  & > :where(.autk-stack:not([data-sized='true']), .autk-field, .autk-fieldset, .autk-control-row, .autk-row) {
+    flex-shrink: 0;
+  }
 }
 
 /* Opt in on a table host. Inline renderer defaults need explicit overrides. */

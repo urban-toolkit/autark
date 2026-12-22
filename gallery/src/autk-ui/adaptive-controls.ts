@@ -41,7 +41,9 @@ const releaseSelection = ui.bindCompactSelection(scenario, {
 const releaseTools = ui.bindOverflow(tools.element, {
   items: [{ element: scenario, priority: 1 }, reset],
 });
-const size = ui.sizeState();
+// Remember deliberate resizes even if a narrow screen temporarily limits the panel.
+const preferences = ui.contentSizes({ sizeKey: 'gallery.adaptive-controls' });
+const size = ui.sizeState({ initialSize: preferences.width(), onSizeChange: preferences.saveWidth });
 function range() {
   const available = Math.max(0, host.clientWidth - 28);
   return { available, min: Math.min(240, available), max: available, value: panel.element.offsetWidth };

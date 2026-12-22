@@ -54,6 +54,13 @@ export function sizeState(options: SizeOptions = {}) {
   return {
     bounds,
     resize,
+    /** Restore a pixel preference without clamping it to a temporarily small container. */
+    restore(pixels?: number) {
+      if (pixels !== undefined && (!Number.isFinite(pixels) || pixels < 0))
+        throw new RangeError('Expected a nonnegative pixel size');
+      preferred = pixels;
+      fraction = undefined;
+    },
     snap: () => fraction,
     isCollapsed: () => collapsed,
     setCollapsed,

@@ -163,6 +163,37 @@ test('wrapped controls keep their height above tall content in a scrolling panel
   expect(bounds.chart.top).toBeGreaterThanOrEqual(bounds.compare.bottom);
 });
 
+test('short inspector tabs scroll without compressing fields and actions', async ({ page }) => {
+  await start(page);
+  const layout = await page.evaluate(() => {
+    const { ui, view } = window as any;
+    const drawer = ui.drawer({ title: 'Settings', open: true });
+    const tabs = ui.tabs(view, 'mode', { label: 'Scenario', text: (value: string) => value });
+    const panel = tabs.panels.Existing;
+    const fields = ['First name', 'Last name', 'District'].map(label =>
+      ui.field({ label, input: document.createElement('input') }).element,
+    );
+    const save = ui.button({ label: 'Save', onClick: () => {} }).element;
+    panel.append(ui.stack([...fields, ui.row([save])]).element);
+    drawer.body.append(tabs.element);
+    document.querySelector('#example')!.replaceChildren(drawer.element);
+    const heights = () => [...fields, save].map(el => el.offsetHeight);
+    const natural = heights();
+    panel.style.maxHeight = '120px';
+    const constrained = heights();
+    panel.scrollTop = panel.scrollHeight;
+    return {
+      natural, constrained, scroll: panel.scrollTop,
+      lastField: fields[2].getBoundingClientRect(), save: save.getBoundingClientRect(),
+      panel: panel.getBoundingClientRect(),
+    };
+  });
+  expect(layout.constrained).toEqual(layout.natural);
+  expect(layout.scroll).toBeGreaterThan(0);
+  expect(layout.save.top).toBeGreaterThan(layout.lastField.bottom);
+  expect(layout.save.bottom).toBeLessThanOrEqual(layout.panel.bottom);
+});
+
 test('panel titles and toolbars wrap within their own host', async ({ page }) => {
   await start(page);
   await page.evaluate(() => {

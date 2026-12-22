@@ -214,10 +214,29 @@ export function bindGrid(element: HTMLElement, options: GridOptions & { regions:
     ? regions.filter(({ control }) => !control).map(({ node }) => node)
     : [];
   const stop = variants.length || base.controls.size ? bindResponsive(element, apply, observed) : undefined;
+  // An interactive track has a pixel allocation. Its outer box cannot signal that a
+  // tab changed or a disclosure opened inside it. Recheck the intrinsic tracks on demand.
+  let frame: number | undefined;
+  let content: MutationObserver | undefined;
+  for (const { name, node } of regions) {
+    if (![base, ...variants].some(layout => layout.controls.get(name)?.settings.fitContent)) continue;
+    content ??= new MutationObserver(() => {
+      frame ??= requestAnimationFrame(() => {
+        frame = undefined;
+        arrange();
+      });
+    });
+    content.observe(node, {
+      subtree: true, childList: true, characterData: true, attributes: true,
+      attributeFilter: ['hidden', 'open', 'class', 'style'],
+    });
+  }
   function dispose() {
     if (released) return;
     released = true;
     stop?.();
+    content?.disconnect();
+    if (frame !== undefined) cancelAnimationFrame(frame);
     for (const { control } of regions) control?.dispose();
     properties.forEach((key, i) => element.style.setProperty(key, initial[i]));
     if (previous == null) element.removeAttribute('data-autk-grid-variant');

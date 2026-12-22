@@ -186,7 +186,9 @@ export interface PanelOptions extends PanelSizing {
   toolbar?: HTMLElement;
   /** Remove inner body padding (ideal for full-bleed map canvases or plots). */
   flush?: boolean;
-  /** Use frosted-glass floating elevation (ideal when mounted in a `floatingLayout` slot). */
+  /** Use the natural body height, shrinking to fit the available space. */
+  fitContent?: boolean;
+  /** Use floating elevation (ideal when mounted in a `floatingLayout` slot). */
   floating?: boolean;
 }
 
@@ -198,6 +200,7 @@ export function panel(options: PanelOptions = {}) {
   const element = document.createElement('section');
   element.className = 'autk-panel';
   if (options.floating) element.setAttribute('data-floating', 'true');
+  if (options.fitContent) element.setAttribute('data-fit-content', 'true');
 
   const hasHeader = Boolean(options.title || options.subtitle || options.toolbar);
   let header: HTMLElement | null = null;

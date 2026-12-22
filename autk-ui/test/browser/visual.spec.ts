@@ -6,7 +6,7 @@ test.skip(
   'macOS Chromium pixel reference',
 );
 
-for (const fixture of ['fields', 'catalog', 'floating', 'layers', 'feedback']) {
+for (const fixture of ['compositions', 'fields', 'catalog', 'floating', 'layers', 'feedback']) {
   test('reference rendering of ' + fixture, async ({ page }) => {
     await page.goto('/test/browser/#' + fixture);
     const root = page.locator('#example');
@@ -26,6 +26,9 @@ for (const fixture of ['fields', 'catalog', 'floating', 'layers', 'feedback']) {
     if (fixture === 'catalog') {
       await page.getByRole('button', { name: 'Apply' }).hover();
       await page.getByRole('button', { name: 'Choose' }).press('ArrowDown');
+    }
+    if (fixture === 'compositions') {
+      await root.evaluate((el) => Object.assign(el.style, { position: 'relative', width: '400px', height: '500px' }));
     }
     await capture(fixture);
     if (fixture === 'fields' || fixture === 'floating') {

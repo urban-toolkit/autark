@@ -1,6 +1,77 @@
 import { test, expect } from '@playwright/test';
 
-test('placements are local to the active mode and survive a JSON round trip', async ({ page }) => {
+test('the default mobile inspector moves pinned controls and keeps the background fixed', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/test/browser/#workspace');
+  const host = page.locator('#example');
+  await host.evaluate((element) => {
+    const { ui, mounted } = window as any;
+    mounted.layout.dispose();
+    const map = document.createElement('button');
+    map.textContent = 'Map';
+    map.onclick = () => {
+      map.dataset.clicked = 'yes';
+    };
+    const input = document.createElement('input');
+    input.placeholder = 'District';
+    mounted.layout = ui.bindWorkspace(element, {
+      panels: {
+        map: { content: map, desktop: 'background' },
+        key: { content: ui.button({ label: 'Legend', onClick() {} }), desktop: 'bottom' },
+        details: { content: input, desktop: 'right' },
+      },
+    });
+  });
+  const map = page.getByRole('button', { name: 'Map' });
+  const legend = page.getByRole('button', { name: 'Legend' });
+  const field = page.getByPlaceholder('District');
+  const bounds = await map.boundingBox();
+  const collapsed = await legend.boundingBox();
+  const toggle = page.getByRole('button', { name: 'Expand Inspector' });
+  await toggle.hover();
+  await expect(toggle).toHaveCSS('color', 'rgb(60, 60, 67)');
+  await toggle.press('Enter');
+  const close = page.getByRole('button', { name: 'Collapse Inspector' });
+  await expect(close).toBeFocused();
+  await expect(close).toHaveCSS('outline-color', 'rgb(103, 103, 108)');
+  await field.fill('SoHo');
+  const open = await legend.boundingBox();
+  expect(open!.y).toBeLessThan(collapsed!.y);
+  expect(await map.boundingBox()).toEqual(bounds);
+  await page.getByRole('separator', { name: 'Resize Inspector' }).press('ArrowUp');
+  const expanded = await legend.boundingBox();
+  expect(expanded!.y).toBeLessThan(open!.y);
+  expect(expanded!.y + expanded!.height).toBeLessThan((await field.boundingBox())!.y);
+  expect(await map.boundingBox()).toEqual(bounds);
+  await close.click();
+  await map.click({ position: { x: 15, y: 15 } });
+  await expect(map).toHaveAttribute('data-clicked', 'yes');
+  expect(await map.boundingBox()).toEqual(bounds);
+  await page.getByRole('button', { name: 'Expand Inspector' }).click();
+  await expect(field).toHaveValue('SoHo');
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await expect(host).toHaveAttribute('data-workspace-mode', 'desktop');
+  await expect(host.locator('.autk-workspace-overlays')).toHaveCount(0);
+  expect(await host.evaluate((el) => el.style.getPropertyValue('--autk-workspace-inset-bottom'))).toBe('');
+});
+
+test('a custom workspace restores its preferred width after reloading on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 1240, height: 760 });
+  await page.goto('/test/browser/#workspace');
+  const workspace = page.locator('.autk-workspace');
+  await expect(workspace).toHaveAttribute('data-workspace-mode', 'desktop');
+  const width = () => page.evaluate(() => (window as any).mounted.layout.regions.right.getSize());
+  await page.evaluate(() => (window as any).mounted.layout.regions.right.setSize(380));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(workspace).toHaveAttribute('data-workspace-mode', 'mobile');
+  await page.reload();
+  await expect(workspace).toHaveAttribute('data-workspace-mode', 'mobile');
+  await page.setViewportSize({ width: 1240, height: 760 });
+  await expect(workspace).toHaveAttribute('data-workspace-mode', 'desktop');
+  await expect.poll(width).toBeCloseTo(380);
+});
+
+test('placements in a docked workspace are local to the active mode and survive a JSON round trip', async ({ page }) => {
   await page.setViewportSize({ width: 1240, height: 760 });
   await page.goto('/test/browser/#workspace');
   const body = page.locator('.autk-workspace');
@@ -103,4 +174,47 @@ test('an open pinned scale fits above the inspector in landscape', async ({ page
   const summary = await page.locator('summary').boundingBox();
   const scale = await page.locator('.autk-color-ramp').boundingBox();
   expect(scale!.x).toBeGreaterThan(summary!.x + summary!.width);
+});
+
+test('a fitted inspector follows its contents until resized and restores saved sizes while collapsed', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/test/browser/#workspace');
+  const host = page.locator('#example');
+  await expect(host).toHaveAttribute('data-ready', 'true');
+  await host.evaluate(element => {
+    const { ui, mounted } = window as any;
+    mounted.layout.dispose();
+    const panel = document.createElement('div');
+    panel.innerHTML = '<div style="height:120px"></div><div hidden style="height:130px"></div>';
+    mounted.layout = ui.bindWorkspace(element, {
+      panels: {
+        map: { content: document.createElement('div'), desktop: 'background' },
+        details: { content: panel, desktop: 'right' },
+      },
+      mobile: { inspector: { behavior: 'overlay', initiallyCollapsed: false } },
+    });
+  });
+  const panel = page.locator('[data-workspace-region=inspector]');
+  const height = () => panel.evaluate(el => el.clientHeight);
+  const handle = page.getByRole('separator', { name: 'Resize Inspector' });
+  await expect.poll(height).toBe(120);
+  await panel.evaluate(el => el.lastElementChild!.removeAttribute('hidden'));
+  await expect.poll(height).toBe(250);
+  await handle.press('ArrowDown');
+  expect(await height()).toBe(234);
+  await panel.evaluate(el => el.setAttribute('data-autk-view', 'results'));
+  await expect.poll(height).toBe(250);
+  await handle.press('ArrowUp');
+  expect(await height()).toBe(266);
+  await panel.evaluate(el => el.removeAttribute('data-autk-view'));
+  await expect.poll(height).toBe(234);
+  await panel.evaluate(el => el.lastElementChild!.setAttribute('hidden', ''));
+  await page.getByRole('button', { name: 'Collapse Inspector' }).click();
+  await page.evaluate(() => (window as any).mounted.layout.controller('details').restoreSize(360));
+  await page.getByRole('button', { name: 'Expand Inspector' }).click();
+  const rail = page.locator('.autk-grid-rail[data-edge=top]');
+  await expect.poll(() => rail.evaluate(el => el.clientHeight)).toBe(360);
+  await handle.press('Enter');
+  await expect.poll(height).toBe(120);
+  expect(await page.evaluate(() => (window as any).mounted.layout.getState().mobile.regions.inspector.size)).toBeUndefined();
 });

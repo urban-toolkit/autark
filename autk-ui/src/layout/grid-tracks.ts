@@ -147,7 +147,10 @@ export function arrangeAxis(host: HTMLElement, plan: AxisPlan) {
   const { axis, tracks, controls } = plan;
   const horizontal = axis === 'columns';
   const property = '--autk-grid-' + axis;
-  host.style.setProperty(property, tracks.join(' '));
+  // Ask the browser for the full intrinsic size, including the region heading and grip.
+  const natural = [...tracks];
+  for (const { index, settings } of controls) if (settings.fitContent) natural[index] = 'max-content';
+  host.style.setProperty(property, natural.join(' '));
   const style = getComputedStyle(host);
   const measured = (horizontal ? style.gridTemplateColumns : style.gridTemplateRows).split(' ').map(pixels);
   const gap = pixels(horizontal ? style.columnGap : style.rowGap);

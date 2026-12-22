@@ -169,6 +169,7 @@ function workspace() {
   const key = ui.button({ label: 'Map legend', onClick: noop });
   const inspector = ui.panel({ title: 'Statistics' });
   inspector.body.textContent = '42 districts';
+  const preferences = ui.contentSizes({ sizeKey: 'fixture.districts' });
   const layout = ui.workspaceLayout({
     title: 'District explorer',
     panels: {
@@ -178,16 +179,69 @@ function workspace() {
       key: { content: key, desktop: 'bottom', mobile: 'pinned' },
     },
     desktop: {
-      right: { width: 320, minSize: 200, resizable: true, collapsible: true },
+      right: {
+        width: 320, minSize: 200, resizable: true, collapsible: true,
+        initialSize: preferences.width(), onSizeChange: preferences.saveWidth,
+      },
       bottom: { behavior: 'overlay' },
     },
-    mobile: { below: 750 },
+    mobile: { below: 750, inspector: { behavior: 'dock', snapPoints: [0.4, 0.8] } },
   });
   mount(layout);
   return { layout, input, map, key };
 }
 
-const fixtures = { workspace, fields, catalog, layers, floating, feedback };
+function compositions() {
+  let height = '45';
+  const input = document.createElement('input');
+  input.type = 'number';
+  input.min = '1';
+  input.required = true;
+  const editor = ui.editSummary({
+    label: 'Height',
+    summary: () => height + ' m',
+    editor: ui.field({ label: 'Proposed height', input }),
+    begin() {
+      input.value = height;
+    },
+    apply() {
+      if (!input.reportValidity()) return false;
+      height = input.value;
+    },
+  });
+  const check = document.createElement('input');
+  check.type = 'checkbox';
+  const properties = ui.editProperties([{ label: 'Visible', input: check }]);
+  const result = ui.resultSummary({
+    label: 'Coverage',
+    value: '32%',
+    fraction: 0.32,
+    supporting: [{ label: 'Area', value: '10 ha' }],
+  });
+  const comparison = ui.resultComparison({
+    baseline: { label: 'April', value: '24%' },
+    proposed: { label: 'May', value: '30%' },
+    change: { label: 'Difference', value: '+6 pp' },
+  });
+  const detail = ui.navDetail({ label: 'Building', detail: '1428', title: 'Building 1428', content: editor });
+  const commands = ui.actionList({
+    label: 'Selection',
+    items: [
+      {
+        label: 'Show buildings',
+        onClick: () => navigation.push({ title: 'Buildings', content: detail }, commands.actions[0].element),
+      },
+      { label: 'Export', detail: 'CSV', disabled: true, onClick: noop },
+    ],
+  });
+  const navigation = ui.navStack({ title: 'Districts', content: ui.stack([properties, commands]) });
+  const drawer = ui.drawer({ title: 'Inspector', open: true, fitContent: true, resizable: true });
+  drawer.body.append(navigation.element, result.element, comparison.element);
+  mount(drawer);
+  return { navigation, editor, drawer };
+}
+
+const fixtures = { compositions, workspace, fields, catalog, layers, floating, feedback };
 const name = location.hash.slice(1) as keyof typeof fixtures;
 const mounted = fixtures[name]?.();
 Object.assign(window, { ui, view, mounted });

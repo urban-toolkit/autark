@@ -1,6 +1,7 @@
 // Browser-only API. The root entry point stays safe to import without a DOM.
 export * from './interaction/selection';
 export * from './interaction/drawer';
+export { contentSizes, type ContentSizing } from './interaction/content-sizing';
 export * from './interaction/field';
 export * from './interaction/keyboard';
 export * from './interaction/dismissal';
@@ -37,3 +38,7 @@ export { bindCompactSelection, type CompactSelectionOptions } from './interactio
 export { sizeState, type SizeOptions, type SizeRange } from './interaction/sizing';
 
 export * from './workspace/workspace';
+export * from './compositions/edit';
+export * from './compositions/navigation';
+export * from './compositions/actions';
+export * from './compositions/results';

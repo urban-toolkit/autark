@@ -2,12 +2,16 @@ import { sizePanel, type PanelSizing } from '../layout/responsive';
 import { type AnchorOptions } from '../interaction/position';
 import { bindOverlay } from '../interaction/overlay';
 import { bindDrawer, type DrawerBindingOptions } from '../interaction/drawer';
+import type { ContentSizing } from '../interaction/content-sizing';
 
 import { bindModal, bindPopover, type ModalBindingOptions, type PopoverBindingOptions } from '../interaction/overlays';
 
 /** Options of `drawer()`. */
 export interface DrawerOptions
-  extends PanelSizing, Pick<DrawerBindingOptions, 'trigger' | 'escape' | 'adaptive' | 'resizable' | 'onSizeChange'> {
+  extends
+    PanelSizing,
+    ContentSizing,
+    Pick<DrawerBindingOptions, 'trigger' | 'escape' | 'adaptive' | 'resizable' | 'fitContent' | 'onSizeChange' | 'onResize'> {
   /** Panel heading text. */
   title: string;
   /** Viewport/container edge the drawer slides from (default: `'right'`). */
@@ -66,6 +70,8 @@ export function drawer(options: DrawerOptions) {
     closeButton,
     isOpen: binding.isOpen,
     setOpen: binding.setOpen,
+    fitContent: binding.fitContent,
+    restoreSize: binding.restoreSize,
     setTitle(title: string) {
       titleEl.textContent = title;
       element.setAttribute('aria-label', title);

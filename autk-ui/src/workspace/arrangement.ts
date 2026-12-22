@@ -1,6 +1,7 @@
 import { type LayoutChild, node } from '../layout/composition';
 import type { GridRegionController, GridRegionOptions } from '../layout/grid-region';
 import { validateSize } from '../layout/responsive';
+import type { ContentSizing } from '../interaction/content-sizing';
 
 export const desktopPlaces = ['background', 'left', 'right', 'top', 'bottom'] as const;
 export const mobilePlaces = ['background', 'pinned', 'inspector'] as const;
@@ -29,7 +30,8 @@ export interface WorkspaceOptions {
   desktop?: Partial<Record<DesktopPlacement, WorkspaceRegion>>;
   mobile?: {
     below?: number;
-    inspector?: Omit<GridRegionOptions, 'content'>;
+    /** Overlays the background by default. Use 'dock' to reserve space for the inspector and pinned controls. */
+    inspector?: Omit<GridRegionOptions, 'content'> & Pick<WorkspaceRegion, 'behavior'> & ContentSizing;
     background?: Pick<WorkspaceRegion, 'arrangement' | 'minSize'>;
   };
   /** Enable placement menus for all panels except those explicitly locked. */
@@ -44,6 +46,16 @@ export interface WorkspaceArrangement {
 export interface WorkspaceState {
   desktop: WorkspaceArrangement;
   mobile: WorkspaceArrangement;
+}
+
+/** Snapping is an explicit alternative to fitting the visible inspector content. */
+export function inspectorSettings(options: WorkspaceOptions, restoredSnap?: number) {
+  const inspector = options.mobile?.inspector;
+  // Existing workspace snapshots can carry an explicit stop from the previous defaults.
+  const fitContent = inspector?.fitContent ??
+    (inspector?.snapPoints === undefined && inspector?.initialSnap === undefined && restoredSnap === undefined);
+  const snapPoints = inspector?.snapPoints ?? (fitContent || inspector?.resizable === false ? undefined : [0.4, 0.8]);
+  return { ...inspector, behavior: inspector?.behavior ?? 'overlay', fitContent, snapPoints };
 }
 
 export function arrangement(options: WorkspaceOptions) {
@@ -95,7 +107,7 @@ export function arrangement(options: WorkspaceOptions) {
       )
         throw new RangeError('Invalid workspace region');
       validateSize(region.size);
-      const stops = mode === 'mobile' ? options.mobile?.inspector?.snapPoints ?? [0.4, 0.8] : config?.snapPoints;
+      const stops = mode === 'mobile' ? inspectorSettings(options, region.snap).snapPoints : config?.snapPoints;
       if (region.snap !== undefined && (!stops?.includes(region.snap) || region.size === undefined))
         throw new RangeError('Invalid workspace snap point');
     }

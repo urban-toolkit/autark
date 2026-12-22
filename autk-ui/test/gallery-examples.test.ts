@@ -37,7 +37,7 @@ it('type-checks the standalone TypeScript shown for every UI gallery example', (
         declaration &&
         ts.isFunctionDeclaration(declaration) &&
         declaration.name &&
-        /autk-ui[\\/](src|dist)[\\/](layout|components|interaction|workspace)[\\/]/.test(declaration.getSourceFile().fileName)
+        /autk-ui[\\/](src|dist)[\\/](layout|components|compositions|interaction|workspace)[\\/]/.test(declaration.getSourceFile().fileName)
       ) {
         covered.add(declaration.name.text);
       }

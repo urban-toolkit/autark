@@ -183,7 +183,8 @@ host.append(layout.element)
 ```
 
 - **Desktop.** The background occupies the remaining area. Left, right, top and bottom regions can reserve space (`dock`, the default) or share a separate grid over the background (`overlay`). Empty regions release their space. Set `arrangement` to `stack`, `row` or `grid` to group several panels. A preexisting overlay can supply its own `mount` and manage its own interaction.
-- **Mobile.** Below 961 CSS pixels by default, the background stays primary, bottom panels are pinned and other edge panels enter a collapsible inspector. Override a panel's `mobile` destination as needed. Pinned content scrolls past 32% of the workspace height. The inspector defaults to 40% and 80% of the remaining height, subject to minimum sizes.
+- **Mobile.** Below 961 CSS pixels by default, the background stays primary, bottom panels are pinned and other edge panels enter a collapsible inspector. Override a panel's `mobile` destination as needed. Pinned content scrolls past 32% of the workspace height. The inspector fits its content. Set `mobile.inspector.snapPoints` to `[0.4, 0.8]` for two fixed stops.
+- **Mobile overlays.** The inspector opens over the background by default. Opening, resizing or collapsing it keeps the map viewport fixed. Pinned controls follow its top edge. The floating layout keeps controls in the exposed area. Use `mobile.background.minSize` to reserve space for them. For content that should resize with the inspector, set `mobile: { inspector: { behavior: 'dock' } }`.
 - **Customization.** Set `movable: true` on a panel or `customizable: true` on the workspace for labeled placement menus. Restrict destinations with lists or lock a panel with `movable: false`. Programmatic moves are available by default. The original placement is always allowed.
 - **Lifetime.** Use `layout.controller('chart')` for a stable handle to the chart's current region. Call `layout.dispose()` to release the bindings. The application still owns its maps, charts and controls.
 
@@ -196,6 +197,28 @@ layout.restore(initial)
 Snapshots contain independent desktop and mobile placements, collapse choices and user sizes. They can be serialized as JSON. The app chooses where to persist them. Restoration validates the panel IDs and destinations before changing the layout.
 
 Use `row([a, b])` and `stack([a, b])` for groups, `grid({ children: [a, b], columns: 2 })` for a regular grid and `overlay({ content: map, topRight: tools })` for controls on a view. `split()` is a two-column grid convenience. `gridLayout()` and `floatingLayout()` remain available for named tracks and individual slots.
+
+### Remember inspector sizes
+
+A side drawer and a mobile workspace inspector grow with their content until they reach the available height. Resizing the width leaves automatic height intact. Resizing the height saves a preference for the current view. Double-click the handle or focus it and press Enter to return to the default.
+
+```ts
+import { drawer } from '@urban-toolkit/autk-ui/dom'
+
+const inspector = drawer({
+  title: 'District', open: true, resizable: true,
+  sizeKey: 'districts.inspector.desktop',
+})
+inspector.body.innerHTML = `<p>Population density</p>
+  <details id="weights"><summary>Weights</summary>
+    <label>Population <input type="range" /></label>
+  </details>`
+document.body.append(inspector.element)
+```
+
+Open **Weights**, resize the drawer and close **Weights**. The summary fits again. Reopening **Weights** restores its preferred height. The same behavior applies to visible tab panels. Give custom views a stable `data-autk-view` value, or put the attribute on an element with an ID and toggle `hidden`. Use `contentKey` to supply a custom identity when these elements change. Avoid keys based on live values or individual data rows.
+
+Preferences live with the binding. A unique `sizeKey` opts into local browser storage across reloads. Use separate names for each presentation, such as `mobile: { inspector: { sizeKey: 'districts.inspector.mobile' } }`. If storage is unavailable, resizing still works in memory. Applications with custom controls can reuse `contentSizes()` to bind a view to a restore callback and save explicit edits.
 
 ### Compose a responsive inspector
 
@@ -375,7 +398,9 @@ document.getElementById('chartPanel')!.append(districts.element)
 
 Update `districts.detail.textContent` as the selection changes to keep the focused button mounted. Call `districts.dispose()` and `unbind()` when the view closes. The application chooses what each action does and when a newly visible plot needs to be measured.
 
-For static HTML, `.autk-row` wraps controls and `data-align="between"` separates groups. Combine it with `.autk-panel-header` to wrap a toolbar. Use `.autk-note` for secondary text, `.autk-badge` for short status values (neutral by default, with `data-tone="accent"` or `"error"`), and `.autk-action-list` on a list containing row actions.
+Use `.autk-section[data-size="compact"]` to group closely related fields with a smaller gap while keeping the divider between sections.
+
+For static HTML, `.autk-row` wraps controls and `data-align="between"` separates groups. Use `row(controls, { align: 'fill' })` or `.autk-row[data-align="fill"]` to distribute spare width among controls and stretch action buttons to the row height. On `.autk-tablist`, `data-align="fill"` gives each tab an equal share of the available width. Combine `.autk-row` with `.autk-panel-header` to wrap a toolbar. Use `.autk-note` for secondary text, `.autk-badge` for short status values (neutral by default, with `data-tone="accent"` or `"error"`), and `.autk-action-list` on a list containing row actions.
 
 ### Camera and polygon links
 

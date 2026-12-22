@@ -7,6 +7,8 @@ export interface GridRegionSettings {
   title?: string;
   label?: string;
   resizable?: boolean;
+  /** Use the content's natural size until explicitly resized. */
+  fitContent?: boolean;
   collapsible?: boolean;
   initiallyCollapsed?: boolean;
   /** Preferred limits in pixels, including the controls. */
@@ -25,6 +27,8 @@ export interface GridRegionOptions extends GridRegionSettings {
   onCollapsedChange?: (collapsed: boolean) => void;
   /** Called for user and programmatic resizing. Passive reflow does not emit changes. */
   onSizeChange?: (pixels: number, snap?: number) => void;
+  /** User requested a return to natural sizing. */
+  onSizeReset?: () => void;
 }
 
 export type GridRegion = LayoutChild | GridRegionOptions;
@@ -36,6 +40,8 @@ export interface GridRegionController {
   toggle(): void;
   getSize(): number;
   setSize(pixels: number): void;
+  /** Restore a preference without emitting an edit, even while collapsed. Omit the size to fit content. */
+  restoreSize(pixels?: number): void;
 }
 
 // Some DOM elements (including templates) also have a native content property.
@@ -72,7 +78,8 @@ export function bindGridRegion(
   node.id ||= 'autk-grid-region-' + ++regionId;
   handle.setAttribute('aria-controls', node.id);
   toggle.setAttribute('aria-controls', node.id);
-  host.append(rail);
+  // Keep the region's heading and toggle before its content in reading and keyboard order.
+  host.insertBefore(rail, node.parentElement === host ? node : null);
 
   let current: RegionTrack | undefined;
   let resize: ReturnType<typeof bindResize> | undefined;
@@ -103,6 +110,11 @@ export function bindGridRegion(
     expand: () => setCollapsed(false),
     toggle: () => setCollapsed(!controller.isCollapsed()),
     getSize: () => current?.range.value ?? 0,
+    restoreSize(pixels) {
+      if (!current) return;
+      current.state.restore(pixels);
+      arrange();
+    },
     setSize(pixels) {
       if (!Number.isFinite(pixels) || pixels < 0) throw new RangeError('Expected a nonnegative pixel size');
       if (!current?.settings.resizable || current.state.isCollapsed()) return;
@@ -112,6 +124,18 @@ export function bindGridRegion(
       if (current.range.value !== before) options.onSizeChange?.(current.range.value, current.state.snap());
     },
   };
+  function reset() {
+    if (!current?.settings.fitContent) return;
+    controller.restoreSize();
+    options.onSizeReset?.();
+  }
+  handle.addEventListener('dblclick', reset);
+  handle.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && current?.settings.fitContent && !current.settings.snapPoints?.length) {
+      event.preventDefault();
+      reset();
+    }
+  });
   toggle.onclick = controller.toggle;
   return {
     controller,
@@ -130,6 +154,7 @@ export function bindGridRegion(
       const { settings, edge } = track;
       label = settings.label || settings.title || name;
       rail.dataset.edge = handle.dataset.edge = edge;
+      handle.title = settings.fitContent ? 'Double-click to fit content' : '';
       rail.toggleAttribute('data-titled', !!settings.title);
       rail.toggleAttribute('data-resizable', !!settings.resizable);
       if (settings.resizable || !settings.title) node.dataset.autkGridEdge = edge;

@@ -1,0 +1,115 @@
+.autk-edit-summary > .autk-row > .autk-stack {
+  gap: var(--autk-space-xs);
+  overflow-wrap: anywhere;
+}
+.autk-edit-summary strong { font-weight: 600; }
+.autk-edit-actions { justify-content: flex-end; }
+.autk-properties { gap: 0; }
+.autk-properties > .autk-control-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  padding: var(--autk-space-sm) 0;
+  font-size: var(--autk-text-sm);
+}
+.autk-properties > .autk-control-row + .autk-control-row {
+  border-top: 1px solid var(--autk-border);
+  border-radius: 0;
+}
+.autk-properties :is(input, select, textarea) { min-width: 0; max-width: 100%; font: inherit; }
+.autk-properties input:is([type='checkbox'], [type='radio']) { justify-self: end; accent-color: var(--autk-accent); }
+.autk-commands > li + li { border-top: 1px solid var(--autk-border); padding-top: var(--autk-space-xs); }
+.autk-commands > li > button.autk-row-action.autk-btn,
+.autk-nav-stack button.autk-btn:is(.autk-back, .autk-forward) {
+  border-color: transparent;
+  font-size: var(--autk-text-sm);
+  height: auto;
+  min-height: var(--autk-control-md);
+  padding: var(--autk-space-sm);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  text-align: start;
+}
+.autk-commands > li > .autk-row-action > span,
+.autk-forward > span { min-width: 0; flex-shrink: 1; }
+.autk-forward > :first-child { margin-inline-end: auto; }
+.autk-back::before, .autk-forward::after,
+[data-sections='grouped'] .autk-accordion summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border: solid currentColor;
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+.autk-back::before { transform: rotate(-135deg); }
+.autk-nav-stack button.autk-btn.autk-back { align-self: start; color: var(--autk-accent); }
+.autk-result, .autk-comparison { gap: var(--autk-space-md); overflow-wrap: anywhere; }
+.autk-result > .autk-kpi-tile,
+.autk-comparison .autk-kpi-tile {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  gap: var(--autk-space-xs);
+}
+.autk-result > .autk-kpi-tile .autk-kpi-label { font-size: var(--autk-text-sm); }
+.autk-result > .autk-kpi-tile .autk-kpi-value {
+  font-size: var(--autk-text-result);
+  letter-spacing: -0.025em;
+  font-weight: 590;
+}
+.autk-comparison > .autk-kpi-tile {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  border-top: 1px solid var(--autk-border);
+  border-radius: 0;
+  padding-top: var(--autk-space-sm);
+}
+.autk-comparison > .autk-kpi-tile .autk-kpi-value { font-size: var(--autk-text-sm); }
+.autk-result-track {
+  height: 6px;
+  background: var(--autk-surface-hover);
+  border-radius: var(--autk-radius-sm);
+}
+.autk-result-track > div {
+  height: 100%;
+  background: var(--autk-data-mark);
+  border-radius: inherit;
+}
+
+/* Inset groups use the drawer's existing gutters so fields keep their full width. */
+.autk-drawer-body[data-sections='grouped'] {
+  padding-block: var(--autk-space-sm);
+
+  & :is(.autk-section, .autk-accordion > details) {
+    margin-inline: calc(-1 * var(--autk-space-md));
+    padding: var(--autk-space-sm) var(--autk-space-md);
+    border: 0;
+    border-radius: var(--autk-radius-pill);
+    background: var(--autk-surface-subtle);
+  }
+
+  & .autk-accordion > details + details { margin-top: var(--autk-space-sm); }
+
+  & .autk-section > .autk-row > .autk-segmented {
+    background: var(--autk-surface-hover);
+    border-color: transparent;
+  }
+
+  & .autk-accordion summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--autk-space-sm);
+    min-height: var(--autk-control-sm);
+    list-style: none;
+  }
+  & summary::-webkit-details-marker { display: none; }
+  & .autk-accordion summary::after {
+    margin-inline-end: var(--autk-space-xs);
+    color: var(--autk-ink-secondary);
+    transform: rotate(135deg);
+  }
+  & .autk-accordion details[open] > summary::after { transform: rotate(-45deg); }
+}
