@@ -260,10 +260,7 @@ export class TileLayer extends Layer {
     override setSelection(ids: readonly number[]): void {
         if (ids.length === 0 && this._selected.size === 0) return;
         const selected = this.tilesOf(ids);
-        if (!selected) {
-            this.warnTooManyTiles();
-            return;
-        }
+        if (!selected) return;
         this._selected = selected;
         this.markTilesDirty();
     }
@@ -276,10 +273,7 @@ export class TileLayer extends Layer {
      */
     toggleTile(tile: TileIndex): boolean {
         const included = this._selected.part(tile) !== true;
-        if (this._selected.sizeWith(tile, included) > MAX_SELECTED_TILES) {
-            this.warnTooManyTiles();
-            return false;
-        }
+        if (!this.canHold(this._selected.sizeWith(tile, included))) return false;
         this._selected.fill(tile, included);
         this.markTilesDirty();
         return true;
@@ -288,27 +282,29 @@ export class TileLayer extends Layer {
     /**
      * Replaces the hovered tiles without changing the selection.
      *
-     * @param ids - Numbers of tiles of `pickZoom`; an empty array clears them.
+     * @param ids - Numbers of tiles of `pickZoom`; an empty array clears them, and too many change nothing.
      */
     setHoveredIds(ids: readonly number[]): void {
-        this._hoveredTile = null;
         if (ids.length === 0 && this._hovered.size === 0) return;
-        this._hovered = this.tilesOf(ids) ?? new TileSet(this.pickZoom);
+        const hovered = this.tilesOf(ids);
+        if (!hovered) return;
+        this._hovered = hovered;
+        this._hoveredTile = null;
         this.markTilesDirty();
     }
 
     /**
      * Hovers every tile of `pickZoom` inside a tile: the ones a pick there takes.
      *
-     * @param tile - A tile no finer than `pickZoom`, or `null` for none. One with too many tiles to select hovers none.
+     * @param tile - A tile no finer than `pickZoom`, or `null` for none. One that a pick would refuse, because the
+     *   selection would hold too many tiles, hovers none.
      * @returns Whether the hovered tiles changed.
      */
     setHoveredTile(tile: TileIndex | null): boolean {
-        const hovered = new TileSet(this.pickZoom);
-        const next = tile && hovered.sizeWith(tile, true) <= MAX_SELECTED_TILES ? tile : null;
+        const next = tile && this._selected.sizeWith(tile, true) <= MAX_SELECTED_TILES ? tile : null;
         if (next ? this._hoveredTile !== null && sameTile(next, this._hoveredTile) : this._hovered.size === 0) return false;
-        if (next) hovered.fill(next, true);
-        this._hovered = hovered;
+        this._hovered = new TileSet(this.pickZoom);
+        if (next) this._hovered.fill(next, true);
         this._hoveredTile = next;
         this.markTilesDirty();
         return true;
@@ -352,19 +348,26 @@ export class TileLayer extends Layer {
         this._onTerrain = onTerrain;
     }
 
-    /** The tiles with these numbers, or `null` when they are too many to select. */
+    /**
+     * Whether so many tiles can be selected, or hovered, at once. Logs a warning when they cannot.
+     *
+     * @param count - Number of tiles of `pickZoom`.
+     */
+    canHold(count: number): boolean {
+        if (count <= MAX_SELECTED_TILES) return true;
+        console.warn(`Layer '${this._layerInfo.id}': at most ${MAX_SELECTED_TILES} tiles of zoom ${this.pickZoom} can be selected or hovered at once, so nothing changed.`);
+        return false;
+    }
+
+    /** The tiles with these numbers, or `null`, with a warning, when they are too many. */
     private tilesOf(ids: readonly number[]): TileSet | null {
         const tiles = new TileSet(this.pickZoom);
         for (const id of ids) {
             if (!Number.isInteger(id) || id < 0 || id >= 4 ** this.pickZoom) continue;
             tiles.fill(numberToTile(id, this.pickZoom), true);
-            if (tiles.size > MAX_SELECTED_TILES) return null;
+            if (!this.canHold(tiles.size)) return null;
         }
         return tiles;
-    }
-
-    private warnTooManyTiles(): void {
-        console.warn(`Layer '${this._layerInfo.id}': at most ${MAX_SELECTED_TILES} tiles of zoom ${this.pickZoom} can be selected; the selection is unchanged.`);
     }
 
     private markTilesDirty(): void {

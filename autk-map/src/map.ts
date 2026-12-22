@@ -1515,7 +1515,7 @@ export class AutkMap {
      *
      * @param id Layer identifier.
      * @param selection Feature ids to hover, or tile numbers on a tile layer; `[]` clears.
-     * @returns Nothing. Unsupported, hidden, or unknown layers are ignored.
+     * @returns Nothing. Unsupported, hidden, or unknown layers are ignored, and so are more tiles than can be selected.
      * @throws Never throws.
      * @example
      * plot.events.on(PlotEvent.HOVER, ({ selection }) => map.setHover('neighborhoods', selection));
@@ -1525,6 +1525,7 @@ export class AutkMap {
         if ((!(layer instanceof VectorLayer) && !(layer instanceof SpriteLayer) && !(layer instanceof TileLayer))
             || !layer.supportsHighlight || layer.layerRenderInfo.isSkip) return;
         const next = [...new Set(selection.filter(value => Number.isInteger(value)))];
+        if (layer instanceof TileLayer && !layer.canHold(next.length)) return;
         const hovered = this.hovered;
         if (next.length === 0) {
             if (hovered?.layer !== layer) return;
