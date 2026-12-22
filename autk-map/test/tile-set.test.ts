@@ -98,6 +98,21 @@ describe('TileSet', () => {
     expect(oneByOne.numbers()).toEqual(whole.numbers());
   });
 
+  it('knows when it holds one block and nothing else', () => {
+    const set = new TileSet(4);
+    const tile = { z: 2, x: 1, y: 2 };
+    for (const each of tilesInside(tile, 4).slice(1)) set.fill(each, true);
+    expect(set.holdsOnly(tile)).toBe(false); // one of its tiles is missing
+    set.fill({ z: 4, x: 0, y: 0 }, true);
+    expect(set.holdsOnly(tile)).toBe(false); // as many tiles as the block has, but not the same ones
+    set.fill(tile, true);
+    expect(set.holdsOnly(tile)).toBe(false); // and one more
+    set.fill({ z: 4, x: 0, y: 0 }, false);
+    expect(set.holdsOnly(tile)).toBe(true);
+    expect(set.holdsOnly({ z: 1, x: 0, y: 1 })).toBe(false);
+    expect(set.holdsOnly({ z: 3, x: 2, y: 4 })).toBe(false);
+  });
+
   it('counts the world without listing it', () => {
     const set = new TileSet(MAX_PICK_ZOOM);
     set.fill({ z: 0, x: 0, y: 0 }, true);

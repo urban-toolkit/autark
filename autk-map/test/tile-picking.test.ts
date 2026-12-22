@@ -397,6 +397,26 @@ describe('hovering tiles of the map', () => {
         ]);
     });
 
+    it('says nothing when the pointer comes over the tiles that code lit', async () => {
+        const { map, hovers, photo, moveTo } = await openHoverMap();
+        await moveTo([400, 300]);
+        const block = photo.hoveredIds;
+        await moveTo([10, 10]);
+        map.setHover('photo', [...block].reverse()); // in whatever order code lists them
+        await drawFrames();
+        hovers.length = 0;
+        const { frameCount } = map.renderStats;
+
+        await moveTo([400, 300]);
+        expect(hovers).toEqual([]);
+        expect(map.renderStats.frameCount).toBe(frameCount);
+        expect(photo.hoveredIds).toEqual(block);
+
+        await moveTo([10, 10]);
+        expect(hovers).toEqual([{ layerId: 'photo', selection: photo.hoveredIds, source: 'pointer' }]);
+        expect(photo.hoveredIds).not.toEqual(block);
+    });
+
     it('lights no more tiles from code than can be selected', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const { map, hovers, photo } = await openHoverMap();
