@@ -2,14 +2,14 @@
  * @module AutkMapTileMarks
  * Geometry of the selected and hovered tiles of one frame.
  *
- * The marks follow the tiles the view draws, so a frame costs about the same
- * however many tiles are selected. A tile of the view that is selected whole is
- * one square with one outline: from farther out that is a block of tiles, and
- * from close up, where the view draws the tiles of `pickZoom`, a single one. A
- * tile selected in part is split into cells and outlined around the selected
- * ones. Positions come from the grid the tile's image is drawn on, so a mark
- * and the image under it line up in every projection. The module has no WebGPU
- * code.
+ * The marks follow the tiles the view draws, so they have a limit however many
+ * tiles are selected. A tile of the view that is selected whole is one square
+ * with one outline: from farther out that is a block of tiles, and from close
+ * up, where the view draws the tiles of `pickZoom`, a single one. A tile
+ * selected in part is split into cells, at most 32 along a side, and outlined
+ * around the selected ones. Positions come from the grid the tile's image is
+ * drawn on, so a mark and the image under it line up in every projection. The
+ * module has no WebGPU code.
  */
 
 import { ancestorTile } from './tile-index';
