@@ -116,9 +116,24 @@ describe('buildTileMarks', () => {
   });
 
   it('draws the hovered tiles after the selected ones, so they lie on top', () => {
-    const { quads, segments } = marks([VIEW], setOf(19, VIEW), setOf(19, inView(0, 0)));
+    const { quads, segments } = marks([VIEW], setOf(19, inView(3, 3)), setOf(19, inView(0, 0)));
     expect(quads.map(({ state }) => state)).toEqual([1, 2]);
     expect(segments.map(({ state }) => state)).toEqual([1, 1, 1, 1, 2, 2, 2, 2]);
+  });
+
+  it('gives a tile that is selected and hovered the hover color alone, and keeps the outline of the selection', () => {
+    const all = Array.from({ length: 16 }, (_, i) => inView(i % 4, i >> 2));
+    const one = marks([VIEW], setOf(19, VIEW), setOf(19, inView(1, 2)));
+    expect(one.quads).toEqual([
+      ...all.filter((_, i) => i !== 9).map(tile => ({ ...closeTo(boxOf(tile)), state: 1 })),
+      { ...closeTo(boxOf(inView(1, 2))), state: 2 },
+    ]);
+    // Four segments along each side of the block, and four around the hovered tile.
+    expect(one.segments.map(({ state }) => state)).toEqual([...Array(16).fill(1), ...Array(4).fill(2)]);
+
+    const block = marks([VIEW], setOf(19, inView(0, 0)), setOf(19, VIEW));
+    expect(block.quads).toEqual([{ ...closeTo(boxOf(VIEW)), state: 2 }]);
+    expect(block.segments.map(({ state }) => state)).toEqual([1, 1, 1, 1, 2, 2, 2, 2]);
   });
 
   it('follows the picture of the tile where the projection bends it', () => {

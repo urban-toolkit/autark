@@ -79,6 +79,8 @@ export async function runWebGpuCases() {
         canvas.dispatchEvent(new MouseEvent('dblclick', { clientX: left + 64, clientY: top + 64 }));
         await frame();
         check((await sent).join() === '5', 'a double-click selects the tile under it');
+        map.setHover('photo', [tileToNumber({ z: 2, x: 1, y: 1 })]);
+        check(near(colorAt(await frame(), 64, 64), [110, 49, 49]), 'a tile that is selected and hovered has the hover color alone');
         map.setHover('photo', [tileToNumber({ z: 2, x: 2, y: 2 })]);
         const marked = await frame();
         check(near(colorAt(marked, 64, 64), [49, 110, 49]), 'a selected tile has the highlight color over its image');
