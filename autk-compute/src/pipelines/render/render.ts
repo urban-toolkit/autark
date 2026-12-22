@@ -582,7 +582,7 @@ export class ComputeRender extends GpuPipeline {
                         `ComputeRender: layer "${layer.id}" requires a positive finite buildingHeightScale.`,
                     );
                 }
-                const packed = TriangulatorBuildings.buildPackedMesh(layer.collection, origin, false, layer.id);
+                const packed = TriangulatorBuildings.buildPackedMesh(layer.collection, origin, false, layer.id, undefined, layer.crs);
                 geometries = [packed.geometry];
                 components = packed.components;
                 break;

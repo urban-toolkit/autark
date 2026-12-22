@@ -1090,10 +1090,12 @@ export function buildBuildingCaps(
     minH: number,
     maxH: number,
     props: GeoJsonProperties,
+    unitsPerMeter = 1,
 ): MeshData[] {
     const info = extractRoofInfo(props);
 
-    let roofH = info.height;
+    // Only explicit heights are in meters. Pitch-derived rises already use the footprint units.
+    let roofH = info.height * unitsPerMeter;
     if (roofH <= 0 && info.shape !== 'flat') {
         roofH = heightFromAngle(normalizeRing(rings[0]) as Vec2[], info.angle);
     }

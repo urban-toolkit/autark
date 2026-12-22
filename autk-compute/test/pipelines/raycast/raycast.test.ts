@@ -56,3 +56,17 @@ describe('ray scene preparation', () => {
         await expect(new ComputeGpgpu().reduceRuns([new Uint8Array(3)], [1])).rejects.toThrow(/sequence/);
     });
 });
+
+it('converts building meters to scene units before applying model exaggeration', () => {
+    const source = prepareRayScene({
+        layers: [{
+            id: 'buildings', type: 'buildings', buildingHeightScale: 2,
+            crs: '+proj=utm +zone=18 +datum=WGS84 +units=us-ft +no_defs',
+            collection: { type: 'FeatureCollection', features: [{
+                type: 'Feature', autkId: 1, properties: { height: 30 },
+                geometry: { type: 'Polygon', coordinates: [[[0, 0], [10, 0], [0, 10], [0, 0]]] },
+            }] },
+        }],
+    });
+    expect(Math.max(...source.triangles.filter((_, i) => i % 4 === 2))).toBeCloseTo(60 * 3937 / 1200);
+});

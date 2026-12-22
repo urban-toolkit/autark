@@ -42,6 +42,7 @@ function layerMeshes(layers: RenderLayer[], origin: number[], features: RayFeatu
                       false,
                       layer.id,
                       (_, part, _polygon, first, n) => parts.push([part, first, n]),
+                      layer.crs,
                   )
                 : undefined;
         const [[geometry], components] = packed

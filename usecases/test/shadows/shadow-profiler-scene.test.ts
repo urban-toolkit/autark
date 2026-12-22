@@ -1,6 +1,7 @@
 import { traceInstantShadow } from './reference-ray';
 import { describe, expect, it, vi } from 'vitest';
 import type { Feature, FeatureCollection, Polygon } from 'geojson';
+import { buildPreviewGrid } from '../../src/shadows/src/grid';
 import { prepareShadowScene, sampleBuildingSurfaces } from '../../src/shadows/src/geometry';
 
 function building(id: string, height?: number): Feature<Polygon> {
@@ -10,6 +11,12 @@ function building(id: string, height?: number): Feature<Polygon> {
 }
 
 describe('Chicago shadow scene', () => {
+    it('transforms receiver bounds from the same workspace as the buildings', () => {
+        const scene = prepareShadowScene({ type: 'FeatureCollection', features: [building('a', 20)] }, 'EPSG:4326');
+        const grid = buildPreviewGrid(scene.origin, [-87.63, 41.88, -87.6299, 41.8801], 1, scene.crs, scene.workspaceCrs);
+        expect(traceInstantShadow(grid.receivers[0], [0, 0, 1], scene.triangles)).toEqual({ status: 'shadow', sourceId: 'a' });
+    });
+
     it('projects buildings to a local metric mesh with stable IDs and does not mutate its input', () => {
         const collection: FeatureCollection = { type: 'FeatureCollection', features: [building('building-a', 20)] };
         const before = JSON.stringify(collection);

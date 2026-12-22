@@ -8,7 +8,7 @@ import { HEAT_RAMP, MANHATTAN } from './config';
 import { fmt, type Split, type WorkspaceState } from './state';
 import { MAX_SLICES, type Slice, type createEngine } from './engine';
 import { drawLinesAutk } from './autkplot';
-import { lonLatToMerc } from './proj';
+import { lonLatToCrs, reprojectBounds } from '@urban-toolkit/autk-core';
 import type { Grid } from './sql';
 import type { Geometry, Position } from 'geojson';
 
@@ -51,16 +51,15 @@ export function createComparison(state: WorkspaceState, { runMultiples }: Return
     };
   }
 
-  /** The part of the plane (EPSG:3395) the big map shows, or Manhattan when that cannot be read. */
+  /** The part of the plane (workspace CRS) the big map shows, or Manhattan when that cannot be read. */
   function viewExtent(): [number, number, number, number] {
     const c = S.map.canvas, w = c.clientWidth, h = c.clientHeight;
     const corners = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => S.map.screenToLonLat(x, y));
     if (w > 0 && h > 0 && corners.every(Boolean)) {
-      const pts = corners.map(p => lonLatToMerc(p![0], p![1]));
+      const pts = corners.map(p => lonLatToCrs(S.map.workspaceCrs, p![0], p![1]));
       return [d3.min(pts, p => p[0])!, d3.min(pts, p => p[1])!, d3.max(pts, p => p[0])!, d3.max(pts, p => p[1])!];
     }
-    const [x0, y0] = lonLatToMerc(MANHATTAN[0], MANHATTAN[1]), [x1, y1] = lonLatToMerc(MANHATTAN[2], MANHATTAN[3]);
-    return [x0, y0, x1, y1];
+    return reprojectBounds(MANHATTAN, 'EPSG:4326', S.map.workspaceCrs);
   }
 
   /** Show the panel, and its buttons, as `S.split` says. */
@@ -104,7 +103,7 @@ export function createComparison(state: WorkspaceState, { runMultiples }: Return
     const stale = () => !current() || !refreshIsCurrent() || S.split === 'off';
     const [x0, y0, x1, y1] = viewExtent();
     const size = Math.max(x1 - x0, y1 - y0) / RES;
-    const grid: Grid = { x0, y0, cw: size, ch: size, res: RES };
+    const grid: Grid = { crs: S.map.workspaceCrs, x0, y0, cw: size, ch: size, res: RES };
     const nx = Math.ceil((x1 - x0) / size), ny = Math.ceil((y1 - y0) / size);
     const out = await runMultiples(S.split, grid, DAY_COLORS, stale);
     if (!out || stale()) return;
@@ -158,7 +157,7 @@ export function createComparison(state: WorkspaceState, { runMultiples }: Return
     ctx.strokeStyle = 'rgba(0,0,0,0.25)';
     ctx.lineWidth = 0.6;
     const px = (p: Position) => {
-      const [x, y] = lonLatToMerc(p[0], p[1]);
+      const [x, y] = lonLatToCrs(S.map.workspaceCrs, p[0], p[1]);
       return [((x - g.x0) / g.cw) * scale, canvas.height - ((y - g.y0) / g.ch) * scale];
     };
     for (const f of S.rawHoods.features) for (const ring of rings(f.geometry)) {

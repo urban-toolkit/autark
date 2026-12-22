@@ -152,6 +152,8 @@ export interface LoadCollectionParams {
      * Accepts Proj4js names registered through autk-core's registerCrs(), PROJ strings, or WKT.
      * EPSG:4326 uses [longitude, latitude]. Geometry and bounds are converted without mutating input.
      * Normalized raster collections must already use the workspace CRS.
+     * Building tags use meters. Extrusion converts them to projected workspace units.
+     * Explicit Z coordinates in input positions are preserved.
      */
     sourceCrs?: string;
     /**
@@ -318,9 +320,9 @@ export interface LoadTerrainParams {
     /** Elevation tiles kept in memory. Defaults to 128. */
     maxCachedTiles?: number;
     /**
-     * Multiplies every height. Heights are metres while the map plane is
-     * EPSG:3395 metres, which are stretched by about `1/cos(latitude)`, as are
-     * building heights, so the default keeps them consistent. Defaults to 1.
+     * Terrain exaggeration applied after converting meters to projected workspace units.
+     * Defaults to 1. Building extrusion has its own independent buildingHeightScale.
+     * Neither scale automatically compensates for horizontal projection distortion.
      */
     verticalScale?: number;
     /** Milliseconds of terrain composition per frame before the rest waits for the next frame (default 4; `Infinity` for no limit). */

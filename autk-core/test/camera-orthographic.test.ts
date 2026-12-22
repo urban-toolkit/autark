@@ -374,3 +374,18 @@ describe('a lasting orthographic Camera in a CameraMotion', () => {
     expect(cam.getProjection()).toBe('orthographic');
   });
 });
+
+it('casts off-center orthographic rays across the rendered depth interval', () => {
+  const camera = orthographic();
+  for (const fixed of [false, true]) {
+    if (fixed) camera.setOrthographicBounds(30, 230, -60, 40);
+    const { origin, direction, maxDistance } = camera.getWorldRay(0.75, 0.25);
+    const end = vec3.scaleAndAdd([0, 0, 0], origin, direction, maxDistance);
+    for (const [point, depth] of [[origin, 1], [end, 0]] as const) {
+      const [x, y, z] = project(camera, [point[0], point[1], point[2]]);
+      expect(x).toBeCloseTo(0.5);
+      expect(y).toBeCloseTo(-0.5);
+      expect(z).toBeCloseTo(depth);
+    }
+  }
+});

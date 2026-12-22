@@ -1,5 +1,5 @@
 import type { Feature, FeatureCollection, Geometry, GeometryCollection, Point } from 'geojson';
-import { computeBoundingBox, computeGeometryCentroid, resolveBuildingParts } from '@urban-toolkit/autk-core';
+import { computeBoundingBox, computeGeometryCentroid, crsMetresPerUnit, DEFAULT_WORKSPACE_CRS, resolveBuildingParts } from '@urban-toolkit/autk-core';
 import { ComputeRender } from '@urban-toolkit/autk-compute';
 import { buildMassingFeature, defaultMassingBlocks, type MassingBlock } from '../../shared/building-massing';
 
@@ -54,7 +54,7 @@ function mainFootprint(building: Feature) {
 }
 
 // The DB supplies the bounded scene. The camera still uses the main wall of the target.
-export function impactScene(buildings: FeatureCollection, siteId: string, targetId: string, proposal: Feature | null) {
+export function impactScene(buildings: FeatureCollection, siteId: string, targetId: string, proposal: Feature | null, crs = DEFAULT_WORKSPACE_CRS) {
   if (siteId === targetId) throw new Error('Choose a different building as the view target.');
   const site = buildings.features.find((feature) => buildingId(feature) === siteId);
   const target = buildings.features.find((feature) => buildingId(feature) === targetId);
@@ -78,6 +78,7 @@ export function impactScene(buildings: FeatureCollection, siteId: string, target
         : existing.features.map((feature) => (buildingId(feature) === siteId ? proposal : feature)),
   };
   // Evenly sample from 10% to 95% of the main part's wall height.
+  const metersPerUnit = crsMetresPerUnit(crs) ?? 1;
   const viewpoints: FeatureCollection<Point> = {
     type: 'FeatureCollection',
     features: Array.from({ length: VIEW_HEIGHTS }, (_, index) => 0.1 + (0.85 * index) / (VIEW_HEIGHTS - 1)).map(
@@ -86,7 +87,7 @@ export function impactScene(buildings: FeatureCollection, siteId: string, target
         properties: {},
         geometry: {
           type: 'Point',
-          coordinates: [origin[0], origin[1], footprint.base + fraction * (footprint.height - footprint.base)],
+          coordinates: [origin[0], origin[1], (footprint.base + fraction * (footprint.height - footprint.base)) / metersPerUnit],
         },
       }),
     ),
@@ -129,8 +130,9 @@ export async function computeImpact(
   siteId: string,
   targetId: string,
   proposal: Feature | null,
+  crs?: string,
 ): Promise<VisibilityChange[]> {
-  const scene = impactScene(buildings, siteId, targetId, proposal);
+  const scene = impactScene(buildings, siteId, targetId, proposal, crs);
   // Report every building present in either scene, including the site, so a change is never
   // dropped for lacking a footprint or for being the development itself.
   const ids = [
@@ -148,6 +150,7 @@ export async function computeImpact(
         {
           id: 'buildings',
           type: 'buildings',
+          crs,
           collection: withBuildingIds(collection),
           objectIdProperty: 'building_id',
         },

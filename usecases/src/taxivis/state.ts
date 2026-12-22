@@ -70,7 +70,7 @@ export function createWorkspaceState(root: HTMLElement, prefix = '') {
     // handles, set at startup
     db: undefined as unknown as AutkDb,
     map: undefined as unknown as AutkMap,
-    hoods: undefined as unknown as FeatureCollection<Geometry>,      // neighborhoods in the map plane (EPSG:3395)
+    hoods: undefined as unknown as FeatureCollection<Geometry>,      // neighborhoods in the workspace plane
     rawHoods: undefined as unknown as FeatureCollection<Geometry>,   // the same, lon/lat, for hit tests
     grid: undefined as unknown as Grid,                              // the heat map's grid
     heatBbox: [] as number[],

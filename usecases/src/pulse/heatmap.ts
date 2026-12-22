@@ -227,7 +227,7 @@ export class UrbanPulseHeatmapEngine {
 
             await this.db.buildHeatmap({
                 tableJoinName: FILTERED_EVENTS_TABLE,
-                near: { distance: this.heatmapConfig.nearDistanceMeters },
+                near: { distance: this.heatmapConfig.nearDistanceMapUnits },
                 outputTableName: HEATMAP_TABLE,
                 grid: {
                     rows: this.heatmapConfig.rows,

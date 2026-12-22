@@ -16,6 +16,7 @@ export async function computeRoadSkyView(
   buildings: FeatureCollection,
   roads: FeatureCollection,
   coordinateOrigin: [number, number] = computeOrigin(buildings),
+  crs?: string,
 ): Promise<FeatureCollection> {
   const roadsWithSkyClasses = await new ComputeRender().run({
     layers: [
@@ -23,10 +24,11 @@ export async function computeRoadSkyView(
         id: 'table_osm_buildings',
         collection: buildings,
         type: 'buildings',
+        crs,
       },
     ],
     viewpoints: {
-      collection: roadViewpoints(roads),
+      collection: roadViewpoints(roads, crs),
       sampling: ROAD_SKY_SAMPLING,
     },
     aggregation: { type: 'classes', includeBackground: true, backgroundLayerType: 'sky' },
@@ -74,6 +76,7 @@ export async function computeSkyImpact(
   siteId: string,
   proposal: Feature | null,
   roads: FeatureCollection,
+  crs?: string,
 ): Promise<VisibilityChange[]> {
   if (!roads.features.length) throw new Error('No road segments are available around this site.');
   if (!buildings.features.some((feature) => buildingId(feature) === siteId))
@@ -85,7 +88,7 @@ export async function computeSkyImpact(
         ? buildings.features.filter((feature) => buildingId(feature) !== siteId)
         : buildings.features.map((feature) => (buildingId(feature) === siteId ? proposal : feature)),
   };
-  const result = await computeRoadSkyView(proposed, roads, computeOrigin(buildings));
+  const result = await computeRoadSkyView(proposed, roads, computeOrigin(buildings), crs);
   const after = new Map<string, number>();
   for (const feature of result.features) {
     const id = feature.properties?.[ROAD_IMPACT_ID];

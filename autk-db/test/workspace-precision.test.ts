@@ -1,6 +1,7 @@
 import type { AsyncDuckDB } from '@duckdb/duckdb-wasm';
 import type { FeatureCollection, Geometry } from 'geojson';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createCoordinateTransform, registerCrs } from '@urban-toolkit/autk-core';
 import fixture from './fixtures/back-bay-reclip.json';
 
 const engines = vi.hoisted(() => [] as AsyncDuckDB[]);
@@ -183,5 +184,33 @@ describe('workspace vector precision', () => {
     });
     await expect((db as any).clipLayerToLayer('roads', 'mask', 'precision_rollback')).rejects.toThrow('Injected crop failure');
     expect((await query('SELECT ST_AsWKB(geometry) bytes FROM precision_rollback.roads')).toArray()).toEqual(before);
+  });
+});
+
+describe('projected workspace measurement', () => {
+  it.each([
+    ['nyc', 'EPSG:32618', -73.9712, 40.7831, 18],
+    ['sf', 'EPSG:32610', -122.4194, 37.7749, 10],
+  ] as const)('uses workspace units and accepts registered CRS aliases in %s', async (city, utm, lon, lat, zone) => {
+    const alias = 'AUTK:LOCAL_' + zone;
+    registerCrs(alias, `+proj=utm +zone=${zone} +datum=WGS84 +units=m +no_defs`);
+    const [x, y] = createCoordinateTransform('EPSG:4326', utm)([lon, lat]);
+    const points = (offsets: number[][]): FeatureCollection => ({
+      type: 'FeatureCollection', features: offsets.map(([dx, dy], id) => ({
+        type: 'Feature', properties: { idx: id }, geometry: { type: 'Point', coordinates: [x + dx, y + dy] },
+      })),
+    });
+    for (const [name, crs, count] of [['local', alias, 1], ['world', 'EPSG:3395', 0]] as const) {
+      await db.setWorkspace(city + '_' + name, { crs, precisionGrid: 0.001 });
+      await db.loadGeojson({ outputTableName: 'roots', sourceCrs: utm,
+        geojsonObject: points([[0, 0], [-1000, -1000], [1000, 1000]]) });
+      await db.loadGeojson({ outputTableName: 'events', sourceCrs: alias, geojsonObject: points([[250, 0]]) });
+      await db.spatialQuery({ tableRootName: 'roots', tableJoinName: 'events',
+        near: { distance: 300 }, groupBy: [{ column: '*', aggregateFn: 'count' }] });
+      const roots = await db.getLayer('roots');
+      const center = roots.features.find(feature => feature.properties?.idx === 0);
+      expect(center?.properties?.sjoin.count.events).toBe(count);
+      expect(db.getWorkspaceConfiguration().crs).toBe(crs);
+    }
   });
 });

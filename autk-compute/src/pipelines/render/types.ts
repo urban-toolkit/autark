@@ -148,6 +148,9 @@ export interface RenderLayer {
 
     /** Optional uniform full width for roads or polylines, in workspace units. */
     polylinesWidth?: number;
+    /** Projected XY CRS for converting building height tags from meters to scene units.
+     * Defaults to meter units. All input coordinates must already share a coordinate system. */
+    crs?: string;
     /** Positive model Z multiplier for buildings, including bases and roofs. Defaults to 1. */
     buildingHeightScale?: number;
 

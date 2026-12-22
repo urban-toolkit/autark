@@ -52,6 +52,7 @@ export class ProposalSession {
     private readonly loadBuildings: (targetId: string) => Promise<FeatureCollection>,
     private readonly map: UrbaneMap,
     private readonly onChange: () => void,
+    private readonly crs?: string,
   ) {
     // Keep the site in its own map layer so a draft can replace it without changing the baseline.
     const blocks = defaultBlocks();
@@ -176,12 +177,12 @@ export class ProposalSession {
     try {
       let changes: VisibilityChange[];
       if (scenario.analysis === 'sky') {
-        changes = await computeSkyImpact(this.allBuildings, scenario.siteId, scenario.proposal, scenario.roads);
+        changes = await computeSkyImpact(this.allBuildings, scenario.siteId, scenario.proposal, scenario.roads, this.crs);
       } else {
         const targetId = scenario.targetId!;
         const buildings = await this.loadBuildings(targetId);
         if (!current()) return;
-        changes = await computeImpact(buildings, scenario.siteId, targetId, scenario.proposal);
+        changes = await computeImpact(buildings, scenario.siteId, targetId, scenario.proposal, this.crs);
       }
       if (!current()) return;
       if (scenario.analysis === 'sky') {

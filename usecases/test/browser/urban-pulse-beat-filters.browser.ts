@@ -37,7 +37,7 @@ describe('Urban Pulse beat controls', () => {
         }));
         const state: UrbanPulseStateSnapshot = {
             resolution: 'hour', bin: 0, availableResolutions: ['hour', 'dayOfWeek', 'month'],
-            heatmapConfig: { rows: 4, columns: 4, nearDistanceMeters: 100, smoothingSigma: 0, maxCountDomain: 10 },
+            heatmapConfig: { rows: 4, columns: 4, nearDistanceMapUnits: 100, smoothingSigma: 0, maxCountDomain: 10 },
             selectedPulseIds: new Set(), overviewPulseIds: new Set(), overviewFilterActive: false, similarityFilterActive: false,
             selectionSource: undefined, hoveredPulseId: undefined, searchReferenceIds: new Set(),
             useRawBeatValues: false, similarityResult: undefined, allPulses: pulses,

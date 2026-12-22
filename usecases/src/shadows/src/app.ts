@@ -114,7 +114,7 @@ export class ShadowsApp {
         this.baselineBuildings = baselineBuildings;
         this.buildings = baselineBuildings;
         args.onProgress('Initializing map…');
-        this.map = new ShadowsMap(args.canvas, args.legendContainer);
+        this.map = new ShadowsMap(args.canvas, args.legendContainer, this.data.db.getWorkspaceConfiguration().crs);
         await this.map.init(
             this.data.db.getLayersMetadata(),
             (name) => this.data.db.getLayer(name),

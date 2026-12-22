@@ -38,6 +38,7 @@ export class ShadowQueries {
     }
 
     scene(buildings: FeatureCollection, crs: string, revision: number) {
+        if (this.baseline && this.baseline.workspaceCrs !== crs) this.dispose();
         if (!revision) return (this.baseline ??= prepareShadowScene(buildings, crs, MANHATTAN_SHADOW_CRS));
         return (this.proposal ??= prepareShadowScene(buildings, crs, MANHATTAN_SHADOW_CRS));
     }
@@ -48,12 +49,13 @@ export class ShadowQueries {
         return computeAreaShadows(scene.origin, scene.triangles, bounds, localDateTime, hours, days, {
             ...options,
             center: MANHATTAN_CENTER,
-            metricCrs: MANHATTAN_SHADOW_CRS,
+            metricCrs: scene.crs,
+            workspaceCrs: scene.workspaceCrs,
             timeZone: MANHATTAN_TIME_ZONE,
             clusterToleranceDegrees: options.clusterToleranceDegrees ?? directionTolerance(days),
             scenes: this.scenes,
             cache: this.cache,
-            sceneKey: `rev${revision}:g${gridSize}`,
+            sceneKey: `${scene.workspaceCrs}:rev${revision}:g${gridSize}`,
         });
     }
 
@@ -119,7 +121,7 @@ export class ShadowQueries {
         const dailyDirections = dailyInstants.map((day) =>
             day.map((iso) => gridSunDirection(iso, MANHATTAN_CENTER, MANHATTAN_SHADOW_CRS)),
         );
-        const grid = buildPreviewGrid(scene.origin, bounds, gridSize, MANHATTAN_SHADOW_CRS);
+        const grid = buildPreviewGrid(scene.origin, bounds, gridSize, scene.crs, scene.workspaceCrs);
         const roiReceivers = grid.receivers.filter((_, idx) => mask.mask[idx] === 1);
         if (!roiReceivers.length) {
             throw new Error('The drawn ROI polygon contains no grid sample points. Draw a slightly larger region.');

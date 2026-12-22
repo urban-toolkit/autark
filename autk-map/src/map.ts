@@ -341,8 +341,8 @@ export class AutkMap {
     }
 
     /**
-     * The longitude and latitude under a position on the canvas, where the view ray meets the ground plane
-     * (elevation 0; terrain is not followed). For tools that work on the map, such as drawing a region.
+     * The longitude and latitude under a canvas position. The view ray intersects terrain
+     * when available and otherwise uses the ground plane at elevation zero.
      *
      * @param px - Pixels from the canvas's left edge as displayed (`clientX - rect.left`).
      * @param py - Pixels from the canvas's top edge as displayed (`clientY - rect.top`).
@@ -359,11 +359,11 @@ export class AutkMap {
         const rect = this._canvas.getBoundingClientRect();
         if (!rect.width || !rect.height) return null;
         const x = px / rect.width, y = 1 - py / rect.height;
-        const direction = this._camera.getWorldRayDirection(x, y);
+        const { origin, direction, maxDistance } = this._camera.getWorldRay(x, y);
         const [ox, oy] = this._layerManager.origin;
 
         if (this._terrainRenderPath) {
-            const hit = this._terrainRenderPath.raycast(this._camera.getEye(), direction, this._camera.getFar());
+            const hit = this._terrainRenderPath.raycast(origin, direction, maxDistance);
             if (hit) {
                 try {
                     const lonLat = crsToLonLat(this._workspaceCrs, hit[0] + ox, hit[1] + oy);
@@ -376,7 +376,7 @@ export class AutkMap {
 
         // A ray that does not point down never meets the ground; getGroundPoint would return a capped point instead.
         if (!(direction[2] < -1e-6)) return null;
-        if (this._camera.getProjection() === 'perspective' && -this._camera.getEye()[2] / direction[2] > this._camera.getFar()) return null;
+        if (this._camera.getProjection() === 'perspective' && -origin[2] / direction[2] > maxDistance) return null;
         const [gx, gy] = this._camera.getGroundPoint(x, y, Number.MAX_VALUE);
         try {
             const lonLat = crsToLonLat(this._workspaceCrs, gx + ox, gy + oy);
@@ -2565,7 +2565,7 @@ export class AutkMap {
             isSkip: false,
         };
 
-        const layerMesh = TriangulatorBuildings.buildPackedMesh(geojson, this.layerManager.origin, buildingsZeroHeight, layerName);
+        const layerMesh = TriangulatorBuildings.buildPackedMesh(geojson, this.layerManager.origin, buildingsZeroHeight, layerName, undefined, this._workspaceCrs);
         if (layerMesh.geometry.indices.length < 3 || layerMesh.components.length === 0) {
             throw new Error(`Layer "${layerName}" was not created: its ${geojson.features.length} feature(s) gave an empty buildings mesh.`);
         }

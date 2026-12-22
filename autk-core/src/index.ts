@@ -19,7 +19,7 @@ export { DEFAULT_WORKSPACE_CRS } from './defaults';
 export {
     isSupportedCrs, EARTH_RADIUS, WEB_MERCATOR_MAX_LAT, WEB_MERCATOR_EXTENT,
     clampLatitude, latToMercatorY, mercatorYToLat, lonLatToCrs, crsToLonLat,
-    registerCrs, createCoordinateTransform, reprojectPosition, reprojectBounds, crsScaleAt, crsMetresPerUnit,
+    registerCrs, resolveCrsDefinition, createCoordinateTransform, reprojectPosition, reprojectBounds, crsScaleAt, crsMetresPerUnit,
 } from './crs';
 export { reprojectFeatureCollection } from './reproject-geojson';
 

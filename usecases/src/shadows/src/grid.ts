@@ -5,7 +5,6 @@ import { solarPosition } from './solar';
 
 const CHICAGO_CENTER: [number, number] = [-87.6298, 41.8819];
 const toMap = createCoordinateTransform('EPSG:4326', DEFAULT_WORKSPACE_CRS);
-const toMetric = createCoordinateTransform(DEFAULT_WORKSPACE_CRS, CHICAGO_SHADOW_CRS);
 const geoToMetric = createCoordinateTransform('EPSG:4326', CHICAGO_SHADOW_CRS);
 const [centerX, centerY] = toMap(CHICAGO_CENTER);
 /** A small fixed World Mercator window near the center of Chicago's Loop. */
@@ -22,9 +21,9 @@ export function buildPreviewGrid(
     bounds: [number, number, number, number] = PREVIEW_BOUNDS,
     size = PREVIEW_SIZE,
     metricCrs = CHICAGO_SHADOW_CRS,
+    workspaceCrs = DEFAULT_WORKSPACE_CRS,
 ): { bbox: typeof PREVIEW_BOUNDS; receivers: ShadowVector[] } {
-    const transform =
-        metricCrs === CHICAGO_SHADOW_CRS ? toMetric : createCoordinateTransform(DEFAULT_WORKSPACE_CRS, metricCrs);
+    const transform = createCoordinateTransform(workspaceCrs, metricCrs);
     const [west, south, east, north] = bounds;
     const receivers: ShadowVector[] = [];
     // Raster UVs use the first row at the southern edge of the map quad.

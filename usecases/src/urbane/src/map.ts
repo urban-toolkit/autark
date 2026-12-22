@@ -48,9 +48,9 @@ export class UrbaneMap {
   private neighborhoodVisibility?: boolean;
   private impactRoads?: FeatureCollection;
 
-  public constructor(canvas: HTMLCanvasElement, legendContainer?: HTMLElement) {
+  public constructor(canvas: HTMLCanvasElement, legendContainer?: HTMLElement, crs?: string) {
     this.canvas = canvas;
-    this.map = new AutkMap(canvas, { showUi: false });
+    this.map = new AutkMap(canvas, { crs, showUi: false });
     if (legendContainer) {
       const legend = legendPanel(this.map.controls.legend);
       legendContainer.append(legend.element);

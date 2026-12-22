@@ -28,6 +28,7 @@ export async function computeAreaShadows(
         onPhase?: (message: string) => void;
         center?: [number, number];
         metricCrs?: string;
+        workspaceCrs?: string;
         timeZone?: string;
         /** Forward uses every sampled direction and bypasses the approximate graph cache. */
         method?: 'depth' | 'forward';
@@ -70,6 +71,7 @@ export async function computeAreaShadows(
                 triangles,
                 gridSize,
                 metricCrs: options.metricCrs,
+                workspaceCrs: options.workspaceCrs,
                 groundOnly: options.groundOnly ?? false,
             },
             async (analysis) => {

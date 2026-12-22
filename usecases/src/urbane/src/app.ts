@@ -1,5 +1,5 @@
 import type { Feature, FeatureCollection } from 'geojson';
-import { DEFAULT_WORKSPACE_CRS, createCoordinateTransform, FeatureIndex, type AutkId } from '@urban-toolkit/autk-core';
+import { createCoordinateTransform, FeatureIndex, type AutkId } from '@urban-toolkit/autk-core';
 import { linked } from '@urban-toolkit/autk-ui';
 import { computeRoadSkyView } from './compute-sky';
 import { computeScore, DEFAULT_INVERTED_FIELDS } from './compute-score';
@@ -93,8 +93,9 @@ export class UrbaneApp {
     // Segmentation changes the population. Replace the roads before DB computes neighborhood averages.
     args.onProgress('Computing road sky exposure…', 'Sampling sky visibility along 125 m road segments.');
     this.allBuildings = await this.data.getVectorLayer('table_osm_buildings');
-    const roadNetwork = segmentRoadNetwork(await this.data.getVectorLayer('table_osm_roads'));
-    const roadsWithSky = await computeRoadSkyView(this.allBuildings, roadNetwork);
+    const { crs } = this.data.db.getWorkspaceConfiguration();
+    const roadNetwork = segmentRoadNetwork(await this.data.getVectorLayer('table_osm_roads'), crs);
+    const roadsWithSky = await computeRoadSkyView(this.allBuildings, roadNetwork, undefined, crs);
     this.baselineRoads = roadsWithSky;
     await this.data.updateLayer('table_osm_roads', roadsWithSky);
     args.onProgress('Joining sky exposure to neighborhoods…');
@@ -104,7 +105,7 @@ export class UrbaneApp {
 
     // Both views receive the same scored collection and therefore share feature identities.
     args.onProgress('Initializing map and charts…');
-    this.map = new UrbaneMap(args.canvas, args.legendContainer);
+    this.map = new UrbaneMap(args.canvas, args.legendContainer, crs);
     await this.map.init(
       this.data.getLayersMetadata(),
       (name) => this.data.getLayer(name),
@@ -122,7 +123,7 @@ export class UrbaneApp {
     this.map.enableFootprintDrawing((ring) => {
       const session = this.session;
       if (!session) return;
-      const workspaceCrs = this.data.db?.getWorkspaceConfiguration?.().crs ?? DEFAULT_WORKSPACE_CRS;
+      const workspaceCrs = this.data.db.getWorkspaceConfiguration().crs;
       const toWorkspace = createCoordinateTransform('EPSG:4326', workspaceCrs);
       const projected = ring.map((pt) => toWorkspace(pt) as [number, number]);
       const footprint = ringToFootprintFeature(projected, session.scenario.siteId);
@@ -385,6 +386,7 @@ export class UrbaneApp {
       (targetId) => this.data.nearbyBuildings(this.allBuildings, siteId, targetId),
       this.map,
       () => this.onChange(),
+      this.data.db.getWorkspaceConfiguration().crs,
     );
     this.session.renderImpact();
   }

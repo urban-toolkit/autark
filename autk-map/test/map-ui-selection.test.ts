@@ -337,11 +337,12 @@ describe('AutkMap multi-selection lifecycle and SelectionOverlay editing', () =>
         expect(map.selectionTool).toBe('none');
     });
 
-    it('projects and raycasts lon/lat accurately on elevated terrain when the camera is tilted', () => {
+    it.each(['perspective', 'orthographic'] as const)('round trips elevated terrain in a tilted %s view', projection => {
         const { map } = createFakeMap({ selection: true });
         const camera = map.camera as MapCamera;
         // Tilt the camera so elevation changes shift screen projection dramatically.
         camera.resetCamera([0, 0, 1], [0, 0, 0], [0, -3500, 2200]);
+        camera.setProjection(projection);
         camera.update();
 
         const flatScreen = map.lonLatToScreen(-73.985, 40.758)!;

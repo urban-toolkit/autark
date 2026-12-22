@@ -2,23 +2,33 @@
 
 [Takeaways](AUTARK-TAKEAWAYS.md) · [Projection example](AUTARK-USAGE.md#where-the-public-contracts-stop) · [Next — benchmarks](08-BENCHMARKS.md)
 
-**Decision.** Establish a single source of truth for the heights used by triangulation. Preserve current DB proximity semantics and add an explicit option for measurement in a local projected CRS. Document temporal policies with fixtures before proposing a general time engine.
+**Decision.** The workspace CRS defines the units of horizontal distances and areas. Choose a projected workspace suitable for the study before loading data. The default remains EPSG:3395. Proximity joins and heatmaps use the same workspace units.
 
-## Finding ownership
+## Choose the workspace once
 
-See the [classification definitions](AUTARK-TAKEAWAYS.md#how-to-read-the-classifications).
+For a Manhattan study, create a UTM zone 18N workspace and pass its CRS to the map. This example assumes an initialized DB and a canvas.
 
-| Finding | Classification | Owner and action |
-| --- | --- | --- |
-| Pulse labels a projected proximity radius as meters. Urbane also mixes workspace and local distance bases across operations. | Application implementation issue · observed semantics | Document which operations use each basis. Apps can choose a projected workspace using the existing DB configuration. The change to actual query membership is unmeasured. |
-| Proximity queries need a measurement CRS separate from storage | Missing library capability | Add an opt-in DB option and preserve documented workspace-unit behavior by default. |
-| Analyses can resolve a different wall base than the triangulator | Application implementation issue · demonstrated by source and fixture | Align the consumer with the intended wall semantics. The study did not count affected buildings. |
-| Core's effective part and height rules are private | Library usability gap | Expose the existing rules through a supported resolver and use it in triangulation. Apps retain missing-height and imputation policy. |
-| The apps use different calendar and time-zone rules | Application responsibility | Document each policy and use fixtures to establish any shared requirement before designing a time API. |
+```ts
+await db.setWorkspace('manhattan', { crs: 'EPSG:32618', precisionGrid: 0.01 })
+const { crs } = db.getWorkspaceConfiguration()
+const map = new AutkMap(canvas, { crs })
+await map.init()
+```
+
+A radius of 300 now means 300 meters on the UTM grid. A projected area uses square meters. A workspace in feet uses feet and square feet. Projection scale still matters when interpreting those numbers as ground measurements.
+
+[Core](../../autk-core/src/crs.ts) also accepts custom names. Register a definition before using it in Core, Map or DB. DB preserves the name in workspace metadata and passes the definition to DuckDB when transforming coordinates. Both engines must support the underlying projection.
+
+```ts
+import { registerCrs } from '@urban-toolkit/autk-core'
+
+registerCrs('STUDY:LOCAL', '+proj=utm +zone=18 +datum=WGS84 +units=us-ft +no_defs')
+await db.setWorkspace('feet', { crs: 'STUDY:LOCAL', precisionGrid: 0.01 })
+```
 
 ## Distance is part of the question
 
-[Urbane joins](../../usecases/src/urbane/src/db.ts) use the [default radius of 300](../../usecases/src/urbane/src/config.ts). [Pulse](../../usecases/src/pulse/heatmap.ts#L226) passes its manifest's `nearDistanceMeters` value of 650 to a heatmap. [NearConfig](../../autk-db/src/use-cases/spatial-join/interfaces.ts#L21) defines distances in workspace units. The default workspace is EPSG:3395. [Urbane's sky analysis](../../usecases/src/urbane/src/db.ts) independently projects road samples and footprint vertices into EPSG:32618 before measuring their separation.
+[Urbane](../../usecases/src/urbane/src/config.ts) uses a score radius of 300 map units and measures road lengths and sky sample membership in local UTM meters. [Pulse](../../usecases/src/pulse/data.ts) calls its radius `nearDistanceMapUnits` and still accepts the old `nearDistanceMeters` field. [TaxiVis](../../usecases/src/taxivis/proj.ts) uses the workspace CRS for map points and SQL heatmap cells. [Shadows](../../usecases/src/shadows/src/grid.ts) transforms receiver grids from the same workspace as the buildings.
 
 **Current API example.** Reproduce the local effect with the same core transforms used in the [study script](../../usecases/scripts/study-paper-apps.mjs).
 
@@ -39,54 +49,35 @@ export function separation(eastOffset: number) {
 
 At this point, 300 and 650 units east correspond to 227.4 and 492.7 meters on the UTM grid. A point 250 local grid meters east would be inside a local 300-meter search and outside the default 300-unit search. This illustrates a boundary choice at one location. It does not quantify affected buildings or events. A different location requires its own projection and reference calculation.
 
-### Proposed DB contract
+[Regression tests](../../autk-db/test/workspace-precision.test.ts) compare points 250 local grid meters apart in New York and San Francisco. A 300-unit DB search includes the point in the local UTM workspace and excludes it in World Mercator in both cities.
 
-An application can already use `setWorkspace(name, { crs, precisionGrid })` before loading data. Choose that route first when all operations can share a local CRS. The additional option is useful when display and storage must stay in the original workspace.
+## Building heights and terrain
+
+[Core](../../autk-core/src/building-feature.ts) resolves wall heights in meters. [Map](../../autk-map/src/map.ts) passes its workspace CRS to the building triangulator. It converts wall bases, wall tops and explicit roof heights into the same projected units as terrain. A 30-meter building in a US survey foot workspace rises about 98.425 feet. Roof pitch uses the projected footprint directly.
+
+For [Compute](../../autk-compute/src/pipelines/render/types.ts), supply the CRS on the building layer when coordinates use other units. This works for rendering, directional analysis and raycasting.
 
 ```ts
-import type { NearConfig } from '@urban-toolkit/autk-db'
-
-type MeasuredNear = NearConfig & {
-  measurementCrs?: string
-}
-
-export const localSearch: MeasuredNear = {
-  distance: 300,
-  measurementCrs: 'EPSG:32618',
-  useCentroid: false
+const layer = {
+  id: 'buildings',
+  type: 'buildings' as const,
+  collection: buildings,
+  crs: db.getWorkspaceConfiguration().crs
 }
 ```
 
-This is a **proposed extension**. The current API does not implement the additional field. Structural TypeScript compatibility alone cannot prove runtime support.
+All scene coordinates must already share the same CRS. Explicit mesh vertices and camera positions use scene units. Omitting the building CRS preserves meter heights. Horizontal reprojection preserves existing Z coordinates. Neither conversion changes the vertical datum or compensates for projection distortion.
 
-- With no option, generate the current SQL. Initially accept only projected measurement CRSs with supported meter units. Reject invalid or unsupported configurations with a clear error. Record both workspace and measurement CRS in the query description.
-- Reproject both geometries before calculating centroids when centroid mode is enabled. Full-geometry mode measures the closest separation. Preserve the current 2D treatment of geometry. A road midpoint to footprint test still needs a midpoint input.
-- Use the same distance basis in [NEAR and distance-weighted SQL](../../autk-db/src/use-cases/spatial-join/queries.ts) and [heatmap joins](../../autk-db/src/use-cases/build-heatmap/use-case.ts). Keep the output raster grid and smoothing parameters unchanged. A new search radius alone does not give a grid equal-area cells.
-- Compare SQL plans for direct transforms and preprojected temporary columns. Include the cost of projection, cleaning up scratch tables and invalidating caches on layer replacement. Key caches by CRS, centroid mode, distance and input revision.
-
-## Heights should agree with the mesh
-
-[Core](../../autk-core/src/building-feature.ts) now exports `resolveBuildingParts`. [Urbane](../../usecases/src/urbane/src/compute-impact.ts) and [shared massing](../../usecases/src/shared/building-massing.ts) use it to resolve wall elevations and ground contact.
-
-**Proposed core API.** Return one record for every normalized part, even when a wall cannot be built. Expose effective values and provenance before applying any fallback.
+[Urbane](../../usecases/src/urbane/src/compute-impact.ts) and [shared massing](../../usecases/src/shared/building-massing.ts) use the same wall resolver as triangulation. The application decides how to handle missing or invalid heights.
 
 ```ts
-import type { Feature, Geometry } from 'geojson'
+import { resolveBuildingParts } from '@urban-toolkit/autk-core'
 
-type Wall =
-  | { status: 'valid'; baseMeters: number; topMeters: number;
-      topTag: string; baseTag: string | null }
-  | { status: 'missing' | 'invalid'; reason: string }
-
-declare function resolveBuildingParts(feature: Feature<Geometry | null>):
-  readonly { geometryIndex: number; geometry: Geometry; wall: Wall }[]
-
-export function wallSpans(feature: Feature) {
-  return resolveBuildingParts(feature).flatMap(({ geometryIndex, wall }) =>
-    wall.status === 'valid'
-      ? [{ geometryIndex, span: wall.topMeters - wall.baseMeters }]
-      : [])
-}
+const spans = resolveBuildingParts(feature).flatMap(({ geometryIndex, wall }) =>
+  wall.status === 'valid'
+    ? [{ geometryIndex, meters: wall.topMeters - wall.baseMeters }]
+    : []
+)
 ```
 
 | Fixture | Expected compatibility behavior |
@@ -97,17 +88,10 @@ export function wallSpans(feature: Feature) {
 | Explicit zero with base zero | Invalid wall. Distinguish from an absent height tag. |
 | No height tags | Mark missing and let the caller decide whether to skip or estimate. |
 
-The renderer currently uses numeric-prefix parsing. Sharing it should not silently introduce new unit conversions. Record malformed and unit-bearing tag fixtures before tightening parsing. Keep Shadows' deterministic imputation separate from the renderer's optional random fallback. Compare wall elevations before roof generation to avoid confusing roof peaks with wall tops.
+The renderer uses numeric-prefix parsing. Supply numeric meter values for height tags and normalize values with other unit suffixes before loading. Keep Shadows' deterministic imputation separate from the renderer's optional random fallback. Compare wall elevations before roof generation to avoid confusing roof peaks with wall tops.
 
 ## Time needs a policy before an API
 
 [TaxiVis](../../usecases/src/taxivis/sql.ts) encodes floating civil timestamps through UTC arithmetic. [Pulse](../../usecases/src/pulse/data.ts) bins timestamped events and aligns the distributed beats to UTC. [Shadows](../../usecases/src/shadows/src/solar.ts) resolves local civil times, chooses the earlier repeated occurrence and handles gaps. PLUTO's annual releases are observation labels.
 
 Start with test fixtures for a repeated hour, a nonexistent hour, local midnight and a half-open end boundary. Store zone, recurrence and ambiguity policy alongside a time range. Changing the Pulse time basis would require regenerating the offline analysis. Avoid silently reinterpreting historical URLs.
-
-## Implementation roadmap
-
-1. **Characterize current outputs.** Run [building tests](../../autk-core/test/triangulator-buildings.test.ts) and [Shadows height tests](../../usecases/test/shadows/shadow-profiler-heights.test.ts). Add the fixtures above and verify actual mesh vertices. Compare legacy proximity queries against recorded memberships.
-2. **Extract the core resolver.** Route the triangulator through it before migrating analyses. Verify map, DB, compute and plot consumers, declarations and package builds. Report every changed part and inspect differences before replacing the local resolvers.
-3. **Prototype measurement CRS.** Compare NYC and San Francisco synthetic point pairs just inside, on and outside the threshold with data loaded in EPSG:32618 and EPSG:32610 respectively. Add polygons with holes, weighted joins and heatmap counts before smoothing. Test both centroid modes.
-4. **Review scientific changes.** Publish a per-fixture difference table of added and removed IDs, changed wall spans, estimated parts and processing time. Require unchanged legacy results with options omitted. Describe any intentional change in app output before adopting new defaults.

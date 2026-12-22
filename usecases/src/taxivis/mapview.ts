@@ -5,9 +5,7 @@ import { TILE_SOURCES } from '@urban-toolkit/autk-map';
 import type { Feature, FeatureCollection, Geometry, Point } from 'geojson';
 import { DENSITY_COLORS, DROPOFF_COLOR, ENDPOINT_LABELS, HEAT_RES, HEAT_ROW0_IS_SOUTH, MANHATTAN, PICKUP_COLOR, PICK_LAYER, POINT_SIZE, gray } from './config';
 import { fmt, rgb, type Result, type WorkspaceState } from './state';
-import { ColorMapDomainStrategy } from '@urban-toolkit/autk-core';
-import type { Place } from '@urban-toolkit/autk-core';
-import { lonLatToMerc } from './proj';
+import { ColorMapDomainStrategy, reprojectBounds, type Place } from '@urban-toolkit/autk-core';
 
 // ---------- layers ----------
 export function featureCollection<G extends Geometry>(features: Feature<G>[]): FeatureCollection<G> { return { type: 'FeatureCollection', features }; }
@@ -111,18 +109,16 @@ export function createMapView(state: WorkspaceState) {
       if (!pts.length) continue;
       const id = kind === 0 ? 'trips-pickups' : 'trips-dropoffs';
       const feats: Feature<Point>[] = pts.map(([x, y]) => ({
-        type: 'Feature', geometry: { type: 'Point', coordinates: lonLatToMerc(x, y) }, properties: {},
+        type: 'Feature', geometry: { type: 'Point', coordinates: [x, y] }, properties: {},
       }));
-      S.map.loadCollection(id, { collection: featureCollection(feats), type: 'points' });
+      S.map.loadCollection(id, { collection: featureCollection(feats), type: 'points', sourceCrs: 'EPSG:4326' });
       S.map.updateRenderInfo(id, { color: rgb(color), opacity: 0.7, pointSize: POINT_SIZE, isColorMap: false });
       add(id);
     }
   }
 
   function fitManhattan() {
-    const [x0, y0] = lonLatToMerc(MANHATTAN[0], MANHATTAN[1]);
-    const [x1, y1] = lonLatToMerc(MANHATTAN[2], MANHATTAN[3]);
-    S.map.fitBounds([x0, y0, x1, y1]);
+    S.map.fitBounds(reprojectBounds(MANHATTAN, 'EPSG:4326', S.map.workspaceCrs));
   }
 
   function addLayers() {

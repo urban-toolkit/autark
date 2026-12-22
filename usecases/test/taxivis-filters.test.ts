@@ -1,7 +1,7 @@
 import { compareQueries } from './compare-queries';
 import { readFileSync } from 'node:fs';
 import type { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
-import { NamedSelection } from '@urban-toolkit/autk-core';
+import { NamedSelection, lonLatToCrs, registerCrs } from '@urban-toolkit/autk-core';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { loadDb } from '../../autk-db/src/duckdb-node';
 import { createEngine } from '../src/taxivis/engine';
@@ -14,6 +14,7 @@ let conn: AsyncDuckDBConnection;
 beforeAll(async () => {
   db = await loadDb();
   conn = await db.connect();
+  await conn.query('INSTALL spatial; LOAD spatial;');
   await conn.query(`CREATE TABLE trips AS
     SELECT *, pickup_t + INTERVAL 5 MINUTE AS dropoff_t, 300 AS duration, 1 AS passengers,
       1 AS px, 2 AS py, 3 AS dx, 4 AS dy, 1 AS pu_nbhd, 2 AS do_nbhd,
@@ -142,3 +143,13 @@ it('matches previous range and brush SQL on the January CSV sample', async () =>
     }
   }
 }, 30_000);
+
+it('bins trip endpoints in the same registered projection as the map', async () => {
+  const crs = 'AUTK:TAXI_31N';
+  registerCrs(crs, '+proj=utm +zone=31 +datum=WGS84 +units=m +no_defs');
+  const [x, y] = lonLatToCrs(crs, 1, 2);
+  const query = sql.heatSql('true', 'pickup', { crs, x0: x - 15, y0: y - 25, cw: 10, ch: 10, res: 4 });
+  const cells = (await conn.query(query)).toArray();
+  expect(cells).toHaveLength(1);
+  expect([cells[0].i, cells[0].j, Number(cells[0].n)]).toEqual([1, 2, 5]);
+});

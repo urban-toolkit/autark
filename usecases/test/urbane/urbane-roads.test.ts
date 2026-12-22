@@ -61,3 +61,17 @@ describe('Urbane road network', () => {
         expect(roads.features[0].geometry.type).toBe('LineString');
     });
 });
+
+it('measures roads in local meters and places the camera in workspace units', () => {
+    const crs = '+proj=utm +zone=18 +datum=WGS84 +units=us-ft +no_defs';
+    const project = createCoordinateTransform('EPSG:32618', crs);
+    const points = [0, 250].map(x => project([584000 + x, 4507000]));
+    const roads = segmentRoadNetwork({ type: 'FeatureCollection', features: [{
+        type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: points },
+    }] }, crs);
+    expect(roads.features).toHaveLength(2);
+    const camera = roadViewpoints(roads, crs).features[0].geometry;
+    if (camera.type !== 'Point') throw new Error('Expected a road camera.');
+    expect(camera.coordinates[0] - points[0][0]).toBeCloseTo(62.5 * 3937 / 1200);
+    expect(camera.coordinates[2]).toBeCloseTo(1.5 * 3937 / 1200);
+});
