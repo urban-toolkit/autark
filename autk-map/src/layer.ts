@@ -139,7 +139,10 @@ export abstract class Layer {
             nextInfo.pickedComps = undefined;
         }
 
-        this._layerRenderInfo = { ...this._layerRenderInfo, ...nextInfo };
+        // A pick that still waits was made on what was visible then.
+        const previous = this._layerRenderInfo;
+        if (nextInfo.isSkip !== undefined && nextInfo.isSkip !== previous.isSkip) nextInfo.pickedComps = undefined;
+        this._layerRenderInfo = { ...previous, ...nextInfo };
         this.makeLayerRenderInfoDirty();
     }
 

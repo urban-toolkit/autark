@@ -280,6 +280,22 @@ describe('selecting tiles of the map', () => {
         expect(photo.highlightedIds).toEqual([]);
     });
 
+    it('takes no pick while the layer is hidden, and picks in the new view once it is shown', async () => {
+        const { map, clicks, photo, doubleClick } = await openMap({ zoom: 17.4 });
+        const first = await doubleClick([WIDTH / 2, HEIGHT / 2]);
+        map.updateRenderInfo('photo', { isSkip: true });
+        map.setView({ center: { ...CENTER, longitude: CENTER.longitude + 20 * 360 / 2 ** PICK_ZOOM }, zoom: 17.4 });
+        (map.canvas as unknown as FakeCanvas).fire('dblclick', { clientX: WIDTH / 2, clientY: HEIGHT / 2 });
+        await drawFrames();
+        map.updateRenderInfo('photo', { isSkip: false });
+        await drawFrames();
+        expect(clicks).toHaveLength(1);
+        expect(photo.highlightedIds).toEqual(first);
+
+        const [{ tile, at }] = tilesInSight(map, 1) as [{ tile: TileIndex; at: readonly [number, number] }];
+        expect(new Set(await doubleClick(at))).toEqual(new Set([...first, ...numbersInside(drawnAround(tile))]));
+    });
+
     it('takes back the numbers that it sent', async () => {
         const { map, clicks, photo, doubleClick } = await openMap({ zoom: 17.4 });
         const sent = await doubleClick([200, 150]);
