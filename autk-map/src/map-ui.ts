@@ -18,6 +18,7 @@ import type { Layer } from './layer';
 import { fitsHorizontalCategoricalLegend, legendLabelPlacements } from './legend-labels';
 import type { AutkMap } from './map';
 import type { SelectionTool } from './selection-overlay';
+import { MapEvent } from './types-events';
 
 import * as d3 from 'd3';
 
@@ -1071,9 +1072,14 @@ export class AutkMapUi {
             `<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${icon}</svg>`, true, () => {
                 const id = layer.layerInfo.id;
                 if (this.map.layerManager.searchByLayerId(id) !== layer) return;
+                const selecting = this.map.layerManager.layers.filter(each => each.highlightedIds.length > 0);
                 this.map.updateRenderInfo(id, { isHover: Boolean(next & 1) });
                 if ((next & 2) && !picked) this.changeActiveLayer(layer);
                 else if (!(next & 2) && picked) this.map.updateRenderInfo(id, { isClick: false });
+                // Tell listeners which selections this cleared: the layer's own, or that of a layer that gave up Click to it.
+                for (const each of selecting) {
+                    if (each.highlightedIds.length === 0) this.map.events.emit(MapEvent.CLICK, { layerId: each.layerInfo.id, selection: [] });
+                }
             });
         if (layer.supportsHighlight) {
             const nextLabel = INTERACTION_MODES[next].label;
