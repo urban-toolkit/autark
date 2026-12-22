@@ -42,6 +42,17 @@ export function isPermanentStatus(status: number): boolean {
 }
 
 /**
+ * URL of a tile as error messages show it: without the query string, where tile
+ * providers can put API credentials.
+ *
+ * @param url - Tile URL.
+ * @returns The URL up to its query or fragment.
+ */
+export function withoutQuery(url: string): string {
+    return url.split(/[?#]/, 1)[0] as string;
+}
+
+/**
  * Fetches and decodes one tile image.
  *
  * Needs a server that allows cross-origin requests, as the large tile
@@ -55,8 +66,9 @@ export function isPermanentStatus(status: number): boolean {
  */
 export async function fetchTileImage(url: string, signal: AbortSignal, options?: ImageBitmapOptions): Promise<ImageBitmap> {
     const response = await fetch(url, { signal, mode: 'cors', credentials: 'omit' });
+    const tilePath = withoutQuery(url);
     if (!response.ok) {
-        throw new TileLoadError(`Tile request failed with status ${response.status}: ${url}`, {
+        throw new TileLoadError(`Tile request failed with status ${response.status}: ${tilePath}`, {
             status: response.status,
             permanent: isPermanentStatus(response.status),
         });
@@ -65,7 +77,7 @@ export async function fetchTileImage(url: string, signal: AbortSignal, options?:
     try {
         return options ? await createImageBitmap(blob, options) : await createImageBitmap(blob);
     } catch (error) {
-        throw new TileLoadError(`Tile could not be decoded: ${url} (${(error as Error).message})`, { permanent: true });
+        throw new TileLoadError(`Tile could not be decoded: ${tilePath} (${(error as Error).message})`, { permanent: true });
     }
 }
 
@@ -266,7 +278,7 @@ export class TileLoader<T> {
                 try {
                     if (!task.cancelled) {
                         this.handleFailure(task, timedOut
-                            ? new TileLoadError(`Tile request timed out: ${task.url}`, { permanent: false })
+                            ? new TileLoadError(`Tile request timed out: ${withoutQuery(task.url)}`, { permanent: false })
                             : error);
                     }
                 } finally {

@@ -121,6 +121,12 @@ describe('fetchDemTile', () => {
     expect(error.permanent).toBe(true);
     expect(bitmap.close).toHaveBeenCalledOnce();
   });
+
+  it('excludes tile query parameters from the report of a wrong size', async () => {
+    stub(512, []);
+    const error = await fetchDemTile('https://t/1/0/0.png?token=test-key', new AbortController().signal, 'terrarium', 256).catch((e) => e);
+    expect(error.message).toBe('Elevation tile is 512 x 512, expected 256 x 256: https://t/1/0/0.png');
+  });
 });
 
 describe('terrain in a nonseparable projected workspace', () => {

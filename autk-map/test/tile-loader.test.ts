@@ -183,6 +183,13 @@ describe('TileLoader failures', () => {
     expect(h.events[0]).toMatch(/^failed a transient Tile request timed out: A/);
   });
 
+  it('excludes tile query parameters from the report of a timeout', async () => {
+    const h = harness({ timeoutMs: 1000, maxRetries: 0 });
+    h.loader.request('a', 'https://e.org/1/2/3.png?token=test-key');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.events).toEqual(['failed a transient Tile request timed out: https://e.org/1/2/3.png']);
+  });
+
   it('lets other tiles run while one waits to retry', async () => {
     const h = harness({ maxConcurrent: 1, maxRetries: 1, retryDelayMs: 500 });
     h.loader.request('a', 'A');
@@ -310,6 +317,16 @@ describe('fetchTileImage', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(new Blob(['not an image']))));
     vi.stubGlobal('createImageBitmap', vi.fn(async () => { throw new Error('bad data'); }));
     await expect(fetchTileImage('https://e.org/x', signal)).rejects.toMatchObject({ permanent: true, message: expect.stringContaining('bad data') });
+  });
+
+  it('excludes tile query parameters from reported failures', async () => {
+    const url = 'https://e.org/1/2/3.png?token=test-key';
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 401 })));
+    await expect(fetchTileImage(url, signal)).rejects.toThrow('Tile request failed with status 401: https://e.org/1/2/3.png');
+    await expect(fetchTileImage(url, signal)).rejects.not.toThrow('test-key');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('not an image')));
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => { throw new Error('bad data'); }));
+    await expect(fetchTileImage(url, signal)).rejects.not.toThrow('test-key');
   });
 
   it('lets a network error through unchanged, so the loader retries it', async () => {
