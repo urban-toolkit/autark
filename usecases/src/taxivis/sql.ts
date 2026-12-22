@@ -4,7 +4,7 @@ import { parseFilter, ringKey } from '@urban-toolkit/autk-core';
 import type { NamedSelection, Place, Ring } from '@urban-toolkit/autk-core';
 import { filterSql, regionPredicate, selectionSql } from '@urban-toolkit/autk-db';
 import type { TableLayout } from '@urban-toolkit/autk-db';
-import { sqlMercX, sqlMercY } from './proj';
+import { projectedColumns } from './proj';
 
 export type Role = 'pickup' | 'dropoff' | 'both';
 
@@ -239,8 +239,8 @@ export const brushSql = (x: ScatterAxis, y: ScatterAxis, b: Brush): string =>
 
 // ---------- heat map: a density grid in the map plane ----------
 
-/** A square grid of `res` x `res` cells over a rectangle of the map plane (EPSG:3395 metres). */
-export interface Grid { x0: number; y0: number; cw: number; ch: number; res: number }
+/** A square grid of `res` x `res` cells over a rectangle of the workspace plane. */
+export interface Grid { crs?: string; x0: number; y0: number; cw: number; ch: number; res: number }
 
 /**
  * Trips per grid cell. Cells are numbered `i` from the west and `j` from the south. With `byDay`, also per day (`d`, the
@@ -248,8 +248,10 @@ export interface Grid { x0: number; y0: number; cw: number; ch: number; res: num
  */
 export function heatSql(where: string, role: Role, g: Grid, byDay = false): string {
   const day = byDay ? `, ${DAY_OF} AS d` : '';
-  const cells = (x: string, y: string) =>
-    `SELECT CAST(floor((${sqlMercX(x)} - ${g.x0}) / ${g.cw}) AS INTEGER) AS i, CAST(floor((${sqlMercY(y)} - ${g.y0}) / ${g.ch}) AS INTEGER) AS j${day} FROM trips WHERE ${where}`;
+  const cells = (lon: string, lat: string) => {
+    const [x, y] = projectedColumns(lon, lat, g.crs);
+    return `SELECT CAST(floor((${x} - ${g.x0}) / ${g.cw}) AS INTEGER) AS i, CAST(floor((${y} - ${g.y0}) / ${g.ch}) AS INTEGER) AS j${day} FROM trips WHERE ${where}`;
+  };
   const src = role === 'pickup' ? cells('px', 'py') : role === 'dropoff' ? cells('dx', 'dy') : `${cells('px', 'py')} UNION ALL ${cells('dx', 'dy')}`;
   const keys = byDay ? 'd, i, j' : 'i, j';
   return `SELECT ${keys}, count(*) AS n FROM (${src}) WHERE i >= 0 AND i < ${g.res} AND j >= 0 AND j < ${g.res} GROUP BY ${keys}`;

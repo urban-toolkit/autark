@@ -134,7 +134,7 @@ Two details worth reading:
 | `urlstate.ts` | Encode and decode the analytical view. Versioned links carry the ordered query payload and restore legacy hashes with repeated query parameters. |
 | `multiples.ts` | The small multiples: a 2D canvas per day or query, and the chart by hour of the day |
 | `autkplot.ts` | The scatter plot, time series, and histogram. The app registers the time series and histogram with `registerPlot`. An overlay shades the time window and recurrence. |
-| `proj.ts` | The SQL version of the EPSG:3395 projection; the JavaScript one is autk-map's `lonLatToCrs` |
+| `proj.ts` | SQL projection of trip endpoints into the map workspace, with a fast path for EPSG:3395 |
 | `../../scripts/fetch-taxivis-data.mjs` | Download optional datasets for local use |
 | `../../test/taxivis-selection.test.ts` | Selection actions, SQL filters, undo, and URL restoration |
 

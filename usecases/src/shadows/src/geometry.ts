@@ -15,6 +15,7 @@ export function prepareShadowScene(
     metricCrs = CHICAGO_SHADOW_CRS,
 ): {
     crs: string;
+    workspaceCrs: string;
     origin: [number, number];
     triangles: ShadowTriangle[];
     skippedBuildings: number;
@@ -50,6 +51,7 @@ export function prepareShadowScene(
     }
     return {
         crs: metricCrs,
+        workspaceCrs: sourceCrs,
         origin,
         triangles,
         skippedBuildings: components.filter((component) => component.nTriangles === 0).length,

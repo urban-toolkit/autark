@@ -34,7 +34,7 @@ python usecases/scripts/urban_pulse_python/import_original_flickr.py /path/to/fl
 
 The importer writes to a new staging directory at `usecases/.cache/urban-pulse-original/`. After verification, replace the files in `usecases/public/data/pulse/` with the generated output.
 
-The event-density overlay counts events within 650 meters on a 128 × 128 grid and smooths the counts with a Gaussian standard deviation of 2.4 cells. Both maps use a muted amber-to-plum ramp on the same 0–2,500+ count scale.
+The event-density overlay counts events within 650 projected workspace units on a 128 × 128 grid and smooths the counts with a Gaussian standard deviation of 2.4 cells. Both maps use a muted amber-to-plum ramp on the same 0–2,500+ count scale.
 
 ## Synthetic test fixtures
 

@@ -1,6 +1,6 @@
 import { AUTK_ID_COLUMN } from '../../consts';
 import type { BoundingBox } from '@urban-toolkit/autk-core';
-import { qualifySqlTable, quoteSqlLiteral, sqlEnvelope } from '../../utils';
+import { qualifySqlTable, quoteSqlLiteral, sqlCrs, sqlEnvelope } from '../../utils';
 
 // Both readers consume the entire FeatureCollection as one JSON object.
 const GEOJSON_MAXIMUM_OBJECT_SIZE = 100 * 1024 * 1024;
@@ -62,8 +62,8 @@ export const LOAD_LAYER_FROM_FEATURE_COLLECTION_QUERY = (
 
   const geometryTransform = `ST_Transform(
     ST_GeomFromGeoJSON(feature->>'geometry'),
-    ${quoteSqlLiteral(sourceCrs)},
-    ${quoteSqlLiteral(targetCrs)},
+    ${sqlCrs(sourceCrs)},
+    ${sqlCrs(targetCrs)},
     always_xy := true
   )`;
 

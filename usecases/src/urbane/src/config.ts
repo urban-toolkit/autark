@@ -5,7 +5,7 @@ export type UrbaneLevel = 'neighborhoods' | 'active_buildings';
 export const DATASETS = ['arrest', 'new_building', 'noise', 'restaurants', 'school', 'subway', 'tree'];
 export const DEFAULT_SKY_WEIGHT = 1 / (DATASETS.length + 1);
 export const DEFAULT_WEIGHTS = DATASETS.map(() => DEFAULT_SKY_WEIGHT);
-// Preserve the historical score neighborhoods in EPSG:3395. These are projected map units.
+// Score and view radii use projected workspace units. The default workspace is EPSG:3395.
 export const SCORE_RADIUS_MAP_UNITS = 300;
 export const VIEW_RANGE_MAP_UNITS = 1500;
 // Road lengths and sky sample membership use Manhattan's local UTM projection.

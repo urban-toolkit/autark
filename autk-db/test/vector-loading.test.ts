@@ -29,9 +29,9 @@ function collection(...geometries: (Geometry | null)[]): FeatureCollection<Geome
   })) };
 }
 
-function prepare(input: FeatureCollection<Geometry | null>, type?: LayerType, sourceCrs?: string) {
+function prepare(input: FeatureCollection<Geometry | null>, type?: LayerType, sourceCrs?: string, crs = 'EPSG:3395') {
   const map = Object.create(AutkMap.prototype);
-  map._workspaceCrs = 'EPSG:3395';
+  map._workspaceCrs = crs;
   map._layerManager = { origin: [0, 0], hasOrigin: true };
   map._ui = { refreshLayerList: vi.fn() };
   map.defaultColorMap = () => ({});
@@ -42,6 +42,15 @@ function prepare(input: FeatureCollection<Geometry | null>, type?: LayerType, so
 }
 
 describe('vector loading across DB and map', () => {
+  it('maps building tags in meters into a workspace in US survey feet', () => {
+    const source = collection({ type: 'Polygon', coordinates: [[[0, 0], [100, 0], [0, 100], [0, 0]]] });
+    source.features[0].properties = { height: 30 };
+    const crs = '+proj=utm +zone=18 +datum=WGS84 +units=us-ft +no_defs';
+    const { data } = prepare(source, 'buildings', undefined, crs);
+    expect(Math.max(...data.geometry[0].position.filter((_, i) => i % 3 === 2))).toBeCloseTo(30 * 3937 / 1200);
+    expect(source.features[0].properties.height).toBe(30);
+  });
+
   it('projects nested lines once and keeps source ownership after grid rounding', async () => {
     await db.setWorkspace('nested_lines');
     const input = collection({ type: 'GeometryCollection', geometries: [

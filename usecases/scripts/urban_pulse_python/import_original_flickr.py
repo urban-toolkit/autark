@@ -62,7 +62,7 @@ def main():
     manifest = {
         'version': 1,
         'notice': 'Original Urban Pulse Flickr data · UTC bins · Original study bounds',
-        'heatmap': {'rows': 128, 'columns': 128, 'nearDistanceMeters': 650,
+        'heatmap': {'rows': 128, 'columns': 128, 'nearDistanceMapUnits': 650,
                     'smoothingSigma': 2.4, 'maxCountDomain': 2500},
         'datasets': [],
     }

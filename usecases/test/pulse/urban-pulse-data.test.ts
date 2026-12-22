@@ -23,6 +23,13 @@ function readText(filename: string): string {
 }
 
 describe('Urban Pulse manifest and pulse fixtures', () => {
+    it('keeps the projected search radius when loading older v1 manifests', () => {
+        const raw = readJson('manifest.json') as { heatmap: Record<string, number> };
+        const { nearDistanceMapUnits, ...heatmap } = raw.heatmap;
+        const legacy = { ...raw, heatmap: { ...heatmap, nearDistanceMeters: nearDistanceMapUnits } };
+        expect(parseManifest(legacy).heatmap.nearDistanceMapUnits).toBe(650);
+    });
+
     it('loads the NYC and SF manifest and adapts legacy [lat, lon] pulse coordinates to GeoJSON [lon, lat]', () => {
         const manifest = parseManifest(readJson('manifest.json'));
         expect(manifest.datasets.map((d) => d.id)).toEqual(['nyc', 'sf']);

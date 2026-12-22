@@ -4,7 +4,7 @@ import type { FeatureCollection } from 'geojson';
 const mocks = vi.hoisted(() => ({
     niteroiMap: { init: vi.fn(), onSelection: vi.fn(), highlight: vi.fn(), updateThematic: vi.fn() },
     niteroiPlot: { onSelection: vi.fn(), setSelection: vi.fn(), updateTimeseries: vi.fn() },
-    urbaneData: { nearbyBuildings: vi.fn(async buildings => buildings), nearbyRoads: vi.fn(), init: vi.fn(), loadBaseData: vi.fn(), getLayer: vi.fn(), getVectorLayer: vi.fn(), updateLayer: vi.fn(),
+    urbaneData: { db: { getWorkspaceConfiguration: () => ({ crs: 'EPSG:32618' }) }, nearbyBuildings: vi.fn(async buildings => buildings), nearbyRoads: vi.fn(), init: vi.fn(), loadBaseData: vi.fn(), getLayer: vi.fn(), getVectorLayer: vi.fn(), updateLayer: vi.fn(),
         joinNeighborhoodSkyExposure: vi.fn(), joinCsvIndicator: vi.fn(), getLayersMetadata: vi.fn(() => []), loadActiveBuildings: vi.fn(), removeLayer: vi.fn() },
     score: vi.fn(), impact: vi.fn(), skyImpact: vi.fn(),
     urbaneMap: { init: vi.fn(), onStyleChange: vi.fn(), onSelection: vi.fn(), highlight: vi.fn(), updateThematic: vi.fn(), showBuildings: vi.fn(), showNeighborhoods: vi.fn(),
@@ -167,7 +167,7 @@ describe('Urbane operation state', () => {
         mocks.skyImpact.mockResolvedValueOnce(changes);
         app.setImpactView('existing');
         await app.runImpact();
-        expect(mocks.skyImpact).toHaveBeenCalledWith(city, '0', app.scenario?.proposal, app.scenario?.roads);
+        expect(mocks.skyImpact).toHaveBeenCalledWith(city, '0', app.scenario?.proposal, app.scenario?.roads, 'EPSG:32618');
         expect(mocks.impact).not.toHaveBeenCalled();
         expect(app.scenario).toMatchObject({ skyComputed: true, skyChanges: changes, view: 'proposed', running: false });
         expect(mocks.urbaneMap.showSkyImpact).toHaveBeenLastCalledWith(app.scenario?.roads, changes, 'proposed', true);
@@ -380,7 +380,7 @@ describe('Urbane operation state', () => {
         const pending = app.runImpact();
         await vi.waitFor(() => expect(mocks.impact).toHaveBeenCalledTimes(1));
         expect(mocks.urbaneData.nearbyBuildings).toHaveBeenCalledWith(city, '0', '1');
-        expect(mocks.impact).toHaveBeenCalledWith(city, '0', '1', expect.anything());
+        expect(mocks.impact).toHaveBeenCalledWith(city, '0', '1', expect.anything(), 'EPSG:32618');
         app.setImpactTarget('2');
         finish([]);
         await pending;

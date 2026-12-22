@@ -10,12 +10,13 @@ interface Inputs {
     bounds: [number, number, number, number];
     gridSize: number;
     metricCrs?: string;
+    workspaceCrs?: string;
     groundOnly: boolean;
 }
 
 function prepare(input: Inputs) {
     const { origin, triangles, bounds, gridSize, metricCrs, groundOnly } = input;
-    const grid = buildPreviewGrid(origin, bounds, gridSize, metricCrs);
+    const grid = buildPreviewGrid(origin, bounds, gridSize, metricCrs, input.workspaceCrs);
     const surfaces = groundOnly ? [] : sampleBuildingSurfaces(triangles);
     const receivers = [...grid.receivers, ...surfaces.map((s) => s.point)];
     const normals: ShadowVector[] = [
@@ -59,7 +60,7 @@ export class AnalysisScenes {
 
     async use<T>(input: Inputs, work: (scene: Analysis) => Promise<T>): Promise<T> {
         const { triangles, origin, bounds, gridSize, metricCrs, groundOnly } = input;
-        const key = JSON.stringify([origin, bounds, gridSize, metricCrs, groundOnly]);
+        const key = JSON.stringify([origin, bounds, gridSize, metricCrs, input.workspaceCrs, groundOnly]);
         if (this.current?.triangles !== triangles || this.current.key !== key) {
             this.clear();
             this.current = { triangles, key, scene: prepare(input), active: 0, retired: false };

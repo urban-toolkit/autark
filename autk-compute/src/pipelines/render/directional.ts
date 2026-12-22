@@ -75,7 +75,7 @@ function pack(input: DirectionalInput) {
         const chunks = input.layers.map((layer) => {
             if (resolveRenderLayerType(layer.collection, layer.id, 'compute', layer.type) !== 'buildings')
                 throw new Error('Directional layers must be buildings or supply a triangle mesh.');
-            const geometry = TriangulatorBuildings.buildPackedMesh(layer.collection, origin, false, layer.id).geometry;
+            const geometry = TriangulatorBuildings.buildPackedMesh(layer.collection, origin, false, layer.id, undefined, layer.crs).geometry;
             if (!geometry.indices?.length) throw new Error('Empty building mesh: ' + layer.id);
             const scale = layer.buildingHeightScale ?? 1;
             if (!Number.isFinite(scale) || scale <= 0) throw new Error('Invalid building scale.');

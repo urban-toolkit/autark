@@ -30,9 +30,9 @@ export class ShadowsMap {
     private picking = false;
     private highlightedPositions: number[] = [];
 
-    public constructor(canvas: HTMLCanvasElement, legendContainer?: HTMLElement) {
+    public constructor(canvas: HTMLCanvasElement, legendContainer?: HTMLElement, crs?: string) {
         this.canvas = canvas;
-        this.map = new AutkMap(canvas, { showUi: !legendContainer, pickOn: 'both' });
+        this.map = new AutkMap(canvas, { crs, showUi: !legendContainer, pickOn: 'both' });
         if (legendContainer) {
             const model = this.map.controls.legend;
             const key = legendPanel({

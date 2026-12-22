@@ -7,7 +7,7 @@ import { TAG_SET_MATCH, TAG_SET_TABLE_QUERY } from './tag-set-queries';
 import type { OsmTagSet } from '../load-osm-overpass/interfaces';
 import type { BoundingBox, LayerType } from '@urban-toolkit/autk-core';
 import { OsmLayerTable } from '../../interfaces';
-import { getColumnsFromDuckDbTableDescribe, qualifySqlTable, quoteSqlLiteral, sqlEnvelope } from '../../utils';
+import { getColumnsFromDuckDbTableDescribe, qualifySqlTable, quoteSqlLiteral, sqlCrs, sqlEnvelope } from '../../utils';
 import { DEFAULT_WORKSPACE_NAME, DEFAULT_SOURCE_CRS, DEFAULT_WORKSPACE_CRS, OSM_ELEMENT_METADATA_COLUMN } from '../../consts';
 import { ProcessOsmBuildingsUseCase } from '../../internal/process-osm-buildings/use-case';
 import type { OsmBuildingRelation } from '../../internal/process-osm-buildings/interfaces';
@@ -227,7 +227,7 @@ export class LoadOsmLayerUseCase {
 
     const qualifiedOutputTableName = qualifySqlTable(params.workspace, params.outputTableName);
     const geometryWgs84 = 'ST_GeomFromGeoJSON(JSON(geometry))';
-    const transformedGeometry = `ST_Transform(${geometryWgs84}, ${quoteSqlLiteral(params.sourceCrs)}, ${quoteSqlLiteral(params.targetCrs)}, always_xy := true)`;
+    const transformedGeometry = `ST_Transform(${geometryWgs84}, ${sqlCrs(params.sourceCrs)}, ${sqlCrs(params.targetCrs)}, always_xy := true)`;
     const clippingGeometry = params.boundingBox
       ? sqlEnvelope(params.boundingBox)
       : null;

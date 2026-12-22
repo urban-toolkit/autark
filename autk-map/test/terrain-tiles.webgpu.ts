@@ -71,6 +71,16 @@ async function runTerrainCases(pixelRatio: number, crs = 'EPSG:3395') {
         await wait(() => !!map.getTerrainTileStats()?.complete);
         assert(Math.abs(heights().heightAt(0, 0) - 40) < 0.01, 'DEM did not update CPU heights');
 
+        for (const projection of ['orthographic', 'perspective'] as const) {
+            map.setView({ center: { latitude: 0, longitude: 0 }, zoom: 15, projection });
+            map.camera.update();
+            const point = map.screenToLonLat(88, 52);
+            const screen = point && map.lonLatToScreen(...point);
+            assert(!!screen && Math.hypot(screen[0] - 88, screen[1] - 52) < 0.01,
+                `${projection} terrain returned the wrong pixel: ${screen}`);
+        }
+        checks.push('off-center terrain coordinates round trip in both camera projections');
+
         // Read the renderer's actual uploaded height texture through the production lookup shader.
         const terrain = () => (path() as unknown as { terrainRenderer: { heightTextureView: GPUTextureView; heightUniformBuffer: GPUBuffer } }).terrainRenderer;
         const result = device.createBuffer({ size: 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });

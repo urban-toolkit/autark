@@ -14,7 +14,7 @@ import {
 import {
   csvFeatureIdentity,
   roadViewpoints,
-  toMeters,
+  roadTransform,
   type CsvAggregation,
   type CsvIndicator,
   type CsvJoinReport,
@@ -270,7 +270,8 @@ export class UrbaneData {
 }
 
 // Convert the site once. Manhattan's UTM zone gives us ground meters for the radius test.
-function metricFootprint(site: Feature) {
+function metricFootprint(site: Feature, crs: string) {
+  const toMeters = roadTransform(crs);
   const polygons = normalizeBuildingFeature(site)
     .geometry.geometries.flatMap((geometry) => {
       if (geometry.type === 'Polygon') return [geometry.coordinates];
@@ -305,7 +306,9 @@ export class RoadSearch {
 
   private async loadSamples() {
     // Store numeric columns so the map workspace cannot clip, snap or reproject UTM samples.
-    const rows = roadViewpoints(this.baseline).features.map(({ geometry }, index) => {
+    const { crs } = this.db.getWorkspaceConfiguration();
+    const toMeters = roadTransform(crs);
+    const rows = roadViewpoints(this.baseline, crs).features.map(({ geometry }, index) => {
       if (geometry.type !== 'Point') throw new Error('Road sky exposure requires point samples.');
       const [x, y] = toMeters(geometry.coordinates);
       return [index, x, y];
@@ -319,7 +322,7 @@ export class RoadSearch {
   async nearbyRoads(site: Feature): Promise<FeatureCollection> {
     if (!this.baseline.features.length) return { type: 'FeatureCollection', features: [] };
     // Each polygon keeps its holes. A sample can match several overlapping building parts.
-    const polygons = metricFootprint(site).map((coordinates) => {
+    const polygons = metricFootprint(site, this.db.getWorkspaceConfiguration().crs).map((coordinates) => {
       const json = JSON.stringify({ type: 'Polygon', coordinates }).replace(/'/g, "''");
       return `(ST_GeomFromGeoJSON('${json}'))`;
     });

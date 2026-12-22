@@ -24,6 +24,11 @@ for (const fixture of ['compositions', 'fields', 'catalog', 'layers', 'floating'
 
 test('native controls edit the same settings', async ({ page }) => {
   await load(page, 'fields');
+  const day = page.getByLabel('Survey date');
+  await expect(day).toHaveValue('2026-07-07');
+  await day.fill('2026-07-21');
+  await day.blur();
+  expect(await page.evaluate(() => (window as any).view.value.day)).toBe('2026-07-21');
   await page.getByRole('switch').press('Space');
   await expect(page.getByRole('checkbox', { name: 'Enabled' })).toBeChecked();
   await page.getByRole('radio', { name: 'Proposed' }).check();

@@ -1,6 +1,16 @@
 import type { Feature, Geometry, GeoJsonProperties } from 'geojson';
 import { buildingPolygons, resolveBuildingParts } from './building-feature';
 import type { GeometryDiagnostics } from './utils-layer';
+import { crsMetresPerUnit } from './crs';
+
+/** OSM wall and roof tags use meters. Preserve meter heights when no linear CRS is supplied. */
+export function buildingUnitsPerMeter(crs?: string): number {
+    if (crs === undefined) return 1;
+    const meters = crsMetresPerUnit(crs);
+    if (meters === null) return 1;
+    if (!(meters > 0 && Number.isFinite(meters))) throw new Error('Invalid building CRS linear unit.');
+    return 1 / meters;
+}
 
 export type WallSpan = { bottom: number; top: number };
 
@@ -95,7 +105,7 @@ function matchEdges(parts: Footprint[]) {
 
 /** Resolve each feature in isolation, before translation or float32 conversion. */
 export function buildingFootprints(feature: Feature<Geometry | null>, estimateMissing = false,
-    diagnostics?: GeometryDiagnostics, featureIndex = 0): Footprint[] {
+    diagnostics?: GeometryDiagnostics, featureIndex = 0, unitsPerMeter = 1): Footprint[] {
     const result: Footprint[] = [];
     for (const part of resolveBuildingParts(feature)) {
         const { wall, baseMeters: base, geometryIndex, properties } = part;
@@ -108,7 +118,7 @@ export function buildingFootprints(feature: Feature<Geometry | null>, estimateMi
         const polygons = buildingPolygons(part.geometry);
         for (let polygonIndex = 0; polygonIndex < polygons.length; polygonIndex++) {
             const rings = polygons[polygonIndex];
-            if (rings[0]?.length >= 3) result.push({ rings, geometryIndex, polygonIndex, properties, height, base });
+            if (rings[0]?.length >= 3) result.push({ rings, geometryIndex, polygonIndex, properties, height: height * unitsPerMeter, base: base * unitsPerMeter });
         }
     }
     return result;
@@ -116,8 +126,8 @@ export function buildingFootprints(feature: Feature<Geometry | null>, estimateMi
 
 /** Single polygons need no edge index. */
 export function buildingFacades(feature: Feature<Geometry | null>, estimateMissing = false,
-    diagnostics?: GeometryDiagnostics, featureIndex = 0) {
-    const result = buildingFootprints(feature, estimateMissing, diagnostics, featureIndex);
+    diagnostics?: GeometryDiagnostics, featureIndex = 0, unitsPerMeter = 1) {
+    const result = buildingFootprints(feature, estimateMissing, diagnostics, featureIndex, unitsPerMeter);
     if (result.length > 1) matchEdges(result);
     return result;
 }

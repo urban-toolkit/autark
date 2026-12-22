@@ -87,7 +87,7 @@ async function loadData({ S, setStatus, hoodFeature, hoodId }: WorkspaceState) {
   S.hoods = await S.db.getLayer('neighborhoods') as FeatureCollection<Geometry>;
   const hb = (S.hoods.bbox as number[]).slice(0, 4);
   S.heatBbox = hb;
-  S.grid = { x0: hb[0], y0: hb[1], cw: (hb[2] - hb[0]) / HEAT_RES, ch: (hb[3] - hb[1]) / HEAT_RES, res: HEAT_RES };
+  S.grid = { crs: S.db.getWorkspaceConfiguration().crs, x0: hb[0], y0: hb[1], cw: (hb[2] - hb[0]) / HEAT_RES, ch: (hb[3] - hb[1]) / HEAT_RES, res: HEAT_RES };
   const inputCodes = new Set(S.rawHoods.features.map(feature => Number(feature.properties?.id)));
   if (inputCodes.size !== S.rawHoods.features.length || inputCodes.has(0) ||
       S.hoods.features.length !== S.rawHoods.features.length) {

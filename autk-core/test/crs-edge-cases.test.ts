@@ -32,7 +32,8 @@ describe('CRS edge cases (R15)', () => {
             Symbol.for('@urban-toolkit/autk-core/registered-crs-definitions')
         ];
         shared.set('AUTK:OTHER_COPY_UTM23S', def);
-        expect(isSupportedCrs('AUTK:OTHER_COPY_UTM23S')).toBe(false);
+        // The shared definition is usable even before the local Proj4js registry is populated.
+        expect(isSupportedCrs('AUTK:OTHER_COPY_UTM23S')).toBe(true);
         expect(() => registerCrs('AUTK:OTHER_COPY_UTM23S', def)).not.toThrow();
         expect(isSupportedCrs('AUTK:OTHER_COPY_UTM23S')).toBe(true);
         expect(() => registerCrs('AUTK:OTHER_COPY_UTM23S', def)).not.toThrow();
@@ -45,7 +46,8 @@ describe('CRS edge cases (R15)', () => {
         ];
         shared.set('AUTK:OTHER_COPY_CONFLICT', '+proj=utm +zone=22 +south +datum=WGS84 +units=m +no_defs');
         expect(() => registerCrs('AUTK:OTHER_COPY_CONFLICT', '+proj=longlat')).toThrow(/Cannot redefine/);
-        expect(isSupportedCrs('AUTK:OTHER_COPY_CONFLICT')).toBe(false);
+        // A rejected redefinition must leave the original southern UTM zone usable.
+        expect(lonLatToCrs('AUTK:OTHER_COPY_CONFLICT', -51, 0)[0]).toBeCloseTo(500000);
     });
 
     it('rejects non-finite coordinates on fast-path CRS conversions', () => {

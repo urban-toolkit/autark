@@ -112,6 +112,7 @@ export function createAnalysis(
     },
     async start(saved: WorkspaceSnapshot | undefined, valid: () => boolean) {
       S.map = new AutkMap($<HTMLCanvasElement>('canvas'), {
+        crs: S.grid.crs,
         showUi: { selection: true, selectionFlow: true },
         pickOn: 'click',
         selectionDrawing: { onRegion: selections.addPolygon, onArrow: selections.addArrow },

@@ -1,6 +1,7 @@
 import type { FeatureCollection, Geometry, Polygon } from 'geojson';
 import { describe, expect, it, vi } from 'vitest';
 import { buildBuildingPartMesh } from '../src/triangulator-roofs';
+import { TriangulatorBuildingWithWindows } from '../src/triangulator-windows';
 import { TriangulatorBuildings } from '../src/triangulator-buildings';
 
 const square = (x: number): Polygon => ({
@@ -148,5 +149,33 @@ describe('contiguous building geometry', () => {
       }
       expect(components[0]).toMatchObject({ featureIndex: 0, nPoints: vertex, nTriangles: index / 3 });
     }
+  });
+});
+
+describe('projected building units', () => {
+  const crs = '+proj=utm +zone=18 +datum=WGS84 +units=us-ft +no_defs';
+  const feet = 3937 / 1200;
+  const polygon: Polygon = { type: 'Polygon', coordinates: [[[0, 0], [60, 0], [60, 60], [0, 60], [0, 0]]] };
+
+  it.each([undefined, 2])('converts wall elevations and handles roof height %s', roofHeight => {
+    const source = buildings([polygon], {
+      height: 30, min_height: 3, 'roof:shape': 'pyramidal', 'roof:height': roofHeight, 'roof:angle': 45,
+    });
+    const packed = TriangulatorBuildings.buildPackedMesh(source, [0, 0], false, 'houses', undefined, crs);
+    const [chunks] = TriangulatorBuildings.buildMesh(source, [0, 0], false, 'houses', crs);
+    for (const xyz of [packed.geometry.position, chunks.flatMap(chunk => Array.from(chunk.position))]) {
+      const z = xyz.filter((_, i) => i % 3 === 2);
+      expect(Math.min(...z)).toBeCloseTo(3 * feet);
+      expect(Math.max(...z)).toBeCloseTo(30 * feet + (roofHeight ? roofHeight * feet : 30));
+    }
+  });
+
+  it('places windows in the same linear units as the walls', () => {
+    const source = buildings([polygon], { height: 30, min_height: 10 });
+    const { windows } = TriangulatorBuildingWithWindows.buildWindowLayout(source, 2, crs);
+    expect(windows).toHaveLength(4 * 3 * 2);
+    expect(windows[0].center[2]).toBeCloseTo(15 * feet);
+    expect(windows[0].height).toBeCloseTo(10 * feet);
+    expect(windows[0].buildingHeight).toBeCloseTo(30 * feet);
   });
 });

@@ -1,5 +1,5 @@
 import type { BoundingBox, LayerType } from '@urban-toolkit/autk-core';
-import { qualifySqlTable, quoteSqlLiteral, sqlEnvelope } from '../../utils';
+import { qualifySqlTable, sqlCrs, sqlEnvelope } from '../../utils';
 import { DEFAULT_WORKSPACE_NAME, OSM_BUILDING_MEMBER_ROLES, OSM_ELEMENT_METADATA_COLUMN } from '../../consts';
 
 type Params = {
@@ -82,8 +82,8 @@ export const LOAD_LAYER_QUERY = ({ tableName, layer, sourceCrs, targetCrs, outpu
  * @returns A SQL fragment that computes polygon or linestring geometry.
  */
 function buildAreaGeometryExpression(sourceCrs: string, targetCrs: string, boundingBox?: BoundingBox) {
-  const sourceLiteral = quoteSqlLiteral(sourceCrs);
-  const targetLiteral = quoteSqlLiteral(targetCrs);
+  const sourceLiteral = sqlCrs(sourceCrs);
+  const targetLiteral = sqlCrs(targetCrs);
   const baseGeometry = `
     CASE
       WHEN refs[1] = refs[array_length(refs)] AND array_length(refs) > 3 THEN
@@ -137,8 +137,8 @@ function buildGeometrySelect({
         ST_MakeLine(
           list(nodes.geometry ORDER BY ref_idx ASC)
         ),
-        ${quoteSqlLiteral(sourceCrs)},
-        ${quoteSqlLiteral(targetCrs)},
+        ${sqlCrs(sourceCrs)},
+        ${sqlCrs(targetCrs)},
         always_xy := true
       )`;
 }
