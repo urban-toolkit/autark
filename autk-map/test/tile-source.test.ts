@@ -158,13 +158,26 @@ describe('tiles named by their edges, {bbox-epsg-3857}', () => {
     expect(urlOf('https://{s}.e.org/{z}/{x}/{y}', { z: 1, x: 1, y: 0 }, { subdomains })).toBe('https://b.e.org/1/1/0');
   });
 
+  it('writes the whole world at zoom 0, whatever the tile size', () => {
+    for (const tileSize of [256, 512]) {
+      expect(urlOf('https://e.org/{bbox-epsg-3857}', { z: 0, x: 0, y: 0 }, { tileSize }))
+        .toBe('https://e.org/-20037508.342789244,-20037508.342789244,20037508.342789244,20037508.342789244');
+    }
+  });
+
+  it('fills the placeholder everywhere it stands', () => {
+    const box = '-20037508.342789244,0,0,20037508.342789244';
+    expect(urlOf('https://e.org/{bbox-epsg-3857}?bbox={bbox-epsg-3857}', { z: 1, x: 0, y: 0 })).toBe(`https://e.org/${box}?bbox=${box}`);
+  });
+
   it('writes an edge that tiles share with the same digits', () => {
-    const tile = { z: 19, x: 123456, y: 345678 };
+    // Far edges worked out from the near ones, plus or minus the tile's width, would end in other digits here.
+    const tile = { z: 19, x: 267612, y: 511428 };
     const [west, south, east, north] = edgesOf(tile);
     expect(edgesOf({ ...tile, x: tile.x + 1 })[0]).toBe(east);
     expect(edgesOf({ ...tile, y: tile.y + 1 })[3]).toBe(south);
     // The tile is the north-west quarter of this one.
-    const [parentWest, , , parentNorth] = edgesOf({ z: 18, x: 61728, y: 172839 });
+    const [parentWest, , , parentNorth] = edgesOf({ z: 18, x: 133806, y: 255714 });
     expect([parentWest, parentNorth]).toEqual([west, north]);
   });
 
@@ -181,8 +194,10 @@ describe('tiles named by their edges, {bbox-epsg-3857}', () => {
     ['both {y} and {reverseY} beside the edges', 'https://e.org/{y}/{reverseY}?bbox={bbox-epsg-3857}', 'Tile source urlTemplate cannot contain both {y} and {reverseY}.'],
     ['{s} without subdomains beside the edges', 'https://{s}.e.org/?bbox={bbox-epsg-3857}', 'Tile source urlTemplate uses {s} but no subdomains were given.'],
     ['another name for the edges', 'https://e.org/?bbox={bbox}', 'Tile source urlTemplate has unknown placeholder {bbox}. Supported: {z}, {x}, {y}, {reverseY}, {s}, {bbox-epsg-3857}.'],
+    ['edges in degrees', 'https://e.org/?bbox={bbox-epsg-4326}', 'Tile source urlTemplate has unknown placeholder {bbox-epsg-4326}. Supported: {z}, {x}, {y}, {reverseY}, {s}, {bbox-epsg-3857}.'],
   ])('rejects %s', (_label, urlTemplate, message) => {
-    expect(() => resolveTileSource({ ...OSM, urlTemplate })).toThrow(message);
+    // An Error, not a string, so that the whole message has to match.
+    expect(() => resolveTileSource({ ...OSM, urlTemplate })).toThrow(new Error(message));
   });
 });
 
