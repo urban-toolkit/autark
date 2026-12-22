@@ -43,7 +43,7 @@ export interface TileMarks {
  *
  * @param tiles - Tiles the view draws, without overlaps.
  * @param selected - Selected tiles.
- * @param hovered - Hovered tiles, drawn over the selected ones.
+ * @param hovered - Hovered tiles, drawn over the selected ones and in place of their fill.
  * @param crs - Coordinate system of the map.
  * @param origin - Map origin in that system, which positions are relative to.
  * @returns The quads and outline segments to draw.
@@ -62,21 +62,25 @@ export function buildTileMarks(
         const borders = new Set<string>();
         for (const tile of tiles) {
             const levelsBelow = Math.max(tile.z - set.zoom, 0);
-            const part = set.part(ancestorTile(tile, levelsBelow)!);
+            const held = ancestorTile(tile, levelsBelow)!;
+            const part = set.part(held);
             if (part === false) continue;
-            markTile(tile, levelsBelow, part, 2 ** Math.max(set.zoom - tile.z, 0), buildTileGrid(tile, crs, origin), state, borders, fills, outlines);
+            // Where a selected tile is hovered, the hover color takes its place, and only the outline tells that it is selected.
+            const covered = set === selected && hovered.part(held);
+            markTile(tile, levelsBelow, part, covered, 2 ** Math.max(set.zoom - tile.z, 0), buildTileGrid(tile, crs, origin), state, borders, fills, outlines);
         }
     }
     return { fills: new Float32Array(fills), outlines: new Float32Array(outlines) };
 }
 
-/** Adds the quads and outline of one tile of the view, which is selected whole or in part. */
+/** Adds the quads and outline of one tile of the view, which is marked whole or in part. What is `covered` gets no quads. */
 function markTile(
-    tile: TileIndex, levelsBelow: number, part: TilePart, tilesAcross: number, grid: TileGrid, state: number,
+    tile: TileIndex, levelsBelow: number, part: TilePart, covered: TilePart, tilesAcross: number, grid: TileGrid, state: number,
     borders: Set<string>, fills: number[], outlines: number[],
 ): void {
-    const cells = part === true ? 1 : Math.min(tilesAcross, MAX_CELLS);
+    const cells = part === true && typeof covered === 'boolean' ? 1 : Math.min(tilesAcross, MAX_CELLS);
     const marked = markedCells(part, cells);
+    const hidden = markedCells(covered, cells);
     // The mark bends where the tile's image does, and has a corner at every cell.
     const gridColumns = grid.positions.length / 2 / (grid.rows + 1) - 1;
     const rows = Math.max(cells, grid.rows);
@@ -90,17 +94,18 @@ function markTile(
         north: tile.y % pieces !== 0, south: (tile.y + 1) % pieces !== 0,
         west: tile.x % pieces !== 0, east: (tile.x + 1) % pieces !== 0,
     };
+    const cellAt = (row: number, column: number): number => Math.floor(row * cells / rows) * cells + Math.floor(column * cells / columns);
     const isMarked = (row: number, column: number): boolean => {
         if (row < 0) return goesOn.north;
         if (row >= rows) return goesOn.south;
         if (column < 0) return goesOn.west;
         if (column >= columns) return goesOn.east;
-        return marked[Math.floor(row * cells / rows) * cells + Math.floor(column * cells / columns)] === 1;
+        return marked[cellAt(row, column)] === 1;
     };
 
     for (let row = 0; row < rows; row++) {
         for (let column = 0; column < columns; column++) {
-            if (!isMarked(row, column)) continue;
+            if (!isMarked(row, column) || hidden[cellAt(row, column)] === 1) continue;
             for (const at of [pointAt(row, column), pointAt(row, column + 1), pointAt(row + 1, column), pointAt(row + 1, column + 1)]) {
                 fills.push(points[at]!, points[at + 1]!);
             }
