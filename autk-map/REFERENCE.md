@@ -170,7 +170,7 @@ map.setView({ center: { latitude: 40.7831, longitude: -73.9712 }, zoom: 12 });
 map.loadTiles('imagery', { source: TILE_SOURCES.esriWorldImagery });
 ```
 
-* **Sources.** Presets are `esriWorldImagery`, `esriWorldLightGray`, `openStreetMap`, `osmLight`, and `osmDark`. Use `esriWorldLightGray` for the Esri World Light Gray Canvas basemap, which supplies tiles up to zoom 16. The OSM themes use the standard OSM raster endpoint and apply muted colors on the client. `osmLight` has a pale background and `osmDark` reverses luminance onto a dark background. Roads and labels baked into the images remain; this does not add vector tile styling. Custom raster sources can also set `theme: 'light' | 'dark' | 'original'`. Colors are processed once when a tile is loaded and cached with the texture; overlays and other render pipelines are unchanged. Anything else works through a URL template with `{z}`, `{x}`, `{y}`, optional `{s}` (with `subdomains`) and `{reverseY}` for TMS-style servers. `attribution` is required and is shown beside the Autark link at the bottom left of the map. It is a string, a `{ text, url }` entry that links to the provider's page, or a list of either; links must be `http(s)` URLs. The OpenStreetMap-based presets link to `openstreetmap.org/copyright`.
+* **Sources.** Presets are `esriWorldImagery`, `esriWorldLightGray`, `openStreetMap`, `osmLight`, and `osmDark`. Use `esriWorldLightGray` for the Esri World Light Gray Canvas basemap, which supplies tiles up to zoom 16. The OSM themes use the standard OSM raster endpoint and apply muted colors on the client. `osmLight` has a pale background and `osmDark` reverses luminance onto a dark background. Roads and labels baked into the images remain; this does not add vector tile styling. Custom raster sources can also set `theme: 'light' | 'dark' | 'original'`. Colors are processed once when a tile is loaded and cached with the texture; overlays and other render pipelines are unchanged. Anything else works through a URL template with `{z}`, `{x}`, `{y}`, optional `{s}` (with `subdomains`) and `{reverseY}` for TMS-style servers. `{bbox-epsg-3857}` names the tile by its edges, instead of these numbers or beside them: see [WMS servers and ArcGIS image services](#wms-servers-and-arcgis-image-services). `attribution` is required and is shown beside the Autark link at the bottom left of the map. It is a string, a `{ text, url }` entry that links to the provider's page, or a list of either; links must be `http(s)` URLs. The OpenStreetMap-based presets link to `openstreetmap.org/copyright`.
 * **Provider terms.** Presets are conveniences, not licences. OpenStreetMap's public servers forbid heavy use and bulk downloading; use your own server or a commercial provider in production. Esri imagery needs its attribution to stay visible.
 * **Coordinate system.** The constructor's `crs` is the workspace coordinate system, defaulting to `'EPSG:3395'` as in `AutkDb`. Any horizontal CRS understood by Proj4js can be supplied as a name, PROJ string, or WKT definition. Tiles remain Web Mercator and are reprojected into a two-dimensional CPU mesh. Unknown definitions are rejected before creating a layer; choose a projection and view within their valid geographic domain.
 * **Order and origin.** By default, tile layers sit under other layers, so a `surface` layer would cover them. An explicit geographic `center` initializes tile-only maps; otherwise the first data layer establishes the origin. `zoom` requires a center and defaults to 12. Centers are WGS84 coordinates regardless of the output CRS.
@@ -179,6 +179,36 @@ map.loadTiles('imagery', { source: TILE_SOURCES.esriWorldImagery });
 * **Hiding.** Hiding a tile layer (`updateRenderInfo(id, { isSkip: true })`) cancels its queued, in-flight and retrying requests and keeps the textures already loaded, so showing it again draws at once and loads only what is missing.
 * **Statistics.** `map.getTileStats(id)` returns a read-only snapshot: the zoom (and the zoom the view wanted, when the tile cap lowered it), how many selected tiles are drawn with their own image, with an ancestor's or not at all, the request queue, cached textures with an estimated size in bytes, and cumulative counts of requests (retries included, not network transfers), cache reuses and pressure evictions. `map.renderStats` gives the number of frames rendered, the CPU time of the last frame and the average, and the frame rate while rendering. Time is CPU time around preparing and submitting a frame, not GPU time, and the rate is 0 while the map is idle. Reading either does not trigger rendering, so a page can poll them on a timer; a frame count that stops increasing means the map is idle.
 * **Limits.** Camera fitting retains automatic far-plane expansion; planet-scale views remain outside the tile feature's scope. Tiles beyond 20 camera heights from the ground point under the camera are not requested, so a nearly level camera shows imagery only up to that distance.
+
+#### WMS servers and ArcGIS image services
+
+Some servers are asked for a box, not for a tile number. Write `{bbox-epsg-3857}` where the box goes: it becomes the tile's west, south, east and north edges, in EPSG:3857 meters. MapLibre and Mapbox GL have the same placeholder.
+
+```ts
+// An ArcGIS image service. A map service works the same way, through `MapServer/export`.
+map.loadTiles('city-photo', {
+    source: {
+        urlTemplate: 'https://gis.example.org/arcgis/rest/services/Photo/ImageServer/exportImage'
+            + '?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&f=image',
+        attribution: '© Example City',
+        maxZoom: 20,
+    },
+});
+
+// A WMS server.
+map.loadTiles('country-photo', {
+    source: {
+        urlTemplate: 'https://wms.example.org/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=photo&STYLES='
+            + '&CRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=256&HEIGHT=256&FORMAT=image/jpeg',
+        attribution: '© Example Agency',
+    },
+});
+```
+
+* The rest of the URL has to ask for EPSG:3857 and for an image of `tileSize` by `tileSize` pixels, which is 256 by 256 unless the source sets `tileSize`.
+* The server has to let browsers read its images from other sites (CORS).
+* `{bbox-epsg-3857}` works alone, with `{s}`, and beside `{z}`, `{x}` and `{y}`. Without it, a template needs `{z}`, `{x}` and `{y}` or `{reverseY}`, as before.
+* Elevation sources accept it too. Their server has to answer with Terrarium or Mapbox terrain-RGB pixels, in a lossless format.
 
 #### Esri Open Basemaps
 

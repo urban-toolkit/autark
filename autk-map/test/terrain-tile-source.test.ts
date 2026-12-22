@@ -154,6 +154,37 @@ describe('TileHeightSource', () => {
     source.destroy();
   });
 
+  it('gives the same heights from tiles asked for by their edges', async () => {
+    const requested: TileIndex[] = [];
+    const { source: byEdges } = make({
+      source: resolveTerrainTileSource({
+        ...TERRAIN_TILE_SOURCES.awsTerrarium,
+        urlTemplate: 'https://dem.example/export?bbox={bbox-epsg-3857}&size=256,256',
+      }),
+      load: async (url) => {
+        const [west, , east, north] = new URL(url).searchParams.get('bbox')!.split(',').map(Number) as [number, number, number, number];
+        const width = east - west;
+        const tile = {
+          z: Math.round(Math.log2((2 * WEB_MERCATOR_EXTENT) / width)),
+          x: Math.round((west + WEB_MERCATOR_EXTENT) / width),
+          y: Math.round((WEB_MERCATOR_EXTENT - north) / width),
+        };
+        requested.push(tile);
+        return demTile(tile);
+      },
+    });
+    const { source: byNumbers, requested: numbered } = make();
+    await flush();
+    byEdges.update([0, 0]);
+    byNumbers.update([0, 0]);
+
+    expect(requested).toEqual(numbered);
+    expect(byEdges.stats.missingSamples.every((m) => m === 0)).toBe(true);
+    byEdges.levels.forEach((level, k) => expect(level.data).toEqual(byNumbers.levels[k]!.data));
+    byEdges.destroy();
+    byNumbers.destroy();
+  });
+
   it('reports a range that covers the surface, and includes 0 while samples are missing', async () => {
     const { source } = make();
     expect(source.minHeight).toBe(0);

@@ -3,7 +3,7 @@ import { Camera, ColorMap } from '@urban-toolkit/autk-core';
 import { TileLayer } from '../src/layer-tiles';
 import { LayerManager } from '../src/layer-manager';
 import { MapStyle } from '../src/map-style';
-import { lonLatToCrs } from '@urban-toolkit/autk-core';
+import { WEB_MERCATOR_EXTENT, lonLatToCrs } from '@urban-toolkit/autk-core';
 import type { LayerInfo, LayerRenderInfo } from '../src/types-layers';
 import type { Renderer } from '../src/renderer';
 import type { TileSource } from '../src/tile-source';
@@ -140,6 +140,33 @@ describe('TileLayer', () => {
     // The parent level goes out first.
     expect(zooms[0]).toBe(Math.min(...zooms));
     for (const r of requests) expect(r.url).toMatch(/^https:\/\/t\.example\/\d+\/\d+\/\d+\.png$/);
+  });
+
+  it('asks for the same tiles by their edges as by their numbers, and draws them', async () => {
+    const show = async (urlTemplate: string) => {
+      requests = [];
+      const { layer } = makeLayer({ source: { ...SOURCE, urlTemplate } });
+      layer.prepareRender(camera(2000));
+      const urls = requests.map((r) => r.url);
+      for (const r of [...requests]) await r.settle();
+      await flush();
+      layer.prepareRender(camera(2000));
+      const { pass, calls } = fakePass();
+      layer.renderPass(camera(2000), pass);
+      return { urls, drawn: calls.length };
+    };
+    const byNumbers = await show('https://t.example/{z}/{x}/{y}.png');
+    const byEdges = await show('https://t.example/export?bbox={bbox-epsg-3857}&size=256,256');
+
+    const numbered = byEdges.urls.map((url) => {
+      const [west, , east, north] = new URL(url).searchParams.get('bbox')!.split(',').map(Number) as [number, number, number, number];
+      const width = east - west;
+      const z = Math.round(Math.log2((2 * WEB_MERCATOR_EXTENT) / width));
+      return `https://t.example/${z}/${Math.round((west + WEB_MERCATOR_EXTENT) / width)}/${Math.round((WEB_MERCATOR_EXTENT - north) / width)}.png`;
+    });
+    expect(numbered).toEqual(byNumbers.urls);
+    expect(byEdges.drawn).toBeGreaterThan(0);
+    expect(byEdges.drawn).toBe(byNumbers.drawn);
   });
 
   it('draws loaded tiles, asks for a frame and closes the decoded images', async () => {
