@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
-import type { loadDb } from '../src/duckdb';
+import type { loadDb } from '../../../../src/duckdb';
 
 const loadDbMock = vi.hoisted(() => vi.fn<typeof loadDb>());
-vi.mock('../src/duckdb', () => ({ loadDb: (...args: Parameters<typeof loadDb>) => loadDbMock(...args) }));
+vi.mock('../../../../src/duckdb', () => ({ loadDb: (...args: Parameters<typeof loadDb>) => loadDbMock(...args) }));
 
-import { AutkDb } from '../src/db';
+import { AutkDb } from '../../../../src/db';
 
 type Engine = { db: AsyncDuckDB; log: string[] };
 
@@ -85,7 +85,7 @@ describe('AutkDb destroy() with a DuckDB worker that never answers', () => {
     }));
 
     try {
-      const { loadDb: loadBrowserDb } = await import('../src/duckdb-browser');
+      const { loadDb: loadBrowserDb } = await import('../../../../src/duckdb-browser');
       loadDbMock.mockImplementationOnce(loadBrowserDb);
 
       const instance = new AutkDb();
