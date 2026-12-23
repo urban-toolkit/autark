@@ -1,4 +1,5 @@
 import type { UrbaneApp } from './app';
+import { TOUCH_FIRST } from './config';
 import { setupCsv } from './ui/csv';
 import { setupIndicators } from './ui/indicators';
 import { setupProposal } from './ui/proposal';
@@ -23,7 +24,8 @@ export function initUi(app: UrbaneApp): () => void {
     if (app.drawingFootprint) return mobile ? 'Finish at start.' : 'Draw the footprint. Tap the first point to finish.';
     if (app.scenario) return mobile ? 'Edit and run analysis.' : 'Define the building design and compute its impact.';
     if (app.currentLevel === 'neighborhoods') {
-      return mobile ? 'Select a neighborhood.' : 'Explore the map and charts to select a neighborhood that fits your goals.';
+      const pick = TOUCH_FIRST ? 'Tap' : 'Double-click';
+      return mobile ? `${pick} a neighborhood.` : `${pick} a neighborhood on the map, or select one in the charts or table.`;
     }
     return mobile ? 'Select a building.' : 'Compare buildings across the views to select a development site.';
   });

@@ -22,6 +22,17 @@ import {
 
 const URL = import.meta.env.BASE_URL;
 
+const OSM_LAYERS = ['surface', 'parks', 'water', 'roads', 'buildings'] as const;
+
+/** Progress reported while loading the local PBF, in order. */
+export const OSM_LOAD_STEPS: ReadonlyArray<readonly [key: string, message: string]> = [
+  ['downloading-osm-data', 'Downloading the Manhattan map…'],
+  ['processing-osm-data', 'Reading streets and buildings…'],
+  ['processing-boundaries', 'Finding the Manhattan boundary…'],
+  ...OSM_LAYERS.map((layer) => [layer, `Building the ${layer} layer…`] as const),
+  ['clipping-layers', 'Trimming layers to Manhattan…'],
+];
+
 export class UrbaneData {
   public db!: AutkDb;
 
@@ -64,27 +75,35 @@ export class UrbaneData {
     await initializeUseCaseDb(this.db);
   }
 
-  public async loadBaseData(datasets: string[]): Promise<void> {
+  /** Reports OSM_LOAD_STEPS.length + 2 + datasets.length steps, each before its work starts. */
+  public async loadBaseData(datasets: string[], onProgress: (message: string) => void = () => {}): Promise<void> {
     await this.db.loadOsm({
+      onProgress: (phase, layer) => {
+        const step = OSM_LOAD_STEPS.find(([key]) => key === (layer ?? phase));
+        if (step) onProgress(step[1]);
+      },
       pbfFileUrl: `${URL}data/${MANHATTAN_PBF}`,
       queryArea: MANHATTAN_AREA,
       outputTableName: 'table_osm',
       autoLoadLayers: {
-        layers: ['surface', 'parks', 'water', 'roads', 'buildings'],
+        layers: [...OSM_LAYERS],
       },
     });
 
+    onProgress('Loading neighborhoods…');
     await this.db.loadGeojson({
       geojsonFileUrl: `${URL}data/mnt_neighs.geojson`,
       outputTableName: 'neighborhoods',
     });
 
+    onProgress('Matching buildings to neighborhoods…');
     await this.db.spatialQuery({
       tableRootName: 'table_osm_buildings',
       tableJoinName: 'neighborhoods',
     });
 
     for (const dataset of datasets) {
+      onProgress(`Adding ${dataset.replace(/_/g, ' ')} data…`);
       await this.db.loadCsv({
         csvFileUrl: `${URL}data/${dataset}_manhattan_clean.csv`,
         outputTableName: dataset,
