@@ -149,6 +149,17 @@ peak can therefore limit close-ups in lower areas. The perspective near plane
 moves inward near this floor; zoom-out, pan, and scripted camera moves are not constrained by it.
 Alternatively, load finite datasets and call `fitBounds()` before `draw()`.
 
+`bearing` turns the view clockwise from north and `pitch` tilts it from straight down, both in
+degrees and 0 by default. `getView()` returns the current center, zoom, bearing and pitch, for
+example to put a view in a link, and `flyTo()` takes the same parameters as `setView()` but moves
+there smoothly. A user gesture or another view call ends a flight where it is.
+
+```ts
+const saved = map.getView();
+await map.flyTo({ center: { latitude: 40.7061, longitude: -73.9969 }, zoom: 15, bearing: 30, pitch: 55 }, { duration: 800 });
+if (saved) map.setView(saved);
+```
+
 ```ts
 map.setView({ center: { latitude: 40.7831, longitude: -73.9712 }, zoom: 12 });
 map.loadCollection('neighborhoods', {
@@ -314,6 +325,7 @@ The new line path removes CPU polygon buffering/triangulation, but carries addit
 * `activeClickLayer`: Returns the layer currently configured for clicking.
 * `loadCollection(id, params)`: Loads a GeoJSON or raster-derived collection as a map layer.
 * `loadMesh(id, params)` loads prebuilt geometry. For feature interactions, give every component its owner's `autkId`. Components of a multipart feature share an ID. A mesh without IDs supports only component operations and emits no feature picks.
+* `setView(view)`, `getView()`, `flyTo(view, { duration })`: Set, read, or animate to a center, zoom, bearing, and pitch.
 * `loadTiles(id, params)`: Loads a tile basemap from a URL template or a preset (`TILE_SOURCES`).
 * `getTileStats(id)`, `renderStats`: Read-only statistics of a tile layer and of rendered frames; neither triggers rendering.
 * `updateThematic(id, params)`: Updates layer values from a GeoJSON property path.

@@ -69,6 +69,7 @@ import {
 
 import {
     LoadCollectionParams,
+    MapView,
     SetViewParams,
     LoadMeshParams,
     FitBoundsOptions,
@@ -92,7 +93,7 @@ import { Renderer } from './renderer';
 
 import { Layer } from './layer';
 import { LayerManager } from './layer-manager';
-import { initialTileView } from './tile-view';
+import { initialTileView, zoomAtDistance } from './tile-view';
 import { crsToLonLat, isSupportedCrs, lonLatToCrs } from '@urban-toolkit/autk-core';
 import { FrameStats } from './frame-stats';
 import type { FrameStatsSnapshot } from './frame-stats';
@@ -186,6 +187,8 @@ export class AutkMap {
     private _isInitialized = false;
     /** Indicates whether this map instance has been destroyed. */
     protected _isDestroyed: boolean = false;
+    /** Identifies the {@link flyTo} in progress. */
+    private _flight: object | null = null;
     private _namedSelections: NamedSelection[] = [];
     private _activeNamedSelection: NamedSelection | null = null;
     private _namedSelectionUnsubs = new Map<NamedSelection, () => void>();
@@ -278,31 +281,114 @@ export class AutkMap {
     get workspaceCrs(): string { return this._workspaceCrs; }
 
     /**
-     * Sets a geographic center and zoom without loading data or changing an existing origin.
+     * Sets a geographic center, zoom, bearing and pitch without loading data or changing an existing origin.
      * On an empty map the projected center establishes the shared origin.
      * Omitting the projection keeps the camera's persistent projection.
-     * @throws If the center, zoom, projection, or viewport is invalid.
+     * @throws If the center, zoom, bearing, pitch, projection, or viewport is invalid.
      */
-    setView({ center, zoom = 12, projection }: SetViewParams): void {
+    setView(params: SetViewParams): void {
+        this.applyView(params);
+        this.emitCameraEvent('end', 'api');
+    }
+
+    /**
+     * The current view, for a link, a saved view, or another map.
+     *
+     * The center is on the ground plane (`z = 0`), also over terrain, so `setView(getView())` keeps the view.
+     *
+     * @returns The view, or `null` before the map has an origin and a size, when the camera does not look down at
+     *   the ground, or under fixed orthographic bounds.
+     */
+    getView(): MapView | null {
+        const { eye, direction, up, projection, framingDistance, fovyRadians, orthographicBounds } = this._camera.saveState();
+        const cssHeight = this.canvas.clientHeight;
+        if (!this._layerManager.hasOrigin || !cssHeight || orthographicBounds || !(direction[2] < -1e-6)) return null;
+        const toGround = -eye[2]! / direction[2];
+        if (!(toGround > 0)) return null;
+        const [ox, oy] = this._layerManager.origin;
+        const point: [number, number] = [eye[0]! + direction[0] * toGround + ox, eye[1]! + direction[1] * toGround + oy];
+        try {
+            const [longitude, latitude] = crsToLonLat(this._workspaceCrs, ...point);
+            return {
+                center: { longitude, latitude },
+                zoom: zoomAtDistance(this._workspaceCrs, point, projection === 'orthographic' ? framingDistance : toGround,
+                    cssHeight, fovyRadians, 256),
+                bearing: Math.atan2(up[0]!, up[1]!) * 180 / Math.PI,
+                pitch: Math.atan2(up[2]!, -direction[2]) * 180 / Math.PI,
+            };
+        } catch {
+            return null; // outside the CRS domain
+        }
+    }
+
+    /**
+     * Moves smoothly to a view, turning the shorter way around. A user gesture or another view call ends the flight where it is.
+     *
+     * @param params View to fly to, as for {@link AutkMap.setView}.
+     * @param options `duration` in milliseconds, 300 by default.
+     * @returns Resolves when the flight ends, whether it arrived or was interrupted.
+     * @throws If the view or duration is invalid.
+     */
+    async flyTo(params: SetViewParams, { duration = 300 }: { duration?: number } = {}): Promise<void> {
+        if (!(duration >= 0) || !Number.isFinite(duration)) throw new Error('Flight duration must be finite and nonnegative.');
+        const from = this.getView();
+        if (!from || duration === 0) return this.setView(params);
+        this.resolveView(params);
+        const { center, zoom = 12, bearing = 0, pitch = 0, projection } = params;
+        const turn = ((bearing - from.bearing + 180) % 360 + 360) % 360 - 180;
+        this.emitCameraEvent('start', 'api');
+        const flight = this._flight = {};
+        const start = performance.now();
+        while (true) {
+            const now = await new Promise<number>(resolve => requestAnimationFrame(resolve));
+            if (this._flight !== flight) return;
+            const progress = Math.min(1, Math.max(0, now - start) / duration);
+            if (progress === 1) return this.setView(params);
+            const eased = progress * progress * (3 - 2 * progress);
+            const mix = (a: number, b: number) => a + (b - a) * eased;
+            this.applyView({
+                center: { longitude: mix(from.center.longitude, center.longitude), latitude: mix(from.center.latitude, center.latitude) },
+                zoom: mix(from.zoom, zoom), bearing: from.bearing + turn * eased, pitch: mix(from.pitch, pitch), projection,
+            });
+            this.emitCameraEvent('move', 'api');
+        }
+    }
+
+    /** Validates a view and finds its camera placement. */
+    private resolveView({ center, zoom = 12, bearing = 0, pitch = 0, projection }: SetViewParams) {
         if (projection !== undefined && projection !== 'perspective' && projection !== 'orthographic') {
             throw new Error('Unsupported camera projection.');
         }
-        const view = initialTileView(center, zoom, this._workspaceCrs,
+        if (!Number.isFinite(bearing) || !(pitch >= 0 && pitch < 90)) {
+            throw new Error('View bearing must be finite and pitch must be from 0 up to 90 degrees.');
+        }
+        return initialTileView(center, zoom, this._workspaceCrs,
             this.canvas.clientHeight, this._camera.getFovyRadians(), 256);
+    }
+
+    private applyView(params: SetViewParams): void {
+        const view = this.resolveView(params);
         if (!this._layerManager.hasOrigin) {
             const [x, y] = view.point;
             this._layerManager.initializeOrigin({ type: 'FeatureCollection', features: [], bbox: [x, y, x, y] });
         }
         const origin = this._layerManager.origin;
         const target = [view.point[0] - origin[0], view.point[1] - origin[1], 0];
-        this._camera.resetCamera([0, 1, 0], target, [target[0], target[1], view.distance], view.far, view.near);
-        if (projection !== undefined) this._camera.setProjection(projection);
+        const bearing = (params.bearing ?? 0) * Math.PI / 180;
+        const pitch = (params.pitch ?? 0) * Math.PI / 180;
+        const back = view.distance * Math.sin(pitch);
+        this._camera.resetCamera(
+            [Math.sin(bearing) * Math.cos(pitch), Math.cos(bearing) * Math.cos(pitch), Math.sin(pitch)], target,
+            [target[0] - back * Math.sin(bearing), target[1] - back * Math.cos(bearing), view.distance * Math.cos(pitch)],
+            view.far, view.near);
+        if (params.projection !== undefined) this._camera.setProjection(params.projection);
         this.requestRender();
-        this.emitCameraEvent('end', 'api');
     }
 
     /** @internal Emits a typed camera lifecycle event (`start` | `move` | `end`). */
     emitCameraEvent(phase: CameraPhase, source: 'pointer' | 'api'): void {
+        // Only a flight reports moves from the API; anything else takes the camera over from it.
+        if (source === 'pointer' || phase !== 'move') this._flight = null;
         if (!this._camera || !this.events) return;
         const up = this._camera.getUp();
         this.events.emit(MapEvent.CAMERA, {
@@ -2216,6 +2302,7 @@ export class AutkMap {
             return;
         }
         this._isDestroyed = true;
+        this._flight = null;
 
         if (this._destroyListeners) {
             for (const listener of [...this._destroyListeners]) {

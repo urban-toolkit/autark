@@ -85,9 +85,16 @@ export interface SetViewParams {
     center: { latitude: number; longitude: number };
     /** Web Mercator zoom using a 256-pixel reference tile; defaults to 12. */
     zoom?: number;
+    /** Compass direction the view faces, in degrees clockwise from north. Defaults to 0. */
+    bearing?: number;
+    /** Tilt from straight down, in degrees from 0 up to, but not including, 90. Defaults to 0. */
+    pitch?: number;
     /** Projection for the new view. Omit to keep the persistent projection. */
     projection?: CameraProjection;
 }
+
+/** A geographic view returned by `AutkMap.getView`; pass it to `setView` or `flyTo` to return to it. */
+export type MapView = Required<Omit<SetViewParams, 'projection'>>;
 
 /** A normalized raster elevation collection, including its band property. */
 export interface TerrainRasterSource {
