@@ -120,6 +120,19 @@ describe.each(['objects', 'classes'] as const)('%s render failure cleanup', type
     });
 });
 
+describe('render submission size', () => {
+    it.each([[1, 1], [60_000_000, 2]])('splits two samples of %i triangles into %i submissions', async (triangles, submissions) => {
+        const device = fakeDevice();
+        device.limits.maxTextureDimension2D = 8192;
+        const render = new ComputeRender();
+        vi.spyOn(render as any, 'getDevice').mockResolvedValue(device);
+        vi.spyOn(render as any, 'uploadMergedLayerToGpu').mockImplementation((_device, mesh: any) =>
+            mesh.layerIndex ? [] : [{ indexCount: triangles * 3, firstIndex: 0 }]);
+        await render.run(params);
+        expect(device.queue.submit).toHaveBeenCalledTimes(submissions);
+    });
+});
+
 describe('render GPU error propagation', () => {
     it.each([
         ['pipeline', 'validation'], ['pipeline', 'internal'], ['texture', 'out-of-memory'], ['submit', 'validation'],
