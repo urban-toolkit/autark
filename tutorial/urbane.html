@@ -234,8 +234,8 @@ function reloadPlots() {
   table = new AutkPlot($("#plotBodyTable"), {type: "table", collection: current(),
     attributes: {axis: [nb ? "ntaname" : "addr:street", ...attrs]}, labels: {axis: ["Id", ...labels], title}, width: 790, events: [PlotEvent.CLICK]});
   // plots → map and the other plot
-  table.events.on(PlotEvent.CLICK, ({selection}) => { map.setSelection(state.level, selection); parallel.setSelection(selection); onSelect(map.getFeatureIndex(state.level).positionsOf(selection)); });
-  parallel.events.on(PlotEvent.BRUSH_Y, ({selection}) => { map.setSelection(state.level, selection); table.setSelection(selection); onSelect(map.getFeatureIndex(state.level).positionsOf(selection)); });
+  table.events.on(PlotEvent.CLICK, ({selection}) => { map.setSelection(state.level, selection); parallel.setSelection(selection); onSelect(selection); });
+  parallel.events.on(PlotEvent.BRUSH_Y, ({selection}) => { map.setSelection(state.level, selection); table.setSelection(selection); onSelect(selection); });
 }
 const onSelect = sel => { if (state.level === "neighborhoods") state.selected = sel; };
 
@@ -252,11 +252,12 @@ function setThematic(column) {
 // ---------- interaction ----------
 async function drillDown() {
   if (!state.selected.length) { toast("Select at least one neighborhood on the map first."); return; }
-  const names = [...new Set(state.selected.map(i => neighs.features[i]?.properties?.ntaname).filter(Boolean))];
+  const names = [...new Set(core.getFeatures(neighs, state.selected).map(f => f.properties?.ntaname).filter(Boolean))];
+  if (!names.length) { toast("Select a neighborhood in the current map."); return; }
   const inList = names.map(n => `'${n.replace(/'/g, "''")}'`).join(", ");
   state.level = "active_buildings";
   await db.rawQuery({
-    query: `SELECT geometry, properties, building_id FROM table_osm_buildings WHERE properties->'sjoin'->'matches'->0->'properties'->>'ntaname' IN (${inList})`,
+    query: `SELECT __autk_feature_id, geometry, properties, building_id FROM table_osm_buildings WHERE properties->'sjoin'->'matches'->0->'properties'->>'ntaname' IN (${inList})`,
     output: {type: "CREATE_TABLE", tableName: "active_buildings", source: "osm", tableType: "buildings"},
   });
   for (const d of DATASETS)   // for buildings, count what is within `distance` meters
@@ -348,17 +349,26 @@ try {
   await step("Loading Manhattan (OSM), neighborhoods and 7 urban datasets…", "db.loadOsm · loadGeojson · loadCsv · spatialQuery", loadBaseData);
 
   const buildings = await db.getLayer("table_osm_buildings"), roads = await db.getLayer("table_osm_roads");
-  // The sky-exposure pass is the slowest step and its answer never changes, so it is kept in this browser
-  // (localStorage) after the first run. Add ?fresh to the URL to recompute it on the GPU.
-  const SKY_KEY = "urbane-sky-v1", fresh = new URLSearchParams(location.search).has("fresh");
-  let cached = null;
-  try { const c = JSON.parse(localStorage.getItem(SKY_KEY)); if (!fresh && Array.isArray(c) && c.length === roads.features.length) cached = c; } catch {}
+  // Persist by OSM way ID. The old positional cache cannot identify roads after a reload.
+  const SKY_KEY = "urbane-sky-v2", fresh = new URLSearchParams(location.search).has("fresh");
+  const roadIds = new Set(roads.features.map(f => f.id));
+  const cacheable = roadIds.size === roads.features.length && !roadIds.has(undefined) && !roadIds.has(null);
+  let cached;
+  if (cacheable && !fresh) {
+    try {
+      const scores = new Map(JSON.parse(localStorage.getItem(SKY_KEY)));
+      if (scores.size === roadIds.size && roads.features.every(f => Number.isFinite(scores.get(f.id)))) cached = scores;
+    } catch { /* Recompute unreadable entries. */ }
+  }
   if (cached) {
     roadsWithSky = await step("Sky exposure of every road (cached from the first run; ?fresh recomputes)…", "localStorage", async () => ({...roads,
-      features: roads.features.map((f, i) => ({...f, properties: {...f.properties, compute: {...(f.properties?.compute ?? {}), skyViewFactor: cached[i]}}}))}));
+      features: roads.features.map(f => ({...f, properties: {...f.properties, compute: {...(f.properties?.compute ?? {}), skyViewFactor: cached.get(f.id)}}}))}));
   } else {
     roadsWithSky = await step("Sky exposure of every road, rendered on the GPU…", "ComputeRender", () => computeRoadSkyView(buildings, roads));
-    try { localStorage.setItem(SKY_KEY, JSON.stringify(roadsWithSky.features.map(f => +f.properties.compute.skyViewFactor.toFixed(4)))); } catch {}
+    if (cacheable) {
+      const scores = roadsWithSky.features.map(f => [f.id, +f.properties.compute.skyViewFactor.toFixed(4)]);
+      try { localStorage.setItem(SKY_KEY, JSON.stringify(scores)); } catch { /* Storage is optional. */ }
+    }
   }
   await db.updateTable({tableName: "table_osm_roads", data: roadsWithSky, strategy: "replace"});
 
@@ -386,7 +396,7 @@ try {
   // map → plots
   map.events.on(MapEvent.CLICK, ({selection, layerId}) => {
     if (layerId !== state.level) return;
-    table?.setSelection(selection); parallel?.setSelection(selection); onSelect(map.getFeatureIndex(layerId).positionsOf(selection));
+    table?.setSelection(selection); parallel?.setSelection(selection); onSelect(selection);
   });
   initUi();
   $("#loading-overlay").classList.add("hidden");

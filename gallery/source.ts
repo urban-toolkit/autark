@@ -1,3 +1,4 @@
+import { computeSource } from './src/autk-compute/lessons';
 import { exampleCode } from './code';
 import { uiExampleSource } from './src/autk-ui/example-source';
 import { ROAD_LENGTH_WGSL } from './src/autk-map/road-length';
@@ -15,6 +16,8 @@ export function exampleSource(id: string, state: Record<string, string>): string
     if (uiSource !== undefined) return uiSource;
     const provider = state['source-select'] || 'osmLight';
     const variant = state.variant;
+    const lesson = computeSource(id);
+    if (lesson) return lesson;
     switch (id) {
         case 'D01': {
             const [layer, file, type, style] = variant === 'lines'
@@ -116,8 +119,9 @@ for (const { name, type } of db.getLayersMetadata()) {
 map.updateRenderInfo('table_osm_buildings', { isClick: true });
 map.fitBounds();
 
-map.events.on(MapEvent.CLICK, ({ selection }) => {
-  const picked = selection.map(id => buildings.features[id]);
+map.events.on(MapEvent.CLICK, ({ selection, layerId }) => {
+  if (layerId !== 'table_osm_buildings') return;
+  const picked = getFeatures(buildings, selection);
   const heights = picked.map(feature => Number(feature.properties?.height) || 0);
   console.log(picked.length, 'selected; tallest', Math.max(0, ...heights));
 });
@@ -451,13 +455,7 @@ await db.loadCsv({
   sourceCrs: 'EPSG:4326',
 });
 
-const target = ${variant === 'buildings' ? "'table_osm_buildings'" : "'table_osm_roads'"};
-await db.spatialQuery({
-  tableRootName: target,
-  tableJoinName: 'noise',
-  near: { distance: 200 },
-  groupBy: [{ column: 'key', aggregateFn: 'count' }],
-});
+${exampleCode(id, state)}
 
 const nearby = await db.getLayer(target);
 map.loadCollection(target, { collection: nearby, type: ${variant === 'buildings' ? "'buildings'" : "'roads'"} });
@@ -480,20 +478,9 @@ await db.loadCsv({
   sourceCrs: 'EPSG:4326',
 });
 
-await db.buildHeatmap({
-  tableJoinName: 'noise',
-  near: { distance: 200 },
-  outputTableName: 'heatmap',
-  grid: { rows: ${variant === 'fine' ? 120 : 60}, columns: ${variant === 'fine' ? 120 : 60} },
-  smoothingSigma: ${variant === 'fine' ? 3 : 1.5},
-  groupBy: [{ column: 'key', aggregateFn: 'count' }],
-});
 map.loadCollection('noise', { collection: await db.getLayer('noise'), type: 'points' });
 map.updateRenderInfo('noise', { pointSize: 12, color: { r: 46, g: 65, b: 116, alpha: 1 } });
-map.loadCollection('heatmap', {
-  collection: await db.getRaster('heatmap'), type: 'raster', property: 'band_1',
-});
-map.updateRenderInfo('heatmap', { opacity: 0.5, isColorMap: true });
+${exampleCode(id, state)}
 map.fitBounds();
 map.draw();`;
         case 'A05': return `${DB_MAP.replace("import { AutkMap }", "import { ComputeGpgpu } from '@urban-toolkit/autk-compute';\nimport { AutkMap }")}

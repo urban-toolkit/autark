@@ -1,5 +1,5 @@
 import { DEFAULT_GEO_COLUMN_NAME } from '../../consts';
-import { quoteSqlIdentifier, quoteSqlLiteral } from '../../utils';
+import { quoteSqlIdentifier, quoteSqlLiteral, sqlCrs } from '../../utils';
 
 /**
  * Parameters for building a SQL query that creates geometry from lat/lng columns.
@@ -83,8 +83,8 @@ export const LOAD_JSON_ON_TABLE_WITH_COORDINATES_QUERY = ({
           *,
           ST_Transform(
               ST_Point(CAST(${quoteSqlIdentifier(longColumnName)} AS DOUBLE), CAST(${quoteSqlIdentifier(latColumnName)} AS DOUBLE)),
-              ${quoteSqlLiteral(sourceCrs)},
-              ${quoteSqlLiteral(targetCrs)},
+              ${sqlCrs(sourceCrs)},
+              ${sqlCrs(targetCrs)},
               always_xy := true
           ) AS ${DEFAULT_GEO_COLUMN_NAME}
       FROM read_json_auto(${quoteSqlLiteral(jsonFileUrl)});
@@ -124,8 +124,8 @@ export const LOAD_JSON_ON_TABLE_WITH_WKT_QUERY = ({
           *,
           ST_Transform(
               ST_GeomFromText(CAST(${quoteSqlIdentifier(wktColumnName)} AS VARCHAR)),
-              ${quoteSqlLiteral(sourceCrs)},
-              ${quoteSqlLiteral(targetCrs)},
+              ${sqlCrs(sourceCrs)},
+              ${sqlCrs(targetCrs)},
               always_xy := true
           ) AS ${DEFAULT_GEO_COLUMN_NAME}
       FROM read_json_auto(${quoteSqlLiteral(jsonFileUrl)});

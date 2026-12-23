@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Autark — Measure a building’s share of the view</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="./study.css" />
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-compute/">Compute guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Analytics</p>
+            <h1 id="example-title">Measure a building’s share of the view</h1>
+            <p class="description">Rank Lower Manhattan buildings by the pixels they occupy across eight street views. Compare coverage with the number of views in which each building appears.</p>
+        </section>
+        <div class="controls">
+            <label>Viewpoint <select id="site" disabled><option>Bowling Green</option><option>Battery Park</option><option>Pier 11</option></select></label>
+            <label>Eye level <select id="level" disabled><option>2 m</option><option>20 m</option><option>50 m</option></select></label>
+            <label>Rank by <select id="rank" disabled><option>Pixel coverage</option><option>Views visible</option></select></label>
+        </div>
+        <div id="app" class="example-workspace">
+            <section class="map-panel" aria-label="Surrounding buildings">
+                <div class="panel-header"><h2>Surrounding buildings</h2></div>
+                <div class="map-stage"><canvas aria-label="Surrounding buildings"></canvas></div>
+                <div class="panel-footer"><span data-example-status role="status">Loading observations…</span></div>
+            </section>
+            <aside class="details-panel">
+                <div class="panel-header"><h2>Largest in view</h2></div>
+                <div id="results" aria-live="polite"></div>
+                <p class="reading">Blue marks the observer. Orange marks the leading building. Each view spans 90° and adjacent views overlap. Coverage includes background pixels.</p>
+            </aside>
+        </div>
+        <p class="credit">© OpenStreetMap contributors · Lower Manhattan extract. The results describe the sampled views, not a stitched panorama.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./skyline.ts"></script>
+</body>
+</html>

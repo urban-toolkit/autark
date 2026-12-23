@@ -15,7 +15,11 @@
 </div>
 <br>
 
-**`@urban-toolkit/autk`** is the umbrella package for **Autark**, re-exporting all toolkit modules from one entry point or individual subpaths (`@urban-toolkit/autk/core`, `/db`, `/compute`, `/map`, `/plot`, `/ui`).
+**`@urban-toolkit/autk`** groups the modules into six namespaces. For example, `import { map } from '@urban-toolkit/autk'` gives you `map.AutkMap`. To import the class directly, use `import { AutkMap } from '@urban-toolkit/autk/map'`. The other module subpaths are `/core`, `/db`, `/compute`, `/plot` and `/ui`.
+
+The optional `@urban-toolkit/autk/map-ui` entry provides `layerPanel`, `legendPanel` and `selectionToolbar` for maps using Autark UI. Each takes the corresponding model from `map.controls`. Import `@urban-toolkit/autk-ui/styles.css` when using these components.
+
+[Quick start](#quick-start) · [Map controls](#compose-map-controls-with-autark-ui) · [Modules](#modules)
 
 ## Installation
 
@@ -25,41 +29,78 @@ npm install @urban-toolkit/autk
 
 ESM, CommonJS, and browser-script builds are supported.
 
-## Usage
+## Quick start
 
-Load urban data in DuckDB-Wasm, render 3D buildings with WebGPU, and link a D3 chart in one page:
+Link a map to a scatterplot using three stops. Click a point in either view to highlight the same stop in the other. Use a WebGPU browser, a canvas with ID `map` and a container with ID `plot`. Give both elements a visible width and height.
 
 ```ts
-import { AutkDb, AutkMap, AutkPlot, MapEvent, PlotEvent } from '@urban-toolkit/autk';
+import { ensureAutkIds } from '@urban-toolkit/autk/core';
+import { AutkMap, MapEvent } from '@urban-toolkit/autk/map';
+import { AutkPlot, PlotEvent } from '@urban-toolkit/autk/plot';
 
-// 1. Load OpenStreetMap buildings in the browser
-const db = new AutkDb();
-await db.init();
-await db.loadOsm({
-  queryArea: { bbox: [-74.019, 40.700, -74.003, 40.714] },
-  autoLoadLayers: { layers: ['buildings'] },
-});
-const buildings = await db.getLayer('table_osm_buildings');
-
-// 2. Render themed 3D buildings on a WebGPU map
-const map = new AutkMap(document.querySelector<HTMLCanvasElement>('#map')!);
+const stops = {
+  type: 'FeatureCollection' as const,
+  features: [[12, 5], [31, 8], [20, 2]].map(([trips, delay], i) => ({
+    type: 'Feature' as const, properties: { trips, delay },
+    geometry: { type: 'Point' as const, coordinates: [-73.99 + i * 0.01, 40.75] },
+  })),
+};
+const source = ensureAutkIds(stops);
+const map = new AutkMap(document.querySelector<HTMLCanvasElement>('#map')!, { pickOn: 'click' });
 await map.init();
-map.loadCollection('buildings', { collection: buildings, type: 'buildings', property: 'properties.height' });
-map.updateRenderInfo('buildings', { renderInfo: { isColorMap: true, isClick: true } });
+map.loadCollection('Stops', { type: 'points', collection: stops, sourceCrs: 'EPSG:4326' });
+map.updateRenderInfo('Stops', { isClick: true });
+map.fitBounds();
 map.draw();
 
-// 3. Link a distribution plot to the map selection
 const plot = new AutkPlot(document.querySelector<HTMLElement>('#plot')!, {
-  type: 'barchart',
-  collection: buildings,
-  attributes: { axis: ['height', '@transform'] },
-  transform: { preset: 'binning-1d', options: { bins: 8 } },
+  type: 'scatterplot',
+  collection: stops,
+  attributes: { axis: ['trips', 'delay'] },
   events: [PlotEvent.CLICK],
 });
-
 map.events.on(MapEvent.CLICK, ({ selection }) => plot.setSelection(selection));
-plot.events.on(PlotEvent.CLICK, ({ selection }) => map.setSelection('buildings', selection));
+plot.events.on(PlotEvent.CLICK, ({ selection }) => map.setSelection('Stops', selection));
+
+const first = [source.features[0].autkId];
+map.setSelection('Stops', first);
+plot.setSelection(first);
 ```
+
+`ensureAutkIds` assigns missing session IDs before either view reads the data. The views can now order those stops differently. For larger datasets, use [DB](../autk-db/README.md#quick-start) to load an identified layer. Call `plot.destroy()` and `map.destroy()` when closing the view.
+
+## Compose map controls with Autark UI
+
+This example imports controls and styles directly from `@urban-toolkit/autk-ui`. Install it alongside `@urban-toolkit/autk` with `npm install @urban-toolkit/autk-ui`. Each adapter returns an element and a disposal function. Attach only the controls your application needs.
+
+```ts
+import '@urban-toolkit/autk-ui/styles.css'
+import { AutkMap } from '@urban-toolkit/autk/map'
+import { layerPanel, legendPanel, selectionToolbar } from '@urban-toolkit/autk/map-ui'
+import { overlay, workspaceLayout } from '@urban-toolkit/autk-ui/dom'
+
+const canvas = document.createElement('canvas')
+canvas.style.cssText = 'width:100%;height:100%'
+const map = new AutkMap(canvas, { showUi: false })
+const layers = layerPanel(map.controls.layers)
+const scale = legendPanel(map.controls.legend)
+const tools = selectionToolbar(map.controls.selection, { flow: false })
+const view = overlay({ content: canvas, topCenter: tools })
+
+const workspace = workspaceLayout({
+  panels: {
+    view: { content: view, desktop: 'background' },
+    layers: { content: layers, desktop: 'right' },
+    scale: { content: scale, desktop: 'bottom' },
+  },
+  desktop: { right: { width: 340, resizable: true } },
+})
+workspace.element.style.height = '80dvh'
+document.body.append(workspace.element)
+await map.init()
+```
+
+Load layers normally. The scale follows the active thematic layer and hides when none is active. To release the view, dispose the three adapters, the workspace and the overlay, then call `map.destroy()`. The standalone map UI remains the default when `showUi` is omitted.
 
 ## Modules
 

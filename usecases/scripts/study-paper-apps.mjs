@@ -9,7 +9,7 @@ import ts from 'typescript';
 import { build, normalizePath } from 'vite';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const apps = ['taxivis', 'urbane', 'urban-pulse', 'urban-chronicles', 'shadows'];
+const apps = ['taxivis', 'urbane', 'pulse', 'chronicles', 'shadows'];
 
 // Follow static imports once per page. Do not charge one page for another page's entry.
 async function measure(plugins = []) {
@@ -29,7 +29,9 @@ async function measure(plugins = []) {
     }
     visit(entry.fileName);
     const modules = [...files].flatMap((name) => chunks.get(name).moduleIds);
-    const packages = modules.flatMap((id) => id.match(/\/(autk(?:-\w+)?)\/dist\//)?.[1] ?? []);
+    // Asset URL exports do not load the DB runtime or its worker.
+    const runtimeModules = modules.filter(id => !id.includes('?url'));
+    const packages = runtimeModules.flatMap((id) => id.match(/\/(autk(?:-\w+)?)\/dist\//)?.[1] ?? []);
     pages[app] = {
       files,
       initialPackages: [...new Set(packages)].sort(),
@@ -136,7 +138,7 @@ function inventory(directory) {
   };
 }
 
-// Two independent, build-only comparisons. Fail if the relevant source changes.
+// Build-only comparison. Fail if the relevant source changes.
 function substitute(path, from, to) {
   return {
     name: 'study-import-timing',
@@ -144,7 +146,7 @@ function substitute(path, from, to) {
     transform(code, id) {
       if (id !== normalizePath(resolve(root, 'src', path))) return;
       if (!code.includes(from)) throw new Error('Review study transform for ' + path);
-      return code.replace(from, to);
+      return code.replaceAll(from, to);
     },
   };
 }
@@ -153,15 +155,15 @@ function apiIndex(source) {
   const titles = {
     taxivis: 'TaxiVis',
     urbane: 'Urbane',
-    'urban-pulse': 'Urban Pulse',
-    'urban-chronicles': 'Urban Chronicles',
+    'pulse': 'Urban Pulse',
+    'chronicles': 'Urban Chronicles',
     shadows: 'Shadows',
     shared: 'Shared helpers',
   };
   const lines = [
     '# Autark API usage by source file',
     '',
-    'Companion to the [Autark usage and gap analysis](AUTARK-USAGE.md). Regenerate with `node usecases/scripts/study-paper-apps.mjs --markdown` after building the packages.',
+    'Source inventory for the [application benchmarks](08-BENCHMARKS.md). Regenerate with `node usecases/scripts/study-paper-apps.mjs --markdown` after building the packages.',
     '',
     'The second column lists runtime imports after TypeScript removes type-only references. The third lists calls on named Autark classes and interfaces, with repeated call sites counted. A file can call a method on an object received from elsewhere without importing it. The JSON output includes line numbers.',
     '',
@@ -212,28 +214,26 @@ if (process.argv.includes('--markdown')) {
     return { offset, utm18nMeters: Math.hypot(e - east, n - north) };
   });
   const { pages, commonBytes } = await measure();
-  const lazyReference = await measure([
-    substitute('shadows/engine/instant.ts', "import { ComputeGpgpu } from '@urban-toolkit/autk-compute';", ''),
-    substitute(
-      'shadows/engine/instant.ts',
-      'new ComputeGpgpu()',
-      "new (await import('@urban-toolkit/autk-compute')).ComputeGpgpu()",
-    ),
-  ]);
+  // Shadows now uses ComputeRender for its initial preview.
   const lazyDatabase = await measure([
-    substitute('urban-chronicles/data.ts', 'import { AutkDb }', 'import type { AutkDb }'),
+    // The in-memory experiment must defer both imports from the DB package.
+    substitute('chronicles/data.ts', 'import { AutkDb, filterSql }', 'import type { AutkDb }'),
+    substitute('chronicles/data.ts', 'function plotFilterSql(', 'async function plotFilterSql('),
+    substitute('chronicles/data.ts', 'return filterSql(', "return (await import('@urban-toolkit/autk-db')).filterSql("),
+    substitute('chronicles/data.ts', 'function queryMatchingLocations(', 'async function queryMatchingLocations('),
+    substitute('chronicles/data.ts', 'function queryLotGeometryIds(', 'async function queryLotGeometryIds('),
+    substitute('chronicles/data.ts', 'const predicate = plotFilterSql(', 'const predicate = await plotFilterSql('),
     substitute(
-      'urban-chronicles/data.ts',
+      'chronicles/data.ts',
       'const db = new AutkDb();',
       "const db = new (await import('@urban-toolkit/autk-db')).AutkDb();",
     ),
     // Remove the startup call to model opening the engine only for lot queries.
-    substitute('urban-chronicles/main.ts', '    initializeDatabase(),', '    Promise.resolve(true),'),
+    substitute('chronicles/main.ts', '    initializeDatabase(),', '    Promise.resolve(true),'),
   ]);
   assert(pages.shadows.initialPackages.includes('autk-compute'));
-  assert(!lazyReference.pages.shadows.initialPackages.includes('autk-compute'));
-  assert(pages['urban-chronicles'].initialPackages.includes('autk-db'));
-  assert(!lazyDatabase.pages['urban-chronicles'].initialPackages.includes('autk-db'));
+  assert(pages['chronicles'].initialPackages.includes('autk-db'));
+  assert(!lazyDatabase.pages['chronicles'].initialPackages.includes('autk-db'));
 
   const summary = Object.fromEntries(
     apps.map((app) => {
@@ -248,8 +248,7 @@ if (process.argv.includes('--markdown')) {
         projectionExample: { point, crs: DEFAULT_WORKSPACE_CRS, distances },
         summary,
         commonBytes,
-        lazyReferenceBytes: lazyReference.pages.shadows.gzipBytes,
-        lazyDatabaseBytes: lazyDatabase.pages['urban-chronicles'].gzipBytes,
+        lazyDatabaseBytes: lazyDatabase.pages['chronicles'].gzipBytes,
       },
       null,
       2,

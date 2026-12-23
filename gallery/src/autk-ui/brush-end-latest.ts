@@ -1,4 +1,4 @@
-import type { AutkId } from '@urban-toolkit/autk-core';
+import { getFeatures, type AutkId } from '@urban-toolkit/autk-core';
 import '@urban-toolkit/autk-ui/styles.css';
 import type { FeatureCollection } from 'geojson';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
@@ -7,19 +7,19 @@ import { bindUrl, choices, Latest, numbers } from '@urban-toolkit/autk-ui';
 import { kpiGrid, progressBanner } from '@urban-toolkit/autk-ui/dom';
 import { onExampleDispose, runExample } from '../example';
 import { applyCameraPose, cameraParam, readCameraPose } from './camera-param';
-import { brushFeatureIds, savedBrushExtent } from './brush-state';
+import { neighborhoodSelection, savedBrushExtent } from './brush-state';
 
 const BASE_URL = (import.meta as unknown as { env: { BASE_URL: string } }).env.BASE_URL;
 
 function simulatedSlowQuery(
-    ids: readonly number[],
+    ids: readonly AutkId[],
     hasBrush: boolean,
     signal: AbortSignal,
     collection: FeatureCollection,
 ): Promise<{ count: number; totalArea: number }> {
     return new Promise((resolve, reject) => {
         const timer = window.setTimeout(() => {
-            const items = hasBrush ? ids.map((i) => collection.features[i]).filter(Boolean) : collection.features;
+            const items = hasBrush ? getFeatures(collection, ids) : collection.features;
             const totalArea = items.reduce((sum, f) => sum + Number(f.properties?.shape_area ?? 0), 0);
             resolve({ count: items.length, totalArea });
         }, 800);
@@ -32,10 +32,11 @@ function simulatedSlowQuery(
 
 async function main(): Promise<void> {
     const collection = (await fetch(`${BASE_URL}data/mnt_neighs_proj.geojson`).then((r) => r.json())) as FeatureCollection;
+    const saved = neighborhoodSelection(collection);
 
     const view = choices({
         cam: cameraParam(),
-        brushed: brushFeatureIds,
+        brushed: saved.brushed,
         box: numbers(2, { digits: 8 }),
         brush: numbers(2, { digits: 0 }),
     });
@@ -92,7 +93,7 @@ async function main(): Promise<void> {
         const current = query.start();
         banner.show(hasBrush ? `Querying ${ids.length} neighborhoods…` : `Querying all ${collection.features.length} neighborhoods…`);
         try {
-            const result = await simulatedSlowQuery(plot.getFeatureIndex().positionsOf(ids), hasBrush, current.signal, collection);
+            const result = await simulatedSlowQuery(ids, hasBrush, current.signal, collection);
             if (!current()) return;
             completed++;
             map.setSelection('neighborhoods', [...ids]);
@@ -106,8 +107,8 @@ async function main(): Promise<void> {
                 ? `Committed brush end: ${ids.length} neighborhoods selected.`
                 : 'Brush cleared: showing all neighborhoods.';
         } catch (error) {
-            if (error instanceof DOMException && error.name === 'AbortError') return;
-            throw error;
+            if (!current()) return;
+            status.textContent = error instanceof Error ? error.message : 'Unable to load the brush summary.';
         } finally {
             if (current()) banner.hide();
         }
@@ -122,14 +123,14 @@ async function main(): Promise<void> {
     plot.events.on(PlotEvent.BRUSH_X, (e) => {
         if (e.phase !== 'end') return;
         const x = e.extent?.normalized?.x;
-        view.update({ brush: null, box: x ?? null, brushed: e.extent ? plot.getFeatureIndex().positionsOf(e.selection) : null }, { history: 'push', source: 'plot' });
+        view.update({ brush: null, box: x ?? null, brushed: e.extent ? e.selection : null }, { history: 'push', source: 'plot' });
         void runQuery(e.selection, e.extent !== null);
     });
 
     const restoreBrush = () => {
         const { brush: b, brushed, box } = view.value;
         if (brushed !== null) {
-            const ids = plot.getFeatureIndex().idsAt(brushed);
+            const ids = [...brushed];
             if (box) plot.setBrushExtent(savedBrushExtent(box), { selection: ids });
             else plot.setSelection(ids);
             void runQuery(ids, true);

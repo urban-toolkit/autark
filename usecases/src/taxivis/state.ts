@@ -5,7 +5,7 @@ import { AutkDb } from '@urban-toolkit/autk-db';
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
 import { NY_WALL, PALETTE } from './config';
 import { Brush, Grid, HistogramBrush, Measure, Query, Recurrence, Role, TimeWindow } from './sql';
-import { NamedSelection } from '@urban-toolkit/autk-core';
+import { type AutkId, NamedSelection } from '@urban-toolkit/autk-core';
 
 export interface Meta { file: string; rate: number; scale: number; rows: number; start: string; end: string }
 export interface Dataset { id: string; label: string; title: string; meta: string; window: [string, string] }
@@ -70,7 +70,7 @@ export function createWorkspaceState(root: HTMLElement, prefix = '') {
     // handles, set at startup
     db: undefined as unknown as AutkDb,
     map: undefined as unknown as AutkMap,
-    hoods: undefined as unknown as FeatureCollection<Geometry>,      // neighborhoods in the map plane (EPSG:3395)
+    hoods: undefined as unknown as FeatureCollection<Geometry>,      // neighborhoods in the workspace plane
     rawHoods: undefined as unknown as FeatureCollection<Geometry>,   // the same, lon/lat, for hit tests
     grid: undefined as unknown as Grid,                              // the heat map's grid
     heatBbox: [] as number[],
@@ -94,7 +94,7 @@ export function createWorkspaceState(root: HTMLElement, prefix = '') {
 
   const setStatus = (text: string, error = false) => { const el = $('#status'); el.textContent = text; el.classList.toggle('error', error); };
   const mult = () => (S.estimate ? S.meta.scale : 1);
-  const hoodId = (index: number) => Number((S.hoods.features[index].properties as Record<string, unknown> | null)?.id ?? index + 1);
+  const hoodCodes = new Map<AutkId, number>();
 
   function activeQuery(): (Query & { count?: number }) | undefined { return queries.find(q => q.id === S.activeId); }
 
@@ -120,7 +120,7 @@ export function createWorkspaceState(root: HTMLElement, prefix = '') {
     return q;
   }
 
-  return { root, $, id, identify, S, queries, hoodFeature, hooks, scheduleRefresh, setStatus, mult, hoodId, activeQuery, unwatch, watch, newQuery };
+  return { root, $, id, identify, S, queries, hoodFeature, hooks, scheduleRefresh, setStatus, mult, hoodCodes, activeQuery, unwatch, watch, newQuery };
 }
 
 export type WorkspaceState = ReturnType<typeof createWorkspaceState>;

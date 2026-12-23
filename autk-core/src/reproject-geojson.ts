@@ -1,6 +1,7 @@
 /** Non-mutating vector GeoJSON reprojection using the shared Proj4js registry. */
 import { coordEach } from '@turf/turf';
 import type { BBox, Feature, FeatureCollection, Geometry, Position } from 'geojson';
+import type { IdentifiedCollection } from './feature-identity';
 import { createCoordinateTransform } from './crs';
 
 /** Recomputes bounds from transformed vertices; corner-only conversion fails for nonlinear projections. */
@@ -45,6 +46,12 @@ function reprojectGeometry(geometry: Geometry, transform: (position: Position) =
  * EPSG:4326 uses [longitude, latitude]. Properties, IDs, and Z values are preserved.
  * Identical CRSs return the input. Raster band arrays are not resampled.
  */
+export function reprojectFeatureCollection<G extends Geometry | null>(
+    collection: IdentifiedCollection<FeatureCollection<G>>, sourceCrs: string, targetCrs: string,
+): IdentifiedCollection<FeatureCollection<G>>;
+export function reprojectFeatureCollection(
+    collection: FeatureCollection<Geometry | null>, sourceCrs: string, targetCrs: string,
+): FeatureCollection<Geometry | null>;
 export function reprojectFeatureCollection(
     collection: FeatureCollection<Geometry | null>, sourceCrs: string, targetCrs: string,
 ): FeatureCollection<Geometry | null> {

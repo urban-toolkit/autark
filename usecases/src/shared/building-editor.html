@@ -1,0 +1,27 @@
+<div class="autk-row" data-align="between">
+    <h3 class="autk-section-title" id="selectedBuildingId"></h3>
+    <button id="closeBuilding" class="autk-btn" data-size="compact" type="button" aria-label="Close building editor">×</button>
+</div>
+<div id="selectedBuildingActions" class="autk-stack" hidden>
+    <label class="autk-field" for="selectedBuildingHeight">
+        Height (m)
+        <input id="selectedBuildingHeight" class="autk-input" type="number" min="1" max="1000" step="1" required />
+    </label>
+    <div class="autk-row" data-align="fill">
+        <button id="replaceSelected" class="autk-btn autk-btn-primary" type="button" disabled>Apply height</button>
+        <button id="demolishSelected" class="autk-btn autk-btn-danger" type="button">Demolish</button>
+    </div>
+</div>
+<div id="newBuildingCard" data-autk-view class="autk-stack" hidden>
+    <div class="autk-row" data-align="between">
+        <h4 class="autk-section-title">Geometry</h4>
+        <output id="designTotalHeight" class="autk-note"></output>
+    </div>
+    <div id="scenarioBlocks" class="autk-stack"></div>
+    <button id="addScenarioBlock" class="autk-btn" type="button">Add block</button>
+    <button id="addVacantLot" class="autk-btn autk-btn-primary" type="button" aria-pressed="false">Draw footprint</button>
+    <div id="designActions" class="autk-row" data-align="fill" hidden>
+        <button id="applyDesign" class="autk-btn autk-btn-primary" type="button">Apply changes</button>
+        <button id="clearDesign" class="autk-btn autk-btn-danger" type="button">Demolish</button>
+    </div>
+</div>

@@ -5,7 +5,7 @@ import { ColorMap, ColorMapDomainStrategy } from '@urban-toolkit/autk-core';
 import { GeotiffTable, RasterBandMetadata } from '../../interfaces';
 import { LoadGeoTiffParams } from './interfaces';
 import { DEFAULT_WORKSPACE_NAME, DEFAULT_SOURCE_CRS, DEFAULT_WORKSPACE_CRS } from '../../consts';
-import { getColumnsFromDuckDbTableDescribe, qualifySqlTable, quoteSqlLiteral, sqlNumber } from '../../utils';
+import { getColumnsFromDuckDbTableDescribe, qualifySqlTable, quoteSqlLiteral, sqlCrs, sqlNumber } from '../../utils';
 import { RasterStore } from '../../raster-store';
 
 const DEFAULT_MAX_RASTER_CELLS = 1_000_000;
@@ -241,7 +241,7 @@ export class LoadGeoTiffUseCase {
 
     const result = await this.conn.query(`
       WITH corners AS (
-        SELECT ST_Transform(ST_Point(x, y), ${quoteSqlLiteral(sourceCrs)}, ${quoteSqlLiteral(targetCrs)}, always_xy := true) AS geom
+        SELECT ST_Transform(ST_Point(x, y), ${sqlCrs(sourceCrs)}, ${sqlCrs(targetCrs)}, always_xy := true) AS geom
         FROM (VALUES
           (${minX}, ${minY}),
           (${minX}, ${maxY}),

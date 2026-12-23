@@ -73,11 +73,13 @@ const scatterStates = new WeakMap<HTMLElement, {
   key: string; series: ScatterOptions['series']; plot: AutkPlot; brush: Brush | null;
 }>();
 
-function replayScatterBrush(plot: AutkPlot, brush: Brush | null, xMax: number, yMax: number) {
-  plot.setBrushExtent(brush ? {
-    pixels: {},
-    normalized: { x: [brush.x0 / xMax, brush.x1 / xMax], y: [1 - brush.y1 / yMax, 1 - brush.y0 / yMax] },
-  } : null);
+function replayScatterBrush(plot: AutkPlot, brush: Brush | null) {
+  if (!brush) return plot.setBrushExtent(null);
+  const result = plot.setBrushExtent({ data: {
+    x: { kind: 'numeric', domain: [brush.x0, brush.x1] },
+    y: { kind: 'numeric', domain: [brush.y0, brush.y1] },
+  } });
+  if (!result.applied) plot.setBrushExtent(null);
 }
 
 /**
@@ -91,7 +93,7 @@ export function drawScatterAutk(el: HTMLElement, o: ScatterOptions): void {
   if (shown && shown.key === key && plots.get(el) === shown.plot &&
     shown.series.every((s, i) => s.points === o.series[i]?.points)) {
     if (JSON.stringify(shown.brush) !== JSON.stringify(o.brush)) {
-      replayScatterBrush(shown.plot, o.brush, o.xMax, o.yMax);
+      replayScatterBrush(shown.plot, o.brush);
       shown.brush = o.brush;
     }
     return;
@@ -116,7 +118,7 @@ export function drawScatterAutk(el: HTMLElement, o: ScatterOptions): void {
   });
   const state = { key, series: o.series, plot, brush: o.brush };
   scatterStates.set(el, state);
-  if (o.brush) replayScatterBrush(plot, o.brush, o.xMax, o.yMax);
+  if (o.brush) replayScatterBrush(plot, o.brush);
 
   // A brush reports its box in data units; the query runs once the pointer is released.
   plots.set(el, plot);
@@ -124,7 +126,7 @@ export function drawScatterAutk(el: HTMLElement, o: ScatterOptions): void {
     if (phase !== 'end' || source !== 'pointer') return;
     const x = extent?.data?.x, y = extent?.data?.y;
     const brush = x?.kind === 'numeric' && y?.kind === 'numeric'
-      ? { x0: x.range[0], x1: x.range[1], y0: y.range[0], y1: y.range[1] }
+      ? { x0: x.domain[0], x1: x.domain[1], y0: y.domain[0], y1: y.domain[1] }
       : null;
     state.brush = brush;
     o.onBrush(brush);
@@ -271,7 +273,9 @@ export function drawHistogramAutk(el: HTMLElement, o: HistogramOptions): void {
   });
   plots.set(el, plot);
   if (o.brush) {
-    plot.setBrushExtent({ pixels: {}, normalized: { x: [o.brush[0] / o.bins, (o.brush[1] + 1) / o.bins] } });
+    const [first, last] = o.brush;
+    const keys = Array.from({ length: o.bins }, (_, i) => i).filter(i => i >= first && i <= last).map(String);
+    plot.setBrushExtent({ data: { x: { kind: 'categorical', keys } } });
   }
   plot.events.on(PlotEvent.BRUSH_X, ({ extent, source, phase }) => {
     if (phase !== 'end' || source !== 'pointer') return;

@@ -22,7 +22,7 @@ const utc = local.map((date) =>
 );
 const cases = [
   { file: 'taxivis/trips-2013-01-1pct.csv', role: 'pickup', time: 'pickup_t', bounds: local, xy: ['px', 'py'] },
-  { file: 'urban-pulse/nyc-events.csv', role: 'event', time: 'timestamp', bounds: utc, xy: ['longitude', 'latitude'] },
+  { file: 'pulse/nyc-events.csv', role: 'event', time: 'timestamp', bounds: utc, xy: ['longitude', 'latitude'] },
 ];
 
 const db = new AutkDb();

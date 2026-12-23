@@ -109,15 +109,29 @@ export const parallelCoordinates: PlotDefinition = {
             .style('cursor', interactive ? 'pointer' : 'default')
             .text((field, index) => axisLabels[index] ?? field);
         const showColored = () => names
+            .attr('aria-pressed', field => interactive ? String(field === colored) : null)
             .style('fill', field => (field === colored ? '#cc3300' : '#000'))
             .style('text-decoration', field => (field === colored ? 'underline' : 'none'));
         if (interactive) {
-            names.on('click', (_event, field) => {
-                colored = colored === field ? undefined : field;
-                colorBy(colored);
-                showColored();
-            });
+            const activate = (field: string, input: 'pointer' | 'keyboard') => {
+                colorBy(colored === field ? undefined : field, { dimension: field, input });
+            };
+            names.attr('role', 'button')
+                .attr('tabindex', 0)
+                .attr('data-autk-axis', field => field)
+                .on('click', (_event, field) => activate(field, 'pointer'))
+                .on('keydown', (event: KeyboardEvent, field) => {
+                    if (event.key !== 'Enter' && event.key !== ' ') return;
+                    event.preventDefault();
+                    if (!event.repeat) activate(field, 'keyboard');
+                });
         }
         showColored();
+        return {
+            showColorAttribute(attribute) {
+                colored = attribute;
+                showColored();
+            },
+        };
     },
 };

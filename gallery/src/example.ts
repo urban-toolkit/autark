@@ -1,4 +1,4 @@
-import { examples, modules, sections, externalServices } from '../catalog';
+import { examples, modules, externalServices } from '../catalog';
 import { exampleCode } from '../code';
 import { exampleSource } from '../source';
 import { highlightTypeScript } from '../highlight';
@@ -17,13 +17,18 @@ export function onExampleDispose(cleanup: () => void): void {
 window.addEventListener('pagehide', () => { for (const cleanup of cleanups) cleanup(); cleanups.clear(); }, { once: true });
 
 if (example) {
-    const section = sections.find(item => item.id === example.section)!;
+    const primary = example.modules[0];
+    const guide = document.querySelector<HTMLAnchorElement>('.guide-link');
+    if (guide) {
+        guide.href = `https://autarkjs.org/${primary}/`;
+        guide.innerHTML = `${modules[primary].label} guide <span aria-hidden="true">↗</span>`;
+    }
     document.title = `Autark — ${example.title}`;
     const introduction = document.querySelector<HTMLElement>('.introduction');
     if (introduction) {
         introduction.querySelector('h1')!.textContent = example.title;
         introduction.querySelector('.description')!.textContent = example.description;
-        introduction.querySelector('.eyebrow')!.textContent = section.title;
+        introduction.querySelector('.eyebrow')!.textContent = modules[primary].label;
         const labels = document.createElement('div'); labels.className = 'example-modules';
         for (const id of example.modules) {
             const label = document.createElement('span'); label.className = 'example-module';
@@ -46,11 +51,14 @@ if (example) {
     }
     const learning = document.createElement('section'); learning.className = 'example-learning';
     const title = document.createElement('h2'); title.textContent = 'API in focus';
-    const context = document.createElement('p'); context.textContent = 'The exact calls for this feature. The minimal runnable example below is a self-contained page and may simplify the live demo.';
+    const completeSource = example.path.startsWith('src/autk-compute/');
+    const context = document.createElement('p');
+    context.textContent = example.tryIt;
     const pre = document.createElement('pre'); pre.className = 'task-code';
     const code = document.createElement('code'); pre.append(code);
     const details = document.createElement('details'); details.className = 'example-source';
-    const summary = document.createElement('summary'); summary.textContent = 'Minimal runnable example';
+    const summary = document.createElement('summary');
+    summary.textContent = completeSource ? 'Complete runnable example' : 'Minimal runnable example';
     const full = document.createElement('pre'); const content = document.createElement('code');
     full.append(content); details.append(summary, full);
     const currentState = () => {
@@ -77,7 +85,12 @@ if (example) {
         content.innerHTML = highlightTypeScript(exampleSource(example.id, currentState()));
     });
     learning.append(details);
-    const related = examples.filter(item => item.section === example.section && item.id !== example.id).slice(0, 3);
+    const candidates = examples.filter(item => item.modules[0] === primary && item.id !== example.id);
+    // Favor examples that combine the same modules, then nearby lessons in the catalog.
+    const distance = (item: typeof example) => Math.abs(examples.indexOf(item) - examples.indexOf(example));
+    const shared = (item: typeof example) => item.modules.filter(id => example.modules.includes(id)).length;
+    candidates.sort((a, b) => shared(b) - shared(a) || distance(a) - distance(b));
+    const related = candidates.slice(0, 3);
     if (related.length) {
         const heading = document.createElement('h2'); heading.textContent = 'Related examples'; learning.append(heading);
         const list = document.createElement('ul');
@@ -108,12 +121,18 @@ export function exampleVariant(
     choices: Record<string, string>,
     parameter = 'variant',
     onChange?: (value: string) => void | Promise<void>,
+    defaultValue = Object.keys(choices)[0]!,
 ): string {
     const value = new URL(location.href).searchParams.get(parameter);
-    const selected = value && Object.prototype.hasOwnProperty.call(choices, value) ? value : Object.keys(choices)[0]!;
+    const selected = value && Object.prototype.hasOwnProperty.call(choices, value) ? value : defaultValue;
     const existing = [...document.querySelectorAll<HTMLSelectElement>('select[data-variant-parameter]')].find(control => control.dataset.variantParameter === parameter);
     if (existing) { existing.value = selected; return selected; }
-    const controls = document.createElement('div'); controls.className = 'controls';
+    let controls = document.querySelector('.variant-controls');
+    if (!controls) {
+        controls = document.createElement('div');
+        controls.className = 'controls variant-controls';
+        document.querySelector('.introduction')!.after(controls);
+    }
     const field = document.createElement('label'); field.textContent = label;
     const select = document.createElement('select'); select.setAttribute('aria-label', label);
     select.dataset.variantParameter = parameter; select.disabled = initializing;
@@ -129,7 +148,7 @@ export function exampleVariant(
         }
         rerunExample();
     });
-    field.append(select); controls.append(field); document.querySelector('.introduction')!.after(controls);
+    field.append(select); controls.append(field);
     return selected;
 }
 

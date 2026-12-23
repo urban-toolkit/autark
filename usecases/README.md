@@ -2,19 +2,15 @@
 
 Seven browser-based case studies built with the Autark workspace packages.
 
-Start with the [study takeaways, eight design reports and recommended roadmap](../.doc/next/AUTARK-TAKEAWAYS.md).
-
-The [Autark usage and gap analysis](../.doc/next/AUTARK-USAGE.md) traces each app’s use of the seven packages, identifies recurring work, and prioritizes library features. Its [API inventory](../.doc/next/PAPER-APP-API.md) lists imports and method calls by source file.
-
-The [study of five paper-based apps](../.doc/next/PAPER-APPS.md) compares package usage, scientific methods, production startup, and opportunities to link the demos.
+See the [release notes](../.doc/RELEASE-NEXT.md) for changes to feature identity, analysis and responsive workspaces. The [benchmark plan](../.doc/next/08-BENCHMARKS.md) describes how to compare application workflows.
 
 - [Niterói](src/niteroi/README.md): temperature regression and linked plots.
 - [Shadows](src/shadows/README.md): per-building shadow estimation on road segments.
 - [Urbane](src/urbane/README.md): linked neighborhood and building exploration, replacement models, and sampled view impact.
 - [Provenance](src/provenance/README.md): 24 linked autk-plot charts that paint only the part of each mark a selection produces, and Try it Yourself to write charts and transforms.
 
-- [Urban Chronicles](src/urban-chronicles/README.md) explores New York City tax lot history with annual MapPLUTO data.
-- [Urban Pulse](src/urban-pulse/README.md) explores urban activity patterns.
+- [Urban Chronicles](src/chronicles/README.md) explores New York City tax lot history with annual MapPLUTO data.
+- [Urban Pulse](src/pulse/README.md) explores urban activity patterns.
 - [TaxiVis](src/taxivis/README.md) compares New York City taxi trips across space and time.
 
 All DB-backed demos use the [Autark Vite plugin](../autk-db/README.md#self-host-duckdb-assets-with-vite) for self-hosted DuckDB worker and WASM URLs. The production build emits one set of these assets for the workspace. Urban Chronicles initializes DuckDB at startup and fetches parcel partitions as needed.

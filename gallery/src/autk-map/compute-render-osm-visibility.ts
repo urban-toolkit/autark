@@ -3,16 +3,15 @@ import { Feature, FeatureCollection, GeoJsonProperties, Point } from 'geojson';
 
 import { AutkDb, isVectorFeatureCollection } from '@urban-toolkit/autk-db';
 import { duckdbBundles } from 'virtual:autark-db-assets';
-import { ComputeRender } from '@urban-toolkit/autk-compute';
+import { ComputeRender, type RenderObjectMetric } from '@urban-toolkit/autk-compute';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
-import { ColorMapDomainStrategy } from '@urban-toolkit/autk-core';
+import { ColorMapDomainStrategy, type IdentifiedCollection, getFeature, type AutkId } from '@urban-toolkit/autk-core';
 
 export class ComputeRenderOsmVisibility {
     protected map!: AutkMap;
     protected db!: AutkDb;
 
-    protected buildings!: FeatureCollection;
-    protected buildingsForCompute!: FeatureCollection;
+    protected buildings!: IdentifiedCollection<FeatureCollection>;
     protected buildingsWithVisibility!: FeatureCollection;
 
     public async run(canvas: HTMLCanvasElement): Promise<void> {
@@ -43,16 +42,6 @@ export class ComputeRenderOsmVisibility {
         const buildings = await this.db.getLayer('table_osm_buildings');
         if (!isVectorFeatureCollection(buildings)) throw new Error('Expected vector buildings layer.');
         this.buildings = buildings;
-        this.buildingsForCompute = {
-            ...this.buildings,
-            features: this.buildings.features.map((feature, index) => ({
-                ...feature,
-                properties: {
-                    ...feature.properties,
-                    _renderObjectId: index,
-                },
-            })),
-        };
         this.buildingsWithVisibility = this.resetVisibility();
     }
 
@@ -91,28 +80,27 @@ export class ComputeRenderOsmVisibility {
             }
 
             const pickedId = selection[selection.length - 1];
-            const position = this.map.getFeatureIndex(layerId).indexOf(pickedId);
-            if (position !== undefined) await this.computeVisibilityFromBuilding(position);
+            await this.computeVisibilityFromBuilding(pickedId);
         });
     }
 
-    protected async computeVisibilityFromBuilding(pickedPosition: number): Promise<void> {
-        const pickedFeature = this.buildingsForCompute.features[pickedPosition];
+    protected async computeVisibilityFromBuilding(pickedId: AutkId): Promise<void> {
+        const pickedFeature = getFeature(this.buildings, pickedId);
         if (!pickedFeature) return;
 
         const footprint = resolveBuildingFootprint(pickedFeature);
         if (!footprint) {
-            console.warn(`Visibility: no valid footprint for picked building ${pickedPosition}.`);
+            console.warn(`Visibility: no valid footprint for picked building ${pickedId}.`);
             return;
         }
 
         const height = resolveBuildingHeight(pickedFeature);
         const viewpoints = buildVerticalViewpoints(footprint, height);
         const sceneBuildings = {
-            ...this.buildingsForCompute,
+            ...this.buildings,
             // The viewpoints are placed inside the picked building volume, so keep that
             // building out of the rendered scene to avoid self-occluding nearby buildings.
-            features: this.buildingsForCompute.features.filter((_, index) => index !== pickedPosition),
+            features: this.buildings.features.filter(feature => feature !== pickedFeature),
         };
         const render = new ComputeRender();
 
@@ -121,7 +109,6 @@ export class ComputeRenderOsmVisibility {
                 id: 'table_osm_buildings',
                 collection: sceneBuildings,
                 type: 'buildings',
-                objectIdProperty: '_renderObjectId',
             }],
             viewpoints: {
                 collection: viewpoints,
@@ -131,17 +118,11 @@ export class ComputeRenderOsmVisibility {
             tileSize: 64,
         });
 
-        const visibilityScores = new Map<number, number>();
+        const visibilityScores = new Map<AutkId, number>();
         for (const feature of pointResults.features) {
-            const objects = (feature.properties as any)?.compute?.render?.objects ?? {};
-            for (const key of Object.keys(objects)) {
-                const metric = objects[key];
-                if (!metric?.visible) continue;
-                const id = parseObjectKey(key);
-                if (id !== null && id !== pickedPosition) {
-                    const score = Number(metric.sampleRatio ?? 0);
-                    visibilityScores.set(id, (visibilityScores.get(id) ?? 0) + score);
-                }
+            const objects: Record<string, RenderObjectMetric> = feature.properties!.compute.render.objects;
+            for (const { autkId, sampleRatio } of Object.values(objects)) {
+                visibilityScores.set(autkId, (visibilityScores.get(autkId) ?? 0) + sampleRatio);
             }
         }
 
@@ -149,15 +130,15 @@ export class ComputeRenderOsmVisibility {
 
         this.buildingsWithVisibility = {
             ...this.buildings,
-            features: this.buildings.features.map((feature, index) => ({
+            features: this.buildings.features.map(feature => ({
                 ...feature,
                 properties: {
                     ...feature.properties,
                     compute: {
                         ...(feature.properties?.compute ?? {}),
-                        visibility: (visibilityScores.get(index) ?? 0) > 0,
-                        visibilityScore: (visibilityScores.get(index) ?? 0) / pointCount,
-                        visibilityValue: (visibilityScores.get(index) ?? 0) / pointCount,
+                        visibility: (visibilityScores.get(feature.autkId) ?? 0) > 0,
+                        visibilityScore: (visibilityScores.get(feature.autkId) ?? 0) / pointCount,
+                        visibilityValue: (visibilityScores.get(feature.autkId) ?? 0) / pointCount,
                     },
                 },
             })),
@@ -297,14 +278,6 @@ function resolveBuildingHeight(feature: Feature): number {
     }
 
     return parseHeight(rootProps as GeoJsonProperties) ?? 20;
-}
-
-function parseObjectKey(key: string): number | null {
-    const separator = key.indexOf(':');
-    if (separator < 0) return null;
-    const raw = decodeURIComponent(key.slice(separator + 1));
-    const parsed = Number.parseInt(raw, 10);
-    return Number.isFinite(parsed) ? parsed : null;
 }
 
 async function main() {

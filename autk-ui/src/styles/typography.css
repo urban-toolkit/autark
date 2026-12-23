@@ -1,0 +1,20 @@
+/* ─── Base Controls ─────────────────────────────────────────────────────────── */
+:where(.autk-ui-root, .autk-floating-layout, .autk-grid-layout, .autk-bar, .autk-panel, .autk-drawer, .autk-modal, .autk-popover) {
+  font-family: var(--autk-font-sans);
+  font-size: var(--autk-text-sm);
+  color: var(--autk-ink);
+  box-sizing: border-box;
+}
+
+:where(.autk-ui-root, .autk-floating-layout, .autk-grid-layout, .autk-bar, .autk-panel, .autk-drawer, .autk-modal, .autk-popover) *,
+:where(.autk-ui-root, .autk-floating-layout, .autk-grid-layout, .autk-bar, .autk-panel, .autk-drawer, .autk-modal, .autk-popover) *::before,
+:where(.autk-ui-root, .autk-floating-layout, .autk-grid-layout, .autk-bar, .autk-panel, .autk-drawer, .autk-modal, .autk-popover) *::after {
+  box-sizing: border-box;
+}
+
+.autk-note {
+  margin: 0;
+  font-size: var(--autk-text-xs);
+  color: var(--autk-ink-secondary);
+  line-height: 1.4;
+}

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Autark — Which clinic is closest by travel time?</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="./study.css" />
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-compute/">Compute guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Analytics</p>
+            <h1 id="example-title">Which clinic is closest by travel time?</h1>
+            <p class="description">Follow the shortest path from a clinic to a highlighted intersection. Close a bridge or add a second clinic to compare access across the network.</p>
+        </section>
+        <div class="controls">
+            <label>Sources <select id="sources" disabled><option>One clinic</option><option>Both clinics</option></select></label>
+            <label>Central bridge <select id="bridge" disabled><option>Open</option><option>Closed</option></select></label>
+        </div>
+        <div id="app" class="example-workspace">
+            <section class="map-panel" aria-label="Time from the nearest clinic">
+                <div class="panel-header"><h2>Time from the nearest clinic</h2></div>
+                <div class="chart-host" id="chart" aria-label="Time from the nearest clinic"></div>
+                <div class="panel-footer"><span data-example-status role="status">Loading observations…</span></div>
+            </section>
+            <aside class="details-panel">
+                <div class="panel-header"><h2>Service access</h2></div>
+                <div id="results" aria-live="polite"></div>
+                <p class="reading">Each street segment costs one minute and a bridge costs four minutes. The orange path follows the predecessor of each intersection back to its closest clinic.</p>
+            </aside>
+        </div>
+        <p class="credit">Illustrative network · 96 intersections, bidirectional links and a river with two crossings. Travel times are synthetic.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./access.ts"></script>
+</body>
+</html>

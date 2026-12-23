@@ -1,8 +1,8 @@
 import type { PlotType, UnifiedPlotConfig } from './api';
 
-import type { EventEmitter, FeatureIndex, AutkId } from '@urban-toolkit/autk-core';
+import type { EventEmitter, AutkId, StyleChange } from '@urban-toolkit/autk-core';
 
-import type { BrushExtent, PlotEventRecord } from './types-events';
+import type { BrushExtent, DataBrushExtent, BrushReplayResult, PlotEventRecord } from './types-events';
 
 import type { PlotAnnotation } from './annotations';
 import type { PlotBaseInteractive } from './plot-base-interactive';
@@ -110,9 +110,14 @@ export class AutkPlot {
         return this._plot.events;
     }
 
-    /** Resolves session IDs against the currently loaded source order. */
-    getFeatureIndex(): FeatureIndex {
-        return this._plot.getFeatureIndex();
+    /** Check membership in this plot's source, including features grouped into a mark. */
+    hasFeature(id: AutkId): boolean {
+        return this._plot.hasFeature(id);
+    }
+
+    /** List the session IDs of the current source features. */
+    getFeatureIds(): readonly AutkId[] {
+        return this._plot.getFeatureIds();
     }
 
     /**
@@ -123,7 +128,7 @@ export class AutkPlot {
      * session ID, as sent in `PlotEventData.shares`.
      * @throws TypeError if shares are passed as an array instead of a keyed object.
      * @example
-     * plot.setSelection(plot.getFeatureIndex().idsAt([0, 3, 7]));
+     * plot.setSelection(other.selection);
      * other.events.on('click', ({ selection, shares }) => plot.setSelection(selection, shares));
      */
     public setSelection(selection: readonly AutkId[], shares?: SelectionShares): void {
@@ -134,11 +139,16 @@ export class AutkPlot {
      * Programmatically positions or clears (`null`) the plot's brush rectangle and
      * updates the selected marks inside it without emitting brush events.
      *
-     * @param extent Brush extent in plot-local pixels or normalized coordinates, or `null` to clear.
+     * Pass only `data` and an optional `dimension` to project values through the current scales.
+     * Data replay reports clipping or failure. Failure preserves the current brush and selection.
+     * @param extent Data bounds, plot-local pixels, normalized coordinates, or `null` to clear.
      * @param options.selection Saved feature IDs to highlight while replaying the rectangle.
      */
-    public setBrushExtent(extent: BrushExtent | null, options: { selection?: readonly AutkId[] } = {}): void {
-        this._plot.setBrushExtent(extent, options);
+    public setBrushExtent(extent: DataBrushExtent, options?: { selection?: readonly AutkId[] }): BrushReplayResult;
+    public setBrushExtent(extent: BrushExtent | null, options?: { selection?: readonly AutkId[] }): void;
+    public setBrushExtent(extent: BrushExtent | DataBrushExtent | null, options?: { selection?: readonly AutkId[] }): void | BrushReplayResult;
+    public setBrushExtent(extent: BrushExtent | DataBrushExtent | null, options: { selection?: readonly AutkId[] } = {}): void | BrushReplayResult {
+        return this._plot.setBrushExtent(extent, options);
     }
 
     /**
@@ -150,6 +160,14 @@ export class AutkPlot {
      */
     public setHover(selection: readonly AutkId[]): void {
         this._plot.setHover(selection);
+    }
+
+    /**
+     * Recolors marks without replacing data, brushes or selection. Does not emit STYLE_CHANGE.
+     * Uses rendered row fields. Series plots own their colors and ignore these updates.
+     */
+    public updateStyle(changes: StyleChange): void {
+        this._plot.updateStyle(changes);
     }
 
     /**

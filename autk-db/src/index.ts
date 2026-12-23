@@ -29,6 +29,7 @@ export type {
   TableSource,
   Table,
   BaseTable,
+  LayerCollection,
   RasterBandMetadata,
   UserTable,
   OsmTable,
@@ -94,3 +95,4 @@ export * from './db';
 /** The SQL condition for the rows of a table that a `NamedSelection` from autk-core picks. */
 export { selectionSql, regionPredicate } from './selection-sql';
 export type { PlaceColumns, TableLayout, SelectionSqlOptions } from './selection-sql';
+export { filterSql } from './predicate-sql';

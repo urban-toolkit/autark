@@ -3,6 +3,18 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
+// npm can install pnpm 12 as a shell launcher without a shebang. macOS
+// rejects a direct spawn of that launcher with ENOEXEC, including on Node 22.
+export function installConsumer(manager, cwd, env = process.env) {
+  const options = { cwd, env, stdio: 'inherit' };
+  if (manager === 'pnpm') {
+    const args = ['install', '--ignore-scripts', '--config.hoist=false', '--config.shamefully-hoist=false', '--reporter=append-only'];
+    if (process.platform !== 'win32') return execFileSync('/bin/sh', ['-c', 'pnpm "$@"', 'pnpm', ...args], options);
+    return execFileSync('pnpm', args, options);
+  }
+  return execFileSync('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--install-strategy=nested'], options);
+}
+
 /** Install each package alone; nested npm or non-hoisted pnpm prevents accidental type/dependency hoisting. */
 export function testPackageIsolation(root, artifacts, manifest, manager = 'npm') {
   const overrides = Object.fromEntries(manifest.packages.map(pkg => [pkg.name, `file:${resolve(artifacts, pkg.filename)}`]));
@@ -17,10 +29,7 @@ export function testPackageIsolation(root, artifacts, manifest, manager = 'npm')
         writeFileSync(resolve(consumer, 'pnpm-workspace.yaml'), JSON.stringify({ packages: [], overrides, hoist: false, shamefullyHoist: false }));
       }
       console.log(`Checking ${pkg.name} alone with ${manager === 'pnpm' ? 'non-hoisted pnpm' : 'nested npm'}.`);
-      execFileSync(manager, manager === 'pnpm'
-        ? ['install', '--ignore-scripts', '--config.hoist=false', '--config.shamefully-hoist=false', '--reporter=append-only']
-        : ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--install-strategy=nested'],
-      { cwd: consumer, stdio: 'inherit' });
+      installConsumer(manager, consumer);
       if (pkg.name !== '@urban-toolkit/autk') {
         for (const other of manifest.packages) {
           if (other.name === pkg.name || other.name === '@urban-toolkit/autk-core') continue;

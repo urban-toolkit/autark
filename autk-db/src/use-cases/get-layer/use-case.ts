@@ -3,8 +3,7 @@ import { AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import type { FeatureCollection, Geometry } from 'geojson';
 
 import { GET_LAYER_AS_GEOJSON_QUERY, GET_LAYER_OSM_ELEMENTS_QUERY } from './queries';
-import type { GetLayerOptions } from './interfaces';
-import type { ExportableTable, Table } from '../../interfaces';
+import type { ExportableTable, LayerCollection, Table } from '../../interfaces';
 import type { LayerType } from '@urban-toolkit/autk-core';
 import { AUTK_ID_COLUMN, DEFAULT_WORKSPACE_NAME, OSM_ELEMENT_METADATA_COLUMN } from '../../consts';
 import { quoteSqlIdentifier } from '../../utils';
@@ -73,11 +72,11 @@ export class GetLayerUseCase {
    *
    * @param table - The layer table with its type and column metadata.
    * @param workspace - Workspace (schema) name; defaults to `autk`.
-   * @param options - Optional OSM element granularity; falls back to ordinary export without preserved provenance.
+   * @param options - DB-compiled condition and optional OSM export granularity.
    * @returns A GeoJSON FeatureCollection representing the layer data.
    * @throws If the DuckDB query fails or the response cannot be parsed as GeoJSON.
    */
-  async exec(table: ExportableTable, workspace: string = DEFAULT_WORKSPACE_NAME, options: GetLayerOptions = {}): Promise<FeatureCollection<Geometry | null>> {
+  async exec(table: ExportableTable, workspace: string = DEFAULT_WORKSPACE_NAME, options: { osmElements?: boolean; condition?: string } = {}): Promise<LayerCollection> {
     let osmElements = Boolean(options.osmElements && table.source === 'osm' && table.type !== 'surface' && table.type !== 'raster'
       && table.columns.some(column => column.name === OSM_ELEMENT_METADATA_COLUMN && column.type === 'JSON')
       && (table.type !== 'buildings' || table.columns.some(column => column.name === 'building_id')));
@@ -86,7 +85,8 @@ export class GetLayerUseCase {
         WHERE ${OSM_ELEMENT_METADATA_COLUMN} IS NULL LIMIT 1`);
       osmElements = missing.numRows === 0;
     }
-    const query = osmElements ? GET_LAYER_OSM_ELEMENTS_QUERY(table, workspace) : GET_LAYER_AS_GEOJSON_QUERY(table, workspace);
+    const query = osmElements ? GET_LAYER_OSM_ELEMENTS_QUERY(table, workspace, options.condition)
+      : GET_LAYER_AS_GEOJSON_QUERY(table, workspace, options.condition);
     const response = await this.conn.query(query);
 
     const raw: string = response.toArray()[0]?.geojson ?? '{"type":"FeatureCollection","features":[]}';
@@ -107,8 +107,6 @@ export class GetLayerUseCase {
         ids.set(key, autkId);
         Object.assign(feature, { autkId });
       }
-    } else if (table.type !== 'raster' && table.columns.some(column => column.name === AUTK_ID_COLUMN)) {
-      ensureAutkIds(featureCollection);
     }
 
     for (const feature of featureCollection.features) {
@@ -116,6 +114,7 @@ export class GetLayerUseCase {
       delete (feature.properties as Record<string, unknown>).__autk_layer;
     }
 
-    return featureCollection;
+    if (table.type === 'raster') return featureCollection as FeatureCollection<null>;
+    return ensureAutkIds(featureCollection);
   }
 }

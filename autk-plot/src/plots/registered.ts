@@ -14,7 +14,7 @@ import type { AutkId } from '@urban-toolkit/autk-core';
 
 import * as d3 from 'd3';
 
-import { valueAtPath } from '@urban-toolkit/autk-core';
+import { ColorMap, valueAtPath, type StyleChange } from '@urban-toolkit/autk-core';
 import type { ColorMapInterpolator } from '@urban-toolkit/autk-core';
 
 import type { NumericPlotDomain, PlotConfig, PlotMargins, PlotScaleDomain, PlotTransformConfig, TransformReducer } from '../api';
@@ -36,7 +36,8 @@ import { resolveSeries } from '../series';
 import type { PlotSeriesGroup } from '../series';
 import { featureId, sourceIdOf } from '../provenance/model';
 import { PlotEvent } from '../types-events';
-import type { BrushAxisExtent, BrushExtent } from '../types-events';
+import { brushAxis, projectBrush, type BrushAxis } from '../brush-axis';
+import type { DataBrushExtent, BrushExtent } from '../types-events';
 
 import { freezeDefinition, registeredTransform, transformOf } from '../transforms/registry';
 
@@ -147,7 +148,7 @@ export type PlotDrawContext = {
     /** Row field the marks are colored by, or `undefined`. */
     colorAttribute: string | undefined;
     /** Colors the marks by a row field (`undefined` for none), keeping the drawing (e.g. a clicked axis name). */
-    colorBy: (attribute: string | undefined) => void;
+    colorBy: (attribute: string | undefined, action?: { dimension: string; input: 'pointer' | 'keyboard' }) => void;
     /** Runs the transform again with these options and draws the plot again (e.g. a table sorted by a clicked column). */
     setOptions: (options: Record<string, unknown>) => void;
 };
@@ -249,7 +250,12 @@ export type PlotDefinition = {
      * which complete `highlight` per mark family (a word or a function is refused here: it
      * belongs to `highlight`), and the series drawn through the marks.
      */
-    draw: (context: PlotDrawContext) => void | { highlight?: Partial<Record<MarkKind, HighlightRule>>; series?: PlotSeries[] };
+    draw: (context: PlotDrawContext) => void | {
+        highlight?: Partial<Record<MarkKind, HighlightRule>>;
+        series?: PlotSeries[];
+        /** Keep controls in this drawing in sync when its color binding changes in place. */
+        showColorAttribute?: (attribute: string | undefined) => void;
+    };
     /**
      * How a mark shows the part of it that a selection from another view produces: `'boolean'`,
      * `'subset'` (the default, inferred from the geometry), a custom preset, a highlight per mark
@@ -593,6 +599,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
     private _transformResult: ExecutedPlotTransform | undefined;
     /** Series the plot drew through its marks at the last draw. */
     private _series: PlotSeries[] = [];
+    private showColorAttribute?: (attribute: string | undefined) => void;
     /** Parts drawn over the marks: points moved by `position` (over their series) and traced lines. */
     private _moved: Element[] = [];
     /** Base color of the marks of the current drawing (`baseColor`). */
@@ -678,7 +685,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
     /** Runs the built-in series reduction independently on each filtered group. */
     protected override executeTransform(rows: AutkDatum[], config: PlotTransformConfig, columns: string[]): ExecutedPlotTransform {
         if (this._seriesField === undefined || config.preset !== 'reduce-series') return super.executeTransform(rows, config, columns);
-        const { groups } = resolveSeries(this._seriesField, this._featureIndex, this._sourceFeatures, rows, this._style?.colorMap);
+        const { groups } = resolveSeries(this._seriesField, this._sourceFeatures, rows, this._style?.colorMap);
         const { groups: reduced, ...result } = runGroupedReduceSeries(groups, config.options ?? {}, columns);
         const colorByRow = new WeakMap<AutkDatum, string>();
         for (const group of reduced) {
@@ -700,7 +707,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
 
     protected override afterDataRefresh(): void {
         if (this._seriesField !== undefined && !this._transformConfig) {
-            this._inputSeries = resolveSeries(this._seriesField, this._featureIndex, this._sourceFeatures, this._data, this._style?.colorMap);
+            this._inputSeries = resolveSeries(this._seriesField, this._sourceFeatures, this._data, this._style?.colorMap);
         }
         this._seriesByRowId = this._inputSeries && new Map(this._inputSeries.groups.flatMap(group =>
             group.rows.map(row => [this.rowIdOf(row)!, group.key] as const)));
@@ -720,7 +727,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
     protected override get renderColorAttribute(): string | undefined {
         if (this._seriesField !== undefined) return undefined;
         const own = super.renderColorAttribute;
-        if (own !== undefined || this._transformColorAttribute === null) return own;
+        if (own !== undefined || this._colorOverride === null || this._transformColorAttribute === null) return own;
         return this.definition?.colorAttribute;
     }
 
@@ -871,7 +878,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
             axisLabels: [...this._axisLabels],
             margins: { ...this._margins },
             colorAttribute: this.renderColorAttribute,
-            colorBy: attribute => this.colorBy(attribute),
+            colorBy: (attribute, action) => this.colorBy(attribute, action),
             setOptions: options => {
                 if (!this._transformConfig) return;
                 this._transformConfig = { ...this._transformConfig, options } as PlotTransformConfig;
@@ -879,6 +886,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
             },
         });
 
+        this.showColorAttribute = drawn ? drawn.showColorAttribute : undefined;
         this._series = (drawn ? drawn.series : undefined) ?? [];
         const legend = this._inputSeries?.groups.filter(series => series.rows.some(row => !omitted.has(row)));
         if (legend?.length) {
@@ -1153,26 +1161,14 @@ export class RegisteredPlot extends PlotBaseInteractive {
     private _configuredMargins: PlotMargins | undefined;
     private readonly _ticks: PlotConfig['ticks'];
     private readonly _scales: PlotConfig['scales'];
-    private readonly _brushAxes = new Map<string, (range: [number, number]) => BrushAxisExtent | undefined>();
+    private readonly _brushAxes = new Map<string, BrushAxis>();
 
     private setBrushScale<Domain extends d3.AxisDomain>(side: 'x' | 'y', scale: d3.AxisScale<Domain>, dimension?: string): void {
-        this._brushAxes.set(`${side}:${dimension ?? ''}`, ([low, high]) => {
-            if ('invert' in scale && typeof scale.invert === 'function') {
-                const a: unknown = scale.invert(low);
-                const b: unknown = scale.invert(high);
-                if (typeof a === 'number' && typeof b === 'number' && Number.isFinite(a) && Number.isFinite(b)) {
-                    return { kind: 'numeric', range: [Math.min(a, b), Math.max(a, b)] };
-                }
-            } else if (typeof scale.bandwidth === 'function') {
-                const width = scale.bandwidth();
-                const keys = scale.domain().filter(key => {
-                    const position = scale(key);
-                    return position !== undefined && position <= high && position + width >= low;
-                }).map(String);
-                return { kind: 'categorical', keys };
-            }
-            return undefined;
-        });
+        this._brushAxes.set(`${side}:${dimension ?? ''}`, brushAxis(scale));
+    }
+
+    protected override projectBrush(extent: DataBrushExtent) {
+        return projectBrush(extent, this._brushAxes);
     }
 
     protected override brushExtent(pixels: BrushExtent['pixels'], dimension?: string): BrushExtent {
@@ -1180,7 +1176,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
         for (const side of ['x', 'y'] as const) {
             const range = pixels[side];
             if (!range) continue;
-            const data = this._brushAxes.get(`${side}:${dimension ?? ''}`)?.(range);
+            const data = this._brushAxes.get(`${side}:${dimension ?? ''}`)?.read(range);
             if (data) (extent.data ??= {})[side] = data;
         }
         return extent;
@@ -1196,6 +1192,17 @@ export class RegisteredPlot extends PlotBaseInteractive {
      * (the hexagons of binning-hex).
      */
     public override draw(): void {
+        // A resize replaces the SVG. Restore keyboard focus by field, even with duplicate labels.
+        const active = this._div.ownerDocument.activeElement;
+        const field = this._div.contains(active) ? active?.getAttribute('data-autk-axis') : null;
+        this.drawWithMargins();
+        if (field != null) {
+            const axes = this._div.querySelectorAll<SVGElement>('[data-autk-axis]');
+            Array.from(axes).find(axis => axis.getAttribute('data-autk-axis') === field)?.focus({ preventScroll: true });
+        }
+    }
+
+    private drawWithMargins(): void {
         super.draw();
         const grown = this._grownMargins;
         if (!grown) return;
@@ -1387,12 +1394,39 @@ export class RegisteredPlot extends PlotBaseInteractive {
      *
      * @param attribute Row field, or `undefined` to stop coloring by one.
      */
-    private colorBy(attribute: string | undefined): void {
-        if (this._inputSeries) return;
-        this.setRenderColorAttribute(attribute);
-        if (attribute) this.computeColorDomain();
-        else this._resolvedDomain = undefined;
+    private colorBy(attribute: string | undefined, action?: { dimension: string; input: 'pointer' | 'keyboard' }): void {
+        if (this._seriesField !== undefined) return;
+        const changes = { colorAttribute: attribute ?? null };
+        this.updateStyle(changes);
+        if (this._enabledEvents.includes(PlotEvent.STYLE_CHANGE)) {
+            this.events.emit(PlotEvent.STYLE_CHANGE, { ...this.selectionEventData(), changes, ...action });
+        }
+    }
+
+    /** Repaint the current drawing silently so an application can apply another view's style. */
+    public updateStyle({ colorAttribute, colorMap }: StyleChange): void {
+        if (this._seriesField !== undefined || (colorAttribute === undefined && !colorMap)) return;
+        this.validateColorAttribute(colorAttribute);
+        if (colorMap?.type) ColorMap.validatePalette(colorMap);
+
+        // An incompatible domain must leave the previous encoding usable on the next redraw.
+        const previous = this._colorOverride;
+        const style = this._style;
+        const scale = this._colorScale;
+        const domain = this._resolvedDomain;
+        try {
+            if (colorAttribute !== undefined) this.setRenderColorAttribute(colorAttribute ?? undefined);
+            if (colorMap) this._style = { ...style, colorMap };
+            this.computeColorDomain();
+        } catch (error) {
+            this._colorOverride = previous;
+            this._style = style;
+            this._colorScale = scale;
+            this._resolvedDomain = domain;
+            throw error;
+        }
         this.renderSelection();
+        this.showColorAttribute?.(this.renderColorAttribute);
     }
 
     /** Whether the parts add up to their rows (count, sum, or rows that are features). */
@@ -1671,7 +1705,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
      * @returns Violations of invariant 6, or `null` when no part can be tested.
      */
     checkParts(): ContractViolation[] | null {
-        const half = this._sourceFeatures.map((_f, i) => this._featureIndex.idAt(i)!).filter((_, i) => i % 2 === 0);
+        const half = this._sourceFeatures.map(f => f.autkId).filter((_, i) => i % 2 === 0);
         const shares = Object.fromEntries(half.map(id => [id, { feature: { selectedUnits: 1, totalUnits: 2 } }]));
         this.setSelection(half, shares);
         // Only rows drawn as marks show a part; context rows do not.

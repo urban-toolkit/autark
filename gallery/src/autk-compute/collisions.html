@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Autark — Compare crashes across boroughs</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="./study.css" />
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-compute/">Compute guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Analytics</p>
+            <h1 id="example-title">Compare crashes across boroughs</h1>
+            <p class="description">Group reported New York crashes by borough and time of day. Compare the number of reports with the number of people injured.</p>
+        </section>
+        <div class="controls">
+            <label>Count <select id="metric" disabled><option>All reports</option><option>People injured</option><option>Pedestrians injured</option><option>Cyclists injured</option></select></label>
+        </div>
+        <div id="app" class="example-workspace">
+            <section class="map-panel" aria-label="Reports by local hour">
+                <div class="panel-header"><h2>Reports by local hour</h2></div>
+                <div class="chart-host" id="chart" aria-label="Reports by local hour"></div>
+                <div class="panel-footer"><span data-example-status role="status">Loading observations…</span></div>
+            </section>
+            <aside class="details-panel">
+                <div class="panel-header"><h2>Sample totals</h2></div>
+                <div id="results" aria-live="polite"></div>
+                <p class="reading">Each cell covers two hours. Select a cell to see how many source reports contributed. The last row keeps reports without a recorded borough.</p>
+            </aside>
+        </div>
+        <p class="credit">NYC Open Data · 1,000 sampled crashes, August–November 2026. Counts describe this extract and are not exposure-adjusted rates.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./collisions.ts"></script>
+</body>
+</html>

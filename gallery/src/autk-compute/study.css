@@ -1,0 +1,115 @@
+.gallery-example #app.example-workspace {
+    grid-template-columns: minmax(0, 1fr) 290px;
+}
+#app .map-panel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+#app .map-stage,
+.chart-host {
+    flex: 1;
+    min-width: 0;
+}
+#app .map-stage canvas {
+    width: 100%;
+}
+#app .chart-host {
+    padding: 8px 12px;
+    overflow-x: auto;
+    min-height: 380px;
+}
+#results {
+    padding: 18px 20px 6px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+#results strong {
+    display: block;
+    font-size: 26px;
+    letter-spacing: -0.03em;
+    line-height: 1.25;
+    color: #15485b;
+}
+#results p {
+    margin: 3px 0 18px;
+    color: var(--muted);
+}
+#results dl {
+    margin: 0;
+}
+#results dl div {
+    border-top: 1px solid var(--border);
+    padding: 9px 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+}
+#results dd {
+    margin: 0;
+    text-align: right;
+    font-weight: 600;
+}
+#results dt {
+    overflow-wrap: anywhere;
+}
+#results i {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    margin-right: 6px;
+}
+.reading,
+.credit {
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--muted);
+}
+.reading {
+    padding: 0 20px;
+    margin: 12px 0 20px;
+}
+.grid {
+    display: grid;
+    gap: 3px;
+    grid-template-columns: 92px repeat(12, minmax(28px, 1fr));
+    min-width: 470px;
+    align-items: center;
+    padding: 32px 0;
+    font-size: 12px;
+    text-align: center;
+}
+.grid b {
+    font-weight: 550;
+    text-align: left;
+}
+.grid button {
+    height: 48px;
+    border: 0;
+    border-radius: 3px;
+    cursor: pointer;
+    font-size: 12px;
+    padding: 0;
+}
+.grid button[aria-pressed='true'] {
+    outline: 2px solid #e57731;
+}
+@media (max-width: 850px) {
+    .gallery-example #app.example-workspace {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+.gallery-example .introduction .description {
+    height: auto;
+}
+#results dl div dd {
+    flex-shrink: 0;
+    max-width: 64%;
+}
+@media (max-width: 540px) {
+    .gallery-example .controls label {
+        flex-wrap: wrap;
+    }
+}

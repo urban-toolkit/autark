@@ -247,12 +247,10 @@ export class Camera {
     /**
      * Returns the direction of the ray through a screen position, in world space.
      *
-     * In perspective, the ray starts at the eye ({@link getEye}). In an
-     * orthographic view, every ray has the view direction, and the ray through
-     * a screen position starts at that position on the plane of the eye, not at
-     * the eye: unproject the position with the inverse of
-     * {@link getViewProjectionMatrix} to find a point on it, or use
-     * {@link getGroundPoint} for where it meets the ground.
+     * In perspective, the ray starts at the eye ({@link getEye}). Orthographic
+     * rays are parallel and have a different origin for each screen position.
+     * Use {@link getWorldRay} for the origin and direction together or
+     * {@link getGroundPoint} for the intersection with the ground.
      *
      * @param x - Normalized screen X, from 0 at the left to 1 at the right.
      * @param y - Normalized screen Y, from 0 at the bottom to 1 at the top.
@@ -262,6 +260,24 @@ export class Camera {
     public getWorldRayDirection(x: number, y: number): [number, number, number] {
         const direction = this.screenCoordToWorldDir(x, y);
         return [direction[0], direction[1], direction[2]];
+    }
+
+    /** Ray for terrain and scene picking at normalized screen coordinates (Y increases upward).
+     * A free orthographic view also draws behind the eye, so start at its near clipping plane. */
+    public getWorldRay(x: number, y: number) {
+        const far = this.getFar();
+        if (this.orthographic) {
+            const [gx, gy] = this.getGroundPoint(x, y, far);
+            const origin: [number, number, number] = [gx, gy, ORTHOGRAPHIC_DEPTH_RANGE - ORTHOGRAPHIC_DEPTH_BELOW];
+            return { origin, direction: this.getWorldRayDirection(x, y), maxDistance: ORTHOGRAPHIC_DEPTH_RANGE };
+        }
+        if (this.projection === 'orthographic') {
+            const [point, forward] = this.orthographicRay(x, y);
+            const origin = point.map((v, i) => v - far * forward[i]) as [number, number, number];
+            const direction: [number, number, number] = [forward[0], forward[1], forward[2]];
+            return { origin, direction, maxDistance: 2 * far };
+        }
+        return { origin: this.getEye(), direction: this.getWorldRayDirection(x, y), maxDistance: far };
     }
 
     /**

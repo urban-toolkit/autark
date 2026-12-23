@@ -1,9 +1,4 @@
-import { FeatureIndex, type AutkId } from '@urban-toolkit/autk-core';
-import type {
-    Feature,
-    GeoJsonProperties,
-    Geometry,
-} from 'geojson';
+import { indexFeatures, type IdentifiedFeature, type AutkId } from '@urban-toolkit/autk-core';
 
 import type { AutkDatum } from './types-plot';
 
@@ -67,11 +62,15 @@ export abstract class PlotBaseData {
     protected _div!: HTMLElement;
 
     /** Original source features from the input collection, in source order. */
-    protected _sourceFeatures!: Feature<Geometry | null, GeoJsonProperties>[];
-    protected _featureIndex: FeatureIndex;
+    protected _sourceFeatures: IdentifiedFeature[];
+    protected _featuresById: ReadonlyMap<AutkId, IdentifiedFeature>;
 
-    getFeatureIndex(): FeatureIndex {
-        return this._featureIndex;
+    hasFeature(id: AutkId): boolean {
+        return this._featuresById.has(id);
+    }
+
+    getFeatureIds(): readonly AutkId[] {
+        return [...this._featuresById.keys()];
     }
 
     /** Normalized render rows bound to marks. */
@@ -86,6 +85,8 @@ export abstract class PlotBaseData {
 
     /** Dot-path attribute used for color encoding on source rows, if any. */
     private _sourceColorAttribute: string | undefined = undefined;
+    /** An explicit interaction overrides the transform or plot default across redraws. */
+    protected _colorOverride?: string | null;
     /** Dot-path attribute used for color encoding on transformed rows, when applicable. */
     protected _transformColorAttribute: string | null | undefined = undefined;
 
@@ -138,8 +139,8 @@ export abstract class PlotBaseData {
         this._div = config.div;
 
         // Keep source order aligned with the index if the caller sorts its array in place.
-        this._sourceFeatures = config.collection.features.slice();
-        this._featureIndex = new FeatureIndex(config.collection);
+        this._featuresById = indexFeatures(config.collection);
+        this._sourceFeatures = [...this._featuresById.values()];
         this._data = this.buildSourceRows();
 
         const hasTransformPlaceholder = [
@@ -274,7 +275,7 @@ export abstract class PlotBaseData {
         if (this._topK && !this.renderAxisAttributes[1]) {
             throw new Error('PlotBaseData: topK needs a label (attributes.axis[0]) and a value (attributes.axis[1]).');
         }
-        const stages: ProvenanceStage[] = [{ name: 'D0', label: 'features', ids: this._sourceFeatures.map((_f, idx) => featureId(this._featureIndex.idAt(idx)!)) }];
+        const stages: ProvenanceStage[] = [{ name: 'D0', label: 'features', ids: this._sourceFeatures.map(f => featureId(f.autkId)) }];
         const relations: ProvenanceRelation[] = [];
         let contributions: ProvenanceContribution[];
         let reducer: TransformReducer | undefined;
@@ -436,8 +437,12 @@ export abstract class PlotBaseData {
             }
         }
 
-        const colorAttribute = this.renderColorAttribute;
-        if (colorAttribute && !this.hasAttribute(this._data, colorAttribute)) {
+        if (this.renderColorAttribute) this.validateColorAttribute(this.renderColorAttribute);
+    }
+
+    /** Color bindings use the rendered schema, which may differ from the source features. */
+    protected validateColorAttribute(colorAttribute: string | null | undefined): void {
+        if (colorAttribute != null && (!colorAttribute || !this.hasAttribute(this._data, colorAttribute))) {
             throw new Error(`PlotBaseData: attributes.color "${colorAttribute}" does not exist in the rendered data.`);
         }
     }
@@ -463,9 +468,9 @@ export abstract class PlotBaseData {
      * @returns One `AutkDatum` per source feature with stable `autkIds` provenance.
      */
     private buildSourceRows(): AutkDatum[] {
-        return this._sourceFeatures.map((feature, idx) => ({
+        return this._sourceFeatures.map(feature => ({
             ...(feature.properties ?? {}),
-            autkIds: [this._featureIndex.idAt(idx)!],
+            autkIds: [feature.autkId],
         })) as AutkDatum[];
     }
 
@@ -507,6 +512,7 @@ export abstract class PlotBaseData {
      * Returns the active color binding for rendered rows.
      */
     protected get renderColorAttribute(): string | undefined {
+        if (this._colorOverride !== undefined) return this._colorOverride ?? undefined;
         if (this._transformColorAttribute === null) {
             return undefined;
         }
@@ -519,12 +525,7 @@ export abstract class PlotBaseData {
      * @param attribute Dot-path attribute to use for color, or `undefined` to clear it.
      */
     protected setRenderColorAttribute(attribute: string | undefined): void {
-        if (this._transformAttributes) {
-            this._transformColorAttribute = attribute ?? null;
-            return;
-        }
-
-        this._sourceColorAttribute = attribute;
+        this._colorOverride = attribute ?? null;
     }
 
     /**

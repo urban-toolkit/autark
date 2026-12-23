@@ -13,7 +13,7 @@
 //
 // Usage: node usecases/scripts/lab-templates.mjs [src dir] [output file]
 // Defaults: autk-plot/src, usecases/src/provenance/lab-builtin-templates.ts. The test
-// usecases/test/lab-templates.test.ts fails when the output is not up to date.
+// usecases/test/vitest/node/unit/provenance/lab-templates.test.ts fails when the output is not up to date.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

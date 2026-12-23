@@ -6,7 +6,7 @@ import { quoteSqlIdentifier } from '../../utils';
  * Exports one GeoJSON feature per stored row, including multipart buildings.
  * Raster layers remain a single feature with raster metadata.
  */
-export const GET_LAYER_AS_GEOJSON_QUERY = (layerTable: ExportableTable, workspace: string) => {
+export const GET_LAYER_AS_GEOJSON_QUERY = (layerTable: ExportableTable, workspace: string, condition?: string) => {
   const qualifiedTableName = `${quoteSqlIdentifier(workspace)}.${quoteSqlIdentifier(layerTable.name)}`;
   const propertiesExpression = buildPropertiesExpression(layerTable);
   const idColumn = layerTable.columns?.find(c => c.name === 'geojson_id')
@@ -47,13 +47,14 @@ export const GET_LAYER_AS_GEOJSON_QUERY = (layerTable: ExportableTable, workspac
         'properties', ${propertiesExpression}
       ) AS feature
       FROM ${qualifiedTableName}
+      ${condition ? `WHERE ${condition}` : ''}
       ${layerTable.source === 'geojson' && layerTable.columns.some(c => c.name === 'id') ? 'ORDER BY id' : ''}
     ) sub;
   `;
 };
 
 /** Exports preserved OSM source records against their current, normalized component geometries. */
-export const GET_LAYER_OSM_ELEMENTS_QUERY = (table: ExportableTable, workspace: string) => {
+export const GET_LAYER_OSM_ELEMENTS_QUERY = (table: ExportableTable, workspace: string, condition?: string) => {
   const qualifiedTable = `${quoteSqlIdentifier(workspace)}.${quoteSqlIdentifier(table.name)}`;
   const buildings = table.type === 'buildings';
   const geometry = buildings
@@ -62,6 +63,7 @@ export const GET_LAYER_OSM_ELEMENTS_QUERY = (table: ExportableTable, workspace: 
   return `WITH source_rows AS MATERIALIZED (
       SELECT CAST(ST_AsGeoJSON(geometry) AS JSON) source_geometry, ${OSM_ELEMENT_METADATA_COLUMN}${buildings ? ', building_id' : ''}
       FROM ${qualifiedTable}
+      ${condition ? `WHERE ${condition}` : ''}
     )
     SELECT json_object('type', 'FeatureCollection', 'features', COALESCE(json_group_array(feature), '[]'::JSON)) geojson
     FROM (
@@ -81,9 +83,13 @@ function buildPropertiesExpression(layerTable: ExportableTable): string {
   if (layerTable.columns.some(column => column.name === 'properties')) {
     return `COALESCE(CAST(properties AS JSON), '{}'::JSON)`;
   }
-  const propertyColumns = layerTable.columns.filter(column => column.type !== 'GEOMETRY' && column.name !== 'geojson_id' && column.name !== AUTK_ID_COLUMN && column.name !== OSM_ELEMENT_METADATA_COLUMN);
-  if (propertyColumns.length === 0) return `'{}'::JSON`;
-  return `json_object(${propertyColumns
+  const columns = propertyColumns(layerTable);
+  if (columns.length === 0) return `'{}'::JSON`;
+  return `json_object(${columns
     .map(column => `'${column.name.replace(/'/g, "''")}', ${quoteSqlIdentifier(column.name)}`)
     .join(', ')})`;
+}
+
+export function propertyColumns(layerTable: ExportableTable) {
+  return layerTable.columns.filter(column => column.type !== 'GEOMETRY' && column.name !== 'geojson_id' && column.name !== AUTK_ID_COLUMN && column.name !== OSM_ELEMENT_METADATA_COLUMN);
 }

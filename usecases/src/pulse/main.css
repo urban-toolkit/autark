@@ -1,0 +1,130 @@
+@import '@urban-toolkit/autk-ui/styles.css';
+
+:root {
+    --accent-nyc: #c93b2b;
+    --accent-sf: #1b8a5a;
+    /* Match linked feature hover in AutkMap and AutkPlot. */
+    --pulse-hover: #f4a261;
+}
+
+body { margin: 0; height: 100dvh; }
+.maps-column { min-height: 0; min-width: 0; overflow: auto; }
+
+/* Keep both canvases mounted as the workspace changes shape. */
+.map-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.map-caption { justify-content: center; flex-wrap: wrap; row-gap: 0; pointer-events: none; }
+.map-name { margin: 0; font-size: var(--autk-text-sm); font-weight: 600; }
+.city-swatch { width: 0.6rem; height: 0.6rem; border-radius: 50%; }
+.city-swatch.nyc { background: var(--accent-nyc); }
+.city-swatch.sf { background: var(--accent-sf); }
+.map-card .autk-progress-banner { pointer-events: none; }
+
+/* Keep the shared key clear of the map credits and vertical selection tools. */
+@container autk-floating (width < 470px) {
+    .map-card > .autk-legend { --autk-bottom-right-offset: var(--autk-space-xl); }
+}
+@container autk-floating (height < 270px) {
+    .map-card > .autk-legend { margin-right: var(--autk-control-lg); max-height: 6rem; }
+}
+
+/* Switching views must not resize the beat plot or disturb the map split. */
+.explorer-card, .beats-card { container-type: inline-size; }
+.explorer-panel { flex: 0 0 340px; gap: 8px; }
+.trio-grid, .pulses-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+.trio-col {
+    min-width: 0;
+    padding: 4px;
+    border: 1px solid var(--autk-border);
+    border-radius: var(--autk-radius-control);
+}
+.trio-col[data-active-res="true"] { border-color: var(--autk-accent); }
+.plot-host { width: 100%; min-height: 0; }
+#beatSummary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Time bins, state glyphs, and the matching legend share the plot's visual encoding. */
+/* Match the beat plot's first and last bin centers, including the plot margins. */
+.beat-periods, #beatPlotHost { min-width: 300px; }
+.beat-periods {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.35rem 12px 0.35rem 30px;
+}
+.beat-period { flex: 0 1 20px; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.beat-bin, .beat-filter {
+    display: grid;
+    place-items: center;
+    min-height: 1.25rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font: var(--autk-text-xs)/1 var(--autk-font-sans);
+    cursor: pointer;
+}
+.beat-bin[aria-pressed="true"] { color: var(--autk-accent); background: var(--autk-accent-soft); font-weight: 700; }
+.beat-filter-dot { width: 0.65rem; height: 0.65rem; border: 1px dashed #9ca3af; border-radius: 50%; background: transparent; }
+.beat-filter[data-state="sig"] .beat-filter-dot { background: #2f3540; border: 1px solid #1f242d; }
+.beat-filter[data-state="max"] .beat-filter-dot { background: #9aa3b0; border: 1px solid #6b7280; }
+.beat-filter[data-state="none"] .beat-filter-dot { background: white; border: 2px solid var(--autk-accent); }
+.beat-filter[aria-pressed="true"] { background: var(--autk-accent-soft); }
+.beat-bin:focus-visible, .beat-filter:focus-visible { outline: 2px solid var(--autk-accent); outline-offset: 0; }
+
+.up-beat-row {
+    transition: fill 120ms ease, stroke 120ms ease;
+}
+.up-beat-row[data-hovered="true"] {
+    fill: color-mix(in srgb, var(--pulse-hover) 14%, transparent);
+    stroke: var(--pulse-hover);
+    stroke-width: 1.5;
+}
+.b-circle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+}
+.b-circle::before {
+    content: '';
+    display: inline-block;
+    width: 0.62rem;
+    height: 0.62rem;
+    border-radius: 50%;
+    border: 1.25px solid transparent;
+}
+.b-circle.sig::before { background: #2f3540; border-color: #1f242d; }
+.b-circle.max::before { background: #9aa3b0; border-color: #6b7280; }
+.b-circle.none::before { background: #ffffff; border-color: #c4cad3; }
+
+/* Pulse directory grouped by city. */
+.pulses-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pulse-group-title { color: var(--accent-nyc); }
+.pulse-group-title[data-dataset="sf"] { color: var(--accent-sf); }
+
+@container (max-width: 510px) {
+    .trio-grid, .pulses-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@container (max-width: 548px) {
+    /* Stagger the 24 hour labels while keeping filter dots on one baseline. */
+    .beat-periods[data-resolution="hour"] {
+        padding-inline: 34px 16px;
+    }
+    .beat-periods[data-resolution="hour"] .beat-period {
+        flex-basis: 12px;
+        grid-template-columns: 12px;
+    }
+    .beat-periods[data-resolution="hour"] .beat-bin {
+        width: 20px;
+        justify-self: center;
+        margin-bottom: 1.25rem;
+    }
+    .beat-periods[data-resolution="hour"] .beat-period:nth-child(even) .beat-bin {
+        margin: 1.25rem 0 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .up-beat-row { transition: none; }
+}

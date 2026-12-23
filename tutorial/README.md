@@ -68,10 +68,10 @@ editing experience without adding npm dependencies. Its license notices are in
 ## Verification
 
 ```sh
-node --test tutorial/test/*.test.mjs
+npm run test:integration -- tutorial/
 make lint
 # Optional browser smoke test (requires installed Chrome and WebGPU):
-node tutorial/test/browser.mjs
+npm run test:e2e -- tutorial/
 ```
 
 The browser check uses real cells, bundled Overpass responses, fresh browser state,

@@ -1,0 +1,21 @@
+github_job,created_utc,event,head_sha,conclusion,failed_step,elapsed_s,start_delay_s,execution_s,install_s,lint_s,build_test_types_s,ui_s,validation_s,pack_s,npm_only_s,npm_with_vite_s,pnpm_s
+https://github.com/urban-toolkit/autark/actions/runs/51172891510/job/158047107779,2026-12-22T21:20:45Z,push,1dae4f9ac5d73a1ec0838a8fc3f453cbca7ef616,failure,"Check UI behavior, accessibility and visual references",1033,603,429,7,12,306,77,,,,,
+https://github.com/urban-toolkit/autark/actions/runs/51122448390/job/157883373590,2026-12-22T17:24:56Z,pull_request,22ec04261cb028b6f8e57754d050902543128dda,success,,2220,1538,682,7,14,435,,9,9,,107,60
+https://github.com/urban-toolkit/autark/actions/runs/51113111990/job/157838449288,2026-12-22T16:43:17Z,pull_request,46e37e7ee691b0734d0bb766b286ef4511c57a8b,success,,1014,304,709,8,18,428,,12,11,,112,58
+https://github.com/urban-toolkit/autark/actions/runs/51108214834/job/157833533138,2026-12-22T16:21:41Z,pull_request,0b7f3e285c3a7a4492f82e83f68e240ab46d7c98,cancelled,,1519,922,596,,,,,,,,,
+https://github.com/urban-toolkit/autark/actions/runs/51100940279/job/157857539009,2026-12-22T15:50:01Z,pull_request,1dfb0ea5ce00a32a6f460750f04181379364c381,failure,"Build, test, and typecheck",5290,4942,348,6,16,290,,,,,,
+https://github.com/urban-toolkit/autark/actions/runs/51096026046/job/157791811605,2026-12-22T15:28:30Z,pull_request,3156c66c1d641993317cca2deb472ed91904dbab,cancelled,,1284,1007,276,,,,,,,,,
+https://github.com/urban-toolkit/autark/actions/runs/51078967132/job/157773056822,2026-12-22T14:12:56Z,pull_request,ee9d08890ac0708e21316a985a7fa1d606c1b9f5,cancelled,,4579,4146,433,,,,,,,,,
+https://github.com/urban-toolkit/autark/actions/runs/50500797738/job/155823474068,2026-12-19T14:46:53Z,pull_request,360cccb7572f95c951ef3b108b23ae40a1be2996,success,,702,3,699,8,17,445,,9,8,,109,57
+https://github.com/urban-toolkit/autark/actions/runs/50500748764/job/155823319748,2026-12-19T14:46:22Z,push,276d8265812c9f68dc3211b2bd4364733f94619b,success,,602,3,599,7,14,377,,9,7,,101,39
+https://github.com/urban-toolkit/autark/actions/runs/50498050944/job/155814971969,2026-12-19T14:19:13Z,push,f4a8fa2d33da0c2b6df28356ad93d5f9a9cb853e,success,,540,3,537,7,13,329,,9,9,,77,53
+https://github.com/urban-toolkit/autark/actions/runs/50178387334/job/154744518759,2026-12-17T22:58:45Z,push,c9663de3493bdec77eda1bf622db6709c7bcd5e1,success,,518,5,512,7,12,314,,9,6,,79,43
+https://github.com/urban-toolkit/autark/actions/runs/50173585241/job/154727754365,2026-12-17T22:31:09Z,push,0e172eb448327e30bb666a77adb287d2c1c25ac1,success,,550,5,544,8,13,314,,8,8,,88,49
+https://github.com/urban-toolkit/autark/actions/runs/50162296561/job/154688269421,2026-12-17T21:30:34Z,push,c5c1ce310617fdc9937759153cd26b8e6f3b3b17,failure,,902,1,901,,,,,,,,,
+https://github.com/urban-toolkit/autark/actions/runs/50114115552/job/154518602356,2026-12-17T17:28:24Z,push,5a9812509746f9c757d8c00d412d11f955aedb34,success,,1369,604,764,9,16,470,,10,10,,138,52
+https://github.com/urban-toolkit/autark/actions/runs/50113701893/job/154517143603,2026-12-17T17:26:23Z,push,9f2a31658c12192c4b83c9b3ac108b763aab3210,success,,922,303,619,9,15,366,,9,9,,109,56
+https://github.com/urban-toolkit/autark/actions/runs/49891067606/job/153779069537,2026-12-16T19:58:43Z,push,039baff1a190046a1a86834d09a90caf9849aa9a,success,,3208,2494,714,8,17,410,,11,11,,133,69
+https://github.com/urban-toolkit/autark/actions/runs/49887442826/job/153739065231,2026-12-16T19:41:14Z,push,9611d16ed126ca5e52e9faaeeeb80f227920d5b9,success,,358,7,351,5,8,220,,6,6,45,,34
+https://github.com/urban-toolkit/autark/actions/runs/49861528783/job/153647350214,2026-12-16T17:37:50Z,push,2a8321ff87bf6aa4cfcaa07ca2d449604acced3c,success,,682,4,678,9,16,443,,11,9,75,,58
+https://github.com/urban-toolkit/autark/actions/runs/49622791008/job/152822368865,2026-12-15T19:05:00Z,push,b72c0290d7edc77e3aa6b79d0b171df51ddfc4b2,success,,1298,605,692,11,19,454,,11,9,78,,58
+https://github.com/urban-toolkit/autark/actions/runs/49618932190/job/152808519241,2026-12-15T18:46:09Z,push,8581f07b9e4a191a5894af3e8b1b894af3bf08ae,success,,611,4,606,9,17,386,,10,9,74,,53

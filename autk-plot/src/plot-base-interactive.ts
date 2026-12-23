@@ -1,4 +1,4 @@
-import { FeatureIndex, type AutkId } from '@urban-toolkit/autk-core';
+import { indexFeatures, type AutkId } from '@urban-toolkit/autk-core';
 import * as d3 from 'd3';
 
 import type {
@@ -21,7 +21,8 @@ import { PlotStyle } from './plot-style';
 import { PlotEvent } from './types-events';
 import { PlotBaseData } from './plot-base-data';
 
-import type { BrushExtent, BrushPhase, PlotEventData, PlotEventSource } from './types-events';
+import type { BrushProjection } from './brush-axis';
+import type { DataBrushExtent, BrushReplayResult, BrushExtent, BrushPhase, PlotEventData, PlotEventSource } from './types-events';
 import type { FeatureShare, MarkContribution, ProvenanceId, ProvenancePath, SelectionShares } from './types-provenance';
 import { markId } from './provenance';
 import { renderProvenancePathView } from './provenance/path-view';
@@ -243,7 +244,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
             throw new TypeError('Plot updateCollection requires a GeoJSON FeatureCollection with a features array.');
         }
 
-        const prevIndex = this._featureIndex;
+        const prevIndex = this._featuresById;
         const prevSourceFeatures = this._sourceFeatures;
         const prevSelectedMarkDatums = new Set(this._selectedMarkDatums);
         const prevSelectedFeatureIds = new Set(this._selectedFeatureIds);
@@ -266,8 +267,8 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
             if (selection) brushSelections.set(key, selection);
         });
 
-        this._featureIndex = new FeatureIndex(collection);
-        this._sourceFeatures = collection.features.slice();
+        this._featuresById = indexFeatures(collection);
+        this._sourceFeatures = [...this._featuresById.values()];
         this._selectedMarkDatums = new Set();
         this._selectedFeatureIds = new Set();
         this._selectionOrigin = null;
@@ -286,7 +287,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
             this.draw();
             if (prevSelectedFeatureIds.size) this.setSelection([...prevSelectedFeatureIds], retainedShares);
         } catch (error) {
-            this._featureIndex = prevIndex;
+            this._featuresById = prevIndex;
             this._sourceFeatures = prevSourceFeatures;
             this._selectedMarkDatums = prevSelectedMarkDatums;
             this._selectedFeatureIds = prevSelectedFeatureIds;
@@ -329,7 +330,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
      */
     setSelection(selection: readonly AutkId[], shares?: SelectionShares): void {
         if (Array.isArray(shares)) throw new TypeError('Plot shares must be keyed by source feature ID.');
-        this._selectedFeatureIds = new Set(selection.filter(id => this._featureIndex.indexOf(id) !== undefined));
+        this._selectedFeatureIds = new Set(selection.filter(id => this._featuresById.has(id)));
         this._selectionShares = undefined;
         if (shares) {
             this._selectionShares = {};
@@ -350,14 +351,35 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
         this.renderSelection();
     }
 
+    /** Registered plots supply scale projections for data-space replay. */
+    protected projectBrush(_extent: DataBrushExtent): BrushProjection {
+        return { applied: false, reason: 'no-scale' };
+    }
+
     /**
      * Programmatically positions (or clears with `null`) the active D3 brush rectangle
      * and recomputes the selected marks inside it without emitting brush events.
      *
-     * @param extent Brush extent in plot-local pixels or normalized bounds, or `null` to clear.
+     * @param extent Brush extent in data coordinates, plot-local pixels or normalized bounds, or `null` to clear.
      * @param options.selection Keep these saved feature IDs when replaying the rectangle.
      */
-    setBrushExtent(extent: BrushExtent | null, options: { selection?: readonly AutkId[] } = {}): void {
+    setBrushExtent(extent: BrushExtent | DataBrushExtent | null, options: { selection?: readonly AutkId[] } = {}): void | BrushReplayResult {
+        if (extent && extent.pixels === undefined) {
+            const twoDimensional = this._enabledEvents.includes(PlotEvent.BRUSH);
+            if (!this._brushBehaviors.has(extent.dimension ?? '0')) return { applied: false, reason: 'no-scale' };
+            if (!twoDimensional && ((extent.data?.x && !this._enabledEvents.includes(PlotEvent.BRUSH_X))
+                || (extent.data?.y && !this._enabledEvents.includes(PlotEvent.BRUSH_Y)))) {
+                return { applied: false, reason: 'invalid' };
+            }
+            const projected = this.projectBrush(extent);
+            if (!projected.applied) return projected;
+            this.moveBrush({ pixels: projected.pixels, dimension: extent.dimension }, options);
+            return { applied: true, clipped: projected.clipped };
+        }
+        this.moveBrush(extent, options);
+    }
+
+    private moveBrush(extent: BrushExtent | null, options: { selection?: readonly AutkId[] }): void {
         if (!extent) {
             this._activeBrushes.clear();
             this._selectedMarkDatums.clear();
@@ -952,7 +974,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
      * @param selection Source feature ids to hover; an empty list clears the external hover.
      */
     public setHover(selection: readonly AutkId[]): void {
-        this._hoverFeatureIds = new Set(selection.filter(id => this._featureIndex.indexOf(id) !== undefined));
+        this._hoverFeatureIds = new Set(selection.filter(id => this._featuresById.has(id)));
         this.paintHover();
     }
 
@@ -1297,9 +1319,9 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
         const rx1 = Math.max(x0, x1);
         const ry0 = Math.min(y0, y1);
         const ry1 = Math.max(y0, y1);
-        const points = this.extractPathPoints(node);
+        const segments = this.extractPathSegments(node);
 
-        if (points.length >= 2) {
+        if (segments.length) {
             const pointInRect = (x: number, y: number): boolean => x >= rx0 && x <= rx1 && y >= ry0 && y <= ry1;
 
             const segmentsIntersect = (
@@ -1341,9 +1363,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
                 );
             };
 
-            for (let i = 0; i < points.length - 1; i++) {
-                const [ax, ay] = points[i];
-                const [bx, by] = points[i + 1];
+            for (const [ax, ay, bx, by] of segments) {
                 if (pointInRect(ax, ay) || pointInRect(bx, by)) {
                     return true;
                 }
@@ -1358,109 +1378,46 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
     }
 
     /**
-     * Extracts polyline points from a path `d` string when it only contains line commands.
-     *
-     * @param node SVG path node to inspect.
-     * @returns Parsed polyline points, or an empty array when unsupported.
+     * Extracts drawn line segments without connecting separate SVG subpaths.
+     * Curved paths use the browser's geometry API instead.
      */
-    private extractPathPoints(node: SVGPathElement): [number, number][] {
+    private extractPathSegments(node: SVGPathElement): [number, number, number, number][] {
         const d = node.getAttribute('d') ?? '';
-        if (!/[MmLlHhVv]/.test(d) || /[CcSsQqTtAa]/.test(d)) {
-            return [];
-        }
+        if (!/[Mm]/.test(d) || /[CcSsQqTtAa]/.test(d)) return [];
 
-        const tokens = d.match(/[MLHVZmlhvz]|-?\d*\.?\d+(?:e[-+]?\d+)?/g) ?? [];
-        const points: [number, number][] = [];
-        let i = 0;
+        const tokens = d.match(/[MLHVZmlhvz]|[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) ?? [];
+        const segments: [number, number, number, number][] = [];
+        let x = 0, y = 0, startX = 0, startY = 0;
         let cmd = '';
-        let currentX = 0;
-        let currentY = 0;
-        let startX = 0;
-        let startY = 0;
-
+        let i = 0;
         while (i < tokens.length) {
-            const token = tokens[i];
-            if (/^[MLHVZmlhvz]$/.test(token)) {
-                cmd = token;
-                i += 1;
-                if (cmd === 'Z' || cmd === 'z') {
-                    points.push([startX, startY]);
-                }
+            if (/^[MLHVZmlhvz]$/.test(tokens[i])) cmd = tokens[i++];
+            const op = cmd.toUpperCase();
+            const relative = cmd !== op;
+            if (op === 'Z') {
+                segments.push([x, y, startX, startY]);
+                x = startX;
+                y = startY;
+                cmd = '';
                 continue;
             }
+            if (!cmd) return [];
 
-            if (cmd === 'M' || cmd === 'L') {
-                const x = Number(tokens[i]);
-                const y = Number(tokens[i + 1]);
-                if (!Number.isFinite(x) || !Number.isFinite(y)) return [];
-                currentX = x;
-                currentY = y;
-                if (cmd === 'M' && points.length === 0) {
-                    startX = x;
-                    startY = y;
-                    cmd = 'L';
-                }
-                points.push([currentX, currentY]);
-                i += 2;
-                continue;
+            const nextX = op === 'V' ? x : Number(tokens[i++]) + (relative ? x : 0);
+            const nextY = op === 'H' ? y : Number(tokens[i++]) + (relative ? y : 0);
+            if (!Number.isFinite(nextX) || !Number.isFinite(nextY)) return [];
+            if (op === 'M') {
+                startX = nextX;
+                startY = nextY;
+                // Extra coordinate pairs after a move are implicit line commands.
+                cmd = relative ? 'l' : 'L';
+            } else {
+                segments.push([x, y, nextX, nextY]);
             }
-
-            if (cmd === 'm' || cmd === 'l') {
-                const dx = Number(tokens[i]);
-                const dy = Number(tokens[i + 1]);
-                if (!Number.isFinite(dx) || !Number.isFinite(dy)) return [];
-                currentX += dx;
-                currentY += dy;
-                if (cmd === 'm' && points.length === 0) {
-                    startX = currentX;
-                    startY = currentY;
-                    cmd = 'l';
-                }
-                points.push([currentX, currentY]);
-                i += 2;
-                continue;
-            }
-
-            if (cmd === 'H') {
-                const x = Number(tokens[i]);
-                if (!Number.isFinite(x)) return [];
-                currentX = x;
-                points.push([currentX, currentY]);
-                i += 1;
-                continue;
-            }
-
-            if (cmd === 'h') {
-                const dx = Number(tokens[i]);
-                if (!Number.isFinite(dx)) return [];
-                currentX += dx;
-                points.push([currentX, currentY]);
-                i += 1;
-                continue;
-            }
-
-            if (cmd === 'V') {
-                const y = Number(tokens[i]);
-                if (!Number.isFinite(y)) return [];
-                currentY = y;
-                points.push([currentX, currentY]);
-                i += 1;
-                continue;
-            }
-
-            if (cmd === 'v') {
-                const dy = Number(tokens[i]);
-                if (!Number.isFinite(dy)) return [];
-                currentY += dy;
-                points.push([currentX, currentY]);
-                i += 1;
-                continue;
-            }
-
-            return [];
+            x = nextX;
+            y = nextY;
         }
-
-        return points;
+        return segments;
     }
 
     /**

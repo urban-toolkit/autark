@@ -162,6 +162,17 @@ export type ColorMapConfig = { domainSpec: ColorMapDomainSpec } & (
   | (CustomColorPalette & { interpolator?: never })
 );
 
+/**
+ * Changes to a view's color encoding. Omitted fields keep their current values.
+ * Applications decide which layers and rendered rows share the same fields.
+ */
+export interface StyleChange {
+  /** Dot path relative to feature properties or a rendered row. Null turns coloring off. */
+  colorAttribute?: string | null;
+  /** Replacement palette and domain policy. Each view resolves it on its own data. */
+  colorMap?: ColorMapConfig;
+}
+
 /** Custom swatches or ramp stops. No named interpolator is needed. */
 export type CustomColorPalette = {
   type: 'categorical' | 'sequential' | 'diverging';
