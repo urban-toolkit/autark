@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { setImmediate } from 'node:timers/promises';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { FeatureIndex, allocateFeatureId, ensureAutkIds, reserveAutkIds } from '@urban-toolkit/autk-core';
+import { getFeatureIds, allocateFeatureId, ensureAutkIds, reserveAutkIds } from '@urban-toolkit/autk-core';
 
 function collection(ids) {
     return {
@@ -17,7 +17,7 @@ function collection(ids) {
 function indexedSnapshot(ids) {
     const input = collection(ids);
     const refs = [input, input.features, ...input.features.flatMap(f => [f, f.properties, f.geometry])];
-    return { index: new FeatureIndex(input), refs: refs.map(value => new WeakRef(value)) };
+    return { index: getFeatureIds(input), refs: refs.map(value => new WeakRef(value)) };
 }
 
 if (isMainThread) {
@@ -36,8 +36,8 @@ if (isMainThread) {
     const exited = once(worker, 'exit');
     const [result] = await message;
     assert.deepEqual(await exited, [0]);
-    const index = new FeatureIndex(result);
-    assert.deepEqual(index.idsAt([0, 1, 2]), [start, start + 1, start + 2]);
+    const index = getFeatureIds(result);
+    assert.deepEqual(index, [start, start + 1, start + 2]);
     assert.equal(allocateFeatureId(), next + 1);
 
     for (const ids of [[7, 8], [29, 7]]) {
@@ -45,8 +45,8 @@ if (isMainThread) {
         // WeakRef targets are kept alive until the end of the current job.
         await setImmediate();
         globalThis.gc();
-        assert.ok(snapshot.refs.every(ref => ref.deref() === undefined), 'FeatureIndex retained source data');
-        assert.deepEqual(snapshot.index.idsAt([0, 1]), ids);
+        assert.ok(snapshot.refs.every(ref => ref.deref() === undefined), 'ID snapshot retained source data');
+        assert.deepEqual(snapshot.index, ids);
     }
     console.log('Packed allocator, worker reservation, exhaustion and index retention checks passed.');
 } else {
@@ -66,5 +66,5 @@ if (isMainThread) {
     assert.throws(() => reserveAutkIds(2), RangeError);
     assert.equal(allocateFeatureId(), max);
     assert.throws(() => allocateFeatureId(), RangeError);
-    assert.equal(new FeatureIndex(collection([max])).idAt(0), max);
+    assert.equal(getFeatureIds(collection([max]))[0], max);
 }

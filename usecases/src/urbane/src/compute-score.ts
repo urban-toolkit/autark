@@ -1,7 +1,7 @@
 import type { Feature, FeatureCollection, GeoJsonProperties, Geometry } from 'geojson';
 
 import { ComputeGpgpu } from '@urban-toolkit/autk-compute';
-import { applyCollectionChanges, ensureAutkIds, type PropertyEdit } from '@urban-toolkit/autk-core';
+import { applyCollectionChanges, ensureAutkIds, type IdentifiedCollection, type PropertyEdit } from '@urban-toolkit/autk-core';
 import scoreShader from './shaders/score.wgsl?raw';
 
 import { countField, indicatorFields, SKY_EXPOSURE_FIELD } from './config';
@@ -78,7 +78,7 @@ export async function computeScore(
   csvIndicators: readonly { id: string; weight: number }[] = [],
   activeFields?: readonly string[],
   invertedFields: ReadonlySet<string> = DEFAULT_INVERTED_FIELDS,
-): Promise<FeatureCollection> {
+): Promise<IdentifiedCollection<FeatureCollection>> {
   const scoreWeights = [...weights, skyExposureWeight, ...csvIndicators.map((indicator) => indicator.weight)];
   if (weights.length !== datasets.length || scoreWeights.some((weight) => !Number.isFinite(weight) || weight < 0)) {
     throw new Error('Provide one finite, non-negative weight per dataset and for sky exposure.');
@@ -102,7 +102,8 @@ export async function computeScore(
     wgslBody: scoreShader,
   });
 
-  return attachScores(source, result);
+  if (result.features.length !== source.features.length) throw new Error('Incomplete score results.');
+  return applyCollectionChanges(source, scoreEdits(result)).collection;
 }
 
 function prepareScoreRows(
@@ -138,44 +139,11 @@ function scoreValue(feature: Feature): number {
 }
 
 /** Carry back only the measured score, using the session identity of each result. */
-export function scoreEdits(result: FeatureCollection): PropertyEdit[] {
+export function scoreEdits(result: IdentifiedCollection<FeatureCollection>): PropertyEdit[] {
   return result.features.map((feature) => ({
     op: 'set',
-    id: Reflect.get(feature, 'autkId'),
+    id: feature.autkId,
     path: ['compute', 'score'],
     value: scoreValue(feature),
   }));
-}
-
-/** Copy only changed scores so earlier snapshots and unrelated properties stay intact. */
-function attachScores(source: FeatureCollection, result: FeatureCollection): FeatureCollection {
-  if (result.features.length !== source.features.length) throw new Error('Incomplete score results.');
-  // Compute validates the input IDs and normally returns one result in input order.
-  // Use Core's full target validation and alignment if that order changes.
-  if (result.features.some((row, i) => Reflect.get(row, 'autkId') !== Reflect.get(source.features[i], 'autkId'))) {
-    return applyCollectionChanges(source, scoreEdits(result)).collection;
-  }
-  let scored = source;
-  result.features.forEach((row, i) => {
-    const value = scoreValue(row);
-    const feature = source.features[i];
-    const properties = feature.properties;
-    if (
-      properties &&
-      'compute' in properties &&
-      (!properties.compute || typeof properties.compute !== 'object' || Array.isArray(properties.compute))
-    ) {
-      throw new TypeError('Cannot store a score under a non-object compute property.');
-    }
-    if (properties?.compute?.score === value) return;
-    if (scored === source) scored = { ...source, features: source.features.slice() };
-    scored.features[i] = {
-      ...feature,
-      properties: {
-        ...properties,
-        compute: { ...properties?.compute, score: value },
-      },
-    };
-  });
-  return scored;
 }

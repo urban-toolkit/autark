@@ -9,6 +9,7 @@ import {
     validateFields,
     validateNames,
     type GpuFields,
+    type HostFields,
     type HostMatrix,
 } from '../workspace/stdlib/data/feature-fields';
 import {
@@ -281,8 +282,7 @@ export async function runStages<G extends Geometry | null>(
     const { def, columns } = plan[plan.length - 1];
     const { def: first, paths } = plan[0];
     const schema = isSchema(first.inputs) ? first.inputs : undefined;
-    ensureAutkIds(collection);
-    const features = [...collection.features];
+    const features = [...ensureAutkIds(collection).features];
     if (!features.length) throw new Error('Algorithm requires at least one feature.');
     if (!fitted && def.requiresTarget && !params.target) throw new Error('Expected a target attribute.');
     const targets = typeof params.target === 'string' ? [params.target] : params.target;
@@ -387,20 +387,24 @@ export async function runStages<G extends Geometry | null>(
             Object.values(metrics).some((v) => typeof v !== 'boolean' && !Number.isFinite(v))
         )
             throw new Error('Algorithm produced nonfinite results.');
-        const outputs = fields && !fitOnly ? await gpu.readFields(fields) : undefined;
-        const matrices: Record<string, HostMatrix> | undefined =
-            independent && !fitOnly
-                ? Object.fromEntries(
-                      await Promise.all(
-                          Object.entries(independent).map(async ([name, m]) => {
-                              const data = await gpu.read(m);
-                              if (!data.every(Number.isFinite))
-                                  throw new Error('Algorithm produced nonfinite results.');
-                              return [name, { rows: m.rows, cols: m.cols, kind: m.kind, data }];
-                          }),
-                      ),
-                  )
-                : undefined;
+        let outputs: HostFields | undefined = fields && !fitOnly ? await gpu.readFields(fields) : undefined;
+        let matrices: Record<string, HostMatrix> | undefined;
+        if (independent && !fitOnly) {
+            await Promise.all(Object.entries(independent).map(async ([name, m]) => {
+                const data = await gpu.read(m);
+                if (def.featureReferences?.includes(name)) {
+                    const ids = Array.from(data, row => {
+                        if (row === features.length) return null;
+                        if (!features[row]) throw new RangeError('Unknown feature reference in ' + name);
+                        return features[row].autkId;
+                    });
+                    (outputs ??= {})[name] = ids;
+                } else {
+                    if (!data.every(Number.isFinite)) throw new Error('Algorithm produced nonfinite results.');
+                    (matrices ??= {})[name] = { rows: m.rows, cols: m.cols, kind: m.kind, data };
+                }
+            }));
+        }
         return {
             collection: attachFields({ ...collection, features }, outputs, columns, values),
             outputs,

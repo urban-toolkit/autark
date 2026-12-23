@@ -5,6 +5,7 @@ function paths(single: boolean): GpuAlgorithmDefinition {
         name: single ? 'shortest-path' : 'multi-source-shortest-path',
         inputs: ['source'],
         outputWidth: 1,
+        featureReferences: ['predecessor'],
         supportsFit: false,
         defaultColumns: () => ['distance'],
         defaultWeightNormalization: 'none',

@@ -1,3 +1,4 @@
+import { ensureAutkIds, type AutkId } from './feature-identity';
 /**
  * @module triangulator-buildings
  * Triangulates OSM-style building features into extruded mesh geometry.
@@ -57,7 +58,7 @@ export class TriangulatorBuildings {
      * The optional callback reports triangle ranges by original feature, part and polygon.
      * Pass the projected XY CRS to convert height tags from meters to workspace units. */
     static buildPackedMesh(geojson: FeatureCollection<Geometry | null>, origin: number[], allowZeroHeightBuildings = false, layerId = 'buildings',
-        onPart?: (feature: number, geometry: number, polygon: number, firstTriangle: number, triangleCount: number) => void, crs?: string) {
+        onPart?: (autkId: AutkId, geometry: number, polygon: number, firstTriangle: number, triangleCount: number) => void, crs?: string) {
         return TriangulatorBuildings.write(geojson, origin, allowZeroHeightBuildings, layerId, crs, undefined, onPart);
     }
 
@@ -68,28 +69,27 @@ export class TriangulatorBuildings {
         const comps: LayerComponent[] = [];
         const diagnostics = new GeometryDiagnostics(layerId);
 
-        for (let fId = 0; fId < geojson.features.length; fId++) {
-            const feature = geojson.features[fId];
+        for (const feature of ensureAutkIds(geojson).features) {
             if (!isBuildingCandidate(feature)) {
-                diagnostics.skip(fId, feature.geometry?.type ?? 'null geometry');
+                diagnostics.skip(feature.autkId, feature.geometry?.type ?? 'null geometry');
                 continue;
             }
             const start = writer.points;
             const first = writer.triangles;
-            for (const part of buildingFacades(feature, allowZeroHeightBuildings, diagnostics, fId, unitsPerMeter)) {
+            for (const part of buildingFacades(feature, allowZeroHeightBuildings, diagnostics, unitsPerMeter)) {
                 const startTriangle = writer.triangles;
                 const flat = (part.properties?.['roof:shape'] ?? 'flat') === 'flat';
-                writer.writePart(fId, part, origin, flat);
+                writer.writePart(feature.autkId, part, origin, flat);
                 if (!flat) {
                     const rings = part.rings.map(ring => ring.map(c => TriangulatorBuildings.toLocal(c, origin)));
                     for (const chunk of buildBuildingCaps(rings, part.base, part.height, part.properties, unitsPerMeter)) {
-                        writer.append(fId, chunk.flatCoords, chunk.flatIds);
+                        writer.append(feature.autkId, chunk.flatCoords, chunk.flatIds);
                     }
                 }
-                onPart?.(fId, part.geometryIndex, part.polygonIndex, startTriangle, writer.triangles - startTriangle);
+                onPart?.(feature.autkId, part.geometryIndex, part.polygonIndex, startTriangle, writer.triangles - startTriangle);
             }
             comps.push({ nPoints: writer.points - start, nTriangles: writer.triangles - first,
-                featureIndex: fId, featureId: feature.id });
+                autkId: feature.autkId, featureId: feature.id });
         }
 
         diagnostics.report();

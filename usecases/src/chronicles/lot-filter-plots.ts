@@ -1,3 +1,4 @@
+import { ensureAutkIds, type AutkId } from '@urban-toolkit/autk-core';
 import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
 import { button, iconButton } from '@urban-toolkit/autk-ui/dom';
 import { metrics, queryLotFrequency, queryLotScatter, type LotScope } from './data';
@@ -55,9 +56,9 @@ function scatterAxis(min: number, max: number, low: number | null, high: number 
   return { full, focused, constant: low === null ? 1 : Math.max(1, Number(low)) };
 }
 
-export function restoreHistogramBrush(plot: AutkPlot, positions: number[]) {
-  const selection = plot.getFeatureIndex().idsAt(positions);
-  const x = { kind: 'categorical' as const, keys: positions.map(String) };
+export function restoreHistogramBrush(plot: AutkPlot, bins: readonly { autkId: AutkId; properties: { bin: string } }[]) {
+  const selection = bins.map(bin => bin.autkId);
+  const x = { kind: 'categorical' as const, keys: bins.map(bin => bin.properties.bin) };
   // Disjoint bins cannot share one rectangle. Keep the selected IDs in that case.
   if (!plot.setBrushExtent({ data: { x } }, { selection }).applied) plot.setSelection(selection);
 }
@@ -248,16 +249,17 @@ export function lotFilterPlots(host: HTMLElement, onApply: (filters: PlotFilters
       return;
     }
     const categorical = !isNumericAttribute(attribute);
+    const collection = ensureAutkIds({
+      type: 'FeatureCollection',
+      features: bins.map(({ count }, index) => ({
+        type: 'Feature' as const,
+        geometry: null,
+        properties: { bin: String(index), count },
+      })),
+    });
     const plot = new AutkPlot(card.chart, {
       type: 'barchart',
-      collection: {
-        type: 'FeatureCollection',
-        features: bins.map(({ count }, index) => ({
-          type: 'Feature',
-          geometry: null,
-          properties: { bin: String(index), count },
-        })),
-      },
+      collection,
       attributes: { axis: ['bin', 'count'] },
       labels: { axis: [categorical ? '' : 'Log-spaced ranges', 'Lots'], title: ' ' },
       style: { barPadding: categorical ? 0.16 : 0.04 },
@@ -282,13 +284,14 @@ export function lotFilterPlots(host: HTMLElement, onApply: (filters: PlotFilters
     card.plot = plot;
     if (card.range) {
       const range = card.range;
-      const positions = bins.flatMap((bin, i) => {
+      const selectedBins = collection.features.filter(({ properties }) => {
+        const bin = bins[Number(properties.bin)];
         const contains = categorical
           ? (range as readonly string[]).includes(String(bin.range[0]))
           : Number(bin.range[0]) <= Number(range[1]) && Number(bin.range[1]) >= Number(range[0]);
-        return contains ? [i] : [];
+        return contains;
       });
-      restoreHistogramBrush(plot, positions);
+      restoreHistogramBrush(plot, selectedBins);
     }
     updateRange(card);
     plot.events.on(PlotEvent.BRUSH_X, ({ extent, source, phase }) => {

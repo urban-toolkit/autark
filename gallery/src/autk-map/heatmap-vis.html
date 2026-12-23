@@ -21,7 +21,7 @@
         <section class="introduction" aria-labelledby="example-title">
             <p class="eyebrow">Analytics</p>
             <h1 id="example-title">Build a density heatmap</h1>
-            <p class="description">Aggregate Lower Manhattan noise reports into a configurable spatial density grid.</p>
+            <p class="description">Each cell counts Lower Manhattan noise reports within the search radius of its center. Gaussian smoothing blends neighboring counts.</p>
         </section>
     <div id="app">
 
@@ -34,6 +34,6 @@
         <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
     </main>
 </body>
-<script type="module" src="/src/autk-map/heatmap-vis.ts"></script>
+<script type="module" src="./heatmap-vis.ts"></script>
 
 </html>

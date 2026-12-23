@@ -24,6 +24,7 @@ import {
 } from './types-colormap';
 
 import type { TypedArray } from './types-buffer';
+import { isNumericLike } from './utils-data';
 
 /** Two-point numeric domain used by sequential color interpolators. */
 export type SequentialDomain = [number, number];
@@ -318,7 +319,7 @@ export class ColorMap {
      * @returns Resolved sequential or diverging numeric domain.
      */
     private static resolveNumericDomainFromConfig(
-        values: number[] | TypedArray,
+        values: number[] | string[] | TypedArray,
         config: ColorMapConfig,
         interpolator: ColorScale,
     ): SequentialDomain | DivergingDomain {
@@ -350,8 +351,10 @@ export class ColorMap {
             return [numeric[0], numeric[numeric.length - 1]];
         }
 
-        const finiteValues = (ArrayBuffer.isView(values) ? Array.from(values) : values)
-            .filter((value) => Number.isFinite(value));
+        const finiteValues: number[] = [];
+        for (const value of values) {
+            if (isNumericLike(value)) finiteValues.push(Number(value));
+        }
 
         if (finiteValues.length === 0) {
             return ColorMap.isDiverging(interpolator) ? [0, 0, 0] : [0, 0];
@@ -468,7 +471,7 @@ export class ColorMap {
         if (isCategorical) {
             return ColorMap.resolveCategoricalDomainFromConfig(values, config);
         } else {
-            return ColorMap.resolveNumericDomainFromConfig(values as number[] | TypedArray, config, scale);
+            return ColorMap.resolveNumericDomainFromConfig(values, config, scale);
         }
     }
 

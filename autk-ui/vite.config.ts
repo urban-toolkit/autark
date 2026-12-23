@@ -36,7 +36,7 @@ export default defineConfig({
     packageFormats(import.meta.dirname),
     copyStylesheets(),
     (!process.env.AUTK_BUILD_FORMAT || process.env.AUTK_BUILD_FORMAT === 'es') &&
-      dts({ afterBuild: writePackageDeclarations }),
+      dts({ tsconfigPath: './tsconfig.build.json', entryRoot: 'src', afterBuild: writePackageDeclarations }),
   ],
   build: {
     lib: {

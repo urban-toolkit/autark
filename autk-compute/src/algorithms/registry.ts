@@ -85,6 +85,9 @@ export interface AlgorithmDefinition<
     independentPredictions?: boolean | ((parameters: AlgorithmParameters) => number);
     /** Return global statistics directly or learn a dense model from them. */
     fitSummary?: 'statistics' | ((gpu: GpuWorkspace, summary: GpuStatistics) => Promise<MatrixFields>);
+    /** Names of u32 column matrices referencing input features. Use the row count for no match.
+     * Collection runs resolve these into autkId or null fields. GPU runs keep the packed matrices. */
+    featureReferences?: readonly string[];
     /** Default when constructing weights from a collection. Costs should preserve their original units. */
     defaultWeightNormalization?: 'none' | 'row';
     /** A fixed or parameter-dependent output width, 'input' for one per attribute, or 0 for summaries. */
@@ -138,6 +141,7 @@ export function checkAlgorithm(def: Definition): void {
         typeof def.execute !== 'function'
     )
         throw new Error('Expected an algorithm name and execute function.');
+    if (def.featureReferences !== undefined) validateNames(def.featureReferences);
     if (def.version !== undefined && (!Number.isSafeInteger(def.version) || def.version < 1))
         throw new Error('Invalid algorithm version.');
     if (
@@ -215,6 +219,11 @@ export function registerAlgorithm<const I extends InputBindings = readonly strin
         const result = await implementation.call(exposed, ctx);
         if (result.outputs) validateFields(result.outputs, undefined, rows);
         if (result.matrices) validateNames(Object.keys(result.matrices));
+        for (const name of exposed.featureReferences ?? []) {
+            const ref = result.matrices?.[name];
+            if (!ref || ref.kind !== 'u32' || ref.cols !== 1 || ref.rows !== rows || result.outputs?.[name])
+                throw new Error('Expected a distinct u32 feature reference per input row for ' + name);
+        }
         const { output } = result;
         const summary = 'summary' in result ? result.summary : undefined;
         const scalarSummary = exposed.outputWidth === 0 && result.metrics && Object.keys(result.metrics).length;
@@ -248,6 +257,7 @@ export function registerAlgorithm<const I extends InputBindings = readonly strin
     };
     const exposed: Registered = Object.freeze({
         ...def,
+        ...(def.featureReferences && { featureReferences: Object.freeze([...def.featureReferences]) }),
         ...(def.translation && {
             translation: Object.freeze({ ...def.translation, fields: Object.freeze([...def.translation.fields]) }),
         }),

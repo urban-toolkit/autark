@@ -1,6 +1,7 @@
 import {
     ColorMapDomainStrategy,
-    FeatureIndex,
+    indexFeatures,
+    type AutkId,
     lonLatToCrs,
     reprojectFeatureCollection,
 } from '@urban-toolkit/autk-core';
@@ -48,7 +49,7 @@ export async function downtown(signal: AbortSignal) {
     }
     const { buildings, roads } = await load().finally(() => db.destroy());
     signal.throwIfAborted();
-    const index = new FeatureIndex(buildings);
+    const byId = indexFeatures(buildings);
     const layers = [{ id: 'blocks', type: 'buildings' as const, collection: buildings }];
     const coordinateOrigin = lonLatToCrs(crs, -74.011, 40.707);
     await map.init();
@@ -59,17 +60,17 @@ export async function downtown(signal: AbortSignal) {
     map.fitBounds();
     map.draw();
 
-    function name(i: number): string {
-        const p = buildings.features[i].properties;
-        return String(p?.name || 'Building ' + (p?.building_id ?? i + 1));
+    function name(id: AutkId): string {
+        const p = byId.get(id)?.properties;
+        return String(p?.name || 'Building ' + (p?.building_id ?? id));
     }
-    function highlight(indices: number[]) {
-        const selected = new Set(indices);
+    function highlight(selection: AutkId[]) {
+        const selected = new Set(selection);
         const collection: typeof buildings = {
             ...buildings,
-            features: buildings.features.map((f, i) => ({
+            features: [...byId.values()].map(f => ({
                 ...f,
-                properties: { ...f.properties, hit: selected.has(i) ? 'yes' : 'no' },
+                properties: { ...f.properties, hit: selected.has(f.autkId) ? 'yes' : 'no' },
             })),
         };
         map.updateColorMap('blocks', {
@@ -89,5 +90,5 @@ export async function downtown(signal: AbortSignal) {
         map.updateRenderInfo('sites', { pointSize: 32, color: { r: 16, g: 85, b: 195, alpha: 1 } });
         marked = true;
     }
-    return { map, layers, coordinateOrigin, roads, index, name, highlight, mark };
+    return { map, layers, coordinateOrigin, roads, name, highlight, mark };
 }

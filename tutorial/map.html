@@ -392,7 +392,7 @@
     <li><strong>Programmatic highlight and skip</strong>: direct control over which components stand out (<code>setSelection()</code>) or are hidden (<code>setSkipped()</code>).</li>
     <li><strong>Layer visibility</strong>: show, hide or fully remove a layer (<code>isSkip</code> in <code>updateRenderInfo()</code>, <code>removeLayer()</code>).</li>
   </ul>
-  <p>Enable picking on a layer with <code>isClick: true</code>, then double-click a neighborhood. <code>MapEvent.CLICK</code> delivers <code>{layerId, selection}</code>, where <code>selection</code> holds indices into the original collection. The cell highlights the picked features and lists their names; use the buttons to hide or restore the picked ones. The same selection arrays are what <code>autk-plot</code> emits and consumes, which is how maps and charts are linked.</p>
+  <p>Enable picking on a layer with <code>isClick: true</code>, then double-click a neighborhood. <code>MapEvent.CLICK</code> delivers <code>{layerId, selection}</code>, where <code>selection</code> holds the selected features’ <code>autkId</code> values. The cell highlights the picked features and lists their names; use the buttons to hide or restore the picked ones. The same selection arrays are what <code>autk-plot</code> emits and consumes, which is how maps and charts are linked.</p>
   <figure class="example" data-title="6.1 · Picking, highlight and skip" data-needs="0.2">
   <script type="text/plain">
     if (!ctx.neighborhoods) throw new Error("Run the data cell first.");
@@ -423,7 +423,7 @@
       picked = selection;
       map.setSelection(layerId, selection);
       info.textContent = selection.length
-        ? "Picked: " + map.getFeatureIndex(layerId).positionsOf(selection).map(i => collection.features[i].properties.ntaname).join(", ")
+        ? "Picked: " + autk.core.getFeatures(collection, selection).map(f => f.properties.ntaname).join(", ")
         : "Nothing picked.";
     });
     const hidden = new Set();

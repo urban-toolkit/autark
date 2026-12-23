@@ -1,3 +1,4 @@
+import { ensureAutkIds, type AutkId } from './feature-identity';
 import type { Feature, FeatureCollection, Geometry, Position } from 'geojson';
 import { localLinePath } from './utils-geometry';
 import { GeometryDiagnostics } from './utils-layer';
@@ -97,7 +98,7 @@ function joinRoads(branches: Endpoint[]) {
 
 interface LineGroup {
     feature: Feature;
-    featureIndex: number;
+    autkId: AutkId;
     paths: LinePath[];
     width: number;
 }
@@ -105,23 +106,23 @@ interface LineGroup {
 /** Stream ordinary paths. Only roads need a layer-wide index of shared endpoints. */
 export function* lineGroups(collection: FeatureCollection<Geometry | null>, origin: number[],
     diagnostics: GeometryDiagnostics, role: 'polylines' | 'roads',
-    resolveWidth: (feature: Feature, index: number) => number): Generator<LineGroup> {
+    resolveWidth: (feature: Feature, autkId: AutkId) => number): Generator<LineGroup> {
     const nodes = role === 'roads' ? new Map<string, Endpoint[]>() : undefined;
     const groups: LineGroup[] = [];
     const sources = new Map<LinePath, Position[]>();
     const seen = new Set<string>();
     const shared = new Set<string>();
-    for (const [featureIndex, feature] of collection.features.entries()) {
-        if (!diagnostics.accepts(feature, featureIndex, role)) continue;
-        const width = resolveWidth(feature, featureIndex);
+    for (const feature of ensureAutkIds(collection).features) {
+        if (!diagnostics.accepts(feature, feature.autkId, role)) continue;
+        const width = resolveWidth(feature, feature.autkId);
         const paths: LinePath[] = [];
-        for (const leaf of diagnostics.leaves(feature.geometry, featureIndex, role)) {
+        for (const leaf of diagnostics.leaves(feature.geometry, feature.autkId, role)) {
             const lines = leaf.type === 'LineString' ? [leaf.coordinates]
                 : leaf.type === 'MultiLineString' ? leaf.coordinates : [];
             for (const line of lines) {
                 const points = localLinePath(line, origin);
                 if (points.length < 2) {
-                    diagnostics.skip(featureIndex, 'collapsed or invalid path');
+                    diagnostics.skip(feature.autkId, 'collapsed or invalid path');
                     continue;
                 }
                 const path = { points };
@@ -136,7 +137,7 @@ export function* lineGroups(collection: FeatureCollection<Geometry | null>, orig
                 }
             }
         }
-        const group = { feature, featureIndex, paths, width };
+        const group = { feature, autkId: feature.autkId, paths, width };
         if (nodes) groups.push(group);
         else yield group;
     }

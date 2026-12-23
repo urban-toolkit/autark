@@ -6,13 +6,13 @@ export function packCasters(triangles: readonly ShadowTriangle[], origin: Shadow
     const sourceIds = [...new Set(triangles.map((t) => t.sourceId))].sort();
     const indices = new Map(sourceIds.map((id, i) => [id, i]));
     const positions = new Float32Array(triangles.length * 9);
-    const featureIndices = new Uint32Array(triangles.length);
+    const ownerIndices = new Uint32Array(triangles.length);
     let cursor = 0;
     triangles.forEach((t, i) => {
-        featureIndices[i] = indices.get(t.sourceId)!;
+        ownerIndices[i] = indices.get(t.sourceId)!;
         for (const vertex of t.vertices) for (let a = 0; a < 3; a++) positions[cursor++] = vertex[a] - origin[a];
     });
-    return { mesh: { positions, featureIndices }, sourceIds };
+    return { mesh: { positions, ownerIndices }, sourceIds };
 }
 
 export function packOrigins(receivers: readonly ShadowVector[], origin: ShadowVector) {
@@ -54,7 +54,7 @@ export async function computeInstantShadows(
     });
     return receivers.map((_, i) => {
         const hit = result.hit(i);
-        return hit ? { status: 'shadow', sourceId: sourceIds[hit.featureIndex] } : { status: 'sunlit' };
+        return hit ? { status: 'shadow', sourceId: sourceIds[hit.ownerIndex!] } : { status: 'sunlit' };
     });
 }
 

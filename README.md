@@ -23,16 +23,19 @@
 Autark provides a client-side platform for implementing urban visual analytics software, including WebGPU-accelerated terrain rendering for visualizing elevation-aware urban scenes. It supports loading, storing, querying, joining, and exporting physical and thematic urban data using standard formats such as OpenStreetMap, GeoJSON, and GeoTIFF. By using GPU acceleration, Autark enables sophisticated urban analyses such as shadow and visibility analysis, as well as classic machine learning algorithms such as regression and clustering. Finally, it provides a collection of interactive plots and 2D, 3D, and terrain-aware maps for visualizing urban data.
 </p>
 
-Autark is available as a single package or as individual modules:
+[Next release and migration guide](.doc/RELEASE-NEXT.md) · [Testing guide](test/README.md) · [Case studies](usecases/README.md)
 
-* `@urban-toolkit/autk`: Complete package that re-exports the toolkit modules, including `@urban-toolkit/autk-core`.
-* `@urban-toolkit/autk-core`: Shared low-level core package.
-* `@urban-toolkit/autk-db`: A spatial database that handles physical and thematic urban datasets.
-* `@urban-toolkit/autk-compute`: A WebGPU-based computation engine for implementing general-purpose algorithms using physical and thematic data.
-* `@urban-toolkit/autk-map`: A WebGPU-based vector map visualization library for exploring 2D and 3D physical and thematic layers.
-* `@urban-toolkit/autk-plot`: A D3.js-based plot library designed to consume urban data in standard formats and facilitate linked views.
+Choose a package to see its installation instructions, quick start and API contracts.
 
-For demonstration and documentation purposes, we created a large collection of examples illustrating the core functionality of each module in the `gallery/` directory. We also provide more complex examples in the `usecases/` folder.
+| Package | Use it to |
+| --- | --- |
+| [autk](autk/README.md) | Import the full toolkit and compose map controls with UI. |
+| [autk-core](autk-core/README.md) | Identify features, transform coordinates, resolve geometry and evaluate filters. |
+| [autk-db](autk-db/README.md) | Load spatial data, join layers and query a DuckDB workspace. |
+| [autk-compute](autk-compute/README.md) | Fit models, compose GPU computations, measure visibility and trace rays. |
+| [autk-map](autk-map/README.md) | Draw and explore vector layers, imagery and terrain in WebGPU. |
+| [autk-plot](autk-plot/README.md) | Transform data, draw D3 charts and link selections to source features. |
+| [autk-ui](autk-ui/README.md) | Build responsive workspaces, share URL state and coordinate views. |
 
 ## Installation
 
@@ -50,9 +53,10 @@ npm install @urban-toolkit/autk-db
 npm install @urban-toolkit/autk-compute
 npm install @urban-toolkit/autk-plot
 npm install @urban-toolkit/autk-map
+npm install @urban-toolkit/autk-ui
 ```
 
-All packages support ESM imports, CommonJS requires (Node.js 22.14+), and browser-script UMD builds. Each functional package works independently and uses its declared shared-core dependency rather than embedding another copy.
+All packages support ESM imports, CommonJS requires (Node.js 22.14+), and browser-script UMD builds. DB, Map, Plot and Compute share Core. UI has no runtime dependencies.
 
 ### Web apps and notebooks
 
@@ -110,10 +114,16 @@ sudo apt-get install build-essential
 
 ### Tests and verification
 
+Run `npm run hooks:install` once per clone. The [pre-push check](test/README.md#verify-before-pushing) verifies each outgoing revision in a temporary checkout before Git sends it. Use `npm run check:pr`, `npm run check:main` or `npm run check:release` to run the corresponding GitHub Actions checks locally.
+
+See the [testing guide](test/README.md) for focused commands, test conventions and coverage reports. With current package builds, use `npm run test:fast` for regular Node checks, `npm run test:full` for all correctness groups or `npm run test:coverage` to include browser and Node coverage.
+
 Run from the repository root:
 
 ```bash
-npm test                    # build packages, then run Vitest
+npm run test:plan           # explain the checks selected from local Git changes
+npm run test:affected       # build prerequisites and run those checks
+npm test                    # build packages, then run Vitest in Node
 npm test -- autk-core/test   # build packages, then test one package
 make verify                 # lint, build, tests, typecheck and package validation
 make package-validate       # build and validate publishable artifacts
@@ -123,11 +133,11 @@ npm run test:packages -- --pnpm    # repeat with non-hoisted pnpm (requires pnpm
 npm run test:packages -- --browser # real ESM/UMD browser, WASM/worker and GPU checks
 ```
 
-Both `npm test` and `make test` build all publishable workspace packages first, in dependency order. Vitest does not alias workspace packages to source: cross-package imports resolve through their actual package exports, while package-internal unit tests can import source directly. `make verify` and CI share one build between tests and typechecking. Run these entry points rather than invoking Vitest directly when package outputs may be missing or stale.
+Both `npm test` and `make test` build all publishable workspace packages first, in dependency order. The Node suite resolves cross-package imports through published exports. Package-internal unit tests may import source directly. `make verify` and CI share one build between tests and typechecking. Run these entry points rather than invoking Vitest directly when package outputs may be missing or stale.
 
-Package validation rejects mismatched internal dependency versions, local dependency references, and relative `from` references in packed TypeScript declarations that escape the package directory. Published types must reference shared core APIs through `@urban-toolkit/autk-core`, not workspace source paths. Isolated consumer checks install all six tarballs outside the repository and each package independently, typecheck ESM/CommonJS without `skipLibCheck`, verify mixed-format runtime identity and real Node DB startup/ingestion, and bundle browser imports, including the umbrella subpaths. CI also uses non-hoisted pnpm on the minimum consumer Node version. Run the optional browser package check before releases to exercise packed UMD and ESM artifacts with real workers, WASM, and WebGPU.
+Package validation rejects mismatched internal dependency versions, local dependency references, and relative `from` references in packed TypeScript declarations that escape the package directory. Published types must reference shared core APIs through `@urban-toolkit/autk-core`, not workspace source paths. Isolated consumer checks install all seven tarballs outside the repository and each package independently, typecheck ESM/CommonJS without `skipLibCheck`, verify mixed-format runtime identity and real Node DB startup/ingestion, and bundle browser imports, including the umbrella subpaths. CI also uses non-hoisted pnpm on the minimum consumer Node version. Run the optional browser package check before releases to exercise packed UMD and ESM artifacts with real workers, WASM, and WebGPU.
 
-Vitest requires a supported Node release (22.14+ within 22.x, 24.x, or 26+). DB integration tests use real DuckDB-WASM in Node and load the spatial extension; extension access is required. CI runs the complete Vitest suite and isolated package checks. Before approving a release, run `npm run test:webgpu --workspace=@urban-toolkit/autk-compute` locally with WebGPU-enabled Chrome and visually check the gallery. The GPU runner reports browser/adapter information and fails if GPU execution is unavailable; CI shader tests do not replace this hardware check. `autk-plot` transform baselines run in Vitest; its plot tests draw in a browser, so run `npm run test:browser --workspace=@urban-toolkit/autk-plot` locally with Chrome before approving a release. Application browser tests live in `usecases/test/browser` and run separately with `npm run test:browser --workspace=usecases` (append `-- urban-pulse` or another filename filter to narrow the run).
+Use the Node and npm versions specified in `package.json`. The Node integration suite loads the DuckDB spatial extension. Pull requests run affected checks. Main pushes add all Node tests, the UI suite and installed consumers. Weekly, manual and release runs include full correctness, coverage and the Compute release benchmark. See the [execution policy](.doc/next/13-TEST-EXECUTION.md) for triggers and fallbacks. For browser work, use `npm run test:browser` for DOM and UI checks, `npm run test:webgpu` for hardware-backed tests and `npm run test:e2e` for the Gallery and tutorial. The [testing guide](test/README.md) explains which folders each command uses and how to run a single test.
 
 ### Building and Running
 
@@ -167,7 +177,7 @@ The `Makefile` provides several commands to help with the development process:
 | `make build` | Builds the publishable packages and the `autk` umbrella package. |
 | `make verify` | Runs lint, build, tests, typecheck and package validation, sharing one build. |
 | `make package-validate` | Builds packages and validates the publishable npm artifacts. |
-| `make docs` | Generates TypeDoc documentation for the core libraries. |
+| `make docs` | Generates TypeDoc under `.cache/typedoc/<package>/`. |
 | `make clean` | Removes `node_modules` and build artifacts, preserving the root lockfile. |
 
 ### Releases

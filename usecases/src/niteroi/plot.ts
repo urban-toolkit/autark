@@ -1,4 +1,4 @@
-import type { AutkId } from '@urban-toolkit/autk-core';
+import { getFeatures, type AutkId } from '@urban-toolkit/autk-core';
 import type { FeatureCollection } from 'geojson';
 import { AutkPlot, PlotEvent, PlotStyle } from '@urban-toolkit/autk-plot';
 import { HIGHLIGHT_COLOR } from './config';
@@ -35,7 +35,7 @@ export class NiteroiPlots {
     public updateTimeseries(ids: AutkId[]): void {
         this.linechart.updateCollection({
             ...this.roads,
-            features: this.scatterplot.getFeatureIndex().positionsOf(ids).map(index => this.roads.features[index]),
+            features: getFeatures(this.roads, ids),
         });
     }
 }

@@ -1,4 +1,4 @@
-import { ComputeRender } from '@urban-toolkit/autk-compute';
+import { ComputeRender, type RenderObjectMetric } from '@urban-toolkit/autk-compute';
 import { downtown, points, position } from './downtown';
 import { choice, number, report, study } from './study';
 
@@ -21,16 +21,14 @@ study(async (signal) => {
             tileSize: 256,
             aggregation: { type: 'objects', coverage: 'tile-pixels' },
         });
-        const objects = result.features[0].properties!.compute.render.objects;
+        const objects: Record<string, RenderObjectMetric> = result.features[0].properties!.compute.render.objects;
         // Display
-        const buildings = city.layers[0].collection.features.flatMap((_, i) => {
-            const item = objects['blocks:' + city.index.idAt(i)];
-            if (!item?.visible) return [];
-            return [{ i, coverage: Number(item.coverage.fraction), views: Math.round(item.sampleRatio * 8) }];
-        });
+        const buildings = Object.values(objects).map(item => ({
+            id: item.autkId, coverage: item.coverage!.fraction, views: Math.round(item.sampleRatio * 8),
+        }));
         const byArea = choice('rank') === 'Pixel coverage';
         buildings.sort((a, b) => (byArea ? 0 : b.views - a.views) || b.coverage - a.coverage);
-        city.highlight(buildings.length ? [buildings[0].i] : []);
+        city.highlight(buildings.length ? [buildings[0].id] : []);
         city.mark([eye]);
         city.map.draw();
         report(
@@ -38,7 +36,7 @@ study(async (signal) => {
             'buildings visible from ' + choice('site'),
             buildings
                 .slice(0, 6)
-                .map((b) => [city.name(b.i), byArea ? (100 * b.coverage).toFixed(1) + '%' : b.views + ' / 8']),
+                .map((b) => [city.name(b.id), byArea ? (100 * b.coverage).toFixed(1) + '%' : b.views + ' / 8']),
             'Eight views · 524,288 pixels · Ties resolved by coverage',
         );
     };

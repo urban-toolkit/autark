@@ -267,7 +267,7 @@ export abstract class VectorLayer extends Layer {
             this._components.push({
                 nPoints: accum.nPoints,
                 nTriangles: accum.nTriangles,
-                featureIndex: comp.featureIndex,
+                autkId: comp.autkId,
                 featureId: comp.featureId,
             });
         }

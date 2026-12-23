@@ -2,7 +2,7 @@ export interface TriangleMesh {
     /** Local XYZ triples. Feature and part indices have one entry per triangle. */
     positions: Float32Array;
     indices?: Uint32Array;
-    featureIndices?: Uint32Array;
+    ownerIndices?: Uint32Array;
     partIndices?: Uint32Array;
 }
 
@@ -26,14 +26,14 @@ export function packTriangles(
     const triangles = new Float32Array(count * 12);
     const words = new Uint32Array(triangles.buffer);
     let cursor = 0;
-    for (const [layer, { positions, indices, featureIndices, partIndices }] of meshes.entries()) {
+    for (const [layer, { positions, indices, ownerIndices, partIndices }] of meshes.entries()) {
         const n = indices ? indices.length / 3 : positions.length / 9;
         if (
             positions.length % 3 ||
             !Number.isInteger(n) ||
             !positions.every(Number.isFinite) ||
             indices?.some((i) => i >= positions.length / 3) ||
-            (featureIndices && featureIndices.length !== n) ||
+            (ownerIndices && ownerIndices.length !== n) ||
             (partIndices && partIndices.length !== n)
         )
             throw new Error('Invalid indexed triangle geometry or triangle identities.');
@@ -43,7 +43,7 @@ export function packTriangles(
                 const src = (indices?.[j * 3 + v] ?? j * 3 + v) * 3;
                 for (let a = 0; a < 3; a++) triangles[dst + 4 * v + a] = positions[src + a];
             }
-            words[dst + 3] = featureIndices?.[j] ?? j;
+            words[dst + 3] = ownerIndices?.[j] ?? j;
             // Rays need the pre-BVH triangle order. Pixels use this slot for the layer table.
             words[dst + 7] = index === 'layer' ? layer : cursor;
             words[dst + 11] = partIndices?.[j] ?? 0;

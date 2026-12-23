@@ -1,6 +1,8 @@
 import { AutkMap, MapEvent, TILE_SOURCES, type MapPickGesture } from '@urban-toolkit/autk-map';
 import {
   ColorMap,
+  indexFeatures,
+  type AutkId,
   lonLatToCrs,
   reprojectBounds,
   type CameraState,
@@ -49,6 +51,8 @@ function bounds(collection: FeatureCollection<Polygon | MultiPolygon>): Bounds {
 
 export class ChroniclesMap {
   private readonly map: AutkMap;
+  private byId = new Map<AutkId, MapProps>();
+  private byKey = new Map<string, AutkId>();
   private active: MapCollection | null = null;
   private cameraFrame = 0;
   private pendingCenter: ReturnType<typeof setTimeout> | undefined;
@@ -121,9 +125,8 @@ export class ChroniclesMap {
     });
   }
 
-  private featureId(sessionId: import('@urban-toolkit/autk-core').AutkId | null | undefined) {
-    const index = sessionId == null ? undefined : this.map.getFeatureIndex(this.layer).indexOf(sessionId);
-    return index == null ? null : (this.active?.features[index]?.properties.id ?? null);
+  private featureId(sessionId: AutkId | null | undefined) {
+    return sessionId == null ? null : (this.byId.get(sessionId)?.id ?? null);
   }
 
   show(
@@ -134,6 +137,8 @@ export class ChroniclesMap {
   ) {
     if (this.active) this.map.removeLayer(this.layer);
     this.active = null;
+    this.byId.clear();
+    this.byKey.clear();
     if (!collection.features.length) {
       this.map.draw();
       return;
@@ -157,10 +162,12 @@ export class ChroniclesMap {
       isColorMap: hasValues,
       color: this.map.style.getInvalidValueColor(),
     });
+    for (const [id, feature] of indexFeatures(collection)) {
+      this.byId.set(id, feature.properties);
+      this.byKey.set(feature.properties.id, id);
+    }
     this.map.setTooltip(this.layer, (sessionId) => {
-      const featureIndex = this.map.getFeatureIndex(this.layer).indexOf(sessionId);
-      if (featureIndex === undefined) return null;
-      const item = collection.features[featureIndex]?.properties;
+      const item = this.byId.get(sessionId);
       if (!item) return null;
       const description = parentColors
         ? item.parent
@@ -365,8 +372,8 @@ export class ChroniclesMap {
   }
 
   private sessionIds(id: string | null) {
-    const index = this.active?.features.findIndex((feature) => feature.properties.id === id) ?? -1;
-    return index < 0 ? [] : this.map.getFeatureIndex(this.layer).idsAt([index]);
+    const sessionId = id === null ? undefined : this.byKey.get(id);
+    return sessionId === undefined ? [] : [sessionId];
   }
 
   destroy() {

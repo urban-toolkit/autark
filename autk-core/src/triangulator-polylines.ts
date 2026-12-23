@@ -1,3 +1,4 @@
+import type { AutkId } from './feature-identity';
 import { DEFAULT_LINE_WIDTH, GeometryDiagnostics } from './utils-layer';
 import { Geometry, FeatureCollection, Feature, LineString, MultiLineString } from 'geojson';
 
@@ -86,7 +87,7 @@ export class TriangulatorPolylines {
     static readonly DEFAULT_ROAD_HALF_WIDTH: number = 3.5;
 
     /** Optional callback used to resolve a per-feature polyline half-width. */
-    static readonly defaultOffsetResolver = (_feature: Feature, _featureIndex: number): number => TriangulatorPolylines.offset;
+    static readonly defaultOffsetResolver = (_feature: Feature, _autkId: AutkId): number => TriangulatorPolylines.offset;
 
     /**
      * Builds triangulated polyline geometry for a GeoJSON feature collection.
@@ -104,7 +105,7 @@ export class TriangulatorPolylines {
     static buildMesh(
         geojson: FeatureCollection<Geometry | null>,
         origin: number[],
-        resolveOffset: (feature: Feature, featureIndex: number) => number = TriangulatorPolylines.defaultOffsetResolver,
+        resolveOffset: (feature: Feature, autkId: AutkId) => number = TriangulatorPolylines.defaultOffsetResolver,
         layerId = 'polylines',
         role: 'polylines' | 'roads' = 'polylines',
     ): [LayerGeometry[], LayerComponent[]] {
@@ -112,26 +113,26 @@ export class TriangulatorPolylines {
         const mesh: LayerGeometry[] = [];
         const comps: LayerComponent[] = [];
 
-        const resolveWidth = (feature: Feature, index: number) => {
-            const width = resolveOffset(feature, index);
+        const resolveWidth = (feature: Feature, autkId: AutkId) => {
+            const width = resolveOffset(feature, autkId);
             return Number.isFinite(width) && width > 0 ? width : TriangulatorPolylines.offset;
         };
-        for (const { feature, featureIndex: fId, paths, width: offset } of lineGroups(geojson, origin, diagnostics, role, resolveWidth)) {
+        for (const { feature, autkId, paths, width: offset } of lineGroups(geojson, origin, diagnostics, role, resolveWidth)) {
             const meshes = paths.flatMap(path => bufferPath(path, offset));
             let nPoints = 0;
             let nTriangles = 0;
 
             for (const triangulation of meshes) {
-                if (!triangulation.flatIds.length) diagnostics.skip(fId, 'degenerate geometry');
+                if (!triangulation.flatIds.length) diagnostics.skip(autkId, 'degenerate geometry');
                 mesh.push({ 
                     position: new Float32Array(triangulation.flatCoords), 
                     indices: new Uint32Array(triangulation.flatIds),
-                    featureIndex: fId,
+                    autkId,
                 });
                 nPoints += triangulation.flatCoords.length / 2;
                 nTriangles += triangulation.flatIds.length / 3;
             }
-            comps.push({ nPoints, nTriangles, featureIndex: fId, featureId: feature.id });
+            comps.push({ nPoints, nTriangles, autkId, featureId: feature.id });
         }
         diagnostics.report();
         return [mesh, comps];
@@ -176,15 +177,14 @@ export class TriangulatorPolylines {
      * @param feature Source feature with `GeometryCollection` geometry.
      * @param origin World-space origin subtracted before buffering.
      * @param offset Polyline half-width used for planar buffering.
-     * @param featureIndex Index of the parent feature in the source collection.
      * @returns Triangulated meshes for all supported child geometries.
      * @throws Never throws. Unsupported children are skipped with a console warning.
      * @example
-     * const meshes = TriangulatorPolylines.geometryCollectionToPolyline(feature, origin, 5, 0);
+     * const meshes = TriangulatorPolylines.geometryCollectionToPolyline(feature, origin, 5);
      */
-    static geometryCollectionToPolyline(feature: Feature, origin: number[], offset: number, featureIndex: number, diagnostics = new GeometryDiagnostics('polylines')): { flatCoords: number[], flatIds: number[] }[] {
+    static geometryCollectionToPolyline(feature: Feature & { autkId?: AutkId }, origin: number[], offset: number, diagnostics = new GeometryDiagnostics('polylines')): { flatCoords: number[], flatIds: number[] }[] {
         const meshes = [];
-        for (const geom of diagnostics.leaves(feature.geometry, featureIndex, 'polylines')) {
+        for (const geom of diagnostics.leaves(feature.geometry, feature.autkId, 'polylines')) {
             const syntheticFeature = { ...feature, geometry: geom } as Feature;
             if (geom.type === 'LineString') {
                 meshes.push(...TriangulatorPolylines.lineStringToPolyline(syntheticFeature, origin, offset));

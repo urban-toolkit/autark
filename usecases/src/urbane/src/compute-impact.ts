@@ -1,6 +1,6 @@
 import type { Feature, FeatureCollection, Geometry, GeometryCollection, Point } from 'geojson';
 import { computeBoundingBox, computeGeometryCentroid, crsMetresPerUnit, DEFAULT_WORKSPACE_CRS, resolveBuildingParts } from '@urban-toolkit/autk-core';
-import { ComputeRender } from '@urban-toolkit/autk-compute';
+import { ComputeRender, type RenderObjectMetric } from '@urban-toolkit/autk-compute';
 import { buildMassingFeature, defaultMassingBlocks, type MassingBlock } from '../../shared/building-massing';
 
 import { VIEW_RANGE_MAP_UNITS } from './config';
@@ -164,10 +164,8 @@ export async function computeImpact(
     const ratios = new Map<string, number>();
     const pixels = new Map<string, number>();
     for (const feature of result.features) {
-      const objects = feature.properties?.compute?.render?.objects as
-        Record<string, { sampleRatio: number; coverage?: { fraction: number } }> | undefined;
-      for (const [key, { sampleRatio, coverage }] of Object.entries(objects ?? {})) {
-        const id = decodeURIComponent(key.slice('buildings:'.length));
+      const objects: Record<string, RenderObjectMetric> = feature.properties!.compute.render.objects;
+      for (const { objectId: id, sampleRatio, coverage } of Object.values(objects)) {
         if (coverage) pixels.set(id, (pixels.get(id) ?? 0) + coverage.fraction / result.features.length);
         ratios.set(id, (ratios.get(id) ?? 0) + sampleRatio / result.features.length);
       }

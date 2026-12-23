@@ -163,7 +163,7 @@ function apiIndex(source) {
   const lines = [
     '# Autark API usage by source file',
     '',
-    'Companion to the [Autark usage and gap analysis](AUTARK-USAGE.md). Regenerate with `node usecases/scripts/study-paper-apps.mjs --markdown` after building the packages.',
+    'Source inventory for the [application benchmarks](08-BENCHMARKS.md). Regenerate with `node usecases/scripts/study-paper-apps.mjs --markdown` after building the packages.',
     '',
     'The second column lists runtime imports after TypeScript removes type-only references. The third lists calls on named Autark classes and interfaces, with repeated call sites counted. A file can call a method on an object received from elsewhere without importing it. The JSON output includes line numbers.',
     '',

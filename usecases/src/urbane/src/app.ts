@@ -1,5 +1,5 @@
 import type { Feature, FeatureCollection } from 'geojson';
-import { createCoordinateTransform, FeatureIndex, type AutkId } from '@urban-toolkit/autk-core';
+import { createCoordinateTransform, getFeatures, getFeature, type AutkId } from '@urban-toolkit/autk-core';
 import { linked } from '@urban-toolkit/autk-ui';
 import { computeRoadSkyView } from './compute-sky';
 import { computeScore, DEFAULT_INVERTED_FIELDS } from './compute-score';
@@ -141,7 +141,7 @@ export class UrbaneApp {
       if (this.scenario) {
         if (this.scenario.analysis !== 'view' || level !== IMPACT_CONTEXT || !ids.length) return;
         const id = buildingId(this.map.impactBuilding(ids[ids.length - 1]));
-        this.map.highlightImpact(-1);
+        this.map.highlightImpact(null);
         if (id) this.setImpactTarget(id);
         return;
       }
@@ -316,9 +316,8 @@ export class UrbaneApp {
   public get neighborhoodNames(): string[] {
     return [
       ...new Set(
-        new FeatureIndex(this.neighborhoods)
-          .positionsOf(this.selectedNeighIds)
-          .map((index) => this.neighborhoods.features[index]?.properties?.ntaname)
+        getFeatures(this.neighborhoods, this.selectedNeighIds)
+          .map(feature => feature.properties?.ntaname)
           .filter((name): name is string => typeof name === 'string' && name.length > 0),
       ),
     ];
@@ -373,8 +372,8 @@ export class UrbaneApp {
       throw new Error('Select a single building to use as the development site.');
     }
     // The baseline and drill-down are different populations. Cross that boundary by building ID.
-    const position = new FeatureIndex(this.activeBuildings).indexOf(this.selectedBuildingIds[0]);
-    const siteId = position === undefined ? undefined : buildingId(this.activeBuildings.features[position]);
+    const selected = getFeature(this.activeBuildings, this.selectedBuildingIds[0]);
+    const siteId = selected && buildingId(selected);
     const site = siteId && this.allBuildings.features.find((feature) => buildingId(feature) === siteId);
     if (!site || !siteId) throw new Error('The selected building is missing a stable site ID.');
 

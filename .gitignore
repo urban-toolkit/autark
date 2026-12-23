@@ -71,3 +71,5 @@ __MACOSX/ export-ignore
 .pi
 
 usecases/.cache/taxivis/
+
+.vitest/

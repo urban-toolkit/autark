@@ -16,7 +16,7 @@ The default January 1% sample is included. The optional command downloads the bl
 
 Run the TaxiVis selection, SQL, undo, and link regression tests with:
 
-    npx vitest run usecases/test/taxivis-selection.test.ts
+    npx vitest run usecases/test/vitest/node/unit/taxivis-selection.test.ts
 
 ## Data
 
@@ -136,7 +136,7 @@ Two details worth reading:
 | `autkplot.ts` | The scatter plot, time series, and histogram. The app registers the time series and histogram with `registerPlot`. An overlay shades the time window and recurrence. |
 | `proj.ts` | SQL projection of trip endpoints into the map workspace, with a fast path for EPSG:3395 |
 | `../../scripts/fetch-taxivis-data.mjs` | Download optional datasets for local use |
-| `../../test/taxivis-selection.test.ts` | Selection actions, SQL filters, undo, and URL restoration |
+| `../../test/vitest/node/unit/taxivis-selection.test.ts` | Selection actions, SQL filters, undo, and URL restoration |
 
 ## License
 

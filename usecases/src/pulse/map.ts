@@ -45,7 +45,6 @@ export class UrbanPulseMap implements MapAdapter {
     private heatmapLoaded = false;
     private heatmapVisible = true;
     private basemapLoaded = false;
-    private pulseCount = 0;
     private destroyed = false;
     private regionsHandler?: (rings: Ring[]) => void;
     private suppressingRegions = false;
@@ -77,7 +76,6 @@ export class UrbanPulseMap implements MapAdapter {
         heatmapConfig: HeatmapManifestConfig,
     ): Promise<void> {
         this.maxCountDomain = heatmapConfig.maxCountDomain;
-        this.pulseCount = pulses.features.length;
         await this.map.init();
 
         // Load a subtle extent polygon first so the map always has a fixed origin and bounds.
@@ -221,9 +219,7 @@ export class UrbanPulseMap implements MapAdapter {
         const hidden: AutkId[] = [];
         if (ids !== null) {
             const visible = new Set(ids);
-            const index = this.map.getFeatureIndex(PULSE_LAYER_ID);
-            for (let i = 0; i < this.pulseCount; i++) {
-                const id = index.idAt(i)!;
+            for (const id of this.map.getFeatureIds(PULSE_LAYER_ID)) {
                 if (!visible.has(id)) hidden.push(id);
             }
         }
