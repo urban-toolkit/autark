@@ -1,3 +1,4 @@
+import { referenceMatrix, type GpuFeatureReferences } from '../workspace/stdlib/graph/feature-references';
 import type { GpuSpatialWeights } from '../workspace/stdlib/spatial/weights';
 import {
     modelSnapshot,
@@ -33,6 +34,7 @@ export interface GpuAlgorithmResult {
     output?: GpuMatrix;
     outputs?: GpuFields;
     matrices?: MatrixFields;
+    references?: Record<string, GpuFeatureReferences>;
     model?: MatrixFields;
     /** Portable metadata accompanying a structured device model. */
     state?: ModelData<'structured'>;
@@ -139,7 +141,7 @@ export async function materialize(
             ]),
         );
     }
-    return { output: result.output, outputs: result.outputs, matrices: result.matrices, model, metrics, statistics };
+    return { output: result.output, outputs: result.outputs, matrices: result.matrices, references: result.references, model, metrics, statistics };
 }
 
 export interface GpuFittedModel {
@@ -155,6 +157,7 @@ export function handles(result: GpuAlgorithmResult) {
         result.output,
         ...fieldHandles(result.outputs ?? {}),
         ...Object.values(result.matrices ?? {}),
+        ...Object.values(result.references ?? {}).map(referenceMatrix),
         ...Object.values(result.model ?? {}),
         ...Object.values(result.metrics ?? {}),
         ...Object.values(result.summary ?? {}),
@@ -167,6 +170,7 @@ export function deviceOutputs(raw: RawResult) {
         output: raw.output,
         ...(raw.outputs && { outputs: raw.outputs }),
         ...(raw.matrices && { matrices: raw.matrices }),
+        ...(raw.references && { references: raw.references }),
         ...(raw.summary && { summary: raw.summary }),
         statistics: raw.statistics,
     };

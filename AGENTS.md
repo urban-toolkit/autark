@@ -28,7 +28,7 @@ Write all authored material in US English, including documentation, code comment
 - **Never expose positional feature identification, even to custom algorithm authors.** Never require callers to align rows, decode storage keys or manage translations. Numeric offsets are valid within raw arrays, rasters and meshes only as local addresses. If a feature workflow requires a translation, fix the owning public API.
 - Validate once per operation whenever safe. Reuse the validated snapshot internally. Rebuild dependent lookups when membership, order, references or IDs change. A mutable collection's object identity alone cannot establish cache validity.
 - Keep IDs, attributes, geometry, relationships and results consistent across asynchronous work. Capture the inputs an operation needs before yielding. Never combine data from different snapshots.
-- Test feature workflows by ID with reordered and filtered inputs, ID zero, sparse and large IDs, and changes while work is pending. See the [identity implementation plan](.doc/next/14-FEATURE-IDENTITY.md) for open gaps.
+- Test feature workflows by ID with reordered and filtered inputs, ID zero, sparse and large IDs, and changes while work is pending. See the [feature identity release notes](.doc/RELEASE-NEXT.md#carry-identity-across-views) for migration guidance.
 
 ## Package responsibilities and design principles
 

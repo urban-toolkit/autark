@@ -1,4 +1,4 @@
-import { getFeatureIds, allocateFeatureId } from '@urban-toolkit/autk-core';
+import { ensureAutkIds, getFeatureIds, allocateFeatureId } from '@urban-toolkit/autk-core';
 import { describe, expect, it } from 'vitest';
 import { ComputeGpgpu } from '../../../../../../src';
 import { groupsFor, relatedRows } from '../../../../../../src/pipelines/gpgpu/feature-sets';
@@ -16,7 +16,7 @@ describe('membership and provenance', () => {
         expect(() => groupsFor(rows([1]), { type: 'group', groupBy: 'absent' })).toThrow(/keys/);
     });
     it('resolves overlapping lists and rejects unknown and duplicate IDs', () => {
-        const collection = rows([91, 45]);
+        const collection = ensureAutkIds(rows([91, 45]));
         const secondary = rows([77, 88]);
         const [a, b] = getFeatureIds(collection);
         const [x, y] = getFeatureIds(secondary);

@@ -1,6 +1,6 @@
 import { ComputeRaycast, GpuWorkspace } from '@urban-toolkit/autk-compute';
 import type { RunSegment } from './compute-temporal';
-import { packCasters } from './compute-raycast';
+import { casterLayer } from './compute-raycast';
 import type { ShadowTriangle, ShadowVector } from './geometry';
 import shader from './shaders/inverse.wgsl?raw';
 
@@ -101,20 +101,20 @@ export async function computeInverseAccrual(
     const hasGrazingAngle = normalizedDirs.some((d) => d[2] > 0 && d[2] < minSinElev);
     const usedExactFallback = allowExactFallback && hasGrazingAngle;
 
-    const { mesh, sourceIds } = packCasters(triangles);
+    const { layer, sourceName } = casterLayer(triangles);
     const origins = new Float32Array(totalReceivers * 3);
     for (let i = 0; i < totalReceivers; i++) {
         origins[i * 3] = bounds[0] + ((i % width) + 0.5) * cellWidth;
         origins[i * 3 + 1] = bounds[1] + (Math.floor(i / width) + 0.5) * cellHeight;
     }
 
-    const scene = await new ComputeRaycast().prepare({ mesh });
+    const scene = await new ComputeRaycast().prepare({ layers: [layer] });
     try {
         return await GpuWorkspace.run(async (gpu) => {
             const samples = normalizedDirs.length;
             const words = Math.ceil(samples / 32);
             const occupancy = await gpu.zeros(totalReceivers, words, 'u32');
-            const sources = await gpu.zeros(sourceIds.length, 1, 'u32');
+            const sources = await scene.createFeatureCounts(gpu);
             const saturation = await gpu.zeros(1, 1, 'u32');
             const points = await gpu.upload(origins, 3);
             const directions = await gpu.upload(Float32Array.from(normalizedDirs.flat()), 3);
@@ -142,8 +142,7 @@ export async function computeInverseAccrual(
                         +usedExactFallback,
                     ]),
                 );
-                await scene.scatter(
-                    gpu,
+                await sources.addWeighted(
                     {
                         origins: points,
                         sampling: { type: 'directions', directions: rays },
@@ -154,7 +153,8 @@ export async function computeInverseAccrual(
                     },
                     {
                         inputs: [points, directions, gridParams],
-                        outputs: [occupancy, sources, saturation],
+                        outputs: [occupancy, saturation],
+                        maxPerHit: usedExactFallback ? 1 : end - start,
                         body: shader,
                     },
                 );
@@ -164,7 +164,7 @@ export async function computeInverseAccrual(
             const runs = await gpu.orderedRuns(occupancy, order);
             const [summary, counts, overflow] = await Promise.all([
                 gpu.read(runs),
-                gpu.read(sources),
+                sources.read(),
                 gpu.read(saturation),
             ]);
             const runSegments = Array.from({ length: totalReceivers }, (_, i) => ({
@@ -179,13 +179,13 @@ export async function computeInverseAccrual(
                 runSegments,
                 usedExactFallback,
                 saturatedTraces: overflow[0],
-                sourceContributions: sourceIds
-                    .map((sourceId, i) => ({
-                        sourceId,
-                        weightedAreaM2: (counts[i] * cellAreaM2) / samples,
+                sourceContributions: counts.features
+                    .map(({ autkId, value }) => ({
+                        sourceId: sourceName(autkId),
+                        weightedAreaM2: (value * cellAreaM2) / samples,
                     }))
                     .filter((s) => s.weightedAreaM2 > 0)
-                    .sort((a, b) => b.weightedAreaM2 - a.weightedAreaM2),
+                    .sort((a, b) => b.weightedAreaM2 - a.weightedAreaM2 || a.sourceId.localeCompare(b.sourceId)),
             };
         });
     } finally {

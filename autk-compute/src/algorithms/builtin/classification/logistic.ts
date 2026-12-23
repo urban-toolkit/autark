@@ -13,13 +13,13 @@ function options({ alpha = 1, maxIterations = 300, tolerance = 1e-6, output = 'c
 
 // Last coefficient is the intercept in centered coordinates.
 function probabilities(gpu: GpuWorkspace, x: GpuMatrix, b: GpuMatrix) {
-    return gpu.map({
-        inputs: [x, b],
-        rows: x.rows,
+    return gpu.mapRows({
+        inputs: [x],
+        constants: [b],
         cols: 1,
         body: `
-        var z=x1[${x.cols}u];
-        for(var j=0u;j<${x.cols}u;j++){z+=x0[row*${x.cols}u+j]*x1[j];}
+        var z=c0[${x.cols}u];
+        for(var j=0u;j<${x.cols}u;j++){z+=x0[j]*c0[j];}
         let e=exp(-abs(z));
         return select(e,1.0,z>=0.0)/(1.0+e);`,
     });
@@ -140,7 +140,7 @@ export const logisticRegression: GpuAlgorithmDefinition = {
         const output =
             options(parameters).output === 'probability'
                 ? p
-                : await gpu.map({ inputs: [p], rows: p.rows, cols: 1, body: 'return f32(x0[i]>0.5);' });
+                : await gpu.mapRows({ inputs: [p], cols: 1, body: 'return f32(x0[0]>0.5);' });
         return { output, model, metrics: iterations ? { iterations } : undefined };
     },
 };

@@ -27,7 +27,7 @@ study(async (signal) => {
             signal,
         });
         const [origin] = result.collection!.features;
-        const { count, truncated } = origin.properties!.compute.raycast;
+        const { count, truncated } = result.sampleById(origin.autkId)!;
         if (truncated) throw new Error('Increase the hit limit to inspect the full route.');
         const hits = Array.from({ length: count }, (_, rank) => result.hitById(origin.autkId, { rank })!);
         // Display

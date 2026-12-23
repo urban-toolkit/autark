@@ -329,7 +329,37 @@ Vector imports store the top-level `feature.autkId` in the reserved BIGINT colum
 
 A matched `updateTable` patch may omit `autkId`. A supplied ID must match the stored ID. Replacement treats the input as a new collection, so carry IDs for rows you want to preserve.
 
-Custom SQL projections must include `__autk_feature_id` to preserve identity, for example `SELECT __autk_feature_id, properties, geometry FROM autk.roads`. Omit the column when creating new entities such as split segments. Keep a separate parent key for provenance. Use a domain key to reconnect independent sessions.
+Use `deriveLayer` to create a vector table from trusted SQL expressions. The source is available as `src`. Omit `columns` to select the source columns or supply named expressions including `geometry`. DB carries identity and provenance automatically.
+
+```ts
+await db.deriveLayer({
+    sourceTableName: 'roads',
+    outputTableName: 'long_roads',
+    identity: 'preserve',
+    clauses: 'WHERE ST_Length(src.geometry) > 100 ORDER BY ST_Length(src.geometry) DESC',
+});
+```
+
+The length threshold uses workspace units. Choose the identity rule according to what one output feature represents.
+
+- `preserve` keeps IDs through filtering, reordering and one-to-one projections. A join that repeats a source fails and rolls back.
+- `new` gives each output row a fresh ID. For a split, each segment has its parent's ID in `feature.sourceAutkIds`.
+- `group` gives each aggregate a fresh ID. The top-level `sourceAutkIds` contains the distinct contributing source IDs. For example, group projected points by district with the following call.
+
+```ts
+await db.deriveLayer({
+    sourceTableName: 'sites',
+    outputTableName: 'district_centers',
+    identity: 'group',
+    columns: {
+        geometry: 'ST_Point(avg(ST_X(src.geometry)), avg(ST_Y(src.geometry)))',
+        district: "src.properties->>'district'",
+    },
+    clauses: "GROUP BY (src.properties->>'district')",
+});
+```
+
+Within a session, `loadGeojson` and `updateTable` with `strategy: 'replace'` preserve top-level `sourceAutkIds` when provided. Omit this field for features without recorded contributors. Keep stable domain keys in saved analyses and resolve them against freshly loaded data. Direct `rawQuery` calls do not infer which entities a query creates.
 
 ## Querying rows in a named selection
 

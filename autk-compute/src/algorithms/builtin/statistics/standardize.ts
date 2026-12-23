@@ -23,7 +23,7 @@ export const standardize: GpuAlgorithmDefinition = {
             throw new Error('Invalid standardization model.');
     },
     async execute({ gpu, input, fitted, gpuFitted, requested }) {
-        const { rows, cols } = input;
+        const { cols } = input;
         let mean: GpuMatrix, centered: GpuMatrix, scale: GpuMatrix;
         if (gpuFitted) {
             ({ mean, scale } = gpuFitted);
@@ -41,7 +41,7 @@ export const standardize: GpuAlgorithmDefinition = {
         const output =
             requested?.output === false
                 ? undefined
-                : await gpu.map({ inputs: [centered, scale], rows, cols, body: 'return x0[i]/x1[col];' });
+                : await gpu.mapRows({ inputs: [centered], constants: [scale], cols, body: 'return x0[col]/c0[col];' });
         return { output, model: { mean, scale } };
     },
 };

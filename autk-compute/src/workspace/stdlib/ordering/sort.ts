@@ -59,6 +59,7 @@ export async function argsort(gpu: GpuWorkspace, x: GpuMatrix, { column = 0, ord
         await gpu.pass({
             workgroups,
             bindings: [x, current, next, size],
+            writable: [next],
             shader: `${less}
             @group(0) @binding(1) var<storage,read> ids:array<u32>;
             @group(0) @binding(2) var<storage,read_write> merged:array<u32>;

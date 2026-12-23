@@ -314,6 +314,8 @@ Suppose you need height squared. For a one-off calculation, [pass a formula to G
 
 **Do I need two implementations for CPU and GPU results?** Write one `execute` callback. `engine.run` packs the features and reads back the requested values. `gpu.run` passes the same callback device buffers and returns handles. A caller can then [choose which fields to download](#65-keep-tensors-on-the-gpu-and-download-just-one-field).
 
+Use `gpu.mapRows` for a computation that returns one value or vector per feature. The shader receives the current observation's components in `x0`, `x1` and so on. Use `col` for the output component and `constants` for shared numerical parameters (`c0`, `c1`, ...). Compute aligns identified inputs by `autkId`. A raw `gpu.map`, sort or upload has no verified feature order and cannot be returned as an identified field or prediction. For a numerical workflow without features, those operations still return ordinary matrices.
+
 #### 48. Check, register, inspect and remove an algorithm
 
 The definition calls its input `value`. The caller binds it to `height`. To square costs instead, change the binding to `{ value: 'cost' }`. The shader and registration stay the same.
@@ -323,8 +325,8 @@ const square: C.AlgorithmDefinition = {
   name: 'demo-square', inputs: ['value'], outputWidth: 1,
   defaultColumns: () => ['squared'],
   async execute({ gpu, input }) {
-    const output = await gpu.map({ inputs: [input], rows: input.rows, cols: 1,
-      body: 'return x0[row] * x0[row];' });
+    const output = await gpu.mapRows({ inputs: [input], cols: 1,
+      body: 'return x0[0] * x0[0];' });
     return { output };
   },
 };
@@ -360,7 +362,7 @@ C.registerAlgorithm({
       : await gpu.reduce(target!, 'mean'));
     const model = { mean };
     if (requested?.output === false) return { model };
-    const output = await gpu.map({ inputs: [mean], rows: input.rows, cols: 1, body: 'return x0[0];' });
+    const output = await gpu.mapRows({ inputs: [input], constants: [mean], cols: 1, body: 'return c0[0];' });
     return { output, model };
   },
 });
@@ -529,7 +531,7 @@ const neighbors = new Map([
   [c, [{ id: d, weight: 3 }]],
   [d, []],
 ]);
-function mark(ids: number[]) {
+function mark(ids: (typeof a)[]) {
   return { ...sites, features: sites.features.map(f => ({
     ...f, properties: { source: Number(ids.includes(f.autkId)) },
   })) };
@@ -538,11 +540,11 @@ function mark(ids: number[]) {
 
 #### 102. Find the cheapest route from one source
 
-The route from 11 to 13 costs 3 via 12. Going directly costs 9. The predecessor of site 13 is site 12. A source points to itself. An unreachable site has a null predecessor.
+The route from 11 to 13 costs 3 via 12. Going directly costs 9. The predecessor of site 13 is site 12. Read its typed ID with `result.references?.predecessor.get(c)`. A source points to itself. An unreachable site has a null predecessor.
 
 ```ts
 const result = await engine.run({
-  algorithm: 'shortest-path', collection: mark([11]), attributes: ['source'], weights: { neighbors },
+  algorithm: 'shortest-path', collection: mark([a]), attributes: ['source'], weights: { neighbors },
 });
 console.log([column(result.collection, 'distance'), column(result.collection, 'predecessor')]); // => [[0,2,3,6],[11,11,12,13]]
 ```
@@ -553,7 +555,7 @@ Making 13 a second source cuts the travel cost to 14 from 6 to 3. See the [clini
 
 ```ts
 const result = await engine.run({
-  algorithm: 'multi-source-shortest-path', collection: mark([11, 13]),
+  algorithm: 'multi-source-shortest-path', collection: mark([a, c]),
   attributes: ['source'], weights: { neighbors },
 });
 console.log(column(result.collection, 'distance')); // => [0,2,0,3]
@@ -675,9 +677,9 @@ C.registerAlgorithm({
     if (mode !== 'sum' || typeof normalize !== 'boolean' || !Array.isArray(weights) ||
         weights.length !== 2 || !weights.every(Number.isFinite)) throw new Error('Invalid options');
     const w = await gpu.upload(Float32Array.from(weights));
-    const body = 'let s = x0[row*2u]*x1[0] + x0[row*2u+1u]*x1[1];';
-    const output = await gpu.map({ inputs: [input, w], rows: input.rows, cols: 1,
-      body: body + (normalize ? 'return s / (x1[0]+x1[1]);' : 'return s;') });
+    const body = 'let s = x0[0]*c0[0] + x0[1]*c0[1];';
+    const output = await gpu.mapRows({ inputs: [input], constants: [w], cols: 1,
+      body: body + (normalize ? 'return s / (c0[0]+c0[1]);' : 'return s;') });
     return { output };
   },
 });
@@ -699,8 +701,8 @@ C.registerAlgorithm({
     const threshold = gpuFitted?.threshold ?? await gpu.reduce(input, 'mean');
     const model = { threshold, labels: ['short', 'tall'] };
     if (requested?.output === false) return { model };
-    const output = await gpu.map({ inputs: [input, threshold], rows: input.rows, cols: 1,
-      body: 'return select(0.0, 1.0, x0[i] > x1[0]);' });
+    const output = await gpu.mapRows({ inputs: [input], constants: [threshold], cols: 1,
+      body: 'return select(0.0, 1.0, x0[col] > c0[0]);' });
     return { output, model };
   },
 });
@@ -998,7 +1000,7 @@ await engine.workspace(async gpu => {
 
 ### Structured inputs and outputs
 
-Declare the field shape once. `rows` counts features. A dense field has one flattened row per feature. A variable-length field has a row per item and a separate offsets array. For series lengths 2, 0, 1 and 1, the offsets are `[0, 2, 2, 3, 4]`. Equal consecutive offsets mean an empty series.
+Declare the field shape once. For a fixed shape, `mapRows` receives one flattened observation at a time. For variable-length fields and geometry, it transforms each individual item or vertex. Keep the field's layout by spreading the original field into the result.
 
 A property binds by name unless remapped with `attributes`. Geometry defaults to the feature's top-level geometry. Returning a new geometry writes it under `properties.compute`. The original remains available.
 
@@ -1012,8 +1014,8 @@ const photos = { ...sites, features: sites.features.map(site => ({
 })) };
 const result = await engine.gpgpuPipeline({
   collection: photos, inputs: { photo: { type: 'image', height: 1, width: 2, channels: 3 } },
-  async execute({ gpu, inputs, rows }) {
-    const data = await gpu.map({ inputs: [inputs.photo.data], rows, cols: 6, body: 'return 255.0 - x0[i];' });
+  async execute({ gpu, inputs }) {
+    const data = await gpu.mapRows({ inputs: [inputs.photo.data], cols: 6, body: 'return 255.0 - x0[col];' });
     return { outputs: { negative: { ...inputs.photo, data } } };
   },
 });
@@ -1022,25 +1024,30 @@ console.log(column(result, 'negative')[0]); // => [[[245,235,225],[215,205,195]]
 
 #### 61. Scale irregular time series without changing the timestamps
 
-Each sample is a pair of elapsed minutes and a reading. The second site has no samples. Reuse the offsets to preserve every series length.
+Each sensor carries its own history of elapsed minutes and readings. One history is empty. Keep the original field metadata when replacing the values so Compute preserves all series lengths.
 
 ```ts
-const samples = [[[0, 1], [7, 2]], [], [[3, 4]], [[1, 5]]];
-const sensors = { ...sites, features: sites.features.map((site, i) => ({
-  ...site, properties: { history: samples[i] },
-})) };
+const sensors: FeatureCollection<Point> = {
+  type: 'FeatureCollection',
+  features: [
+    { x: 0, history: [[0, 1], [7, 2]] }, { x: 1, history: [] },
+    { x: 2, history: [[3, 4]] }, { x: 3, history: [[1, 5]] },
+  ].map(({ x, history }) => ({
+    type: 'Feature', geometry: { type: 'Point', coordinates: [x, 0] }, properties: { history },
+  })),
+};
 C.registerAlgorithm({
   name: 'double-readings', inputs: { history: { type: 'timeseries', irregular: true } },
   async execute({ gpu, inputs }) {
     const series = inputs.history;
-    const data = await gpu.map({ inputs: [series.data], rows: series.data.rows, cols: 2,
-      body: 'return select(x0[i], x0[i] * 2.0, col == 1u);' });
+    const data = await gpu.mapRows({ inputs: [series.data], cols: 2,
+      body: 'return select(x0[col], x0[col] * 2.0, col == 1u);' });
     return { outputs: { scaled: { ...series, data } } };
   },
 });
 try {
   const result = await engine.run({ algorithm: 'double-readings', collection: sensors });
-  console.log(result.outputs!.scaled); // => [[[0,2],[7,4]],[],[[3,8]],[[1,10]]]
+  console.log(column(result.collection, 'scaled')); // => [[[0,2],[7,4]],[],[[3,8]],[[1,10]]]
 } finally { C.unregisterAlgorithm('double-readings'); }
 ```
 
@@ -1053,8 +1060,8 @@ const result = await engine.gpgpuPipeline({
   collection: sites, inputs: { location: { type: 'geometry' } },
   async execute({ gpu, inputs }) {
     const g = inputs.location;
-    const points = await gpu.map({ inputs: [g.points], rows: g.points.rows, cols: 4,
-      body: 'return x0[i] + select(0.0, 5.0, col == 0u);' });
+    const points = await gpu.mapRows({ inputs: [g.points], cols: 4,
+      body: 'return x0[col] + select(0.0, 5.0, col == 0u);' });
     return { outputs: { moved: { ...g, points } } };
   },
 });
@@ -1104,21 +1111,21 @@ try {
 
 ### How do I avoid downloading a large result?
 
-Use `gpu.uploadFields` for a collection. A registered algorithm accepts resident handles as `inputs`. A structured GPGPU call takes its schema as `inputs` and existing buffers as `fields`. Select the final subset with `gpu.readFields`.
+Use `gpu.uploadFields` for a collection. A registered algorithm accepts resident handles as `inputs`. A structured GPGPU call takes its schema as `inputs` and existing buffers as `fields`. Select the final subset with `gpu.readFieldsById` to retain each value’s feature ID.
 
 #### 65. Keep tensors on the GPU and download just one field
 
 A tensor has one flattened row per site. This algorithm returns the tensor and its first value. Only the four scalar values cross back to the CPU.
 
 ```ts
-const observations = { ...sites, features: sites.features.map((site, i) => ({
-  ...site, properties: { cube: [[[i, 1]], [[2, 3]]] },
+const observations = { ...sites, features: sites.features.map(site => ({
+  ...site, properties: { ...site.properties, cube: [[[site.properties!.height, 1]], [[2, 3]]] },
 })) };
 const schema = { cube: { type: 'tensor', shape: [2, 1, 2] } } as const;
 C.registerAlgorithm({
   name: 'first-cell', inputs: schema,
-  async execute({ gpu, rows, inputs }) {
-    const data = await gpu.map({ inputs: [inputs.cube.data], rows, cols: 1, body: 'return x0[row * 4u];' });
+  async execute({ gpu, inputs }) {
+    const data = await gpu.mapRows({ inputs: [inputs.cube.data], cols: 1, body: 'return x0[0];' });
     return { outputs: { cube: inputs.cube, first: { type: 'scalar', data } } };
   },
 });
@@ -1126,8 +1133,8 @@ try {
   await engine.workspace(async gpu => {
     const inputs = await gpu.uploadFields(observations, schema);
     const result = await gpu.run({ algorithm: 'first-cell', inputs });
-    const { first } = await gpu.readFields({ first: result.outputs!.first });
-    console.log([first, gpu.readbacks.bytesRead]); // => [[0,1,2,3],16]
+    const cells = await gpu.readFieldsById({ first: result.outputs!.first });
+    console.log([Array.from(cells.values(), cell => cell.first), gpu.readbacks.bytesRead]); // => [[2,4,10,12],16]
   });
 } finally { C.unregisterAlgorithm('first-cell'); }
 ```
@@ -1145,18 +1152,21 @@ C.registerAlgorithm({
 });
 try {
   await engine.workspace(async gpu => {
-    const input = await gpu.upload(new Float32Array([2, 7, 4, 13, 10, 31, 12, 37]), 2);
+    const data = { ...sites, features: sites.features.map(site => ({
+      ...site, properties: { ...site.properties, values: [site.properties!.height, site.properties!.cost] },
+    })) };
+    const input = (await gpu.uploadFields(data, { values: { type: 'vector', length: 2 } })).values.data;
     const pairs = await gpu.run({ algorithm: 'site-pair', input });
     const result = await gpu.gpgpuPipeline({
       inputs: { pair: { type: 'vector', length: 2 } }, fields: pairs.outputs!,
-      async execute({ gpu, inputs, rows }) {
-        const data = await gpu.map({ inputs: [inputs.pair.data], rows, cols: 1, body: 'return x0[row * 2u + 1u];' });
+      async execute({ gpu, inputs }) {
+        const data = await gpu.mapRows({ inputs: [inputs.pair.data], cols: 1, body: 'return x0[1];' });
         return { outputs: { cost: { type: 'scalar', data } } };
       },
     });
     const before = gpu.readbacks.reads;
-    const { cost } = await gpu.readFields(result.outputs);
-    console.log([before, cost]); // => [0,[7,13,31,37]]
+    const costs = await gpu.readFieldsById(result.outputs);
+    console.log([before, Array.from(costs.values(), site => site.cost)]); // => [0,[7,13,31,37]]
   });
 } finally { C.unregisterAlgorithm('site-pair'); }
 ```
@@ -1191,22 +1201,29 @@ await engine.workspace(async gpu => {
   });
   const scaled = await gpu.run({ algorithm: 'standardize', input: heights.output });
   const before = gpu.readbacks.reads;
-  const values = await gpu.read(scaled.output!);
-  console.log([before, gpu.readbacks.bytesRead, ...values]); // => [0,16,-1.212678,-0.727607,0.727607,1.212678]
+  const values = await gpu.readById(scaled.output!);
+  console.log([before, gpu.readbacks.bytesRead, ...values.values()]); // => [0,16,-1.212678,-0.727607,0.727607,1.212678]
 });
 ```
 
 #### 54. Fit once and predict on a new matrix
 
-The model and its matrices belong to the workspace. Regression reads one status word during training to reject dependent predictors. The prediction stays on the GPU until the final read.
+The input and targets use the same sites in opposite orders. Compute aligns them by ID on the GPU. Use `gpu.uploadFields` for both sides of a feature workflow. Regression reads one status word during training to reject dependent predictors. The prediction stays on the GPU until the final read.
 
 ```ts
 await engine.workspace(async gpu => {
-  const input = await gpu.upload(new Float32Array([2, 4, 10, 12]));
-  const target = await gpu.upload(new Float32Array([7, 13, 31, 37]));
+  const heights = { height: { type: 'scalar' } } as const;
+  const input = (await gpu.uploadFields(sites, heights)).height.data;
+  const otherView = { ...sites, features: sites.features.slice().reverse() };
+  const target = (await gpu.uploadFields(otherView, { cost: { type: 'scalar' } })).cost.data;
   const line = await gpu.fit({ algorithm: 'linear-regression', input, target });
-  const next = await line.predict(await gpu.upload(new Float32Array([6])));
-  console.log([...await gpu.read(next)]); // => [19]
+  const query = ensureAutkIds<FeatureCollection<Point>>({
+    type: 'FeatureCollection', features: [{
+      type: 'Feature', properties: { height: 6 }, geometry: { type: 'Point', coordinates: [4, 0, 6] },
+    }],
+  });
+  const next = await line.predict((await gpu.uploadFields(query, heights)).height.data);
+  console.log([...(await gpu.readById(next)).values()]); // => [19]
 });
 ```
 
@@ -1239,7 +1256,7 @@ await engine.workspace(async gpu => {
 
 #### 57. Compose class visibility with a numerical reduction
 
-A camera at 20 m above a 10 m square sees a ground fraction of 1/16. The two columns include the background. The row sum should be one.
+A camera at 20 m above a 10 m square sees a ground fraction of 1/16. Combine the two named classes on the GPU. Their shares should sum to one for each viewpoint.
 
 ```ts
 await engine.workspace(async gpu => {
@@ -1255,8 +1272,11 @@ await engine.workspace(async gpu => {
     viewpoints: { collection: eye, sampling: { pitchDeg: -90 } },
     aggregation: { type: 'classes', includeBackground: true }, tileSize: 32,
   });
-  const total = await gpu.reduce(await gpu.transpose(view.output), 'sum');
-  console.log([view.columns, ...await gpu.read(total)]); // => [["polygons","background"],1]
+  const groundShare = await view.classShare('polygons');
+  const background = await view.classShare('background');
+  const total = await gpu.mapFeatures([groundShare, background], 'return x0 + x1;');
+  const byId = await gpu.readById(total);
+  console.log([view.classes, ...byId.values()]); // => [["polygons","background"],1]
 });
 ```
 
@@ -1931,7 +1951,7 @@ const up: C.Vector3 = [0,0,1];
 
 #### 45. Read the visible surface at each pixel
 
-Request just the channels you need. Rows start at the upper left. Use validity to distinguish the background from feature zero. With layers, resolve a visible pixel through `p.features[p.featureId[i]]`.
+Request just the channels you need. Rows start at the upper left. Use validity to distinguish the background from feature zero. For feature layers, request `output: ['feature']` and call `p.featureAt(i)`. For a GPU result, use `await p.readFeatures()`. The raw mesh below uses local mesh indices.
 
 ```ts
 const p = await engine.renderPipeline({

@@ -1,18 +1,42 @@
-import { AutkComputeEngine } from '@urban-toolkit/autk-compute';
+import { allocateFeatureId, type AutkId } from '@urban-toolkit/autk-core';
+import { AutkComputeEngine, type FeatureTriangleLayer } from '@urban-toolkit/autk-compute';
 import type { InstantShadow, ShadowTriangle, ShadowVector } from './geometry';
 
-/** Dense feature indices preserve source identity while allowing stable tie breaking. */
-export function packCasters(triangles: readonly ShadowTriangle[], origin: ShadowVector = [0, 0, 0]) {
-    const sourceIds = [...new Set(triangles.map((t) => t.sourceId))].sort();
-    const indices = new Map(sourceIds.map((id, i) => [id, i]));
-    const positions = new Float32Array(triangles.length * 9);
-    const ownerIndices = new Uint32Array(triangles.length);
-    let cursor = 0;
-    triangles.forEach((t, i) => {
-        ownerIndices[i] = indices.get(t.sourceId)!;
-        for (const vertex of t.vertices) for (let a = 0; a < 3; a++) positions[cursor++] = vertex[a] - origin[a];
-    });
-    return { mesh: { positions, ownerIndices }, sourceIds };
+// Building names are stable domain keys. Compute owns triangle packing and resolves hits by autkId.
+export function casterLayer(triangles: readonly ShadowTriangle[], origin?: ShadowVector) {
+    const sources = new Map<AutkId, string>();
+    const ids = new Map<string, AutkId>();
+    const missing = new Set<string>();
+    for (const { sourceId, autkId } of triangles) {
+        if (!sourceId.trim()) throw new Error('Each triangle needs a source ID.');
+        if (autkId === undefined) {
+            missing.add(sourceId);
+            continue;
+        }
+        if ((sources.has(autkId) && sources.get(autkId) !== sourceId) ||
+            (ids.has(sourceId) && ids.get(sourceId) !== autkId))
+            throw new Error('Conflicting building identities.');
+        sources.set(autkId, sourceId);
+        ids.set(sourceId, autkId);
+    }
+    // Preserve the lexical tie break for synthetic walls regardless of triangle order.
+    for (const key of [...missing].sort()) {
+        if (ids.has(key)) continue;
+        let id = allocateFeatureId();
+        while (sources.has(id)) id = allocateFeatureId();
+        ids.set(key, id);
+        sources.set(id, key);
+    }
+    const local = ([x, y, z]: ShadowVector): ShadowVector =>
+        origin ? [x - origin[0], y - origin[1], z - origin[2]] : [x, y, z];
+    const layer: FeatureTriangleLayer = {
+        id: 'buildings',
+        triangles: triangles.map(({ sourceId, vertices, autkId }) => ({
+            autkId: autkId ?? ids.get(sourceId)!,
+            vertices: origin ? [local(vertices[0]), local(vertices[1]), local(vertices[2])] : vertices,
+        })),
+    };
+    return { layer, sourceName: (id: AutkId) => sources.get(id)! };
 }
 
 export function packOrigins(receivers: readonly ShadowVector[], origin: ShadowVector) {
@@ -44,17 +68,17 @@ export async function computeInstantShadows(
     if (!triangles.length) return receivers.map(() => ({ status: 'sunlit' }));
     if (!receivers.length) return [];
 
-    const { mesh, sourceIds } = packCasters(triangles, receivers[0]);
+    const { layer, sourceName } = casterLayer(triangles, receivers[0]);
     const result = await new AutkComputeEngine().raycastPipeline({
-        mesh,
+        layers: [layer],
         origins: packOrigins(receivers, receivers[0]),
         sampling: { type: 'direction', direction: towardSun },
         query: { type: 'closest' },
         minDistance: 1e-5,
     });
-    return receivers.map((_, i) => {
+    return Array.from(result.counts, (_, i) => {
         const hit = result.hit(i);
-        return hit ? { status: 'shadow', sourceId: sourceIds[hit.ownerIndex!] } : { status: 'sunlit' };
+        return hit ? { status: 'shadow', sourceId: sourceName(hit.autkId) } : { status: 'sunlit' };
     });
 }
 

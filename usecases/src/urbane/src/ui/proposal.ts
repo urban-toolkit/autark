@@ -10,14 +10,15 @@ import {
   type ImpactView,
   type VisibilityChange,
 } from '../compute-impact';
-import { ROAD_IMPACT_ID, ROAD_IMPACT_RADIUS_METERS } from '../config';
+import { indexFeatures, type AutkId } from '@urban-toolkit/autk-core';
+import { ROAD_IMPACT_RADIUS_METERS } from '../config';
 import { createBuildingEditor } from '../../../shared/building-editor';
 import { totalMassingHeight } from '../../../shared/building-massing';
 
 /** Editing changes the proposed scene. Only an explicit run computes new measurements. */
 export function setupProposal(app: UrbaneApp, view: View, act: RunAction) {
   const metrics = kpiGrid([], { size: 'compact' });
-  let displayedChanges: VisibilityChange[] | undefined;
+  let displayedChanges: VisibilityChange<string | AutkId>[] | undefined;
   const resultActions: ReturnType<typeof button>[] = [];
   const clearActions = () => {
     for (const action of resultActions) action.dispose();
@@ -105,7 +106,7 @@ export function setupProposal(app: UrbaneApp, view: View, act: RunAction) {
     renderResults(scenario, impactChanges);
   }
 
-  function renderSummary(impactChanges: VisibilityChange[], sky: boolean) {
+  function renderSummary(impactChanges: VisibilityChange<string | AutkId>[], sky: boolean) {
     query('impactTargetKey').hidden = sky;
     query('impactNeutralKey').textContent = sky ? 'No change' : 'Other buildings';
     query('impactUnmeasuredKey').hidden = !sky;
@@ -171,7 +172,7 @@ export function setupProposal(app: UrbaneApp, view: View, act: RunAction) {
     );
   }
 
-  function renderResults(scenario: Scenario, impactChanges: VisibilityChange[]) {
+  function renderResults(scenario: Scenario, impactChanges: VisibilityChange<string | AutkId>[]) {
     const sky = scenario.analysis === 'sky';
     const computed = sky ? scenario.skyComputed : scenario.computed;
     const changes = impactChanges.filter(({ delta }) => {
@@ -197,17 +198,15 @@ export function setupProposal(app: UrbaneApp, view: View, act: RunAction) {
       results.replaceChildren();
       return;
     }
+    const roads = sky ? indexFeatures(scenario.roads) : undefined;
     for (const row of changes.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))) {
       const action = button({
         label: '',
         className: 'autk-card-action',
         onClick: () => app.highlightImpactResult(row.id),
       });
-      const road = sky
-        ? scenario.roads.features.find((feature) => feature.properties?.[ROAD_IMPACT_ID] === row.id)
-        : undefined;
-      const label = sky
-        ? `${road?.properties?.name || 'Road'} · segment ${Number(row.id) + 1}`
+      const label = typeof row.id === 'number'
+        ? `${roads?.get(row.id)?.properties?.name || 'Road'} · segment ${row.id}`
         : buildingTitle(scenario, row.id);
       const name = document.createElement('strong');
       name.textContent = label;

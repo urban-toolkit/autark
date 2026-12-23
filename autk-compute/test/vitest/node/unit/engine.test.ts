@@ -17,6 +17,7 @@ import {
     type GpuFieldResult,
     type PreparedRayScene,
     type RaycastPipelineParams,
+    type RaycastResult,
     type RenderPipelineParams,
     type PixelRenderParams,
     type PixelOutput,
@@ -38,8 +39,6 @@ const options = {
 
 function mockScene() {
     const scene: PreparedRayScene = {
-        featureCount: 0,
-        featureValues: vi.fn(),
         run: vi.fn(),
         runGpu: vi.fn(),
         scatter: vi.fn(),
@@ -105,9 +104,12 @@ describe('AutkComputeEngine', () => {
         // Every scene option must be split out before the remaining options reach scene.run.
         expectTypeOf<keyof Scene>().toEqualTypeOf<'mesh' | 'layers' | 'coordinateOrigin'>();
         expectTypeOf<keyof Scene & keyof Query>().toBeNever();
-        expectTypeOf<AutkComputeEngine['raycastPipeline']>().toEqualTypeOf<
-            (params: Scene & Query) => ReturnType<PreparedRayScene['run']>
-        >();
+        expectTypeOf<Parameters<AutkComputeEngine['raycastPipeline']>[0]>().toEqualTypeOf<RaycastPipelineParams>();
+        expectTypeOf<RaycastPipelineParams>().toExtend<Scene & Query>();
+        type Observer = RaycastResult<Exclude<Query['origins'], Float32Array>>;
+        expectTypeOf<Observer>().not.toHaveProperty('hit');
+        expectTypeOf<Observer>().not.toHaveProperty('counts');
+        expectTypeOf<RaycastResult<Float32Array>>().not.toHaveProperty('hitById');
     });
 
     it('forwards feature and aggregate options unchanged to ComputeGpgpu.run', async () => {
@@ -163,7 +165,6 @@ describe('AutkComputeEngine', () => {
             truncated: new Uint8Array(1),
             values: new Float32Array([1]),
             hit: () => undefined,
-            hitById: () => undefined,
         };
         const events: string[] = [];
         vi.mocked(scene.run).mockImplementation(async () => {

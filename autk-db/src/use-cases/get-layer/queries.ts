@@ -1,5 +1,5 @@
 import type { ExportableTable } from '../../interfaces';
-import { AUTK_ID_COLUMN, OSM_ELEMENT_METADATA_COLUMN } from '../../consts';
+import { AUTK_ID_COLUMN, AUTK_SOURCE_IDS_COLUMN, OSM_ELEMENT_METADATA_COLUMN } from '../../consts';
 import { quoteSqlIdentifier } from '../../utils';
 
 /**
@@ -43,6 +43,7 @@ export const GET_LAYER_AS_GEOJSON_QUERY = (layerTable: ExportableTable, workspac
         'type', 'Feature',
         ${featureId}
         ${layerTable.columns.some(c => c.name === AUTK_ID_COLUMN) ? "'autkId', " + AUTK_ID_COLUMN + "," : ""}
+        ${layerTable.columns.some(c => c.name === AUTK_SOURCE_IDS_COLUMN) ? "'sourceAutkIds', " + AUTK_SOURCE_IDS_COLUMN + "," : ""}
         'geometry', CAST(ST_AsGeoJSON(geometry) AS JSON),
         'properties', ${propertiesExpression}
       ) AS feature
@@ -91,5 +92,5 @@ function buildPropertiesExpression(layerTable: ExportableTable): string {
 }
 
 export function propertyColumns(layerTable: ExportableTable) {
-  return layerTable.columns.filter(column => column.type !== 'GEOMETRY' && column.name !== 'geojson_id' && column.name !== AUTK_ID_COLUMN && column.name !== OSM_ELEMENT_METADATA_COLUMN);
+  return layerTable.columns.filter(column => column.type !== 'GEOMETRY' && column.name !== 'geojson_id' && column.name !== AUTK_ID_COLUMN && column.name !== AUTK_SOURCE_IDS_COLUMN && column.name !== OSM_ELEMENT_METADATA_COLUMN);
 }

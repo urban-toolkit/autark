@@ -42,9 +42,20 @@ export async function consumer(
     map.setSelection('buildings', plot.selection);
     const point = reprojectFeatureCollection(ensureAutkIds(raw), 'EPSG:4326', 'EPSG:3395').features[0];
     const geometry: Point = point.geometry;
-    if (rays.collection) rays.hitById(rays.collection.features[0].autkId, { direction: 1, rank: 2 });
-    // @ts-expect-error An observer position is not a session ID.
-    rays.hitById(0);
+    if (rays.collection) {
+        const observer = rays.collection.features[0].autkId;
+        rays.hitById(observer, { direction: 1, rank: 2 });
+        rays.sampleById(observer, 1);
+        // @ts-expect-error An observer position is not a session ID.
+        rays.hitById(0);
+        // @ts-expect-error Packed rows are private for point observers.
+        rays.hit(0);
+    }
+    const predecessor: AutkId | null | undefined = result.references?.predecessor.get(id);
+    if (predecessor != null) plot.setSelection([predecessor]);
+    // @ts-expect-error A derived layer must declare whether it keeps, splits or groups entities.
+    await db.deriveLayer({ sourceTableName: 'buildings', outputTableName: 'subset' });
+    if (layer.features[0].sourceAutkIds) plot.setSelection([...layer.features[0].sourceAutkIds]);
     // @ts-expect-error A source key or numeric row is not a feature selection.
     map.setSelection('buildings', [0]);
     return geometry;

@@ -1,5 +1,5 @@
 import { rejects } from '../../../../fixtures/assertions';
-import { test } from 'vitest';
+import { expect, test } from 'vitest';
 import { gpuCase } from '../../../../../../test/fixtures/webgpu';
 import '../../../../fixtures/gpu-errors';
 import { verifyLifecycle } from './lifecycle';
@@ -71,6 +71,7 @@ async function compareRender(reads: number[]) {
                 type: 'FeatureCollection',
                 features: [0, 100].map((x) => ({
                     type: 'Feature',
+                    autkId: x === 0 ? 2 ** 42 + 7 : 0,
                     properties: {},
                     geometry: { type: 'Point', coordinates: [x, 0, 20] },
                 })),
@@ -87,34 +88,52 @@ async function compareRender(reads: number[]) {
     for (const type of ['classes', 'objects'] as const) {
         if (type === 'objects') params.aggregation = { type, coverage: 'tile-pixels' };
         const host = await engine.renderPipeline(params);
-        const expected = host.features.map((f) => f.properties!.compute.render);
         await engine.workspace(async (gpu) => {
             const start = reads.length;
             const result = await render.runGpu(gpu, params);
             const single = await gpu.renderPipeline(params);
-            const scaled = await gpu.run({ algorithm: 'standardize', input: result.output });
+            result.collection.features.reverse();
+            expect(result).not.toHaveProperty('output');
+            expect(result).not.toHaveProperty('columns');
+            expect(result.sampleCounts).toEqual(new Map([[2 ** 42 + 7, 3], [0, 3]]));
+            const values = type === 'classes'
+                ? await result.classShare('polygons')
+                : await result.objectMetric(result.objects[0]);
+            const scaled = await gpu.run({ algorithm: 'standardize', input: values });
             equal(reads.length, start);
-            equal([...result.sampleCounts], [3, 3]);
+            const device = await gpu.readById(values);
+            const standard = await gpu.readById(scaled.output!);
+            for (const feature of host.features) {
+                const metrics = feature.properties!.compute.render;
+                expect(standard.get(feature.autkId)).toBe(feature.autkId === 0 ? -1 : 1);
+                if (type === 'classes') {
+                    expect(device.get(feature.autkId)).toBe(metrics.classes.polygons);
+                } else {
+                    const [object] = result.objects;
+                    expect(object.layerId).toBe('ground');
+                    const visible = Object.values<{ autkId: number; sampleRatio: number }>(metrics.objects)
+                        .find(item => item.autkId === object.autkId);
+                    expect(device.get(feature.autkId)).toBe(visible?.sampleRatio ?? 0);
+                }
+            }
             if (type === 'objects') {
-                const metric = expected[0].objects[result.columns[0]];
-                equal(result.objects, [{ layerId: 'ground', autkId: metric.autkId, objectId: String(metric.autkId) }]);
+                const [object] = result.objects;
                 equal(single.objects, result.objects);
+                expect(await gpu.readById(await result.objectMetric(object, 'coverage')))
+                    .toEqual(new Map([[2 ** 42 + 7, 1 / 16], [0, 0]]));
+                expect(await gpu.readById(await single.objectMetric(object, 'visiblePixels')))
+                    .toEqual(new Map([[2 ** 42 + 7, 192], [0, 0]]));
+                await rejects(() => single.objectMetric({ ...object, layerId: 'unknown' }), /Unknown/);
             } else {
-                equal(result.objects, undefined);
+                equal(result.classes, ['polygons', 'background']);
+                const background = await single.classShare('background');
+                const total = await gpu.mapFeatures([values, background], 'return x0 + x1;');
+                expect(await gpu.readById(total)).toEqual(new Map([[2 ** 42 + 7, 1], [0, 1]]));
+                await rejects(() => result.classShare('unknown'), /Unknown/);
             }
-            const values = expected.flatMap((r) =>
-                result.columns.map((key) => (type === 'classes' ? r.classes[key] : (r.objects[key]?.sampleRatio ?? 0))),
-            );
-            close(await gpu.read(result.output), values);
-            close(await gpu.read(single.output), values);
-            if (type === 'objects') {
-                close(await gpu.read(result.coverage!), [1 / 16, 0]);
-                close(await gpu.read(result.visiblePixels!), [192, 0]);
-                close(await gpu.read(scaled.output!), [1, -1]);
-            } else {
-                equal(result.columns, ['polygons', 'background']);
-                close(await gpu.read(scaled.output!), [1, -1, -1, 1]);
-            }
+            result.dispose();
+            single.dispose();
+            expect(await gpu.readById(values)).toEqual(device);
         });
     }
 }
@@ -125,13 +144,14 @@ async function verify(reads: number[]) {
     equal(local.data.samples, [2, 4, 10, 12]);
     equal(local.data.targets, [7, 13, 31, 37]);
     equal(reads.length, knnStart);
-    // A kernel can change a borrowed binding. Model export must then use its current data.
+    // Raw matrices remain writable. A feature input cannot be changed through a borrowed binding.
     registerAlgorithm({
         name: 'test-shift-training',
         outputWidth: 1,
         async execute({ gpu, input }) {
             await gpu.pass({
                 bindings: [input],
+                writable: [input],
                 workgroups: 1,
                 shader: `
                 @group(0) @binding(0) var<storage,read_write> x:array<f32>;
@@ -141,8 +161,12 @@ async function verify(reads: number[]) {
         },
     });
     try {
-        const changed = await engine.fit({ ...base, algorithm: 'test-shift-training' });
-        equal(changed.data.samples, [3, 4, 10, 12]);
+        await rejects(() => engine.fit({ ...base, algorithm: 'test-shift-training' }), /read-only/);
+        await engine.workspace(async gpu => {
+            const input = await gpu.upload([2, 4, 10, 12]);
+            const changed = await gpu.fit({ algorithm: 'test-shift-training', input });
+            equal(Array.from(await gpu.read(changed.data.samples)), [3, 4, 10, 12]);
+        });
     } finally {
         unregisterAlgorithm('test-shift-training');
     }
@@ -185,7 +209,10 @@ async function verify(reads: number[]) {
         const km = await gpu.fit({ algorithm: 'kmeans', input: scaled.output! });
         const prediction = await km.predict(scaled.output!);
         equal([...(await gpu.read(prediction))], labels);
-        const target = await gpu.upload(new Float32Array([7, 13, 31, 37]));
+        const target = (await gpu.uploadFields(
+            { ...collection, features: collection.features.slice().reverse() },
+            { y: { type: 'scalar' } },
+        )).y.data;
         const rankStart = reads.length;
         const line = await gpu.fit({ algorithm: 'linear-regression', input, target });
         const next = await line.predict(input);
@@ -237,11 +264,11 @@ async function verify(reads: number[]) {
             const mean =
                 gpuFitted?.mean ??
                 (fitted ? await gpu.upload(Float32Array.from(fitted.mean)) : await gpu.reduce(input, 'mean'));
-            const output = await gpu.map({
-                inputs: [input, mean],
-                rows: input.rows,
+            const output = await gpu.mapRows({
+                inputs: [input],
+                constants: [mean],
                 cols: 1,
-                body: 'return x0[i]-x1[0];',
+                body: 'return x0[col]-c0[0];',
             });
             return { output, model: { mean } };
         },
@@ -284,11 +311,10 @@ async function verify(reads: number[]) {
         outputWidth: 1,
         async execute({ gpu, input, fitted }) {
             const model = fitted ?? { offset: [2] };
-            const output = await gpu.map({
+            const output = await gpu.mapRows({
                 inputs: [input],
-                rows: input.rows,
                 cols: 1,
-                body: `return x0[i] + ${model.offset[0]}.0;`,
+                body: `return x0[col] + ${model.offset[0]}.0;`,
             });
             return { output, model };
         },

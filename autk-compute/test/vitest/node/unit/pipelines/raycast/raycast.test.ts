@@ -47,6 +47,29 @@ describe('ray scene preparation', () => {
         }
         expect(ids.size).toBe(tree.words.length / 12);
     });
+    it('keeps part IDs independent of owner rank when layers and feature IDs are out of order', () => {
+        const tree = prepareRayScene({
+            layers: ['z', 'a'].map(id => ({
+                id,
+                type: 'buildings',
+                collection: {
+                    type: 'FeatureCollection',
+                    features: [2 ** 42 + 7, 0].map(autkId => ({
+                        type: 'Feature',
+                        autkId,
+                        properties: { height: 4 },
+                        geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [0, 1], [0, 0]]] },
+                    })),
+                },
+            })),
+        });
+        expect(tree.features.map(f => [f.autkId, f.layerId])).toEqual([
+            [0, 'a'], [0, 'z'], [2 ** 42 + 7, 'a'], [2 ** 42 + 7, 'z'],
+        ]);
+        for (let i = 0; i < tree.words.length; i += 12) {
+            expect(tree.words[i + 11]).toBe(0);
+        }
+    });
     it('rejects malformed inputs before GPU allocation', () => {
         expect(() => prepareRayScene({ mesh: { positions: new Float32Array(8) } })).toThrow(/triangle/);
         expect(() =>

@@ -7,6 +7,7 @@ import vertex from './shaders/render-pixels.wgsl?raw';
 const attributes = {
     position: [3, 'f32'],
     normal: [3, 'f32'],
+    feature: [1, 'u32'],
     featureId: [1, 'u32'],
     layerId: [1, 'u32'],
     depth: [1, 'f32'],
@@ -14,7 +15,7 @@ const attributes = {
 } as const;
 
 /* Public names come directly from the channel descriptors above. */
-/** A requested pixel channel. Choose position, normal, featureId, layerId, depth or valid. */
+/** A requested pixel channel. Use feature for layer identity and featureId or layerId only for raw meshes. */
 export type PixelAttribute = keyof typeof attributes;
 export type PixelOutput = readonly PixelAttribute[];
 
@@ -34,9 +35,6 @@ export type PixelSceneInput = RaySceneInput & { mode: 'pixels' };
 interface PixelMetadata {
     width: number;
     height: number;
-    /** Resolve featureId and layerId indices. Both tables are empty for caller-indexed meshes. */
-    features: readonly RayFeature[];
-    layers: readonly string[];
 }
 
 type Channels<O extends PixelOutput, T> = number extends O['length']
@@ -47,11 +45,21 @@ type HostArrays = {
     [K in PixelAttribute]: (typeof attributes)[K][1] extends 'u32' ? Uint32Array : Float32Array;
 };
 
-/** Dimensions and identity tables plus one typed array per requested channel. */
-export type RenderPixels<O extends PixelOutput = PixelOutput> = PixelMetadata & Channels<O, HostArrays>;
-/** Dimensions and identity tables plus one GPU matrix per requested channel. */
+type FeatureAt = (pixel: number) => RayFeature | undefined;
+type WithFeature<O extends PixelOutput, T> = number extends O['length']
+    ? Partial<T>
+    : 'feature' extends O[number] ? T : unknown;
+
+/** A feature lookup resolves a pixel to a layer and a full-width session ID. Background pixels have no match. */
+export type RenderPixels<O extends PixelOutput = PixelOutput> = PixelMetadata &
+    Channels<O, Omit<HostArrays, 'feature'>> & WithFeature<O, { featureAt: FeatureAt }>;
 export type GpuRenderPixels<O extends PixelOutput = PixelOutput> = PixelMetadata &
-    Channels<O, Record<PixelAttribute, GpuMatrix>>;
+    Channels<O, Record<Exclude<PixelAttribute, 'feature'>, GpuMatrix>> &
+    WithFeature<O, { readFeatures(): Promise<FeatureAt> }>;
+
+function snapshotView({ camera, width, height, output, signal }: PixelView): PixelView {
+    return { camera: camera.slice(), width, height, output: output.slice(), signal };
+}
 
 export interface PreparedPixelRender {
     run<const O extends PixelOutput>(options: PixelView<O>): Promise<RenderPixels<O>>;
@@ -63,8 +71,7 @@ export async function preparePixels(input: RaySceneInput): Promise<PreparedPixel
     if (Boolean(input.mesh) === Boolean(input.layers))
         throw new Error('Supply exactly one render source, mesh or layers.');
     const { words, count, features } = packTriangleScene(input, 'layer');
-    const layers = input.layers?.map((layer) => layer.id) ?? [];
-    const scene = new PixelRenderer(await getSharedGpuDevice(), count, features, layers);
+    const scene = new PixelRenderer(await getSharedGpuDevice(), count, features);
     try {
         await scene.init(words);
         return scene;
@@ -78,9 +85,10 @@ export async function renderPixels(params: PixelRenderParams, gpu?: GpuWorkspace
     params.signal?.throwIfAborted();
     if ('aggregation' in params || 'viewpoints' in params)
         throw new Error('Pixel output requires a camera matrix and dimensions, without viewpoint aggregation.');
+    const view = snapshotView(params);
     const scene = await preparePixels(params);
     try {
-        return await (gpu ? scene.runGpu(gpu, params) : scene.run(params));
+        return await (gpu ? scene.runGpu(gpu, view) : scene.run(view));
     } finally {
         await scene.dispose();
     }
@@ -91,13 +99,14 @@ export async function renderPixels(params: PixelRenderParams, gpu?: GpuWorkspace
 function pixelShader(output: PixelOutput) {
     const position = output.includes('position');
     const hits = output.some((k) => k !== 'depth');
-    const geometry = output.some((k) => k === 'normal' || k === 'featureId' || k === 'layerId');
+    const geometry = output.some((k) => k === 'normal' || k === 'feature' || k === 'featureId' || k === 'layerId');
     const format: GPUTextureFormat = position ? 'rgba32uint' : 'r32uint';
     // Finish the depth test before writing any channels, including validity.
     const writes: Record<PixelAttribute, string> = {
         valid: 'valid[i]=1u;',
         position: 'for(var j=0u;j<3u;j++){position[i*3u+j]=bitcast<f32>(hit[j]);}',
         normal: 'let n=normalize(cross(t.b-t.a,t.c-t.a)); for(var j=0u;j<3u;j++){normal[i*3u+j]=n[j];}',
+        feature: 'feature[i]=t.owner+1u;',
         featureId: 'featureId[i]=t.owner;',
         layerId: 'layerId[i]=t.layer;',
         depth: '',
@@ -134,7 +143,6 @@ class PixelRenderer extends GpuPipeline implements PreparedPixelRender {
         private device: GPUDevice,
         private count: number,
         private features: RayFeature[],
-        private layers: string[],
     ) {
         super();
     }
@@ -171,11 +179,14 @@ class PixelRenderer extends GpuPipeline implements PreparedPixelRender {
 
     run<const O extends PixelOutput>(options: PixelView<O>): Promise<RenderPixels<O>>;
     run(options: PixelView) {
+        const view = snapshotView(options);
         return GpuWorkspace.run(async (gpu) => {
-            const pixels = await this.runGpu(gpu, options);
-            const { width, height, features, layers } = pixels;
-            const result: RenderPixels = { width, height, features, layers };
-            for (const key of options.output) Object.assign(result, { [key]: await gpu.read(pixels[key]!) });
+            const pixels = await this.runGpu(gpu, view);
+            const result: RenderPixels = { width: pixels.width, height: pixels.height };
+            for (const key of view.output) {
+                if (key === 'feature') result.featureAt = await pixels.readFeatures!();
+                else Object.assign(result, { [key]: await gpu.read(pixels[key]!) });
+            }
             return result;
         }, options.signal);
     }
@@ -183,7 +194,8 @@ class PixelRenderer extends GpuPipeline implements PreparedPixelRender {
     runGpu<const O extends PixelOutput>(gpu: GpuWorkspace, options: PixelView<O>): Promise<GpuRenderPixels<O>>;
     runGpu(gpu: GpuWorkspace, options: PixelView) {
         if (this.closed) return Promise.reject(new Error('Pixel renderer disposed.'));
-        const next = this.queue.then(() => this.render(gpu, options));
+        const view = snapshotView(options);
+        const next = this.queue.then(() => this.render(gpu, view));
         this.queue = next.then(
             () => {},
             () => {},
@@ -214,6 +226,9 @@ class PixelRenderer extends GpuPipeline implements PreparedPixelRender {
             output.some((k) => typeof k !== 'string' || !Object.prototype.hasOwnProperty.call(attributes, k))
         )
             throw new Error('Expected a nonempty list of unique pixel output attributes.');
+        if (this.features.length && (output.includes('featureId') || output.includes('layerId')))
+            throw new Error('Use the feature channel to resolve layer identities.');
+        if (!this.features.length && output.includes('feature')) throw new Error('Raw meshes have no feature identities.');
         const keys: PixelAttribute[] = [...output].sort();
         const key = keys.join(',');
         let variant = this.pipelines.get(key);
@@ -288,7 +303,19 @@ class PixelRenderer extends GpuPipeline implements PreparedPixelRender {
             });
             signal?.throwIfAborted();
             checkDevice(d);
-            return { width, height, features: this.features, layers: this.layers, ...outputs };
+            const { feature, ...channels } = outputs;
+            const features = this.features;
+            const result: GpuRenderPixels = { width, height, ...channels };
+            if (feature) {
+                result.readFeatures = async () => {
+                    const owners = await gpu.read(feature);
+                    return pixel => {
+                        const owner = owners[pixel];
+                        return owner ? { ...features[owner - 1] } : undefined;
+                    };
+                };
+            }
+            return result;
         } catch (error) {
             for (const m of Object.values(outputs)) gpu.release(m);
             throw error;

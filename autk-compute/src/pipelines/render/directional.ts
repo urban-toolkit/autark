@@ -1,4 +1,4 @@
-import { ensureAutkIds, resolveRenderLayerType, TriangulatorBuildings } from '@urban-toolkit/autk-core';
+import { ensureAutkIds, type AutkId, resolveRenderLayerType, TriangulatorBuildings } from '@urban-toolkit/autk-core';
 import type { FeatureCollection, Point } from 'geojson';
 import type { RenderLayer } from '../types';
 import { GpuWorkspace, internal, type GpuMatrix } from '../../workspace/workspace';
@@ -14,17 +14,25 @@ import {
 import shader from './shaders/directional.wgsl?raw';
 
 /** Packed coordinates are local XYZ meters. Collection coordinates use the supplied XY origin. */
-export type DirectionalInput = {
+type DirectionalScene = {
     /** Default mode for prepareRender. */
     mode?: 'directional';
-    /** May be omitted when supplying workspace receivers to runGpu. */
-    receivers?: Float32Array | FeatureCollection<Point>;
-    normals?: Float32Array;
     coordinateOrigin?: [number, number];
 } & (
     | { layers: RenderLayer[]; mesh?: never }
     | { mesh: { positions: Float32Array; indices?: Uint32Array }; layers?: never }
 );
+
+export type PackedDirectionalInput = DirectionalScene & {
+    /** May be omitted when supplying workspace receivers to runGpu. */
+    receivers?: Float32Array;
+    normals?: Float32Array;
+};
+export type FeatureDirectionalInput = DirectionalScene & {
+    receivers: FeatureCollection<Point>;
+    normals?: ReadonlyMap<AutkId, Vector3>;
+};
+export type DirectionalInput = PackedDirectionalInput | FeatureDirectionalInput;
 
 export interface DirectionalOptions {
     sampling: DirectionSampling;
@@ -56,6 +64,24 @@ export interface DirectionalResult {
     masks?: Uint8Array[];
     batchCount: number;
 }
+export interface FeatureDirectionalResult {
+    byId: ReadonlyMap<AutkId, {
+        count: number;
+        longestRun: number;
+        prefix: number;
+        suffix: number;
+        blocked?: boolean;
+        mask?: Uint8Array;
+    }>;
+    sampleCount: number;
+    batchCount: number;
+}
+
+export interface PreparedFeatureScene {
+    run(options: DirectionalOptions): Promise<FeatureDirectionalResult>;
+    dispose(): Promise<void>;
+}
+
 export interface PreparedScene {
     run(options: DirectionalOptions): Promise<DirectionalResult>;
     /** u32 columns count, prefix, longest, suffix, followed by optional packed masks. */
@@ -100,9 +126,11 @@ function pack(input: DirectionalInput) {
         throw new Error('Expected finite XYZ triangles with valid indices.');
     const { receivers = new Float32Array(), normals } = input;
     const n = receivers instanceof Float32Array ? receivers.length / 3 : receivers.features.length;
-    if (!Number.isInteger(n) || (normals && normals.length !== 3 * n)) throw new Error('Invalid receiver dimensions.');
+    const ids = receivers instanceof Float32Array ? undefined :
+        ensureAutkIds(receivers).features.map(feature => feature.autkId);
+    if (!Number.isInteger(n) || (normals && (normals instanceof Float32Array ?
+        ids || normals.length !== 3 * n : !ids || normals.size !== n))) throw new Error('Invalid receiver dimensions.');
     const points = new Float32Array(n * 8);
-    if (!(receivers instanceof Float32Array)) ensureAutkIds(receivers);
     for (let i = 0; i < n; i++) {
         if (receivers instanceof Float32Array) {
             points[i * 8] = receivers[3 * i];
@@ -114,16 +142,16 @@ function pack(input: DirectionalInput) {
             points.set([g.coordinates[0] - origin[0], g.coordinates[1] - origin[1], g.coordinates[2]], i * 8);
         }
         if (normals) {
-            const a = normals[i * 3],
-                b = normals[i * 3 + 1],
-                c = normals[i * 3 + 2],
-                length = Math.hypot(a, b, c);
+            const normal = normals instanceof Float32Array ? normals.subarray(3 * i, 3 * i + 3) : normals.get(ids![i]);
+            if (!normal || normal.length !== 3) throw new Error('Expected one normal for each receiver ID.');
+            const [a, b, c] = normal;
+            const length = Math.hypot(a, b, c);
             if (!length) throw new Error('Expected nonzero receiver normals.');
             points.set([a / length, b / length, c / length, 1], i * 8 + 4);
         }
     }
     if (!points.every(Number.isFinite)) throw new Error('Invalid receiver coordinates or normals.');
-    return { vertices, indices, points };
+    return { vertices, indices, points, ids };
 }
 
 function fitCorners({ bounds: [lo, hi] }: GpuReceivers) {
@@ -164,12 +192,30 @@ async function packGpu(gpu: GpuWorkspace, { positions, normals, valid }: GpuRece
 }
 
 /** Shared vertex and receiver buffers survive successive queries on the same snapshot. */
-export async function prepareScene(input: DirectionalInput): Promise<PreparedScene> {
+export async function prepareScene(input: DirectionalInput): Promise<PreparedScene | PreparedFeatureScene> {
     const packed = pack(input);
     const scene = new Scene(await getSharedGpuDevice(), packed);
     try {
         await scene.init();
-        return scene;
+        const { ids } = packed;
+        if (!ids) return scene;
+        return {
+            dispose: () => scene.dispose(),
+            async run(options: DirectionalOptions): Promise<FeatureDirectionalResult> {
+                const { sampling } = options;
+                const sampleCount = sampling.type === 'directions' ? sampling.directions.length : sampling.samples;
+                const data = await scene.run(options);
+                const byId = new Map(ids.map((id, i) => [id, {
+                    count: data.count[i],
+                    longestRun: data.longestRun[i],
+                    prefix: data.prefix[i],
+                    suffix: data.suffix[i],
+                    blocked: data.blocked && Boolean(data.blocked[i]),
+                    mask: data.masks && Uint8Array.from(data.masks, mask => mask[i]),
+                }]));
+                return { byId, sampleCount, batchCount: data.batchCount };
+            },
+        };
     } catch (e) {
         await scene.dispose();
         throw e;
@@ -249,6 +295,7 @@ class Scene extends GpuPipeline implements PreparedScene {
     }
 
     run(options: DirectionalOptions) {
+        options = { ...options, sampling: structuredClone(options.sampling) };
         return this.enqueue(() =>
             GpuWorkspace.run(async (gpu) => {
                 const n = this.data.points.length / 8;

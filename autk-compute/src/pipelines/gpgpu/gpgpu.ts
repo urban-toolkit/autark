@@ -9,7 +9,9 @@
 
 import { Feature, FeatureCollection, Geometry, GeoJsonProperties } from 'geojson';
 
-import { ensureAutkIds, type IdentifiedCollection, type IdentifiedFeature, valueAtPath, TypedArray } from '@urban-toolkit/autk-core';
+import type { FeatureDirectionalResult } from '../render/directional';
+import { snapshotFeatures } from '../../feature-snapshot';
+import { ensureAutkIds, isAutkId, type AutkId, type IdentifiedCollection, type IdentifiedFeature, valueAtPath, TypedArray } from '@urban-toolkit/autk-core';
 
 import { GpuPipeline } from '../../workspace/runtime/gpu-pipeline';
 import {
@@ -17,6 +19,8 @@ import {
     fieldHandles,
     prepareFields,
     uploadPacked,
+    alignFields,
+    fieldOrder,
     validateFields,
     writeNumeric,
     type FieldSchema,
@@ -29,6 +33,7 @@ import { packGeometry } from '../../workspace/stdlib/data/geometry-encoding';
 
 import { groupsFor, relatedRows, memberBindings } from './feature-sets';
 import { GpuWorkspace, internal, type GpuMatrix } from '../../workspace/workspace';
+import { bindOrder } from '../../workspace/stdlib/data/feature-order';
 import type { AggregateParams, GpgpuPipelineParams } from '../types';
 
 import type { GlobalVarMeta, ComputeConfig } from './types';
@@ -146,6 +151,28 @@ const INTERNAL_WGSL_SYMBOLS = new Set([
  * collection.
  */
 export class ComputeGpgpu extends GpuPipeline {
+    /** Merge consecutive direction batches by receiver ID, including runs that cross a batch boundary. */
+    async reduceFeatureRuns(chunks: readonly FeatureDirectionalResult[], signal?: AbortSignal) {
+        signal?.throwIfAborted();
+        if (!chunks.length) throw new Error('Expected at least one directional result.');
+        if (chunks.some(part => part.byId.size !== chunks[0].byId.size))
+            throw new Error('Expected the same receiver IDs in every batch.');
+        const result = new Map<AutkId, { count: number; longestRun: number }>();
+        for (const id of chunks[0].byId.keys()) {
+            if (!isAutkId(id)) throw new Error('Invalid receiver ID.');
+            let count = 0, longestRun = 0, suffix = 0;
+            for (const { byId, sampleCount } of chunks) {
+                const part = byId.get(id);
+                if (!part) throw new Error('Expected the same receiver IDs in every batch.');
+                count += part.count;
+                longestRun = Math.max(longestRun, part.longestRun, suffix + part.prefix);
+                suffix = part.suffix === sampleCount ? suffix + sampleCount : part.suffix;
+            }
+            result.set(id, { count, longestRun });
+        }
+        return result as ReadonlyMap<AutkId, { count: number; longestRun: number }>;
+    }
+
     /** Count positive samples and longest uninterrupted runs in a repeated
      * sequence of binary masks. A -1 index marks a break between intervals. */
     async reduceRuns(masks: readonly Uint8Array[], order: readonly number[], signal?: AbortSignal) {
@@ -213,8 +240,12 @@ export class ComputeGpgpu extends GpuPipeline {
         params: GpgpuPipelineParams<G> | AggregateParams<G> | FieldProgram<FieldSchema, G>,
     ): Promise<IdentifiedCollection> {
         if ('execute' in params) {
+            const collection = snapshotFeatures(params.collection);
+            const packed = prepareFields(collection, params.inputs, params.attributes);
+            const { execute, inputs } = params;
             return GpuWorkspace.run(async (gpu) => {
-                const { collection, outputs } = await this.runGpu(gpu, params);
+                const fields = await uploadPacked(gpu, packed);
+                const { outputs } = await this.runGpu(gpu, { fields, inputs, execute });
                 return attachFields(collection, await gpu.readFields(outputs));
             });
         }
@@ -233,16 +264,15 @@ export class ComputeGpgpu extends GpuPipeline {
         const borrowed = existing ? fieldHandles(existing) : [];
         return gpu[internal]().scope(borrowed, async (child, keep) => {
             if ('execute' in params) {
-                const collection = params.collection && ensureAutkIds({
-                    ...params.collection,
-                    features: [...params.collection.features],
-                });
-                const inputs =
-                    existing ??
-                    (await uploadPacked(child, prepareFields(collection!, params.inputs, params.attributes)));
+                const collection = params.collection && snapshotFeatures(params.collection);
+                const inputs = existing
+                    ? await alignFields(child, existing)
+                    : await uploadPacked(child, prepareFields(collection!, params.inputs, params.attributes));
                 const rows = validateFields(inputs, params.inputs, collection?.features.length);
-                const { outputs } = await params.execute({ gpu: child, inputs, rows });
-                validateFields(outputs, undefined, rows);
+                const ids = fieldOrder(inputs);
+                const result = await params.execute({ gpu: child, inputs, rows });
+                validateFields(result.outputs, undefined, rows);
+                const outputs = ids ? await alignFields(child, result.outputs, ids) : result.outputs;
                 fieldHandles(outputs).forEach(keep);
                 return collection ? { collection, outputs } : { outputs };
             }
@@ -269,14 +299,15 @@ export class ComputeGpgpu extends GpuPipeline {
         if (scope?.type === 'feature-set' && !secondary) throw new Error('Missing feature set.');
         this.validateShaderConfiguration(params);
         if (secondary) this.validateShaderConfiguration({ ...secondary, wgslBody: params.wgslBody });
+        const source = aggregate?.source ?? ensureAutkIds(params.collection);
         const members = secondary
-            ? memberBindings(secondary, relatedRows(params.collection, secondary), 'setSize')
+            ? memberBindings(secondary, relatedRows(source, secondary), 'setSize')
             : aggregate && !reduction
               ? memberBindings(params, aggregate, 'groupSize')
               : undefined;
         const primary = grouped && !reduction ? { ...params, variableMapping: {} } : params;
 
-        const { collection, variableMapping, attributeArrays = {}, attributeMatrices = {}, wgslBody } = primary;
+        const { variableMapping, attributeArrays = {}, attributeMatrices = {}, wgslBody } = primary;
 
         const outputColumns =
             params.outputColumns?.slice() ?? (params.resultField ? [params.resultField] : gpu ? ['value'] : []);
@@ -284,9 +315,8 @@ export class ComputeGpgpu extends GpuPipeline {
             throw new Error('resultField or outputColumns must be provided');
         }
 
-        const source = aggregate?.source ?? ensureAutkIds(collection);
-        const output = aggregate?.output ?? source;
-        const features = [...(reduction ? source : output).features];
+        const output = aggregate?.output ?? structuredClone(source);
+        const features = (reduction ? source : output).features;
         const featureCount = features.length;
         if (members) this.validateShaderConfiguration(primary, members.symbols);
         if (featureCount === 0) {
@@ -354,7 +384,7 @@ export class ComputeGpgpu extends GpuPipeline {
         };
         const rows = aggregate?.output.features ?? features;
         if (gpu)
-            return { collection: { ...output, features: rows }, columns: outputColumns, output: await matrix(gpu) };
+            return { collection: { ...output, features: rows }, columns: outputColumns, output: bindOrder(await matrix(gpu), rows.map(f => f.autkId)) };
         const data = reduction
             ? await GpuWorkspace.run(async (workspace) => workspace.read(await matrix(workspace)))
             : (await this.runCompute(config)).out0;

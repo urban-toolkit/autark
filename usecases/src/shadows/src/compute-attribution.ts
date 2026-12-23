@@ -1,5 +1,5 @@
 import { ComputeRaycast } from '@urban-toolkit/autk-compute';
-import { packCasters, packOrigins, selectShadowCasters } from './compute-raycast';
+import { casterLayer, packOrigins, selectShadowCasters } from './compute-raycast';
 import { buildDirectionGraph } from './compute-temporal';
 import type { ShadowTriangle, ShadowVector } from './geometry';
 
@@ -86,9 +86,9 @@ export async function accumulateSourceAttributionAsync(
     const sourceReceiverMinutes = new Map<string, number>();
     let unionReceiverMinutes = 0;
     if (candidateCasters.length && graph.nodes.length) {
-        const { mesh, sourceIds } = packCasters(candidateCasters, receivers[0]);
+        const { layer, sourceName } = casterLayer(candidateCasters, receivers[0]);
         const origins = packOrigins(receivers, receivers[0]);
-        const scene = await new ComputeRaycast().prepare({ mesh });
+        const scene = await new ComputeRaycast().prepare({ layers: [layer] });
         try {
             for (let start = 0; start < graph.nodes.length;) {
                 options.signal?.throwIfAborted();
@@ -120,7 +120,7 @@ export async function accumulateSourceAttributionAsync(
                         const minutes = graph.nodeMultiplicity[start + (row % size)] * sampleMinutes;
                         unionReceiverMinutes += minutes;
                         for (let rank = 0; rank < n; rank++) {
-                            const id = sourceIds[result.hit(row, rank)!.ownerIndex!];
+                            const id = sourceName(result.hit(row, rank)!.autkId);
                             sourceReceiverMinutes.set(id, (sourceReceiverMinutes.get(id) ?? 0) + minutes);
                         }
                     });

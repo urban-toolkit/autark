@@ -10,7 +10,7 @@ import {
   type DrawTool,
 } from '@urban-toolkit/autk-map';
 import {
-  getFeature,
+  ensureAutkIds, indexFeatures,
   type AutkId,
   type StyleChange,
   ColorMapDomainStrategy,
@@ -20,7 +20,6 @@ import {
 } from '@urban-toolkit/autk-core';
 import { ROAD_SKY_VIEW_FIELD, SKY_EXPOSURE_FIELD, type UrbaneLevel } from './config';
 import { buildingId, impactClass, type ImpactView, type VisibilityChange } from './compute-impact';
-import { ROAD_IMPACT_ID } from './compute-sky';
 import { applyCameraPose, readCameraPose, type CameraPose } from '../../shared/camera-param';
 
 export const IMPACT_CONTEXT = 'impact_context';
@@ -30,8 +29,8 @@ const CHANGE_COLORS = { Loss: '#bf4225', Gain: '#2169ab' } as const;
 const BUILDING_COLORS = { ...CHANGE_COLORS, 'Other buildings': '#b6c0c4', 'View target': '#097b69' } as const;
 const ROAD_COLORS = { ...CHANGE_COLORS, 'No measured change': '#b6c0c4', 'Not analyzed': '#687984' } as const;
 
-function displayedChanges(view: ImpactView, changes: VisibilityChange[]) {
-  const byId = new Map<string, number>();
+function displayedChanges<Id>(view: ImpactView, changes: VisibilityChange<Id>[]) {
+  const byId = new Map<Id, number>();
   if (view === 'proposed') {
     for (const change of changes) byId.set(change.id, change.delta);
   }
@@ -43,6 +42,7 @@ export class UrbaneMap {
   private readonly canvas: HTMLCanvasElement;
   private drawer?: RegionDrawer;
   private impactContext?: FeatureCollection;
+  private impactById?: ReturnType<typeof indexFeatures<FeatureCollection>>;
   private renderedSite?: Feature;
   private basemapLoaded = false;
   private roadsVisible = false;
@@ -182,7 +182,7 @@ export class UrbaneMap {
   }
 
   public impactBuilding(id: AutkId) {
-    return this.impactContext ? getFeature(this.impactContext, id) : undefined;
+    return this.impactById?.get(id);
   }
 
   public highlight(level: UrbaneLevel, ids: AutkId[]): void {
@@ -207,6 +207,7 @@ export class UrbaneMap {
   }
 
   public beginImpact(context: FeatureCollection): void {
+    this.impactById = indexFeatures(context);
     this.impactContext = context;
     this.map.updateRenderInfo('active_buildings', { isSkip: true, isClick: false });
     this.map.loadCollection(IMPACT_CONTEXT, { collection: context, type: 'buildings' });
@@ -264,7 +265,7 @@ export class UrbaneMap {
 
   public showSkyImpact(
     roads: FeatureCollection | undefined,
-    changes: VisibilityChange[],
+    changes: VisibilityChange<AutkId>[],
     view: ImpactView,
     computed: boolean,
   ): void {
@@ -290,8 +291,8 @@ export class UrbaneMap {
       this.impactRoads = roads;
     }
     const byId = displayedChanges(view, computed ? changes : []);
-    const features = roads.features.map((feature) => {
-      const delta = byId.get(feature.properties?.[ROAD_IMPACT_ID]);
+    const features = ensureAutkIds(roads).features.map((feature) => {
+      const delta = byId.get(feature.autkId);
       return {
         ...feature,
         properties: {
@@ -331,6 +332,7 @@ export class UrbaneMap {
     this.map.removeLayer(IMPACT_CONTEXT);
     if (this.renderedSite) this.map.removeLayer(IMPACT_SITE);
     this.impactContext = undefined;
+    this.impactById = undefined;
     this.renderedSite = undefined;
     this.map.updateRenderInfo('active_buildings', { isSkip: false, isClick: true });
     this.map.draw();

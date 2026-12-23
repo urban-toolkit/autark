@@ -1,3 +1,4 @@
+import { casterLayer } from '../../../../../src/shadows/src/compute-raycast';
 import { traceInstantShadow } from '../../../../fixtures/shadows/reference-ray';
 import { describe, expect, it, vi } from 'vitest';
 import type { Feature, FeatureCollection, Polygon } from 'geojson';
@@ -11,10 +12,35 @@ function building(id: string, height?: number): Feature<Polygon> {
 }
 
 describe('Chicago shadow scene', () => {
+    it('keeps building IDs on filtered and reordered triangles, independently of building names', () => {
+        const high = 2 ** 42 + 11;
+        const buildings: FeatureCollection = { type: 'FeatureCollection', features: [
+            { ...building('first', 12), ...{ autkId: high } },
+            { ...building('last', 8), ...{ autkId: 0 } },
+        ] };
+        const scene = prepareShadowScene(buildings, 'EPSG:4326');
+        const { layer, sourceName } = casterLayer(scene.triangles.slice(1).reverse());
+        expect(new Set(layer.triangles.map(t => t.autkId))).toEqual(new Set([high, 0]));
+        for (const triangle of layer.triangles) {
+            expect(sourceName(triangle.autkId)).toBe(triangle.autkId === high ? 'first' : 'last');
+        }
+        const triangle = scene.triangles[0];
+        expect(() => casterLayer([triangle, { ...triangle, sourceId: 'conflict' }])).toThrow(/Conflicting/);
+    });
+
     it('transforms receiver bounds from the same workspace as the buildings', () => {
         const scene = prepareShadowScene({ type: 'FeatureCollection', features: [building('a', 20)] }, 'EPSG:4326');
         const grid = buildPreviewGrid(scene.origin, [-87.63, 41.88, -87.6299, 41.8801], 1, scene.crs, scene.workspaceCrs);
         expect(traceInstantShadow(grid.receivers[0], [0, 0, 1], scene.triangles)).toEqual({ status: 'shadow', sourceId: 'a' });
+    });
+
+    it('keeps unprojected caller data intact when a scene already uses the metric CRS', () => {
+        const source = building('building-a', 20);
+        source.geometry.coordinates = [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]];
+        const collection: FeatureCollection = { type: 'FeatureCollection', features: [source] };
+        const before = structuredClone(collection);
+        expect(prepareShadowScene(collection, 'EPSG:32616').triangles.length).toBeGreaterThan(0);
+        expect(collection).toEqual(before);
     });
 
     it('projects buildings to a local metric mesh with stable IDs and does not mutate its input', () => {

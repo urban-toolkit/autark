@@ -35,7 +35,7 @@ describe('multipart building mesh integration', () => {
     map._layerManager = { origin: [0, 0] };
     map.defaultColorMap = vi.fn(() => ({}));
     map.createLayer = vi.fn();
-    map.updateThematic = vi.fn();
+    map.applyThematic = vi.fn();
     const collection: FeatureCollection = {
       type: 'FeatureCollection',
       features: [{ type: 'Feature', id: 'building-a',
@@ -55,6 +55,6 @@ describe('multipart building mesh integration', () => {
     expect(data.geometry).toHaveLength(1);
     expect(data.components[0]).toMatchObject({ autkId: Reflect.get(collection.features[0], 'autkId'), nPoints: 40, nTriangles: 20 });
     expect(data.geometry[0].indices).toHaveLength(60);
-    expect(map.updateThematic).toHaveBeenCalledWith('buildings', { collection, property: 'properties.sjoin.count.points' });
+    expect(map.applyThematic).toHaveBeenCalledWith('buildings', { collection, property: 'properties.sjoin.count.points' }, true);
   });
 });

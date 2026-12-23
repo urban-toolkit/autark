@@ -83,9 +83,7 @@ export const moranI: GpuAlgorithmDefinition = {
         let extreme = await gpu.zeros(1);
         for (let stream = 0; stream < permutations; stream += batch) {
             const cols = Math.min(batch, permutations - stream);
-            const order = await gpu.permutation(rows, { seed, stream, count: cols });
-            const shuffled = await gpu.map({ inputs: [centered, order], rows, cols, body: 'return x0[x1[i]];' });
-            gpu.release(order);
+            const shuffled = await gpu.permuteValues(centered, { seed, stream, count: cols });
             const simulated = await statistic(gpu, shuffled, weights, variance, total);
             gpu.release(shuffled);
             const next = await gpu.map({

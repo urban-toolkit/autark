@@ -151,7 +151,7 @@ async function perQuery(
                 ${body}
             }
         }`;
-    await gpu.pass({ shader, workgroups: groups, bindings });
+    await gpu.pass({ shader, workgroups: groups, bindings, writable: outputs });
 }
 
 export async function nearestNeighbors(

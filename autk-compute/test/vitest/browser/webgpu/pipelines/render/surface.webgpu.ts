@@ -57,7 +57,7 @@ async function runWebGpuCases() {
                 {
                     type: 'Feature' as const,
                     properties: {},
-                    autkId: 50 + i,
+                    autkId: i ? 2 ** 43 + 17 : 0,
                     geometry: {
                         type: 'Polygon' as const,
                         coordinates: [
@@ -79,17 +79,24 @@ async function runWebGpuCases() {
         camera,
         width: 2,
         height: 1,
-        output: ['layerId', 'featureId', 'valid'],
+        output: ['feature', 'valid'],
     });
     check(
-        ids.featureId instanceof Uint32Array &&
-            ids.valid.join() === '1,1' &&
-            ids.layers[ids.layerId[0]] === 'layer-0' &&
-            ids.layers[ids.layerId[1]] === 'layer-1' &&
-            ids.features[ids.featureId[0]].autkId === 50 &&
-            ids.features[ids.featureId[1]].autkId === 51,
+        ids.valid.join() === '1,1' &&
+            ids.featureAt(0)?.layerId === 'layer-0' &&
+            ids.featureAt(1)?.layerId === 'layer-1' &&
+            ids.featureAt(0)?.autkId === 0 &&
+            ids.featureAt(1)?.autkId === 2 ** 43 + 17 &&
+            !('features' in ids) && !('feature' in ids) && !('featureId' in ids),
         'Layer identity',
     );
+    await rejects(() => engine.renderPipeline({ layers, camera, width, height, output: ['featureId'] }), /feature channel/);
+    await engine.workspace(async gpu => {
+        const pixels = await gpu.renderPipeline({ layers: [layers[1]], camera, width: 2, height: 1, output: ['feature'] });
+        check(gpu.readbacks.reads === 0, 'Pixel identity stayed on the GPU');
+        const featureAt = await pixels.readFeatures();
+        check(featureAt(0) === undefined && featureAt(1)?.autkId === 2 ** 43 + 17, 'Background and large IDs');
+    });
     const depthOnly = await engine.renderPipeline({ mesh, ...view, output: ['depth'] });
     check(depthOnly.depth instanceof Float32Array && !('normal' in depthOnly), 'Requested channels only');
     check(depthOnly.depth[width] === 0.875 && depthOnly.depth[7] === 1, 'Depth-only pass');

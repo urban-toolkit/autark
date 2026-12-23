@@ -42,28 +42,18 @@ export function decorateSkyExposureFields(geojson: UrbaneFeatureCollection): Urb
   return geojson;
 }
 
-// Fill in missing IDs and sky exposure fields on a copy so the displayed data stays intact.
-function scoreSource(collection: UrbaneFeatureCollection): UrbaneFeatureCollection {
-  // Subsequent weight changes already have both aliases and an identified population.
-  if (
-    collection.features.every(
-      (feature) =>
-        Object.prototype.hasOwnProperty.call(feature, 'autkId') &&
-        feature.properties?.sjoin?.avg?.skyExposure != null &&
-        feature.properties.sjoin.avg.skyExposure_norm != null,
-    )
-  )
-    return collection;
-
-  const source = {
-    ...collection,
-    features: collection.features.map((feature) => {
-      const join = feature.properties?.sjoin;
-      return { ...feature, properties: { ...feature.properties, sjoin: { ...join, avg: { ...join?.avg } } } };
-    }),
-  };
-  ensureAutkIds(source);
-  return decorateSkyExposureFields(source);
+// Reuse unchanged GeoJSON objects for the map. A matching feature count or ID set
+// alone cannot establish that the submitted attributes and geometry are still current.
+function sameData(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a)) {
+    return Array.isArray(b) && a.length === b.length && a.every((value, i) => sameData(value, b[i]));
+  }
+  if (Array.isArray(b) || Object.getPrototypeOf(a) !== Object.prototype || Object.getPrototypeOf(b) !== Object.prototype) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(key =>
+    Object.prototype.hasOwnProperty.call(b, key) && sameData(Reflect.get(a, key), Reflect.get(b, key)));
 }
 
 /**
@@ -83,7 +73,9 @@ export async function computeScore(
   if (weights.length !== datasets.length || scoreWeights.some((weight) => !Number.isFinite(weight) || weight < 0)) {
     throw new Error('Provide one finite, non-negative weight per dataset and for sky exposure.');
   }
-  const source = scoreSource(geojson);
+  const submitted = ensureAutkIds(geojson);
+  const source = structuredClone(submitted);
+  decorateSkyExposureFields(source);
 
   // Keep the same order for labels, values and weights, even when an axis is disabled.
   const scoreFields = indicatorFields(datasets, csvIndicators).map((input) => input.field);
@@ -103,7 +95,15 @@ export async function computeScore(
   });
 
   if (result.features.length !== source.features.length) throw new Error('Incomplete score results.');
-  return applyCollectionChanges(source, scoreEdits(result)).collection;
+  const edits = scoreEdits(result);
+  // Retain stable geometry references when only the sky aliases needed enriching.
+  if (sameData(submitted, source)) return applyCollectionChanges(submitted, edits).collection;
+  const original = new Map(submitted.features.map(feature => [feature.autkId, feature.geometry]));
+  for (const feature of source.features) {
+    const geometry = original.get(feature.autkId);
+    if (geometry && sameData(geometry, feature.geometry)) feature.geometry = geometry;
+  }
+  return applyCollectionChanges(source, edits).collection;
 }
 
 function prepareScoreRows(

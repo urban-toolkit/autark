@@ -241,7 +241,7 @@ async function runWebGpuCases() {
         inputs: ['value'],
         async execute({ gpu, input }) {
             return {
-                output: await gpu.map({ inputs: [input], rows: input.rows, cols: 1, body: 'return x0[i]*x0[i];' }),
+                output: await gpu.mapRows({ inputs: [input], cols: 1, body: 'return x0[col]*x0[col];' }),
             };
         },
     });

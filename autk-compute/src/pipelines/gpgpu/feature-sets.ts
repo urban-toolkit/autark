@@ -1,4 +1,5 @@
-import { ensureAutkIds, valueAtPath } from '@urban-toolkit/autk-core';
+import { ensureAutkIds, valueAtPath, type IdentifiedCollection } from '@urban-toolkit/autk-core';
+import { featureRows } from '../../feature-snapshot';
 import type { FeatureCollection, Geometry } from 'geojson';
 import type { AggregateScope, FeatureSet } from '../types';
 import { packGeometry } from '../../workspace/stdlib/data/geometry-encoding';
@@ -44,15 +45,14 @@ function packMembership(rows: number[][]) {
     return { offsets, members };
 }
 
-export function relatedRows(primary: Collection, set: FeatureSet) {
-    const targets = ensureAutkIds(primary);
-    const sources = ensureAutkIds(set.collection);
+export function relatedRows(primary: IdentifiedCollection<Collection>, set: FeatureSet) {
+    const sources = primary === set.collection ? primary : ensureAutkIds(set.collection);
     const map = set.members;
     if (!map) return undefined;
-    const rows = new Map(sources.features.map((f, i) => [f.autkId, i]));
+    const rows = featureRows(sources.features);
     if (map.size !== primary.features.length) throw new Error('Expected one membership list per primary feature.');
     return packMembership(
-        targets.features.map(({ autkId }) => {
+        primary.features.map(({ autkId }) => {
             const ids = map.get(autkId);
             if (!ids || new Set(ids).size !== ids.length) throw new Error('Missing or duplicate membership.');
             return ids.map((id) => {

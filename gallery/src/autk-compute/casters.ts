@@ -10,42 +10,29 @@ study(async (signal) => {
     const origins = points(samples);
     const scene = await new ComputeRaycast().prepare(city);
     signal.addEventListener('abort', () => void scene.dispose());
-    const buildings = scene.featureCount;
 
     return async () => {
         const all = choice('rule') === 'All blockers';
         const start = choice('period') === 'Morning' ? 9 : 12;
         const directions = Array.from({ length: 12 }, (_, i) => sun(start + (i + 0.5) / 4, 0));
         // API in focus
-        // One counter per building, one for shaded rays and one for overflow.
-        // Keep these counters resident across batches. Only read the final totals.
+        // Accumulate by building on the GPU and read only the final totals.
         const totals = await GpuWorkspace.run(async (gpu) => {
-            const counts = await gpu.zeros(buildings + 2, 1, 'u32');
+            const counts = await scene.createFeatureCounts(gpu);
             for (let i = 0; i < directions.length; i += 3) {
-                await scene.scatter(
-                    gpu,
-                    {
-                        origins,
-                        sampling: { type: 'directions', directions: directions.slice(i, i + 3) },
-                        query: all ? { type: 'all', distinctBy: 'feature', maxHits: 32 } : { type: 'closest' },
-                        signal,
-                    },
-                    {
-                        inputs: [],
-                        outputs: [counts],
-                        body: `let shaded = arrayLength(&out0) - 2u;
-                        if (truncated) { atomicStore(&out0[shaded + 1u], 1u); }
-                        if (rank == 0u) { atomicAdd(&out0[shaded], 1u); }
-                        atomicAdd(&out0[ownerIndex], 1u);`,
-                    },
-                );
+                await counts.add({
+                    origins,
+                    sampling: { type: 'directions', directions: directions.slice(i, i + 3) },
+                    query: all ? { type: 'all', distinctBy: 'feature', maxHits: 32 } : { type: 'closest' },
+                    signal,
+                });
             }
-            return gpu.read(counts);
+            return counts.read();
         }, signal);
-        if (totals[buildings + 1]) throw new Error('Increase the distinct building limit before ranking.');
+        if (totals.truncated) throw new Error('Increase the distinct building limit before ranking.');
         // Display
-        const shaded = totals[buildings];
-        const leaders = scene.featureValues(totals.subarray(0, buildings))
+        const shaded = totals.blockedCount;
+        const leaders = totals.features
             .filter(({ value }) => value > 0)
             .sort((a, b) => b.value - a.value)
             .slice(0, 6);

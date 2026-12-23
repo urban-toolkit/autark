@@ -1411,6 +1411,26 @@ describe('programmatic hover', () => {
         map.destroy();
     });
 
+    it('validates polygon identity once for fill, borders and initial styling and again for a public edit', async () => {
+        const { map } = await createMap();
+        let inspections = 0;
+        const feature = new Proxy({ ...square.features[0], autkId: 2 ** 40 + 9 }, {
+            getOwnPropertyDescriptor(target, key) {
+                if (key === 'autkId') inspections++;
+                return Reflect.getOwnPropertyDescriptor(target, key);
+            },
+        });
+        const collection = { ...square, features: [feature] };
+        const params = { collection, property: 'properties.value' };
+        map.loadCollection('view', { ...params, type: 'polygons' });
+        expect(inspections).toBe(1);
+        expect(map.getFeatureIds('view')).toEqual([2 ** 40 + 9]);
+        feature.autkId = -1;
+        expect(() => map.updateThematic('view', params)).toThrow(/invalid autkId/i);
+        expect(() => map.loadCollection('changed', { ...params, type: 'polygons' })).toThrow(/invalid autkId/i);
+        map.destroy();
+    });
+
     it('resolves the last source feature after geometry is skipped', async () => {
         const { map } = await createMap();
         vi.spyOn(SpriteLayer.prototype, 'createPipeline').mockImplementation(() => {});

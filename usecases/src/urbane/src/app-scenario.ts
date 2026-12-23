@@ -1,4 +1,4 @@
-import { ensureAutkIds } from '@urban-toolkit/autk-core';
+import { ensureAutkIds, type AutkId } from '@urban-toolkit/autk-core';
 import type { Feature, FeatureCollection } from 'geojson';
 import {
   buildingId,
@@ -10,7 +10,7 @@ import {
   type VisibilityChange,
 } from './compute-impact';
 import { Latest } from '@urban-toolkit/autk-ui';
-import { computeSkyImpact, ROAD_IMPACT_ID } from './compute-sky';
+import { computeSkyImpact } from './compute-sky';
 import type { UrbaneMap } from './map';
 
 export type Scenario = {
@@ -29,7 +29,7 @@ export type Scenario = {
   analysis: 'view' | 'sky';
   roads: FeatureCollection;
   loadingRoads: boolean;
-  skyChanges: VisibilityChange[];
+  skyChanges: VisibilityChange<AutkId>[];
   skyComputed: boolean;
 };
 
@@ -176,20 +176,17 @@ export class ProposalSession {
     scenario.running = true;
     this.onChange();
     try {
-      let changes: VisibilityChange[];
       if (scenario.analysis === 'sky') {
-        changes = await computeSkyImpact(this.allBuildings, scenario.siteId, scenario.proposal, scenario.roads, this.crs);
+        const changes = await computeSkyImpact(this.allBuildings, scenario.siteId, scenario.proposal, scenario.roads, this.crs);
+        if (!current()) return;
+        scenario.skyChanges = changes;
+        scenario.skyComputed = true;
       } else {
         const targetId = scenario.targetId!;
         const buildings = await this.loadBuildings(targetId);
         if (!current()) return;
-        changes = await computeImpact(buildings, scenario.siteId, targetId, scenario.proposal, this.crs);
-      }
-      if (!current()) return;
-      if (scenario.analysis === 'sky') {
-        scenario.skyChanges = changes;
-        scenario.skyComputed = true;
-      } else {
+        const changes = await computeImpact(buildings, scenario.siteId, targetId, scenario.proposal, this.crs);
+        if (!current()) return;
         scenario.changes = changes;
         scenario.computed = true;
       }
@@ -211,12 +208,12 @@ export class ProposalSession {
     this.renderImpact();
   }
 
-  public highlightImpactResult(id: string): void {
+  public highlightImpactResult(id: string | AutkId): void {
     if (this.scenario.analysis === 'sky') {
-      const selected = ensureAutkIds(this.scenario.roads).features.find((feature) => feature.properties?.[ROAD_IMPACT_ID] === id);
-      if (selected) this.map.highlightSkyImpact(selected.autkId);
+      if (typeof id === 'number') this.map.highlightSkyImpact(id);
       return;
     }
+    if (typeof id !== 'string') return;
     if (id === this.scenario.siteId) {
       this.map.highlightImpactSite();
       return;

@@ -16,6 +16,8 @@ import COUNT_SHADER from './shaders/render-count.wgsl?raw';
 import FRAG_SHADER from './shaders/render-frag.wgsl?raw';
 import VERT_SHADER from './shaders/render-vert.wgsl?raw';
 
+import { bindOrder } from '../../workspace/stdlib/data/feature-order';
+import { featureRows } from '../../feature-snapshot';
 import { FeatureCollection } from 'geojson';
 
 import {
@@ -61,9 +63,24 @@ import {
     type RenderPixels,
     type GpuRenderPixels,
 } from './pixels';
-import { prepareScene, type DirectionalInput, type PreparedScene } from './directional';
+import { prepareScene, type DirectionalInput, type PreparedScene, type FeatureDirectionalInput, type PackedDirectionalInput, type PreparedFeatureScene } from './directional';
 
+/** Scalar channels stay on the device and carry their viewpoint identities. */
 export interface GpuRenderResult {
+    collection: IdentifiedCollection<FeatureCollection>;
+    readonly classes: readonly string[];
+    readonly objects: readonly RenderObject[];
+    readonly sampleCounts: ReadonlyMap<AutkId, number>;
+    classShare(layerType: string): Promise<GpuMatrix>;
+    objectMetric(
+        object: Pick<RenderObject, 'layerId' | 'autkId'>,
+        metric?: 'sampleRatio' | 'visiblePixels' | 'coverage',
+    ): Promise<GpuMatrix>;
+    /** Release the packed storage early. Extracted channels remain available. */
+    dispose(): void;
+}
+
+interface PackedRender {
     /** Class pixel shares or object visibility ratios in resolved viewpoint order. */
     output: GpuMatrix;
     collection: IdentifiedCollection<FeatureCollection>;
@@ -74,6 +91,50 @@ export interface GpuRenderResult {
     /** Exact per-object counts for tile-pixels aggregation. */
     visiblePixels?: GpuMatrix;
     coverage?: GpuMatrix;
+}
+
+function renderChannels(gpu: GpuWorkspace, packed: PackedRender): GpuRenderResult {
+    const { collection, columns, output, visiblePixels, coverage } = packed;
+    const ids = collection.features.map(f => f.autkId);
+    const classes = packed.objects ? [] : columns;
+    const objects = packed.objects ?? [];
+    const slots = new Map<string, Map<AutkId, number>>();
+    objects.forEach(({ layerId, autkId }, col) => {
+        if (!slots.has(layerId)) slots.set(layerId, new Map());
+        slots.get(layerId)!.set(autkId, col);
+    });
+    let disposed = false;
+    async function channel(input: GpuMatrix, col: number) {
+        if (disposed) throw new Error('Render result disposed.');
+        const { rows, cols, kind } = input;
+        return bindOrder(await gpu.map({
+            inputs: [input], rows, cols: 1, kind, body: `return x0[row * ${cols}u + ${col}u];`,
+        }), ids);
+    }
+    return {
+        collection,
+        classes: Object.freeze(classes),
+        objects: Object.freeze(objects.map(object => Object.freeze(object))),
+        sampleCounts: new Map(ids.map((id, i) => [id, packed.sampleCounts[i]])),
+        async classShare(layerType) {
+            const col = classes.indexOf(layerType);
+            if (col < 0) throw new Error('Unknown render class.');
+            return channel(output, col);
+        },
+        async objectMetric({ layerId, autkId }, metric = 'sampleRatio') {
+            const col = slots.get(layerId)?.get(autkId);
+            if (col === undefined) throw new Error('Unknown render object.');
+            const input = metric === 'sampleRatio' ? output : metric === 'visiblePixels' ? visiblePixels :
+                metric === 'coverage' ? coverage : undefined;
+            if (!input) throw new Error('Requested render metric is unavailable.');
+            return channel(input, col);
+        },
+        dispose() {
+            if (disposed) return;
+            disposed = true;
+            for (const matrix of [output, visiblePixels, coverage]) if (matrix) gpu.release(matrix);
+        },
+    };
 }
 
 const ENCODED_LAYER_TYPE_BYTE_COUNT = 1;
@@ -95,7 +156,9 @@ const MAX_CPU_OBJECT_VISIBILITY_ACCUMULATION_BYTES = 256 * 1024 * 1024;
 export class ComputeRender extends GpuPipeline {
     /** Reuse a mesh across camera views or directional measurements. */
     prepare(input: PixelSceneInput): Promise<PreparedPixelRender>;
-    prepare(input: DirectionalInput): Promise<PreparedScene>;
+    prepare(input: FeatureDirectionalInput): Promise<PreparedFeatureScene>;
+    prepare(input: PackedDirectionalInput): Promise<PreparedScene>;
+    prepare(input: DirectionalInput): Promise<PreparedFeatureScene | PreparedScene>;
     prepare(input: PixelSceneInput | DirectionalInput) {
         if (input.mode === 'pixels') return preparePixels(input);
         if (input.mode !== undefined && input.mode !== 'directional')
@@ -142,16 +205,16 @@ export class ComputeRender extends GpuPipeline {
             keep(result.output);
             if (result.visiblePixels) keep(result.visiblePixels);
             if (result.coverage) keep(result.coverage);
-            return result;
+            return renderChannels(gpu, result);
         });
     }
 
     private execute(params: RenderPipelineParams): Promise<IdentifiedCollection<FeatureCollection>>;
-    private execute(params: RenderPipelineParams, gpu: GpuWorkspace): Promise<GpuRenderResult>;
+    private execute(params: RenderPipelineParams, gpu: GpuWorkspace): Promise<PackedRender>;
     private async execute(
         params: RenderPipelineParams,
         gpu?: GpuWorkspace,
-    ): Promise<IdentifiedCollection<FeatureCollection> | GpuRenderResult> {
+    ): Promise<IdentifiedCollection<FeatureCollection> | PackedRender> {
         if (params.output && (params.output.length !== 1 || params.output[0] !== 'featureId'))
             throw new Error('Viewpoint aggregation only supports featureId output.');
         const { layers, viewpoints, aggregation, camera, tileSize = 64 } = params;
@@ -172,12 +235,9 @@ export class ComputeRender extends GpuPipeline {
             throw new Error('ComputeRender: tileSize must be a positive integer multiple of 8.');
         }
 
-        const resolvedViewpoints = resolveRenderViewpoints({
-            ...viewpoints,
-            collection: { ...viewpoints.collection, features: [...viewpoints.collection.features] },
-        });
-        const resolvedCollection = resolvedViewpoints.collection;
-        const sampleRows = new Map(resolvedCollection.features.map((f, i) => [f.autkId, i]));
+        const resolvedViewpoints = resolveRenderViewpoints(viewpoints);
+        const resolvedCollection = structuredClone(resolvedViewpoints.collection);
+        const sampleRows = featureRows(resolvedCollection.features);
         const samples = resolvedViewpoints.samples;
         const sampleCount = samples.length;
 
@@ -362,7 +422,7 @@ export class ComputeRender extends GpuPipeline {
                         cols,
                         body: `return f32(x0[i*${stride}u+${offset}u])/(f32(max(1u,x1[row]))*${pixels}.0);`,
                     });
-                const result: GpuRenderResult = {
+                const result: PackedRender = {
                     collection: resolvedCollection,
                     columns,
                     objects: metadata.includeObjects ? metadata.objects : undefined,

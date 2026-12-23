@@ -1,9 +1,12 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
+import { align, bindOrder, orderOf } from '../workspace/stdlib/data/feature-order';
 import { parameterSnapshot, type ModelData, type ModelFormat, type AlgorithmParameters } from './serialization';
 
 import {
     attachFields,
     defaultPath,
     fieldHandles,
+    fieldOrder,
     packFields,
     uploadPacked,
     validateFields,
@@ -27,9 +30,9 @@ import {
 import type { Geometry } from 'geojson';
 import { batchRows } from '../workspace/stdlib/statistics/batches';
 import { numericSource, trainingOffsets, translateState } from './coordinates';
-import { ensureAutkIds } from '@urban-toolkit/autk-core';
+import { snapshotFeatures } from '../feature-snapshot';
 import { GpuWorkspace, internal, type GpuMatrix } from '../workspace/workspace';
-import { weightHandles, type GpuSpatialWeights } from '../workspace/stdlib/spatial/weights';
+import { prepareWeights, uploadWeights, weightHandles, type GpuSpatialWeights } from '../workspace/stdlib/spatial/weights';
 import {
     supportsFit,
     registeredAlgorithm,
@@ -222,11 +225,12 @@ async function batched(
     gpu: GpuWorkspace,
     plan: Stage[],
     source: ReturnType<typeof numericSource>,
-    rows: number,
+    ids: readonly AutkId[],
     limit: number,
     fitOnly: boolean,
     fitted?: ModelData<ModelFormat>[],
 ) {
+    const rows = ids.length;
     const first = plan[0];
     const { def, paths } = first;
     const models: ComputeModel[] = [];
@@ -258,9 +262,10 @@ async function batched(
     let offset = 0;
     for (const batch of chunks()) {
         const result = await gpu[internal]().scope(shared, async (child) => {
-            const input = await child.upload(batch, width);
+            const firstRow = offset / cols;
+            const input = bindOrder(await child.upload(batch, width), ids.slice(firstRow, firstRow + batch.length / width));
             const { current } = await executeStages(child, plan, { output: input }, { fitted });
-            if (!current.output || current.outputs || current.matrices || current.statistics)
+            if (!current.output || current.outputs || current.matrices || current.statistics || current.references)
                 throw new Error('Batched prediction requires dense row output only.');
             return child.read(current.output);
         });
@@ -276,16 +281,21 @@ export async function runStages<G extends Geometry | null>(
     fitted?: ModelData<ModelFormat>[],
     fitOnly = false,
 ) {
-    const { collection, signal } = params;
+    const { signal } = params;
     signal?.throwIfAborted();
     const plan = preparePlan(steps, params.attributes, fitOnly);
     const { def, columns } = plan[plan.length - 1];
     const { def: first, paths } = plan[0];
     const schema = isSchema(first.inputs) ? first.inputs : undefined;
-    const features = [...ensureAutkIds(collection).features];
+    const collection = snapshotFeatures(params.collection);
+    const { features } = collection;
+    const weightsInput = params.weights && prepareWeights(collection, {
+        ...params.weights,
+        normalization: params.weights.normalization ?? def.defaultWeightNormalization,
+    });
     if (!features.length) throw new Error('Algorithm requires at least one feature.');
     if (!fitted && def.requiresTarget && !params.target) throw new Error('Expected a target attribute.');
-    const targets = typeof params.target === 'string' ? [params.target] : params.target;
+    const targets = typeof params.target === 'string' ? [params.target] : params.target && [...params.target];
     if (targets !== undefined) {
         validateNames(targets);
         if (targets.length !== (def.targetWidth ?? 1)) throw new Error('Unexpected target width.');
@@ -326,7 +336,8 @@ export async function runStages<G extends Geometry | null>(
     const supported =
         source &&
         !response &&
-        !params.weights &&
+        !weightsInput &&
+        !plan.some(stage => stage.def.featureReferences?.length) &&
         (fitted
             ? plan.every((s) => s.def.independentPredictions && !isSchema(s.def.inputs))
             : plan.length === 1 && def.fitSummary);
@@ -338,21 +349,16 @@ export async function runStages<G extends Geometry | null>(
 
     return GpuWorkspace.run(async (gpu) => {
         async function fullBatch() {
+            const ids = features.map(f => f.autkId);
             const initial: AlgorithmResult =
                 packed instanceof Float32Array
-                    ? { output: await gpu.upload(packed, paths.length) }
-                    : { outputs: await uploadPacked(gpu, packed!) };
-            const target = targetData ? await gpu.upload(targetData, targets!.length) : undefined;
+                    ? { output: bindOrder(await gpu.upload(packed, paths.length), ids) }
+                    : { outputs: await uploadPacked(gpu, { packed: packed!, ids }) };
+            const target = targetData ? bindOrder(await gpu.upload(targetData, targets!.length), ids) : undefined;
             // Reuse untouched CPU training rows when exporting sample-based models.
             if (initial.output && packed instanceof Float32Array) gpu[internal]().remember(initial.output, packed);
             if (target && targetData) gpu[internal]().remember(target, targetData);
-            const weights =
-                params.weights &&
-                (await gpu.spatialWeights({
-                    ...params.weights,
-                    collection,
-                    normalization: params.weights.normalization ?? def.defaultWeightNormalization,
-                }));
+            const weights = weightsInput && await uploadWeights(gpu, weightsInput);
             const { current, models } = await executeStages(gpu, plan, initial, {
                 fitted: local,
                 fitOnly,
@@ -366,7 +372,7 @@ export async function runStages<G extends Geometry | null>(
             models,
             values: raw,
         } = stream
-            ? await batched(gpu, plan, source!, features.length, gpu.batchRows(width, limit), fitOnly, local)
+            ? await batched(gpu, plan, source!, features.map(f => f.autkId), gpu.batchRows(width, limit), fitOnly, local)
             : await fullBatch();
         const { outputs: fields, matrices: independent, metrics = {}, statistics } = current;
         if (statistics && plan.length === 1 && source && first.translation) {
@@ -387,26 +393,29 @@ export async function runStages<G extends Geometry | null>(
             Object.values(metrics).some((v) => typeof v !== 'boolean' && !Number.isFinite(v))
         )
             throw new Error('Algorithm produced nonfinite results.');
-        let outputs: HostFields | undefined = fields && !fitOnly ? await gpu.readFields(fields) : undefined;
+        const outputs: HostFields | undefined = fields && !fitOnly ? await gpu.readFields(fields) : undefined;
         let matrices: Record<string, HostMatrix> | undefined;
         if (independent && !fitOnly) {
             await Promise.all(Object.entries(independent).map(async ([name, m]) => {
                 const data = await gpu.read(m);
-                if (def.featureReferences?.includes(name)) {
-                    const ids = Array.from(data, row => {
-                        if (row === features.length) return null;
-                        if (!features[row]) throw new RangeError('Unknown feature reference in ' + name);
-                        return features[row].autkId;
-                    });
-                    (outputs ??= {})[name] = ids;
-                } else {
-                    if (!data.every(Number.isFinite)) throw new Error('Algorithm produced nonfinite results.');
-                    (matrices ??= {})[name] = { rows: m.rows, cols: m.cols, kind: m.kind, data };
-                }
+                if (!data.every(Number.isFinite)) throw new Error('Algorithm produced nonfinite results.');
+                (matrices ??= {})[name] = { rows: m.rows, cols: m.cols, kind: m.kind, data };
             }));
         }
+        let references: Record<string, ReadonlyMap<AutkId, AutkId | null>> | undefined;
+        let attached = outputs;
+        if (current.references && !fitOnly) {
+            references = {};
+            attached = { ...outputs };
+            for (const [name, ref] of Object.entries(current.references)) {
+                const resolved = await gpu.readReferences(ref);
+                references[name] = resolved;
+                attached[name] = features.map(feature => resolved.get(feature.autkId)!);
+            }
+        }
         return {
-            collection: attachFields({ ...collection, features }, outputs, columns, values),
+            collection: attachFields(collection, attached, columns, values),
+            references,
             outputs,
             matrices,
             metrics,
@@ -434,7 +443,8 @@ async function executeResident(
         throw new Error('Expected the algorithm input format declared at registration.');
     const rows = input ? input.rows : validateFields(params.inputs!, schema);
     const width = input ? input.cols : names!.length;
-    const source = input ? { input } : { inputs: params.inputs!, rows };
+    const source = input ? { input } : { inputs: { ...params.inputs! }, rows };
+    const weights = params.weights;
     const attributes = [...(params.attributes ?? names ?? Array.from({ length: width }, (_, i) => 'x' + i))];
     validateNames(attributes);
     if ((input && input.kind !== 'f32') || attributes.length !== width || (names && names.length !== width))
@@ -451,15 +461,16 @@ async function executeResident(
     const inputs = [
         ...(input ? [input] : fieldHandles(params.inputs!)),
         ...(target ? [target] : []),
-        ...weightHandles(params.weights),
+        ...weightHandles(weights),
         ...Object.values(learned?.gpuFitted ?? {}),
     ];
     return parent[internal]().scope(inputs, async (gpu, keep) => {
+        const ids = input ? orderOf(input) : fieldOrder(source.inputs!);
         const raw = await entry.execute({
             gpu,
             ...source,
-            weights: params.weights,
-            target,
+            weights,
+            target: target && await align(gpu, target, ids),
             attributes: Object.freeze(attributes),
             parameters: options,
             signal: gpu[internal]().signal,

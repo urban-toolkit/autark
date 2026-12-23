@@ -19,7 +19,6 @@ export const MANHATTAN_PBF = 'mnt-administrative-geocode-coastlines.osm.pbf';
 // Shared property paths and display order for the map, charts and scoring pipeline.
 export const SCORE_FIELD = 'compute.score';
 export const SKY_EXPOSURE_FIELD = 'sjoin.avg.skyExposure';
-export const ROAD_IMPACT_ID = 'urbaneRoadId';
 export const ROAD_SKY_VIEW_FIELD = 'compute.skyViewFactor';
 
 export function countField(dataset: string) {

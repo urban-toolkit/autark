@@ -94,3 +94,5 @@ export const OSM_BUILDING_MEMBER_ROLES: readonly string[] = ['', 'part', 'outlin
 
 /** Storage column reserved for session feature identity. */
 export const AUTK_ID_COLUMN = '__autk_feature_id';
+/** Immediate source identities of a derived feature. */
+export const AUTK_SOURCE_IDS_COLUMN = '__autk_source_ids';

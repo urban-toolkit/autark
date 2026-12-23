@@ -1,5 +1,5 @@
 import type { FeatureCollection } from 'geojson';
-import { createCoordinateTransform, getFeature, resolveBuildingParts } from '@urban-toolkit/autk-core';
+import { createCoordinateTransform, indexFeatures, resolveBuildingParts } from '@urban-toolkit/autk-core';
 import type { DrawTool } from '@urban-toolkit/autk-map';
 import { ShadowsData } from './db';
 import { ShadowsMap } from './map';
@@ -61,6 +61,12 @@ export class ShadowsApp {
     private map!: ShadowsMap;
     private baselineBuildings!: FeatureCollection;
     private buildings!: FeatureCollection;
+    private buildingsById!: ReturnType<typeof indexFeatures<FeatureCollection>>;
+
+    private setBuildings(collection: FeatureCollection): void {
+        this.buildingsById = indexFeatures(collection);
+        this.buildings = collection;
+    }
     private areaBounds!: [number, number, number, number];
     private previewRevision = 0;
     private scenarioRevision = 0;
@@ -112,7 +118,7 @@ export class ShadowsApp {
         const { roads, areaBounds, baselineBuildings } = await this.data.studyArea(collections.buildings);
         this.areaBounds = areaBounds;
         this.baselineBuildings = baselineBuildings;
-        this.buildings = baselineBuildings;
+        this.setBuildings(baselineBuildings);
         args.onProgress('Initializing map…');
         this.map = new ShadowsMap(args.canvas, args.legendContainer, this.data.db.getWorkspaceConfiguration().crs);
         await this.map.init(
@@ -124,7 +130,7 @@ export class ShadowsApp {
         this.map.enableRoiDrawing(ring => this.finishDrawing(ring));
         this.map.onCameraEnd((cam) => this.callbacks.onCameraEnd?.(cam));
         this.map.onBuildingSelection(id => {
-            const feature = id === null ? undefined : getFeature(this.buildings, id);
+            const feature = id === null ? undefined : this.buildingsById.get(id);
             this.selectBuilding(feature ? String(feature.properties?.building_id ?? feature.id ?? '') || null : null);
         });
     }
@@ -250,7 +256,7 @@ export class ShadowsApp {
         this.map.updateBuildingsGeometry(buildings);
         this.scenarioEdits = edits;
         this.scenarioRevision++;
-        this.buildings = buildings;
+        this.setBuildings(buildings);
         this.queries.invalidateProposal();
         this.lastScenarioDiff = undefined;
         this.lastPreview = undefined;

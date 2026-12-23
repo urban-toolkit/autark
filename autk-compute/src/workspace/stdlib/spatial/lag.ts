@@ -1,8 +1,9 @@
 import type { GpuWorkspace, GpuMatrix } from '../../workspace';
 
-import type { GpuSpatialWeights } from './weights';
+import { weightMatrices, type GpuSpatialWeights } from './weights';
 
-export function spatialLag(gpu: GpuWorkspace, input: GpuMatrix, { offsets, indices, values }: GpuSpatialWeights) {
+export function spatialLag(gpu: GpuWorkspace, input: GpuMatrix, weights: GpuSpatialWeights) {
+    const { offsets, indices, values } = weightMatrices(weights);
     const { rows } = input;
     if (
         input.kind !== 'f32' ||

@@ -75,7 +75,9 @@ async function runWebGpuCases() {
         const before = gpu.memory.liveBytes;
         const result = await gpu.shortestPaths(x, graph);
         equal(await gpu.read(result.distance), [0, 1, 1, 2]);
-        equal(await gpu.read(result.predecessor), [0, 0, 0, 1]);
+        const via = await gpu.gatherFeatures(result.distance, result.predecessor);
+        equal(await gpu.read(via), [0, 0, 0, 1]);
+        gpu.release(via);
         gpu.release(result.distance);
         gpu.release(result.predecessor);
         if (gpu.memory.liveBytes !== before || gpu.memory.peakBytes <= before)

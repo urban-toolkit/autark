@@ -53,18 +53,24 @@ export type {
 export { ComputeGpgpu } from './pipelines/gpgpu/gpgpu';
 export type { GpuFeatureResult } from './pipelines/gpgpu/gpgpu';
 export { ComputeRaycast } from './pipelines/raycast/raycast';
-export type { RaySceneInput, RayFeature } from './pipelines/triangle-scene';
+export type { FeatureTriangleLayer, RaySceneInput, RayFeature } from './pipelines/triangle-scene';
 export type { TriangleMesh as RayMesh } from './workspace/stdlib/geometry/triangles';
 export type {
     PreparedRayScene,
     RaycastOptions,
     GpuRaycastOptions,
     RaycastResult,
+    RaySample,
+    RayFeatureCounts,
     RayHit,
 } from './pipelines/raycast/types';
 export type {
     PreparedScene,
     DirectionalInput,
+    FeatureDirectionalInput,
+    PackedDirectionalInput,
+    FeatureDirectionalResult,
+    PreparedFeatureScene,
     DirectionalOptions,
     GpuReceivers,
     GpuDirectionalOptions,
@@ -108,8 +114,9 @@ export type {
 export type { RandomOptions, UniformOptions, PermutationOptions } from './workspace/stdlib/random/random';
 export type { Neighborhood, NeighborReduction, NeighborReductionOptions } from './workspace/stdlib/graph/neighborhood';
 export type { IterationOptions } from './workspace/stdlib/matrix/iteration';
+export type { GpuFeatureReferences } from './workspace/stdlib/graph/feature-references';
 export { GpuWorkspace } from './workspace/workspace';
-export type { GpuMatrix, MatrixData, Kernel, Reduction } from './workspace/workspace';
+export type { GpuMatrix, MatrixData, Kernel, RowKernel, Reduction } from './workspace/workspace';
 export type { SymmetricEigenResult } from './workspace/stdlib/linear-algebra/eigen';
 export type { LeastSquaresResult } from './workspace/stdlib/linear-algebra/least-squares';
 export type { ScanOptions } from './workspace/stdlib/ordering/scan';
@@ -127,6 +134,8 @@ export type {
     SpatialWeightsOptions,
     SpatialWeightsInput,
     GpuSpatialWeights,
+    GpuMatrixWeights,
+    GpuFeatureWeights,
 } from './workspace/stdlib/spatial/weights';
 export type { CovarianceOptions } from './workspace/stdlib/statistics/covariance';
 export type { ColumnMoments } from './workspace/stdlib/statistics/moments';

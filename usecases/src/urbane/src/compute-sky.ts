@@ -1,10 +1,8 @@
 import type { Feature, FeatureCollection } from 'geojson';
-import { computeOrigin } from '@urban-toolkit/autk-core';
+import { computeOrigin, ensureAutkIds, indexFeatures, type AutkId } from '@urban-toolkit/autk-core';
 import { ComputeRender } from '@urban-toolkit/autk-compute';
 import { roadViewpoints } from './data';
 import { buildingId, type VisibilityChange } from './compute-impact';
-import { ROAD_IMPACT_ID } from './config';
-export { ROAD_IMPACT_ID } from './config';
 
 export const ROAD_SKY_SAMPLING = { directions: 1, pitchDeg: 90 } as const;
 
@@ -18,6 +16,7 @@ export async function computeRoadSkyView(
   coordinateOrigin: [number, number] = computeOrigin(buildings),
   crs?: string,
 ): Promise<FeatureCollection> {
+  const source = structuredClone(ensureAutkIds(roads));
   const roadsWithSkyClasses = await new ComputeRender().run({
     layers: [
       {
@@ -28,7 +27,7 @@ export async function computeRoadSkyView(
       },
     ],
     viewpoints: {
-      collection: roadViewpoints(roads, crs),
+      collection: roadViewpoints(source, crs),
       sampling: ROAD_SKY_SAMPLING,
     },
     aggregation: { type: 'classes', includeBackground: true, backgroundLayerType: 'sky' },
@@ -37,14 +36,14 @@ export async function computeRoadSkyView(
   });
 
   // The camera geometry is a point. Attach its measurement back to the original road line.
-  const samples = new Map(roadsWithSkyClasses.features.map((feature) => [feature.id, feature]));
-  if (samples.size !== roads.features.length || roadsWithSkyClasses.features.length !== roads.features.length) {
+  const samples = indexFeatures(roadsWithSkyClasses);
+  if (samples.size !== source.features.length) {
     throw new Error('Road sky exposure returned incomplete or duplicate sample results.');
   }
   return {
-    ...roads,
-    features: roads.features.map((road: Feature, index) => {
-      const sample = samples.get(index);
+    ...source,
+    features: source.features.map((road) => {
+      const sample = samples.get(road.autkId);
       if (!sample) throw new Error('A road segment is missing its sky-exposure sample.');
       const properties = sample.properties ?? {};
       const skyViewFactor = properties.compute?.render?.classes?.sky;
@@ -77,7 +76,7 @@ export async function computeSkyImpact(
   proposal: Feature | null,
   roads: FeatureCollection,
   crs?: string,
-): Promise<VisibilityChange[]> {
+): Promise<VisibilityChange<AutkId>[]> {
   if (!roads.features.length) throw new Error('No road segments are available around this site.');
   if (!buildings.features.some((feature) => buildingId(feature) === siteId))
     throw new Error('The development site is missing from the building scene.');
@@ -88,37 +87,14 @@ export async function computeSkyImpact(
         ? buildings.features.filter((feature) => buildingId(feature) !== siteId)
         : buildings.features.map((feature) => (buildingId(feature) === siteId ? proposal : feature)),
   };
+  const before = new Map(ensureAutkIds(roads).features.map(f => [f.autkId, f.properties?.compute?.skyViewFactor]));
   const result = await computeRoadSkyView(proposed, roads, computeOrigin(buildings), crs);
-  const after = new Map<string, number>();
-  for (const feature of result.features) {
-    const id = feature.properties?.[ROAD_IMPACT_ID];
-    const value = feature.properties?.compute?.skyViewFactor;
-    if (
-      typeof id !== 'string' ||
-      after.has(id) ||
-      typeof value !== 'number' ||
-      !Number.isFinite(value) ||
-      value < 0 ||
-      value > 1
-    ) {
-      throw new Error('Road sky exposure returned an invalid or duplicate segment result.');
-    }
-    after.set(id, value);
-  }
-  return roads.features.map((feature) => {
-    const id = feature.properties?.[ROAD_IMPACT_ID];
-    const before = feature.properties?.compute?.skyViewFactor;
-    const next = after.get(id);
-    if (
-      typeof id !== 'string' ||
-      typeof before !== 'number' ||
-      !Number.isFinite(before) ||
-      before < 0 ||
-      before > 1 ||
-      next === undefined
-    ) {
+  return ensureAutkIds(result).features.map(({ autkId: id, properties }) => {
+    const previous = before.get(id);
+    if (typeof previous !== 'number' || !Number.isFinite(previous) || previous < 0 || previous > 1) {
       throw new Error('A road segment is missing a valid baseline or proposed sky exposure.');
     }
-    return { id, existing: before * 100, proposed: next * 100, delta: (next - before) * 100 };
+    const next = properties!.compute.skyViewFactor;
+    return { id, existing: previous * 100, proposed: next * 100, delta: (next - previous) * 100 };
   });
 }

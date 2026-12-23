@@ -18,11 +18,11 @@ it('keeps the inspector stable while scrolling the impact result list', async ()
     stylesheet.rel = 'stylesheet';
     stylesheet.href = '/usecases/src/urbane/main.css';
     await new Promise<void>(resolve => { stylesheet.onload = () => resolve(); document.head.append(stylesheet); });
-    const changes = Array.from({ length: 20 }, (_, i) => ({ id: String(i), existing: 50, proposed: 25 + i / 10, delta: -25 + i / 10 }));
+    const changes = Array.from({ length: 20 }, (_, i) => ({ id: i, existing: 50, proposed: 25 + i / 10, delta: -25 + i / 10 }));
     const scenario = {
         analysis: 'sky', blocks: defaultBlocks(), siteId: 'site', demolished: false, customFootprint: undefined as object | undefined,
         site: { properties: { name: 'Development site' } }, context: { features: [] },
-        roads: { features: changes.map(row => ({ properties: { urbaneRoadId: row.id, name: 'Church Street' } })) },
+        roads: { features: changes.map(row => ({ autkId: row.id, properties: { name: 'Church Street' } })) },
         skyChanges: changes, changes: [], skyComputed: true, computed: false, running: false, view: 'proposed',
     };
     const app = {

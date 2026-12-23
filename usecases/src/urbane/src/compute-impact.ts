@@ -8,7 +8,7 @@ export type ProposalBlock = MassingBlock;
 export const defaultBlocks = defaultMassingBlocks;
 export type ImpactView = 'existing' | 'proposed';
 type Comparison = { existing: number; proposed: number; delta: number };
-export type VisibilityChange = Comparison & { id: string; coverage?: Comparison };
+export type VisibilityChange<Id = string> = Comparison & { id: Id; coverage?: Comparison };
 /** Only absolute changes strictly greater than this many percentage points count as impacts. */
 export const IMPACT_CHANGE_THRESHOLD = 1;
 

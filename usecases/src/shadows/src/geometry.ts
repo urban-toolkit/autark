@@ -1,4 +1,4 @@
-import { computeOrigin, indexFeatures, reprojectFeatureCollection, TriangulatorBuildings } from '@urban-toolkit/autk-core';
+import { type AutkId, computeOrigin, indexFeatures, reprojectFeatureCollection, TriangulatorBuildings } from '@urban-toolkit/autk-core';
 import type { FeatureCollection } from 'geojson';
 
 /** Projected CRS used for ground distances in the Chicago shadow study. */
@@ -30,7 +30,11 @@ export function prepareShadowScene(
         if (ids.has(id)) throw new Error(`Duplicate building source ID: ${id}.`);
         ids.add(id);
     }
-    const projected = reprojectFeatureCollection(buildings, sourceCrs, metricCrs);
+    // The app identifies its shared source in setBuildings. Keep standalone input intact
+    // even when the same-CRS projection would return the caller's objects unchanged.
+    const projected = sourceCrs === metricCrs
+        ? { ...buildings, features: buildings.features.map(feature => ({ ...feature })) }
+        : reprojectFeatureCollection(buildings, sourceCrs, metricCrs);
     if (projected.features.some((feature) => feature.geometry === null)) throw new Error('Buildings require geometry.');
     const vectorBuildings = projected as FeatureCollection;
     const origin = computeOrigin(vectorBuildings);
@@ -47,7 +51,7 @@ export function prepareShadowScene(
                 const index = indices[i + offset] * 3;
                 return [mesh.position[index], mesh.position[index + 1], mesh.position[index + 2]] as ShadowVector;
             }) as [ShadowVector, ShadowVector, ShadowVector];
-            triangles.push({ sourceId, vertices });
+            triangles.push({ autkId: feature.autkId, sourceId, vertices });
         }
     }
     return {
@@ -90,6 +94,8 @@ export function sampleBuildingSurfaces(triangles: readonly ShadowTriangle[]): Ar
 export type ShadowVector = readonly [number, number, number];
 
 export interface ShadowTriangle {
+    /** Shared building identity. Synthetic walls without a source collection may omit it. */
+    autkId?: AutkId;
     /** Stable identity of the building or other shadow-casting object. */
     sourceId: string;
     vertices: readonly [ShadowVector, ShadowVector, ShadowVector];

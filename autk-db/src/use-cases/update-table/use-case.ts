@@ -1,4 +1,4 @@
-import { resolveGeojsonIds } from '../../internal/geojson-ids';
+import { hasSourceIds, resolveGeojsonIds } from '../../internal/geojson-ids';
 import { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import type { FeatureCollection, Geometry } from 'geojson';
 import { ensureAutkIds, validateSuppliedAutkIds, validateGeometry, isFeatureCollection, normalizeBuildingFeature, isBuildingCandidate } from '@urban-toolkit/autk-core';
@@ -58,14 +58,21 @@ export class UpdateTableUseCase {
    * console.log(result.updatedColumns.length);
    */
   async exec(params: UpdateTableParams, existingTable: Table): Promise<UpdateTableResult> {
-    const { strategy, workspace = DEFAULT_WORKSPACE_NAME } = params;
+    return this.prepare(params, existingTable)();
+  }
+
+  /** Validate on the source and capture the update before asynchronous metadata or transaction work. */
+  prepare(params: UpdateTableParams, existingTable: Table): () => Promise<UpdateTableResult> {
+    const { strategy } = params;
 
     if (strategy === 'update' && !params.idColumn) {
       throw new Error('idColumn is required when using the update strategy');
     }
 
     const isLayer = isVectorTable(existingTable);
+    let provenance = false;
     if (isLayer && isFeatureCollection(params.data)) {
+      provenance = hasSourceIds(params.data.features);
       if (strategy === 'replace') {
         ensureAutkIds(params.data);
       } else {
@@ -82,8 +89,15 @@ export class UpdateTableUseCase {
       params = { ...params, data: { ...params.data, features } };
     }
 
+    const snapshot = structuredClone(params);
+    return () => this.apply(snapshot, existingTable, provenance);
+  }
+
+  private async apply(params: UpdateTableParams, existingTable: Table, provenance: boolean): Promise<UpdateTableResult> {
+    const { strategy, workspace = DEFAULT_WORKSPACE_NAME } = params;
+    const isLayer = isVectorTable(existingTable);
     const result = strategy === 'replace'
-      ? await this.executeReplaceStrategy(params, existingTable, isLayer, workspace)
+      ? await this.executeReplaceStrategy(params, existingTable, isLayer, workspace, provenance)
       : await this.executeUpdateStrategy(params, existingTable, isLayer, workspace);
     if (result.table.source === 'geojson' && !result.table.explicitLayerType) {
       // A patch can introduce or remove the last member of a family. Inspect the stored rows.
@@ -163,6 +177,7 @@ export class UpdateTableUseCase {
     existingTable: Table,
     isLayer: boolean,
     workspace: string,
+    provenance: boolean,
   ): Promise<UpdateTableResult> {
     const { tableName, data } = params;
 
@@ -177,7 +192,7 @@ export class UpdateTableUseCase {
       }
       let query: string;
       if (isLayer) {
-        query = REPLACE_LAYER_TABLE_QUERY(tempFileName, tableName, workspace);
+        query = REPLACE_LAYER_TABLE_QUERY(tempFileName, tableName, workspace, provenance);
       } else {
         query = REPLACE_DATA_TABLE_QUERY(tempFileName, tableName, workspace);
       }

@@ -19,25 +19,23 @@ export const dbscan: GpuAlgorithmDefinition = {
     async execute({ gpu, input, parameters }) {
         const { eps, minSamples } = options(parameters);
         const { rows } = input;
-        if (minSamples > rows) return { output: await gpu.map({ inputs: [], rows, cols: 1, body: 'return -1.0;' }) };
+        if (minSamples > rows) return { output: await gpu.mapRows({ inputs: [input], cols: 1, body: 'return -1.0;' }) };
         const graph = await gpu.radiusNeighbors(input, { radius: eps });
         const degree = await gpu.degree(graph);
         // Radius search omits self. DBSCAN includes self in minSamples.
-        const core = await gpu.map({
+        const core = await gpu.mapRows({
             inputs: [degree],
-            rows,
             cols: 1,
             kind: 'u32',
-            body: `return u32(x0[row]>=${minSamples - 1}u);`,
+            body: `return u32(x0[0]>=${minSamples - 1}u);`,
         });
         const labels = await gpu.connectedComponents(graph, { mask: core });
         if (minSamples === 1) return { output: labels };
         const border = await gpu.neighborReduce(labels, graph, 'min', { mask: core, empty: -1 });
-        const output = await gpu.map({
+        const output = await gpu.mapRows({
             inputs: [core, labels, border],
-            rows,
             cols: 1,
-            body: 'return select(x2[row],x1[row],x0[row]!=0u);',
+            body: 'return select(x2[0],x1[0],x0[0]!=0u);',
         });
         return { output };
     },

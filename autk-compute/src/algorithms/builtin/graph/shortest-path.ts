@@ -12,7 +12,7 @@ function paths(single: boolean): GpuAlgorithmDefinition {
         async execute({ gpu, input, weights }) {
             if (!weights) throw new Error('Shortest paths require a graph of edge costs.');
             const { distance, predecessor } = await gpu.shortestPaths(input, weights, { single });
-            return { output: distance, matrices: { predecessor } };
+            return { output: distance, references: { predecessor } };
         },
     };
 }

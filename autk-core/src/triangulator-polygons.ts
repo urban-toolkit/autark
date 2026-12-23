@@ -1,4 +1,4 @@
-import { ensureAutkIds, type AutkId } from './feature-identity';
+import { ensureAutkIds, type AutkId, type IdentifiedCollection } from './feature-identity';
 /**
  * @module triangulator-polygons
  * GeoJSON polygon triangulation and border mesh generation.
@@ -56,15 +56,26 @@ export class TriangulatorPolygons {
      * const [meshes, comps] = TriangulatorPolygons.buildMesh(polyFC, origin);
      */
     static buildMesh(geojson: FeatureCollection<Geometry | null>, origin: number[], layerId = 'polygons', packed = false): [LayerGeometry[], LayerComponent[]] {
+        return this.fill(ensureAutkIds(geojson), origin, layerId, packed);
+    }
+
+    /** Build both meshes from the same validated features during a single layer load. */
+    static buildMeshWithBorder(geojson: FeatureCollection, origin: number[], layerId = 'polygons', packed = false) {
+        const source = ensureAutkIds(geojson);
+        return {
+            mesh: this.fill(source, origin, layerId, packed),
+            border: this.border(source, origin, packed),
+        };
+    }
+
+    private static fill(geojson: IdentifiedCollection, origin: number[], layerId: string, packed: boolean): [LayerGeometry[], LayerComponent[]] {
         const diagnostics = new GeometryDiagnostics(layerId);
         const writer = packed ? new PlanarMeshWriter(geojson.features.length * 10, geojson.features.length * 6) : undefined;
         const mesh: LayerGeometry[] = [];
         const comps: LayerComponent[] = [];
 
-        const collection = ensureAutkIds(geojson).features;
-
         let meshes: { flatCoords: number[], flatIds: number[] }[];
-        for (const feature of collection) {
+        for (const feature of geojson.features) {
             if (!diagnostics.accepts(feature, feature.autkId, 'polygons')) continue;
 
             if (feature.geometry.type === 'LineString') {
@@ -114,17 +125,19 @@ export class TriangulatorPolygons {
      * const [borders, borderComps] = TriangulatorPolygons.buildBorder(polyFC, origin);
      */
     static buildBorder(geojson: FeatureCollection, origin: number[], packed = false): [LayerBorder[], LayerBorderComponent[]] {
+        return this.border(ensureAutkIds(geojson), origin, packed);
+    }
+
+    private static border(geojson: IdentifiedCollection, origin: number[], packed: boolean): [LayerBorder[], LayerBorderComponent[]] {
         // Map reports skipped rows once, during the fill pass.
         const diagnostics = new GeometryDiagnostics('polygon borders');
         const writer = packed ? new PlanarMeshWriter(geojson.features.length * 10, geojson.features.length * 10) : undefined;
         const border: LayerBorder[] = [];
         const comps: LayerBorderComponent[] = [];
 
-        const collection = ensureAutkIds(geojson).features;
-
         let borders: { flatCoords: number[], flatIds: number[] }[];
 
-        for (const feature of collection) {
+        for (const feature of geojson.features) {
             if (!diagnostics.accepts(feature, feature.autkId, 'polygons')) continue;
 
             if (feature.geometry.type === 'LineString') {

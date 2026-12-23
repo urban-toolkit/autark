@@ -1,9 +1,10 @@
+import { featureRanks } from './feature-references';
 import type { GpuMatrix, GpuWorkspace } from '../../workspace';
-import type { GpuSpatialWeights } from '../spatial/weights';
+import { weightMatrices, type GpuSpatialWeights } from '../spatial/weights';
 
 /** Positive costs allow atomicMin on the u32 representation of nonnegative distances. */
 export async function shortestPaths(gpu: GpuWorkspace, sources: GpuMatrix, graph: GpuSpatialWeights, single: boolean) {
-    const { offsets, indices, values } = graph;
+    const { offsets, indices, values } = weightMatrices(graph);
     const rows = sources.rows;
     const edges = values.rows;
     if (
@@ -74,17 +75,18 @@ export async function shortestPaths(gpu: GpuWorkspace, sources: GpuMatrix, graph
         if (done) break;
     }
     // Reconstruct after convergence. An equal-cost tie chooses the lowest predecessor ID.
-    const predecessor = await gpu.map({
-        inputs: [sources],
+    const ranks = await featureRanks(gpu, graph);
+    const selected = await gpu.map({
+        inputs: ranks ? [sources, ranks.rank] : [sources],
         rows,
         cols: 1,
         kind: 'u32',
-        body: `return select(${rows}u,row,f32(x0[i])==1.0);`,
+        body: `return select(${rows}u,${ranks ? 'x1[row]' : 'row'},f32(x0[i])==1.0);`,
     });
     const overflow = await gpu.zeros(1, 1, 'u32');
     await gpu.scatter({
-        inputs: [offsets, indices, values],
-        outputs: [distance, predecessor, overflow],
+        inputs: [offsets, indices, values, ...(ranks ? [ranks.rank] : [])],
+        outputs: [distance, selected, overflow],
         rows,
         body:
             visit +
@@ -92,7 +94,7 @@ export async function shortestPaths(gpu: GpuWorkspace, sources: GpuMatrix, graph
             let best=atomicLoad(&out0[dest]);
             if(cost==best){
                 if(cost<=start||cost>=0x7f800000u){atomicStore(&out2[0],1u);}
-                else {atomicMin(&out1[dest],row);}
+                else {atomicMin(&out1[dest],${ranks ? 'x3[row]' : 'row'});}
             }
         }`,
     });
@@ -104,5 +106,14 @@ export async function shortestPaths(gpu: GpuWorkspace, sources: GpuMatrix, graph
         cols: 1,
         body: 'return select(bitcast<f32>(x0[i]),-1.0,x0[i]==0xffffffffu);',
     });
+    const predecessor = ranks
+        ? await gpu.map({
+              inputs: [selected, await gpu.upload(ranks.order)],
+              rows,
+              cols: 1,
+              kind: 'u32',
+              body: `if (x0[i] == ${rows}u) { return ${rows}u; } return x1[x0[i]];`,
+          })
+        : selected;
     return { distance: output, predecessor };
 }

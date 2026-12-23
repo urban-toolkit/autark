@@ -3,6 +3,7 @@
  * Unified entry point for algorithms, GPU pipelines, reusable scenes and workspaces.
  */
 
+import { snapshotFeatures } from './feature-snapshot';
 import type { FieldProgram, FieldSchema } from './workspace/stdlib/data/feature-fields';
 import type { IdentifiedCollection } from '@urban-toolkit/autk-core';
 import { FeatureCollection, Geometry } from 'geojson';
@@ -15,7 +16,7 @@ import { ComputeRaycast } from './pipelines/raycast/raycast';
 import type { PreparedRayScene, RaycastResult } from './pipelines/raycast/types';
 import { ComputeRender } from './pipelines/render/render';
 import type { RaySceneInput } from './pipelines/triangle-scene';
-import type { DirectionalInput, PreparedScene } from './pipelines/render/directional';
+import type { DirectionalInput, PreparedScene, FeatureDirectionalResult, FeatureDirectionalInput, PackedDirectionalInput, PreparedFeatureScene } from './pipelines/render/directional';
 import type {
     PixelOutput,
     PixelRenderParams,
@@ -137,12 +138,18 @@ export class AutkComputeEngine {
      * Trace one batch of rays and release its temporary scene before returning.
      * Use prepareRaycast when several queries share the same geometry.
      */
+    async raycastPipeline<P extends RaycastPipelineParams>(params: P): Promise<RaycastResult<P['origins'], P>>;
     async raycastPipeline(params: RaycastPipelineParams): Promise<RaycastResult> {
         const { mesh, layers, coordinateOrigin, ...options } = params;
         options.signal?.throwIfAborted();
         if ((mesh === undefined) === (layers === undefined)) {
             throw new Error('Supply exactly one ray scene source, mesh or layers.');
         }
+        // Preparation yields before the scene can pack query inputs.
+        if ('features' in options.origins) options.origins = snapshotFeatures(options.origins);
+        else options.origins = options.origins.slice();
+        options.sampling = structuredClone(options.sampling);
+        options.query = { ...options.query };
         const scene = await this.prepareRaycast(mesh ? { mesh, coordinateOrigin } : { layers, coordinateOrigin });
         try {
             options.signal?.throwIfAborted();
@@ -154,20 +161,27 @@ export class AutkComputeEngine {
 
     /** Use mode 'pixels' for repeated camera renders. The default prepares directional depth queries. */
     prepareRender(input: PixelSceneInput): Promise<PreparedPixelRender>;
-    prepareRender(input: DirectionalInput): Promise<PreparedScene>;
+    prepareRender(input: FeatureDirectionalInput): Promise<PreparedFeatureScene>;
+    prepareRender(input: PackedDirectionalInput): Promise<PreparedScene>;
+    prepareRender(input: DirectionalInput): Promise<PreparedFeatureScene | PreparedScene>;
     prepareRender(input: PixelSceneInput | DirectionalInput) {
         if (input.mode === 'pixels') return this._render.prepare(input);
         return this._render.prepare(input);
     }
 
     /** Build a reusable spatial index for ray queries, GPU hits and scatter operations. */
-    prepareRaycast(input: RaySceneInput): Promise<PreparedRayScene> {
+    prepareRaycast<S extends RaySceneInput>(input: S): Promise<PreparedRayScene<S>> {
         return this._raycast.prepare(input);
     }
 
     /** Share GPU matrices inside the callback. Read any needed results before it returns. */
     workspace<T>(execute: (gpu: GpuWorkspace) => Promise<T>, signal?: AbortSignal): Promise<T> {
         return GpuWorkspace.run(execute, signal);
+    }
+
+    /** Combine consecutive directional summaries by observer ID. */
+    reduceFeatureRuns(chunks: readonly FeatureDirectionalResult[], signal?: AbortSignal) {
+        return this._gpgpu.reduceFeatureRuns(chunks, signal);
     }
 
     /** Count positive observations and longest runs in ordered byte masks. An index of -1 breaks a run. */

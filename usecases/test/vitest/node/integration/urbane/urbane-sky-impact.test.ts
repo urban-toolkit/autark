@@ -1,10 +1,10 @@
 import { beforeAll, afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Feature, FeatureCollection } from 'geojson';
-import { createCoordinateTransform, DEFAULT_WORKSPACE_CRS } from '@urban-toolkit/autk-core';
+import { getFeatureIds, createCoordinateTransform, DEFAULT_WORKSPACE_CRS } from '@urban-toolkit/autk-core';
 
 const render = vi.hoisted(() => vi.fn());
 vi.mock('@urban-toolkit/autk-compute', () => ({ ComputeRender: class { run = render; }, ComputeGpgpu: class {} }));
-import { computeSkyImpact, ROAD_IMPACT_ID } from '../../../../../src/urbane/src/compute-sky';
+import { computeSkyImpact } from '../../../../../src/urbane/src/compute-sky';
 
 import { RoadSearch } from '../../../../../src/urbane/src/db';
 import { AutkDb } from '@urban-toolkit/autk-db';
@@ -26,19 +26,30 @@ const neighbor: Feature = { ...site, properties: { building_id: 'neighbor', heig
 const buildings: FeatureCollection = { type: 'FeatureCollection', features: [site, neighbor] };
 const proposal: Feature = { ...site, properties: { ...site.properties, height: 90 } };
 const baseline: FeatureCollection = { type: 'FeatureCollection', features: [100, 200, 300, 5000].map((x, i) => ({
-    type: 'Feature', id: 'duplicate-way', properties: { compute: { skyViewFactor: [0.5, 0.25, 0.75, 0.5][i] } },
+    type: 'Feature', autkId: [2 ** 40 + 9, 0, 811, 9][i], id: 'duplicate-way', properties: { compute: { skyViewFactor: [0.5, 0.25, 0.75, 0.5][i] } },
     geometry: { type: 'LineString', coordinates: [[-8230000 + x, 4940000], [-8230000 + x, 4940010]] },
 })) };
 
 beforeEach(() => { render.mockReset(); });
 
 describe('Urbane road sky-exposure impact', () => {
-    it('keeps complete nearby segments with unique baseline-row identities without changing the baseline', async () => {
+    it('keeps complete nearby segments with sparse identities without changing the baseline', async () => {
         const roads = await nearbyRoads(baseline, site);
         expect(roads.features).toHaveLength(3);
-        expect(roads.features.map(feature => feature.properties?.[ROAD_IMPACT_ID])).toEqual(['0', '1', '2']);
-        expect(roads.features[0].geometry).toBe(baseline.features[0].geometry);
-        expect(baseline.features[0].properties).not.toHaveProperty(ROAD_IMPACT_ID);
+        expect(getFeatureIds(roads)).toEqual([2 ** 40 + 9, 0, 811]);
+        expect(roads.features[0].geometry).toEqual(baseline.features[0].geometry);
+    });
+
+    it('isolates a pending sample query and refreshes its index after in-place changes', async () => {
+        const source = structuredClone(baseline);
+        const search = new RoadSearch(db, source);
+        const pending = search.nearbyRoads(site);
+        source.features.reverse();
+        source.features.pop();
+        Object.assign(source.features[1], { autkId: 80 });
+        const updated = search.nearbyRoads(site);
+        expect(getFeatureIds(await pending)).toEqual([2 ** 40 + 9, 0, 811]);
+        expect(getFeatureIds(await updated)).toEqual([80, 0]);
     });
 
     it('limits samples to 300 physical meters from the footprint, including boundary samples but excluding bounding-box corners', async () => {
@@ -49,7 +60,8 @@ describe('Urbane road sky-exposure impact', () => {
         const roads: FeatureCollection = { type: 'FeatureCollection', features: [[399, 50], [400, 50], [401, 50], [350, 350], [310, 310]].map(([x, y]) => ({
             type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [project([584000 + x, 4507000 + y - 1]), project([584000 + x, 4507000 + y + 1])] },
         })) };
-        expect((await nearbyRoads(roads, footprint)).features.map(feature => feature.properties?.[ROAD_IMPACT_ID])).toEqual(['0', '1', '4']);
+        const [a, b, , , e] = getFeatureIds(roads);
+        expect(getFeatureIds(await nearbyRoads(roads, footprint))).toEqual([a, b, e]);
     });
 
     it('measures the footprint itself rather than filling courtyard holes or gaps between disconnected parts', async () => {
@@ -89,9 +101,9 @@ describe('Urbane road sky-exposure impact', () => {
         }));
         const changes = await computeSkyImpact(buildings, 'site', proposal, roads);
         expect(changes).toEqual([
-            { id: '0', existing: 50, proposed: 25, delta: -25 },
-            { id: '1', existing: 25, proposed: 50, delta: 25 },
-            { id: '2', existing: 75, proposed: 75, delta: 0 },
+            { id: 2 ** 40 + 9, existing: 50, proposed: 25, delta: -25 },
+            { id: 0, existing: 25, proposed: 50, delta: 25 },
+            { id: 811, existing: 75, proposed: 75, delta: 0 },
         ]);
         expect(render).toHaveBeenCalledTimes(1);
         expect(render.mock.calls[0][0]).toMatchObject({
@@ -112,7 +124,7 @@ describe('Urbane road sky-exposure impact', () => {
         render.mockResolvedValue({ ...roads, features: roads.features.map((feature, index) => ({ ...feature, id: index,
             properties: { ...feature.properties, compute: { render: { classes: { sky: 0.5 } } } },
         })) });
-        const missing = { ...roads, features: roads.features.map(feature => ({ ...feature, properties: { [ROAD_IMPACT_ID]: feature.properties?.[ROAD_IMPACT_ID] } })) };
+        const missing = { ...roads, features: roads.features.map(feature => ({ ...feature, properties: {} })) };
         await expect(computeSkyImpact(buildings, 'site', proposal, missing)).rejects.toThrow(/baseline/);
     });
 

@@ -10,7 +10,7 @@ let sampleIndex = select(select(start, end - 1u, directionIndex > 0u), start + d
 let j = sampleIndex * 3u;
 let sun = vec3f(x1[j], x1[j+1u], x1[j+2u]);
 if (sun.z <= 1e-5) { continue; }
-if (rank == 0u && truncated) { atomicAdd(&out2[0], 1u); }
+if (rank == 0u && truncated) { atomicAdd(&out1[0], 1u); }
 
 let point = vec3f(x0[originIndex*3u], x0[originIndex*3u+1u], 0.0) + sun * hitDistance;
 let first = select(start, sampleIndex, exact);
@@ -28,5 +28,5 @@ for (var s=first; s<last; s++) {
     }
     let bit = 1u << (s % 32u);
     let previous = atomicOr(&out0[cell*words+s/32u], bit);
-    if ((previous & bit) == 0u) { atomicAdd(&out1[ownerIndex], 1u); }
+    if ((previous & bit) == 0u) { contribution += 1u; }
 }

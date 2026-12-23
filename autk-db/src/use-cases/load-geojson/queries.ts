@@ -1,4 +1,4 @@
-import { AUTK_ID_COLUMN } from '../../consts';
+import { AUTK_ID_COLUMN, AUTK_SOURCE_IDS_COLUMN } from '../../consts';
 import type { BoundingBox } from '@urban-toolkit/autk-core';
 import { qualifySqlTable, quoteSqlLiteral, sqlCrs, sqlEnvelope } from '../../utils';
 
@@ -56,6 +56,7 @@ export const LOAD_LAYER_FROM_FEATURE_COLLECTION_QUERY = (
   workspace: string,
   boundingBox?: BoundingBox,
   cropGeometry = true,
+  provenance = false,
 ) => {
   const qualifiedFeatureCollectionTableName = qualifySqlTable(workspace, featureCollectionTableName);
   const qualifiedOutputTableName = qualifySqlTable(workspace, outputTableName);
@@ -80,6 +81,7 @@ export const LOAD_LAYER_FROM_FEATURE_COLLECTION_QUERY = (
       row_number() OVER () AS id,
       feature->'id' AS geojson_id,
       CAST(feature->>'autkId' AS BIGINT) AS ${AUTK_ID_COLUMN},
+      ${provenance ? `CAST(feature->'sourceAutkIds' AS BIGINT[]) AS ${AUTK_SOURCE_IDS_COLUMN},` : ''}
       ${geometrySelect} AS geometry,
       feature->'properties' AS properties
     FROM (

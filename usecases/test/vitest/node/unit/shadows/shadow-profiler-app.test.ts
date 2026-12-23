@@ -23,8 +23,8 @@ vi.mock('../../../../../src/shadows/src/metrics', async original => ({
     buildRoiMask: () => ({ mask: [1], cellAreaM2: 1 }),
 }));
 
-const baseline = { name: 'baseline' };
-const edited = { name: 'edited' };
+const baseline = { name: 'baseline', type: 'FeatureCollection', features: [] };
+const edited = { name: 'edited', type: 'FeatureCollection', features: [] };
 
 /** An app showing the edited scene, as after adding a tower. */
 function editedApp() {

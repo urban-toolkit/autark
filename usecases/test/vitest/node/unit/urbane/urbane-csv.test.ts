@@ -38,6 +38,15 @@ describe('Urbane spatial CSV indicators', () => {
             .features[0].properties?.csvNormalized.upload1).toBe(0);
     });
 
+    it('matches a reordered CSV view by domain key and retains its session IDs', () => {
+        const source = { ...neighborhoods, features: [
+            { ...neighborhoods.features[1], autkId: 0 },
+            { ...neighborhoods.features[0], autkId: 2 ** 40 + 7 },
+        ] };
+        const joined = applyCsvIndicators(source, [indicator], 'neighborhoods');
+        expect(joined.features.map(f => [f.autkId, f.properties?.csv.upload1])).toEqual([[0, 30], [2 ** 40 + 7, 10]]);
+    });
+
     it('does not reward missing aggregates when lower values are better', () => {
         const joined = applyCsvIndicators(neighborhoods, [{ ...indicator, lowerIsBetter: true }], 'neighborhoods');
         expect(joined.features.map(feature => feature.properties?.csvNormalized.upload1)).toEqual([1, 0, 0]);
