@@ -9,6 +9,7 @@
  * listeners are attached at the document level.
  */
 
+import type { MapCamera } from './map-camera';
 import { MouseStatus, type MapPickGesture } from './types-events';
 import { AutkMap } from './map';
 
@@ -51,9 +52,17 @@ export class MouseEvents {
     // Before recognition, compare with the original pair so slow motion accumulates.
     private pair: { center: number[]; distance: number; angle: number; a: number[]; b: number[] } | null = null;
     private mode: 'pinch' | 'orbit' | 'twist' | 'pitch' | null = null;
+    /** Contact pair at the start of the gesture, used to decide when a twist joins a pinch or the reverse. */
+    private firstPair: typeof this.pair = null;
+    private pinchTwist = false;
+    /** Contacts that moved in the current frame. Each finger reports separately, so one can be a step ahead. */
+    private reported = new Set<number>();
     private static readonly SCALE_THRESHOLD = Math.log(1.05);
     private static readonly ANGLE_THRESHOLD = Math.PI / 36;
     private static readonly PARALLEL_PX = 8;
+    /** Larger thresholds before a second motion joins, so an ordinary pinch does not turn the map. */
+    private static readonly JOIN_SCALE = Math.log(1.1);
+    private static readonly JOIN_ANGLE = Math.PI / 18;
 
     /** Bound wheel handler reference used for safe add/remove listener calls. */
     private _onWheel: (e: WheelEvent) => void;
@@ -273,9 +282,10 @@ export class MouseEvents {
 
         if (!this.owner && (event.buttons || event.pointerType === 'touch')) return;
         if (event.pointerType === 'touch' && this._activePointers.has(event.pointerId)) {
+            const before = this._getGesture();
             this._activePointers.set(event.pointerId, this._getPoint(event));
             if (this._activePointers.size >= 2) {
-                this._handleMultiTouchMove(event);
+                this._handleMultiTouchMove(event, before);
                 return;
             }
         }
@@ -462,8 +472,8 @@ export class MouseEvents {
         }
     }
 
-    /** Lock one interpretation until contact membership changes. */
-    private _handleMultiTouchMove(event: PointerEvent): void {
+    /** Lock one interpretation until contact membership changes. In twist mode, pinch and twist can combine. */
+    private _handleMultiTouchMove(event: PointerEvent, before: typeof this.pair): void {
         event.preventDefault();
         event.stopPropagation();
         const next = this._getGesture();
@@ -472,57 +482,93 @@ export class MouseEvents {
             this._updateGestureState();
             return;
         }
+        const settled = this._settledPair(event.pointerId, before, next);
+        if (!this.mode && settled) this.mode = this._recognize(prev, settled);
+        if (!this.mode) return;
         const scale = Math.log(next.distance / prev.distance);
-        const angle = next.angle - prev.angle;
-        const turn = Math.atan2(Math.sin(angle), Math.cos(angle));
+        const turn = MouseEvents.shortTurn(prev.angle, next.angle);
         const dx = prev.center[0] - next.center[0];
         const dy = next.center[1] - prev.center[1];
-        if (!this.mode) {
-            const ax = next.a[0] - prev.a[0], ay = next.a[1] - prev.a[1];
-            const bx = next.b[0] - prev.b[0], by = next.b[1] - prev.b[1];
-            const parallel = ax * bx + ay * by > 0;
-            if (parallel && this.touchOrbit === 'centroid' && Math.hypot(dx, dy) >= MouseEvents.PARALLEL_PX) {
-                this.mode = 'orbit';
-            } else if (this.touchOrbit === 'twist' && ay * by > 0 && Math.abs(dy) >= MouseEvents.PARALLEL_PX) {
-                this.mode = 'pitch';
-            } else if (Math.abs(scale) >= MouseEvents.SCALE_THRESHOLD) {
-                this.mode = 'pinch';
-            } else if (this.touchOrbit === 'twist' && !parallel && Math.abs(turn) >= MouseEvents.ANGLE_THRESHOLD &&
-                (ax || ay) && (bx || by)) {
-                this.mode = 'twist';
-            } else return;
-        }
         this.pair = next;
+        const first = this.firstPair;
+        if (this.touchOrbit === 'twist' && !this.pinchTwist && first && settled) {
+            this.pinchTwist = this.mode === 'pinch'
+                ? Math.abs(MouseEvents.shortTurn(first.angle, settled.angle)) >= MouseEvents.JOIN_ANGLE
+                : this.mode === 'twist' && Math.abs(Math.log(settled.distance / first.distance)) >= MouseEvents.JOIN_SCALE;
+        }
+        const pinching = this.mode === 'pinch' || this.pinchTwist;
+        const twisting = this.mode === 'twist' || this.pinchTwist;
         const { cssWidth, cssHeight } = this._map.renderer;
         if (!cssWidth || !cssHeight) return;
-        if (this.mode === 'pinch' ? !scale : this.mode === 'twist' ? !turn :
+        if (pinching || twisting ? !(pinching && scale) && !(twisting && turn) :
             this.mode === 'pitch' ? !dy : !dx && !dy) return;
         if (!this._cameraMovedDuringDrag) {
             this._cameraMovedDuringDrag = true;
             this._map.emitCameraEvent('start', 'pointer');
         }
-        const camera = this._map.camera;
-        if (this.mode === 'pinch') {
+        // AutkMap always creates a MapCamera; its public getter exposes the shared Core type.
+        const camera = this._map.camera as MapCamera;
+        const x = next.center[0] / cssWidth, y = 1 - next.center[1] / cssHeight;
+        if (pinching && scale) {
             // Camera.zoom moves 0.2 eye heights per unit. Bound outliers from crossing fingers.
             const delta = 5 * Math.expm1(-Math.max(-0.4, Math.min(0.4, scale)));
-            camera.zoom(delta, next.center[0] / cssWidth, 1 - next.center[1] / cssHeight);
-        } else if (this.mode === 'twist') {
-            camera.yaw(turn);
-        } else {
+            camera.zoom(delta, x, y);
+        }
+        if (twisting && turn) camera.turnAt(turn, x, y);
+        if (!pinching && !twisting) {
             if (this.mode === 'orbit' && dx) camera.yaw(dx / cssWidth);
             if (dy) camera.pitch(dy / cssHeight);
         }
         this._map.emitCameraEvent('move', 'pointer');
     }
 
+    /**
+     * Pair whose contacts belong to the same frame, or `null` while the other finger may still report.
+     * Browsers send one move per changed contact in each frame. A contact that reports twice in a row
+     * therefore shows that the other one stayed still, and the positions before this move are complete.
+     */
+    private _settledPair(id: number, before: typeof this.pair, next: typeof this.pair): typeof this.pair {
+        const repeated = this.reported.has(id);
+        if (repeated) this.reported.clear();
+        this.reported.add(id);
+        if (this.reported.size < 2) return repeated ? before : null;
+        this.reported.clear();
+        return next;
+    }
+
+    /** Interpret the motion between two pairs, or return `null` while it is too small to tell. */
+    private _recognize(from: NonNullable<typeof this.pair>, to: NonNullable<typeof this.pair>): typeof this.mode {
+        const ax = to.a[0] - from.a[0], ay = to.a[1] - from.a[1];
+        const bx = to.b[0] - from.b[0], by = to.b[1] - from.b[1];
+        const dx = to.center[0] - from.center[0], dy = to.center[1] - from.center[1];
+        const parallel = ax * bx + ay * by > 0;
+        const twist = this.touchOrbit === 'twist';
+        if (parallel && this.touchOrbit === 'centroid' && Math.hypot(dx, dy) >= MouseEvents.PARALLEL_PX) return 'orbit';
+        if (twist && ay * by > 0 && Math.abs(dy) >= MouseEvents.PARALLEL_PX) return 'pitch';
+        if (Math.abs(Math.log(to.distance / from.distance)) >= MouseEvents.SCALE_THRESHOLD) return 'pinch';
+        // One finger may stay planted as the pivot. Require more turn then, since a pitch also starts with one moving finger.
+        const enough = (ax || ay) && (bx || by) ? MouseEvents.ANGLE_THRESHOLD : MouseEvents.JOIN_ANGLE;
+        if (twist && !parallel && Math.abs(MouseEvents.shortTurn(from.angle, to.angle)) >= enough) return 'twist';
+        return null;
+    }
+
+    /** Signed angle from one direction to another, taking the short way around. */
+    private static shortTurn(from: number, to: number): number {
+        return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+    }
+
     private _updateGestureState(): void {
         this.mode = null;
-        this.pair = this._getGesture();
+        this.pinchTwist = false;
+        this.reported.clear();
+        this.pair = this.firstPair = this._getGesture();
     }
 
     private _clearGestureState(): void {
         this.mode = null;
-        this.pair = null;
+        this.pinchTwist = false;
+        this.reported.clear();
+        this.pair = this.firstPair = null;
     }
 
     private _getGesture() {

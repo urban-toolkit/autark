@@ -119,7 +119,7 @@ Visible 3D layers hide what stands behind them. A click on a building in another
 A touch on the map can select a feature when `pickOn` includes clicks. A second contact disqualifies the tap. Pinch recognition accumulates approximately 5% relative scale change. A recognized gesture stays active until the contact pair changes. The remaining finger can continue panning without jumping.
 
 - `touchOrbit: 'centroid'` is the default. Move two fingers together to orbit.
-- `touchOrbit: 'twist'` uses about five degrees of twist for yaw or eight CSS pixels of parallel vertical motion for pitch.
+- `touchOrbit: 'twist'` turns the map around the fingers after about five degrees of twist, and pitches it after eight CSS pixels of parallel vertical motion. Pinch and twist can combine: the second motion joins after about ten degrees of turn or 10% scale change.
 - `touchOrbit: 'off'` keeps pinch zoom without two-finger orbit.
 
 With `showUi: { selection: true }`, place at least three polygon vertices and tap Finish. Cancel exits the drawing tool without removing committed regions. Applications can call `finishSelectionPolygon()` to submit a draft through the existing WGS84 drawing handler. A true return indicates submission. Geometry acceptance still depends on the handler. `cancelSelectionDrawing()` discards a draft and keeps the tool active.

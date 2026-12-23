@@ -306,9 +306,14 @@ describe('AutkMap multi-selection lifecycle and SelectionOverlay editing', () =>
         const expectedEnd = map.screenToLonLat(endPt[0], endPt[1])!;
         const eyeBefore = [...map.camera.getEye()];
 
-        mouse.pointerDown(makePointerEvent({ clientX: startPt[0], clientY: startPt[1] }));
-        mouse.pointerMove(makePointerEvent({ type: 'pointermove', clientX: endPt[0], clientY: endPt[1] }));
-        mouse.pointerUp(makePointerEvent({ type: 'pointerup', clientX: endPt[0], clientY: endPt[1] }));
+        mouse.pointerDown(makePointerEvent({ pointerType: 'touch', clientX: startPt[0], clientY: startPt[1] }));
+        // A second finger on empty map must neither take over nor pan.
+        const second = { pointerId: 2, pointerType: 'touch' };
+        mouse.pointerDown(makePointerEvent({ ...second, clientX: 10, clientY: 10 }));
+        mouse.pointerMove(makePointerEvent({ ...second, type: 'pointermove', clientX: 90, clientY: 60 }));
+        mouse.pointerMove(makePointerEvent({ type: 'pointermove', pointerType: 'touch', clientX: endPt[0], clientY: endPt[1] }));
+        mouse.pointerUp(makePointerEvent({ type: 'pointerup', pointerType: 'touch', clientX: endPt[0], clientY: endPt[1] }));
+        mouse.pointerUp(makePointerEvent({ ...second, type: 'pointerup', clientX: 90, clientY: 60 }));
 
         // Camera did not pan while dragging the region.
         expect(map.camera.getEye()).toEqual(eyeBefore);

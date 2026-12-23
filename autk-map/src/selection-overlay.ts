@@ -436,7 +436,14 @@ export class SelectionOverlay {
 
     /** Handles a canvas `pointerdown` from `MouseEvents`. Returns `true` when consumed by move/delete. */
     handlePointerDown(event: PointerEvent): boolean {
-        if (this._isDestroyed || event.button !== 0) return false;
+        if (this._isDestroyed) return false;
+        // Another contact must not take over the gesture while a region is being moved.
+        if (this._drag && this._drag.pointerId !== event.pointerId) {
+            event.stopPropagation();
+            event.preventDefault();
+            return true;
+        }
+        if (event.button !== 0) return false;
         if (this._tool !== 'move' && this._tool !== 'delete') return false;
         if (this._tool === 'move' && event.shiftKey) return false;
 

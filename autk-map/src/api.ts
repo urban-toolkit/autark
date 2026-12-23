@@ -59,7 +59,7 @@ export interface MapSelectionDrawingOptions {
 export interface MapOptions {
     /** Workspace CRS understood by Proj4js; defaults to the same EPSG:3395 CRS as AutkDb. */
     crs?: string;
-    /** Default centroid orbit or opt-in two-finger twist and parallel vertical pitch. Both support pinch. */
+    /** Default centroid orbit, or opt-in two-finger twist (which combines with pinch) and parallel vertical pitch. */
     touchOrbit?: 'centroid' | 'twist' | 'off';
     /** Fixed color for automatically created selections and drawing previews; omitted uses the selection palette. */
     selectionColor?: string;
