@@ -35,8 +35,8 @@ export function createWiring(
       if (layerId !== PICK_LAYER || selection.length === 0) return;
       // The map keeps its own flat-color highlight; drop it, the query layers show the choice.
       S.map.setSelection(PICK_LAYER, []);
-      const index = S.map.getFeatureIndex(PICK_LAYER).indexOf(selection[selection.length - 1]);
-      if (index !== undefined) toggleHood(index);
+      const code = state.hoodCodes.get(selection[selection.length - 1]);
+      if (code !== undefined) toggleHood(code);
     });
     S.map.events.on(MapEvent.HOVER, ({ layerId, selection }) => {
       if (layerId === PICK_LAYER) S.map.canvas.classList.toggle('neighborhood-hover', selection.length > 0);

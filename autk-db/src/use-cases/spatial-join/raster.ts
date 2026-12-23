@@ -2,7 +2,7 @@ import type { AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import { Field, Float32, List, Table as ArrowTable, tableToIPC, vectorFromArray } from 'apache-arrow';
 import type { Table, WorkspaceConfiguration } from '../../interfaces';
 import { RasterStore } from '../../raster-store';
-import { getColumnsFromDuckDbTableDescribe, qualifySqlTable, quoteSqlIdentifier, sqlEnvelope, sqlNumber } from '../../utils';
+import { getColumnsFromDuckDbTableDescribe, qualifySqlTable, quoteSqlIdentifier, sqlCrs, sqlEnvelope, sqlNumber } from '../../utils';
 import type { SpatialQueryParams } from './interfaces';
 import { SPATIAL_JOIN_QUERY } from './queries';
 
@@ -53,8 +53,6 @@ export class RasterSpatialJoinUseCase {
       const rootGeometry = `autk_root_feature.${quoteSqlIdentifier(rootColumn)}`;
       const effectiveRoot = params.near && (params.near.useCentroid ?? true) ? `ST_Centroid(${rootGeometry})` : rootGeometry;
       const envelope = `ST_Expand(ST_Envelope(${effectiveRoot}), ${sqlNumber((params.near?.distance ?? 0) + precision)})`;
-      const escapedSource = sourceCrs.replace(/'/g, "''");
-      const escapedTarget = targetCrs.replace(/'/g, "''");
       const sameCrs = sourceCrs === targetCrs;
       const mercator = new Set(['EPSG:3395', 'EPSG:3857']);
       const geographicSource = sourceCrs === 'EPSG:4326';
@@ -70,7 +68,7 @@ export class RasterSpatialJoinUseCase {
         (geographicTarget && mercatorSourceDomain) || (mercatorSourceDomain && mercator.has(targetCrs));
       let bounds = sqlEnvelope({ minLon: sourceMinX, minLat: sourceMinY, maxLon: sourceMinX + width * resX, maxLat: sourceMinY + height * resY });
       if (monotone) {
-        const transformed = sameCrs ? envelope : `ST_Transform(${envelope}, '${escapedTarget}', '${escapedSource}', always_xy := true)`;
+        const transformed = sameCrs ? envelope : `ST_Transform(${envelope}, ${sqlCrs(targetCrs)}, ${sqlCrs(sourceCrs)}, always_xy := true)`;
         if (geographicTarget && !sameCrs) {
           bounds = `CASE WHEN ST_XMin(${envelope}) >= -180 AND ST_XMax(${envelope}) <= 180 AND ST_YMin(${envelope}) > -90 AND ST_YMax(${envelope}) < 90 THEN ${transformed} ELSE ${bounds} END`;
         } else if (mercator.has(targetCrs) && !sameCrs) {
@@ -82,7 +80,7 @@ export class RasterSpatialJoinUseCase {
         }
       }
       const center = `ST_Point(${sourceMinX} + (col + 0.5) * ${resX}, ${sourceMinY} + (row + 0.5) * ${resY})`;
-      const projected = sameCrs ? center : `ST_Transform(${center}, '${escapedSource}', '${escapedTarget}', always_xy := true)`;
+      const projected = sameCrs ? center : `ST_Transform(${center}, ${sqlCrs(sourceCrs)}, ${sqlCrs(targetCrs)}, always_xy := true)`;
       const geometry = precision > 0 ? `ST_ReducePrecision(${projected}, ${precision})` : projected;
       const bandSql = bands.map(band => {
         const identifier = quoteSqlIdentifier(band);

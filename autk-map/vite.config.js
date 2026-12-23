@@ -12,7 +12,8 @@ export default defineConfig({
     packageFormats(import.meta.dirname),
     glsl(),
     // Published declarations must reference the core package, not its workspace source.
-    (!process.env.AUTK_BUILD_FORMAT || process.env.AUTK_BUILD_FORMAT === 'es') && dts({ afterBuild: writePackageDeclarations }),
+    (!process.env.AUTK_BUILD_FORMAT || process.env.AUTK_BUILD_FORMAT === 'es') &&
+      dts({ include: ['src'], entryRoot: 'src', afterBuild: writePackageDeclarations }),
   ],
   build: {
     lib: {

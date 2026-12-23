@@ -1,3 +1,4 @@
+import { legendPanel, selectionToolbar } from '@urban-toolkit/autk/map-ui';
 import type { FeatureCollection, Point } from 'geojson';
 import {
     AutkMap,
@@ -44,16 +45,29 @@ export class UrbanPulseMap implements MapAdapter {
     private heatmapLoaded = false;
     private heatmapVisible = true;
     private basemapLoaded = false;
-    private pulseCount = 0;
     private destroyed = false;
     private regionsHandler?: (rings: Ring[]) => void;
     private suppressingRegions = false;
 
-    public constructor(canvas: HTMLCanvasElement, showDensityLegend = false) {
+    public constructor(canvas: HTMLCanvasElement, showDensityLegend = false, legendContainer?: HTMLElement) {
         this.map = new AutkMap(canvas, {
-            showUi: { selection: true, selectionFlow: false, legend: showDensityLegend },
+            showUi: legendContainer ? false : { selection: true, selectionFlow: false, legend: showDensityLegend },
             selectionColor: '#126a82',
         });
+        if (legendContainer) {
+            const tools = selectionToolbar(this.map.controls.selection, { vertical: true, flow: false });
+            const slot = document.createElement('div');
+            slot.className = 'autk-floating-slot autk-slot-top-right';
+            slot.append(tools.element);
+            canvas.parentElement!.append(slot);
+            const key = showDensityLegend ? legendPanel(this.map.controls.legend) : undefined;
+            if (key) legendContainer.append(key.element);
+            this.map.onDestroy(() => {
+                key?.dispose();
+                tools.dispose();
+                slot.remove();
+            });
+        }
     }
 
     public async init(
@@ -62,7 +76,6 @@ export class UrbanPulseMap implements MapAdapter {
         heatmapConfig: HeatmapManifestConfig,
     ): Promise<void> {
         this.maxCountDomain = heatmapConfig.maxCountDomain;
-        this.pulseCount = pulses.features.length;
         await this.map.init();
 
         // Load a subtle extent polygon first so the map always has a fixed origin and bounds.
@@ -206,9 +219,7 @@ export class UrbanPulseMap implements MapAdapter {
         const hidden: AutkId[] = [];
         if (ids !== null) {
             const visible = new Set(ids);
-            const index = this.map.getFeatureIndex(PULSE_LAYER_ID);
-            for (let i = 0; i < this.pulseCount; i++) {
-                const id = index.idAt(i)!;
+            for (const id of this.map.getFeatureIds(PULSE_LAYER_ID)) {
                 if (!visible.has(id)) hidden.push(id);
             }
         }

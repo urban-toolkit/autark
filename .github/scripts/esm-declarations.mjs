@@ -4,6 +4,7 @@ import ts from 'typescript';
 
 /** Give relative ESM declaration references the paths Node's TypeScript resolver expects. */
 export function writeEsmDeclarationPaths(emittedFiles) {
+    const declarations = new Map(emittedFiles);
     for (const [file, text] of emittedFiles) {
         if (!file.endsWith('.d.ts')) continue;
         const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
@@ -31,6 +32,8 @@ export function writeEsmDeclarationPaths(emittedFiles) {
         for (const { start, end, replacement } of edits.reverse()) {
             updated = updated.slice(0, start) + replacement + updated.slice(end);
         }
+        declarations.set(file, updated);
         writeFileSync(file, updated);
     }
+    return declarations;
 }

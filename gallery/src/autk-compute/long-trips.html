@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Autark — Can we predict a long taxi ride?</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="./study.css" />
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-compute/">Compute guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Analytics</p>
+            <h1 id="example-title">Can we predict a long taxi ride?</h1>
+            <p class="description">Predict whether a ride lasts at least 15 minutes. Compare logistic regression with clipped ridge predictions and a constant baseline on unseen trips.</p>
+        </section>
+        <div class="controls">
+            <label>Model <select id="model" disabled><option>Logistic</option><option>Ridge</option></select></label>
+            <label>Predictors <select id="predictors" disabled><option>Distance</option><option>Distance and peak hours</option></select></label>
+        </div>
+        <div id="app" class="example-workspace">
+            <section class="map-panel" aria-label="How well do probabilities match outcomes?">
+                <div class="panel-header"><h2>How well do probabilities match outcomes?</h2></div>
+                <div class="chart-host" id="chart" aria-label="How well do probabilities match outcomes?"></div>
+                <div class="panel-footer"><span data-example-status role="status">Loading observations…</span></div>
+            </section>
+            <aside class="details-panel">
+                <div class="panel-header"><h2>Held-out performance</h2></div>
+                <div id="results" aria-live="polite"></div>
+                <p class="reading">The Brier score averages squared probability errors. A custom algorithm in this example computes the score. The baseline always predicts the training share of long rides.</p>
+            </aside>
+        </div>
+        <p class="credit">NYC Open Data · 2015 Manhattan taxi sample. Every fifth ride is held out before scaling or fitting. Distance is straight-line separation. Peak hours run from 4 pm to 8 pm.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./long-trips.ts"></script>
+</body>
+</html>

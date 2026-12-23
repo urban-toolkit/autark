@@ -276,7 +276,7 @@ const manifest = {
     heatmap: {
         rows: 48,
         columns: 48,
-        nearDistanceMeters: 650,
+        nearDistanceMapUnits: 650,
         smoothingSigma: 1.2,
         maxCountDomain: 6,
     },

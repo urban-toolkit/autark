@@ -88,6 +88,24 @@ export function isTrustedCiRun(run, repository) {
         /^[a-f0-9]{40}$/.test(run.head_sha);
 }
 
+// An ordinary main push can be green after running only the affected tests.
+// Both release workflows must verify the completed steps of the same attempt.
+export const releaseChecks = [
+    'Run complete release verification',
+    'Upload fully verified release archives',
+];
+
+export function requireReleaseChecks(run, jobs) {
+    const job = jobs.find(job => job.run_id === run.id && job.run_attempt === run.run_attempt &&
+        job.head_sha === run.head_sha && job.status === 'completed' && job.conclusion === 'success' &&
+        job.name === 'Lint, test, typecheck, build, and validate packages');
+    for (const name of releaseChecks) {
+        const steps = job?.steps?.filter(step => step.name === name);
+        if (steps?.length !== 1 || steps[0].status !== 'completed' || steps[0].conclusion !== 'success')
+            throw new Error('Missing successful release check in the selected CI attempt: ' + name);
+    }
+}
+
 /** Bind tarballs to the exact successful CI attempt and verify contents before any registry mutation. */
 export function readReleaseArtifacts(directory, context, root = process.cwd()) {
     const manifest = JSON.parse(readFileSync(resolve(directory, 'manifest.json'), 'utf8'));

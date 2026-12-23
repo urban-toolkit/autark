@@ -59,15 +59,20 @@ export function registerCrs(name: string, definition: string): void {
 // Proj4js supplies WGS84 and Web Mercator; World Mercator is the shared DB/map default.
 registerCrs('EPSG:3395', '+proj=merc +lon_0=0 +k=1 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs');
 
+/** Expand a registered alias for other projection engines. Unknown names and inline definitions pass through. */
+export function resolveCrsDefinition(crs: string): string {
+    return registeredDefinitions.get(crs) ?? crs;
+}
+
 /** Checks a name, PROJ string, or WKT definition against Proj4js, without a CRS whitelist. */
 export function isSupportedCrs(value: unknown): value is string {
     if (typeof value !== 'string' || !value.trim()) return false;
-    try { new proj4.Proj(value); return true; } catch { return false; }
+    try { new proj4.Proj(resolveCrsDefinition(value)); return true; } catch { return false; }
 }
 
 /** Meters per projected map unit; null denotes geographic/angular or geocentric coordinates. */
 export function crsMetresPerUnit(crs: string): number | null {
-    const parsed = new proj4.Proj(crs);
+    const parsed = new proj4.Proj(resolveCrsDefinition(crs));
     const projection = parsed as typeof parsed & { projName?: string; to_meter?: number };
     if (projection.projName === 'longlat' || projection.projName === 'geocent') return null;
     return projection.to_meter ?? 1;
@@ -83,7 +88,7 @@ export function createCoordinateTransform(sourceCrs: string, targetCrs: string):
     let converter: Converter;
     try {
         if (!sourceCrs?.trim() || !targetCrs?.trim()) throw new Error('CRS names must be nonempty strings.');
-        const source = new proj4.Proj(sourceCrs), target = new proj4.Proj(targetCrs);
+        const source = new proj4.Proj(resolveCrsDefinition(sourceCrs)), target = new proj4.Proj(resolveCrsDefinition(targetCrs));
         if ((source as typeof source & { projName?: string }).projName === 'geocent'
             || (target as typeof target & { projName?: string }).projName === 'geocent') throw new Error('Geocentric CRSs require a 3D transformation, not horizontal reprojection.');
         converter = proj4(source, target);

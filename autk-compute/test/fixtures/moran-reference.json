@@ -1,0 +1,66 @@
+{
+  "seed": 73,
+  "permutations": 999,
+  "firstOrder": [
+    3,
+    5,
+    8,
+    0,
+    1,
+    6,
+    7,
+    4,
+    9,
+    2
+  ],
+  "uniform": [
+    0.08515018224716187,
+    0.0218772292137146,
+    0.7838459610939026,
+    0.26988452672958374,
+    0.8737420439720154
+  ],
+  "chain": {
+    "n": 4,
+    "edges": 6,
+    "islands": 0,
+    "moranI": 0.4,
+    "extreme": 79,
+    "pValue": 0.08
+  },
+  "exactChainProbability": 0.08333333333333333,
+  "taxi": {
+    "fare4": {
+      "n": 175,
+      "edges": 580,
+      "islands": 2,
+      "moranI": 0.720388564687924,
+      "extreme": 0,
+      "pValue": 0.001
+    },
+    "minutes4": {
+      "n": 175,
+      "edges": 580,
+      "islands": 2,
+      "moranI": 0.6357939929705246,
+      "extreme": 0,
+      "pValue": 0.001
+    },
+    "fare8": {
+      "n": 175,
+      "edges": 1136,
+      "islands": 1,
+      "moranI": 0.638554715256128,
+      "extreme": 0,
+      "pValue": 0.001
+    },
+    "minutes8": {
+      "n": 175,
+      "edges": 1136,
+      "islands": 1,
+      "moranI": 0.5320106902543479,
+      "extreme": 0,
+      "pValue": 0.001
+    }
+  }
+}

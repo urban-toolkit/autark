@@ -19,7 +19,7 @@ export { DEFAULT_WORKSPACE_CRS } from './defaults';
 export {
     isSupportedCrs, EARTH_RADIUS, WEB_MERCATOR_MAX_LAT, WEB_MERCATOR_EXTENT,
     clampLatitude, latToMercatorY, mercatorYToLat, lonLatToCrs, crsToLonLat,
-    registerCrs, createCoordinateTransform, reprojectPosition, reprojectBounds, crsScaleAt, crsMetresPerUnit,
+    registerCrs, resolveCrsDefinition, createCoordinateTransform, reprojectPosition, reprojectBounds, crsScaleAt, crsMetresPerUnit,
 } from './crs';
 export { reprojectFeatureCollection } from './reproject-geojson';
 
@@ -237,7 +237,7 @@ export type { ElevationValidationOptions, ElevationValidationStats, ResolvedElev
 export { NamedSelection, SelectionEvent, placeKey, samePlace, ringKey, pointInRing, pointInGeometry } from './selection';
 export type { LonLat, Ring, Place, Flow, NamedSelectionEvents } from './selection';
 
-export { allocateFeatureId, ensureAutkIds, FeatureIndex, reserveAutkIds, validateSuppliedAutkIds } from './feature-identity';
+export { allocateFeatureId, ensureAutkIds, getFeature, getFeatures, getFeatureIds, indexFeatures, type IdentifiedFeature, type IdentifiedCollection, reserveAutkIds, validateSuppliedAutkIds } from './feature-identity';
 export type { AutkId } from './feature-identity';
 export { parseFilter, evaluateFilter } from './predicate';
 export type { Filter, ParsedFilter } from './predicate';

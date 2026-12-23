@@ -1,3 +1,4 @@
+import { legendPanel } from '@urban-toolkit/autk/map-ui';
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
 import type { AutkDb } from '@urban-toolkit/autk-db';
 import {
@@ -9,6 +10,7 @@ import {
   type DrawTool,
 } from '@urban-toolkit/autk-map';
 import {
+  getFeature,
   type AutkId,
   type StyleChange,
   ColorMapDomainStrategy,
@@ -27,6 +29,15 @@ export const IMPACT_ROADS = 'impact_roads';
 const CHANGE_COLORS = { Loss: '#bf4225', Gain: '#2169ab' } as const;
 const BUILDING_COLORS = { ...CHANGE_COLORS, 'Other buildings': '#b6c0c4', 'View target': '#097b69' } as const;
 const ROAD_COLORS = { ...CHANGE_COLORS, 'No measured change': '#b6c0c4', 'Not analyzed': '#687984' } as const;
+
+function displayedChanges(view: ImpactView, changes: VisibilityChange[]) {
+  const byId = new Map<string, number>();
+  if (view === 'proposed') {
+    for (const change of changes) byId.set(change.id, change.delta);
+  }
+  return byId;
+}
+
 export class UrbaneMap {
   private readonly map: AutkMap;
   private readonly canvas: HTMLCanvasElement;
@@ -35,11 +46,21 @@ export class UrbaneMap {
   private renderedSite?: Feature;
   private basemapLoaded = false;
   private roadsVisible = false;
+  private neighborhoodVisibility?: boolean;
   private impactRoads?: FeatureCollection;
 
-  public constructor(canvas: HTMLCanvasElement) {
+  public constructor(canvas: HTMLCanvasElement, legendContainer?: HTMLElement, crs?: string) {
     this.canvas = canvas;
-    this.map = new AutkMap(canvas);
+    this.map = new AutkMap(canvas, { crs, showUi: false });
+    if (legendContainer) {
+      const legend = legendPanel(this.map.controls.legend);
+      legendContainer.append(legend.element);
+      this.map.onDestroy(legend.dispose);
+    }
+  }
+
+  public destroy() {
+    this.map.destroy();
   }
 
   public enableFootprintDrawing(onRing: (ring: [number, number][]) => void): void {
@@ -90,6 +111,19 @@ export class UrbaneMap {
     this.roadsVisible = visible;
     this.map.updateRenderInfo('table_osm_roads', { isSkip: !!this.impactRoads || !visible });
     this.map.draw();
+  }
+
+  public setNeighborhoods(visible: boolean | undefined, level: UrbaneLevel): void {
+    this.neighborhoodVisibility = visible;
+    this.syncNeighborhoods(level);
+    this.map.draw();
+  }
+
+  private syncNeighborhoods(level: UrbaneLevel): void {
+    // In Local and Impact, polygons provide context without intercepting building picks.
+    const city = level === 'neighborhoods';
+    const visible = this.neighborhoodVisibility ?? city;
+    this.map.updateRenderInfo('neighborhoods', { isSkip: !visible, isClick: city && visible });
   }
 
   public setBasemap(visible: boolean): void {
@@ -148,8 +182,7 @@ export class UrbaneMap {
   }
 
   public impactBuilding(id: AutkId) {
-    const position = this.map.getFeatureIndex(IMPACT_CONTEXT).indexOf(id);
-    return position === undefined ? undefined : this.impactContext?.features[position];
+    return this.impactContext ? getFeature(this.impactContext, id) : undefined;
   }
 
   public highlight(level: UrbaneLevel, ids: AutkId[]): void {
@@ -159,7 +192,7 @@ export class UrbaneMap {
 
   public showBuildings(collection: FeatureCollection): void {
     this.map.loadCollection('active_buildings', { collection, type: 'buildings' });
-    this.map.updateRenderInfo('neighborhoods', { isSkip: true, isClick: false });
+    this.syncNeighborhoods('active_buildings');
     this.map.updateRenderInfo('active_buildings', { isSkip: false, isClick: true });
     const bounds = computeBoundingBox(collection);
     if (bounds) this.map.fitBounds([bounds.minLon, bounds.minLat, bounds.maxLon, bounds.maxLat]);
@@ -168,7 +201,7 @@ export class UrbaneMap {
 
   public showNeighborhoods(): void {
     this.map.removeLayer('active_buildings');
-    this.map.updateRenderInfo('neighborhoods', { isSkip: false, isClick: true });
+    this.syncNeighborhoods('neighborhoods');
     this.map.fitBounds();
     this.map.draw();
   }
@@ -196,7 +229,7 @@ export class UrbaneMap {
   ): void {
     if (!this.impactContext) return;
     const geometry = view === 'existing' ? site : proposal;
-    // Switching to a difference view can reuse the proposed geometry. Only the colors change.
+    // Computing impact updates the colors without reloading the proposed geometry.
     if (this.renderedSite !== geometry) {
       if (this.renderedSite) this.map.removeLayer(IMPACT_SITE);
       if (geometry) {
@@ -208,10 +241,10 @@ export class UrbaneMap {
       }
       this.renderedSite = geometry ?? undefined;
     }
-    const byId = new Map(changes.map((change) => [change.id, change.delta]));
+    const byId = displayedChanges(view, changes);
     const features = this.impactContext.features.map((feature) => {
       const id = buildingId(feature);
-      const delta = view === 'difference' && id !== undefined ? byId.get(id) : undefined;
+      const delta = id !== undefined ? byId.get(id) : undefined;
       const kind = impactClass(delta, targetId !== undefined && id === targetId);
       // Keep the analysis boundary out of the map while preserving separate counts in the summary.
       return {
@@ -225,7 +258,7 @@ export class UrbaneMap {
       collection: { ...this.impactContext, features },
       property: 'properties.impact',
     });
-    this.map.updateRenderInfo(IMPACT_CONTEXT, { isColorMap: targetId !== undefined || view === 'difference' });
+    this.map.updateRenderInfo(IMPACT_CONTEXT, { isColorMap: targetId !== undefined || byId.size > 0 });
     this.map.draw();
   }
 
@@ -256,9 +289,9 @@ export class UrbaneMap {
       });
       this.impactRoads = roads;
     }
-    const byId = new Map(changes.map((change) => [change.id, change.delta]));
+    const byId = displayedChanges(view, computed ? changes : []);
     const features = roads.features.map((feature) => {
-      const delta = computed && view === 'difference' ? byId.get(feature.properties?.[ROAD_IMPACT_ID]) : undefined;
+      const delta = byId.get(feature.properties?.[ROAD_IMPACT_ID]);
       return {
         ...feature,
         properties: {
@@ -273,22 +306,22 @@ export class UrbaneMap {
     this.map.draw();
   }
 
-  public highlightSkyImpact(index: number): void {
+  public highlightSkyImpact(id: AutkId): void {
     this.map.setSelection(IMPACT_SITE, []);
     this.map.setSelection(IMPACT_CONTEXT, []);
-    this.map.setSelection(IMPACT_ROADS, this.map.getFeatureIndex(IMPACT_ROADS).idsAt([index]));
+    this.map.setSelection(IMPACT_ROADS, [id]);
     this.map.draw();
   }
 
   public highlightImpactSite(): void {
     this.map.setSelection(IMPACT_CONTEXT, []);
-    if (this.renderedSite) this.map.setSelection(IMPACT_SITE, this.map.getFeatureIndex(IMPACT_SITE).idsAt([0]));
+    if (this.renderedSite) this.map.setSelection(IMPACT_SITE, this.map.getFeatureIds(IMPACT_SITE));
     this.map.draw();
   }
 
-  public highlightImpact(index: number): void {
+  public highlightImpact(id: AutkId | null): void {
     this.map.setSelection(IMPACT_SITE, []);
-    this.map.setSelection(IMPACT_CONTEXT, this.map.getFeatureIndex(IMPACT_CONTEXT).idsAt(index < 0 ? [] : [index]));
+    this.map.setSelection(IMPACT_CONTEXT, id === null ? [] : [id]);
     this.map.draw();
   }
 

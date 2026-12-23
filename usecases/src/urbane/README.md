@@ -2,6 +2,16 @@
 
 Explore Manhattan neighborhoods and buildings with linked indicators. Choose a development site, test a hypothetical replacement, and compare its effects on a target building's outward view or on nearby roads' sky exposure.
 
+## Interface design
+
+[Urbane's HTML](main.html) uses the public Autark UI classes. Use the library's spacing, control sizes, input states and typography for standard controls. Reserve [local CSS](main.css) for plot geometry, the sticky name column, building dimensions and impact encodings.
+
+Urbane mounts only the integrated legend. Its workflow and display controls determine layer visibility. On desktop the inspector floats over the map. At widths up to 960 pixels the map display controls sit below the map and above the inspector. Open **Map legend** in its own row between the display controls and the inspector. The legend remains accessible when the inspector is collapsed. Tap **Inspector** at the bottom to access the chart and tabs. Drag the handle or use the arrow keys to switch between partial and expanded heights. The chevron collapses the panel. An explicit open or closed state in the URL overrides the initial layout.
+
+On desktop, the active legend floats at the lower right of the map. The layout reserves space below the inspector for the legend, which stays visible when you close the inspector. In both layouts, Impact mode shows the site and change categories together. The [browser test](../../test/vitest/browser/integration/urbane-scenario-cards.browser.ts) checks that the controls stay in their own regions and the existing editor survives resizing.
+
+[The inspector](src/ui/workspace.ts) attaches shared drawer and tab behavior to existing elements. This keeps plot hosts mounted during navigation. When drawing a footprint, Escape is reserved for canceling the drawing. [The indicator editor](src/ui/indicators.ts) combines `controlRow` and `bindRange` with Urbane's own weight budget and scoring policy.
+
 ## Reading the code
 
 Run `make dev APP=usecases OPEN=/src/urbane/main.html` from the repository root. Start with [main.ts](main.ts). It finds the canvas and chart containers, initializes `UrbaneApp`, and connects the controls. The implementation lives in [src/](src/), with controls in [src/ui/](src/ui/) and GPU code in [src/shaders/](src/shaders/).
@@ -19,13 +29,13 @@ Files are grouped by responsibility. Start with the row that matches the task yo
 | Render the map, table and parallel coordinates | [map.ts](src/map.ts), [plot.ts](src/plot.ts) |
 | Connect controls, URL state and the inspector | [ui.ts](src/ui.ts), [ui/](src/ui/) |
 
-In the building difference view, unchanged buildings and buildings outside the analysis share one light gray. The summary counts only analyzed buildings.
+In the **Proposed** view, unchanged buildings and buildings outside the analysis share one light gray. The summary counts only analyzed buildings.
 
 Follow one interaction at a time.
 
 - **Load the map.** In [app.ts](src/app.ts), follow `init` from top to bottom. [db.ts](src/db.ts) loads and joins collections with AutkDb. [data.ts](src/data.ts) splits roads into segments before [compute-sky.ts](src/compute-sky.ts) measures sky exposure. Look for the write back to the database before the neighborhood join. This makes the join use the same segments as the map.
-- **Select a neighborhood.** Follow `connectMap` and `updateSelection` in [app.ts](src/app.ts). [map.ts](src/map.ts) and [plot.ts](src/plot.ts) receive the same scored collection. Map and Plot exchange `AutkId[]`. The app resolves positions with `FeatureIndex` only when it needs to read a feature.
-- **Change the color.** Click a parallel coordinates axis, toggle the active layer's legend in Map, or choose a field in the dropdown. Follow `connectColors` in [app.ts](src/app.ts). The app links the field through `linked`, forwards the active layer's palette and domain to Plot, and ignores other layers. `PlotEvent.STYLE_CHANGE` and `MapEvent.STYLE_CHANGE` use Core's `StyleChange`. Plot applies incoming changes silently with `updateStyle`, keeping the brush and selection intact.
+- **Select a neighborhood.** Follow `connectMap` and `updateSelection` in [app.ts](src/app.ts). [map.ts](src/map.ts) and [plot.ts](src/plot.ts) receive the same scored collection. Map and Plot exchange `AutkId[]`. The app uses `getFeature` and `getFeatures` to read selected features by ID.
+- **Change the color.** Click a parallel coordinates axis or choose a field in the **Color by** dropdown. Follow `connectColors` in [app.ts](src/app.ts). The app links the field through `linked`, forwards the active layer's palette and domain to Plot, and ignores other layers. `PlotEvent.STYLE_CHANGE` and `MapEvent.STYLE_CHANGE` use Core's `StyleChange`. Plot applies incoming changes silently with `updateStyle`, keeping the brush and selection intact.
 - **Import observations.** [ui.ts](src/ui.ts) connects the controls, [ui/workspace.ts](src/ui/workspace.ts) manages shareable display settings and switches tabs. [ui/csv.ts](src/ui/csv.ts) handles the file preview. [data.ts](src/data.ts) parses observations and attaches the joined values to the current features.
 - **Test a design.** Start at [ui/proposal.ts](src/ui/proposal.ts), then open [app-scenario.ts](src/app-scenario.ts). Each `ProposalSession` tracks a single visit to the editor. Compare how [compute-impact.ts](src/compute-impact.ts) measures visibility from a building and [compute-sky.ts](src/compute-sky.ts) measures changes along roads. The two `Latest` guards handle different lifetimes. Changing the design invalidates a measurement. The [road search](src/db.ts) stays valid until the user changes analysis or closes the site.
 
@@ -47,26 +57,26 @@ Double-click a neighborhood on the map, select table rows, or brush the parallel
 - In the **Data** card, switch between **Indicators** and **Import CSV**. Keep at least two indicators active. Active indicators appear as chart axes and map-color options. Changing an active checkbox, weight, or direction recomputes the score automatically.
 - Enable **Invert** when smaller values are preferable. Arrest and noise start inverted.
 - The map and selected chart axis start at **Score**. Click an axis, focus it and press Enter or Space, or use **Color by** to change both views.
-- **Imagery** starts on. Turn it off in the toolbar to hide the OpenStreetMap tiles. **Roads** starts off. Hidden roads still contribute to sky exposure.
+- **Neighborhoods** toggles the polygons over the OpenStreetMap basemap. They start visible in City and hidden in Local and Impact. An explicit choice follows you between modes and is saved in the URL. **Roads** starts off. Hidden roads still contribute to sky exposure.
 
 ### 2. Compare buildings
 
-Open **Buildings** to load the buildings in the selected neighborhoods. The map hides the neighborhood polygons and keeps the current color indicator. The **Data** card remains available. Return to **Neighborhoods** to restore the previous selection.
+Open **Local** to load buildings in the selected neighborhoods. The map keeps the current color indicator. If you enable **Neighborhoods**, the polygons provide context while clicks still select buildings. Return to **City** to restore the previous selection.
 
 ### 3. Test a proposal
 
-Select one building and open **Impact analysis**. The design, analysis, and results cards replace the exploration controls. The camera stays fixed when entering the editor and switching between **Existing**, **Proposed**, and **Difference**.
+Select one building and open **Impact analysis**. The design, analysis, and results cards replace the exploration controls. Switch between **Existing** and **Proposed** to compare the original site with your design from the same camera position.
 
-1. In **Building parameters**, choose a residential, office, or mixed-use design. Add or remove blocks and set their use, stories, floor height, width, and depth. Select **Apply design**. The base uses the original footprint. Upper plate dimensions are percentages of the original footprint bounds, clipped to the plate below.
+1. To keep the footprint, edit **Height (m)** and select **Apply height**. To build on a new footprint, select **Demolish**, set each block’s height, width, and depth under **Geometry**, then select **Draw footprint**. Tap the first vertex or press Enter to finish. Use **Apply changes** to revise the blocks afterward. **Reset** restores the initial proposal on the original footprint.
 2. Choose an analysis and select **Compute impact**.
    - **View impact** requires a second building. Double-click it to set the view target. The analysis measures its outward view using nearby Manhattan buildings across neighborhood boundaries. The site stays gold and is excluded from the displayed counts and results.
    - **Sky exposure** reuses the startup road measurements and repeats the sampling with the proposed building. It needs no target. The map shows impact roads regardless of the **Roads** toggle and restores that setting when leaving road analysis.
-3. Inspect **Difference**. Losses appear in rust, gains in blue, unchanged roads in light gray, and uncomputed roads in dark gray. **Existing** and **Proposed** show neutral roads. Counts include unchanged elements. The scrollable list shows all changed elements in descending order of absolute change. Click a result to highlight it without moving the camera.
+3. **Proposed** previews the design before you run the analysis. Once the calculation finishes, it shows losses in rust, gains in blue, unchanged roads in light gray, and uncomputed roads in dark gray. **Existing** keeps the original site and neutral colors. Counts include unchanged elements. The scrollable list shows all changed elements in descending order of absolute change. Click a result to highlight it without moving the camera.
 4. Return to **Buildings** to discard the proposal and restore the site selection. Editing the proposal invalidates both analyses. Switching analyses keeps completed results and discards pending work. The baseline roads and exploration scores stay intact.
 
 Impact deltas use **percentage points**, not relative percent changes: 19.4% → 9.0% is −10.4 percentage points. Both analyses classify a gain or loss only when the **absolute unrounded change is strictly greater than 1 percentage point**. Values from −1 to +1 inclusive count as unchanged, stay neutral on the map, and do not appear in the impacted-element list; raw computed values are preserved.
 
-The workflow buttons remain interactive; the instruction text lets pointer input pass through to the map. On narrow screens, the step row scrolls horizontally within the panel without resizing the map. The startup spinner is anchored independently of message height, with a separately animated ring so changing or wrapping progress text cannot move or restart it.
+The instruction text lets pointer input pass through to the map. On narrow screens a compact selector provides the same workflow steps as the desktop buttons. The startup spinner is anchored independently of message height, with a separately animated ring so changing or wrapping progress text cannot move or restart it.
 
 Typography and spacing are shared across exploration, import controls, scenario cards, and plots: one system-font stack, a small type hierarchy, consistent control heights and corner radii, tabular numerals, and common focus/disabled states. Plot typography overrides are scoped to Urbane and do not change other applications.
 
@@ -136,10 +146,10 @@ This point-data pipeline does not implement PLUTO tax-lot joins or FAR derivatio
 Run these checks from the repository root. The browser and rendering checks require Chrome with WebGPU.
 
 ```sh
-node_modules/.bin/vitest run usecases/test/urbane usecases/test/logic.test.ts usecases/test/interactions.test.ts
+node_modules/.bin/vitest run usecases/test/vitest/node/unit/urbane usecases/test/vitest/node/large/urbane usecases/test/vitest/node/unit/logic.test.ts usecases/test/vitest/node/unit/interactions.test.ts
 npm run test:browser --workspace=usecases -- urbane-
-node autk-compute/test/run-webgpu.mjs /usecases/test/urbane/urbane-sky-impact.webgpu.ts
-node autk-compute/test/run-webgpu.mjs /usecases/test/urbane/urbane-road-highlight.webgpu.ts
+npm run test:webgpu -- urbane-sky-impact.webgpu.ts
+npm run test:webgpu -- urbane-road-highlight.webgpu.ts
 ```
 
 The road-highlight regression reads rendered pixels to verify that list-driven selection is visible for roads and the development site (even on a non-pickable layer), keeps the camera unchanged, and restores building picking when returning to view impact. The sky regression checks lower/taller buildings from both sides, identical scenes, segment-local changes along a subdivided long road, and baseline immutability. Reload the app to regenerate the baseline after changing the road network or sampling configuration; old and new sampling results must not be mixed. The road metric retains startup sampling limitations; it is not a hemispherical exposure or solar-access simulation. The 300 m sample-selection radius is a local reporting scope, not a claim that more distant roads cannot physically be affected.

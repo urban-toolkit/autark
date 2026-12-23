@@ -66,62 +66,48 @@ export function identifiedPositions(collection: Collection): ReadonlyMap<number,
 }
 
 /** Enriches source features in place after validating the entire collection. */
-export function ensureAutkIds(collection: Collection): void {
+export function ensureAutkIds<C extends Collection>(collection: C): IdentifiedCollection<C> {
     const { highest, missing } = inspectIds(collection, 'assign');
     if (highest > Number.MAX_SAFE_INTEGER - missing.length) throw new RangeError('Autark feature IDs exhausted.');
     allocator.last = highest;
-    if (!missing.length) return;
+    if (!missing.length) return collection as C & IdentifiedCollection<C>;
     const first = reserveAutkIds(missing.length);
     for (const [offset, feature] of missing.entries()) {
         Object.defineProperty(feature, 'autkId', { value: first + offset, enumerable: true, writable: true, configurable: true });
     }
+    return collection as C & IdentifiedCollection<C>;
 }
 
-/** Resolves IDs against a snapshot of source positions without retaining source features. */
-export class FeatureIndex {
-    private readonly length: number;
-    private readonly first: AutkId;
-    private readonly ids?: readonly AutkId[];
-    private readonly positions?: ReadonlyMap<AutkId, number>;
+/** The original collection with a validated session ID on every feature. */
+export type IdentifiedFeature<C extends Collection = Collection> = C['features'][number] & { autkId: AutkId };
+export type IdentifiedCollection<C extends Collection = Collection> = Omit<C, 'features'> & {
+    features: IdentifiedFeature<C>[];
+};
 
-    constructor(collection: Collection) {
-        ensureAutkIds(collection);
-        const ids = collection.features.map(feature => (feature as typeof feature & { autkId: AutkId }).autkId);
-        this.length = ids.length;
-        this.first = ids[0] ?? (0 as AutkId);
-        if (!ids.every((id, position) => id === this.first + position)) {
-            this.ids = ids;
-            this.positions = new Map(ids.map((id, position) => [id, position]));
-        }
-    }
+/** Build once for repeated lookups. Rebuild after membership, identity or feature references change. */
+export function indexFeatures<C extends Collection>(collection: C): ReadonlyMap<AutkId, IdentifiedFeature<C>> {
+    const index = new Map<AutkId, IdentifiedFeature<C>>();
+    for (const feature of ensureAutkIds(collection).features) index.set(feature.autkId, feature);
+    return index;
+}
 
-    idAt(position: number): AutkId | undefined {
-        if (!Number.isInteger(position) || position < 0 || position >= this.length) return undefined;
-        return this.ids ? this.ids[position] : (this.first + position) as AutkId;
-    }
+/** Look up one source feature by session ID. An absent ID returns undefined. */
+export function getFeature<C extends Collection>(collection: C, id: AutkId): IdentifiedFeature<C> | undefined {
+    return ensureAutkIds(collection).features.find(feature => feature.autkId === id);
+}
 
-    indexOf(autkId: AutkId): number | undefined {
-        if (!Number.isSafeInteger(autkId)) return undefined;
-        if (this.positions) return this.positions.get(autkId);
-        const position = autkId - this.first;
-        return Number.isInteger(position) && position >= 0 && position < this.length ? position : undefined;
+/** Resolve in request order, preserving repeated IDs and omitting missing features. */
+export function getFeatures<C extends Collection>(collection: C, ids: readonly AutkId[]): IdentifiedFeature<C>[] {
+    const index = indexFeatures(collection);
+    const result: IdentifiedFeature<C>[] = [];
+    for (const id of ids) {
+        const feature = index.get(id);
+        if (feature) result.push(feature);
     }
+    return result;
+}
 
-    idsAt(positions: readonly number[]): AutkId[] {
-        const result: AutkId[] = [];
-        for (const position of positions) {
-            const id = this.idAt(position);
-            if (id !== undefined) result.push(id);
-        }
-        return result;
-    }
-
-    positionsOf(autkIds: readonly AutkId[]): number[] {
-        const result: number[] = [];
-        for (const id of autkIds) {
-            const position = this.indexOf(id);
-            if (position !== undefined) result.push(position);
-        }
-        return result;
-    }
+/** Snapshot the session IDs without retaining feature objects. */
+export function getFeatureIds(collection: Collection): AutkId[] {
+    return ensureAutkIds(collection).features.map(feature => feature.autkId);
 }

@@ -1,6 +1,6 @@
 import type { PlotType, UnifiedPlotConfig } from './api';
 
-import type { EventEmitter, FeatureIndex, AutkId, StyleChange } from '@urban-toolkit/autk-core';
+import type { EventEmitter, AutkId, StyleChange } from '@urban-toolkit/autk-core';
 
 import type { BrushExtent, DataBrushExtent, BrushReplayResult, PlotEventRecord } from './types-events';
 
@@ -110,9 +110,14 @@ export class AutkPlot {
         return this._plot.events;
     }
 
-    /** Resolves session IDs against the currently loaded source order. */
-    getFeatureIndex(): FeatureIndex {
-        return this._plot.getFeatureIndex();
+    /** Check membership in this plot's source, including features grouped into a mark. */
+    hasFeature(id: AutkId): boolean {
+        return this._plot.hasFeature(id);
+    }
+
+    /** List the session IDs of the current source features. */
+    getFeatureIds(): readonly AutkId[] {
+        return this._plot.getFeatureIds();
     }
 
     /**
@@ -123,7 +128,7 @@ export class AutkPlot {
      * session ID, as sent in `PlotEventData.shares`.
      * @throws TypeError if shares are passed as an array instead of a keyed object.
      * @example
-     * plot.setSelection(plot.getFeatureIndex().idsAt([0, 3, 7]));
+     * plot.setSelection(other.selection);
      * other.events.on('click', ({ selection, shares }) => plot.setSelection(selection, shares));
      */
     public setSelection(selection: readonly AutkId[], shares?: SelectionShares): void {

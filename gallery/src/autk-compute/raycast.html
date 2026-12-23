@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Autark — Trace a Lower Manhattan sight line</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="./study.css" />
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-compute/">Compute guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Analytics</p>
+            <h1 id="example-title">Trace a Lower Manhattan sight line</h1>
+            <p class="description">Which buildings stand between the waterfront and the Financial District? Trace a ray through real building footprints and vary its height.</p>
+        </section>
+        <div class="controls">
+            <label>From Pier 11 <select id="route" disabled><option>Trinity Church</option><option>Bowling Green</option><option>City Hall Park</option></select></label>
+            <label>Target height <select id="height" disabled><option>10 m</option><option>60 m</option><option>150 m</option><option>300 m</option></select></label>
+            <label>Report <select id="query" disabled><option>All buildings</option><option>Closest building</option><option>Blocked or clear</option></select></label>
+        </div>
+        <div id="app" class="example-workspace">
+            <section class="map-panel" aria-label="Sight line">
+                <div class="panel-header"><h2>Sight line</h2></div>
+                <div class="map-stage"><canvas aria-label="Sight line"></canvas></div>
+                <div class="panel-footer"><span data-example-status role="status">Loading observations…</span></div>
+            </section>
+            <aside class="details-panel">
+                <div class="panel-header"><h2>Intersections</h2></div>
+                <div id="results" aria-live="polite"></div>
+                <p class="reading">Orange marks intersected buildings. The blue line shows the route in plan. The observer is 2 m above ground. Distances follow the ray.</p>
+            </aside>
+        </div>
+        <p class="credit">© OpenStreetMap contributors · Lower Manhattan extract. Missing heights and buildings outside the extract can change visibility.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./raycast.ts"></script>
+</body>
+</html>

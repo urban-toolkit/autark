@@ -4,6 +4,12 @@
     "useDefineForClassFields": true,
     "module": "ESNext",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"],
+    "allowJs": true,
+    "paths": {
+      "@urban-toolkit/autk-ui": ["./src/index.ts"],
+      "@urban-toolkit/autk-ui/dom": ["./src/dom.ts"]
+    },
     "skipLibCheck": true,
 
     /* Bundler mode */
@@ -19,5 +25,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  "include": ["src", "test/**/*.ts"]
 }

@@ -1,9 +1,4 @@
-import { FeatureIndex, type AutkId } from '@urban-toolkit/autk-core';
-import type {
-    Feature,
-    GeoJsonProperties,
-    Geometry,
-} from 'geojson';
+import { indexFeatures, type IdentifiedFeature, type AutkId } from '@urban-toolkit/autk-core';
 
 import type { AutkDatum } from './types-plot';
 
@@ -67,11 +62,15 @@ export abstract class PlotBaseData {
     protected _div!: HTMLElement;
 
     /** Original source features from the input collection, in source order. */
-    protected _sourceFeatures!: Feature<Geometry | null, GeoJsonProperties>[];
-    protected _featureIndex: FeatureIndex;
+    protected _sourceFeatures: IdentifiedFeature[];
+    protected _featuresById: ReadonlyMap<AutkId, IdentifiedFeature>;
 
-    getFeatureIndex(): FeatureIndex {
-        return this._featureIndex;
+    hasFeature(id: AutkId): boolean {
+        return this._featuresById.has(id);
+    }
+
+    getFeatureIds(): readonly AutkId[] {
+        return [...this._featuresById.keys()];
     }
 
     /** Normalized render rows bound to marks. */
@@ -140,8 +139,8 @@ export abstract class PlotBaseData {
         this._div = config.div;
 
         // Keep source order aligned with the index if the caller sorts its array in place.
-        this._sourceFeatures = config.collection.features.slice();
-        this._featureIndex = new FeatureIndex(config.collection);
+        this._featuresById = indexFeatures(config.collection);
+        this._sourceFeatures = [...this._featuresById.values()];
         this._data = this.buildSourceRows();
 
         const hasTransformPlaceholder = [
@@ -276,7 +275,7 @@ export abstract class PlotBaseData {
         if (this._topK && !this.renderAxisAttributes[1]) {
             throw new Error('PlotBaseData: topK needs a label (attributes.axis[0]) and a value (attributes.axis[1]).');
         }
-        const stages: ProvenanceStage[] = [{ name: 'D0', label: 'features', ids: this._sourceFeatures.map((_f, idx) => featureId(this._featureIndex.idAt(idx)!)) }];
+        const stages: ProvenanceStage[] = [{ name: 'D0', label: 'features', ids: this._sourceFeatures.map(f => featureId(f.autkId)) }];
         const relations: ProvenanceRelation[] = [];
         let contributions: ProvenanceContribution[];
         let reducer: TransformReducer | undefined;
@@ -469,9 +468,9 @@ export abstract class PlotBaseData {
      * @returns One `AutkDatum` per source feature with stable `autkIds` provenance.
      */
     private buildSourceRows(): AutkDatum[] {
-        return this._sourceFeatures.map((feature, idx) => ({
+        return this._sourceFeatures.map(feature => ({
             ...(feature.properties ?? {}),
-            autkIds: [this._featureIndex.idAt(idx)!],
+            autkIds: [feature.autkId],
         })) as AutkDatum[];
     }
 

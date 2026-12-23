@@ -1,3 +1,17 @@
+import type { WorkspaceMode } from '@urban-toolkit/autk-ui/dom';
+
+/** Keep the floating key visible and remember the last mobile disclosure state. */
+export function responsiveLegend(panel: HTMLElement) {
+    const details = panel.querySelector('details')!;
+    const summary = details.querySelector('summary')!;
+    let mobileOpen = false;
+    return (mode: WorkspaceMode) => {
+        if (!summary.hidden) mobileOpen = details.open;
+        summary.hidden = mode === 'desktop';
+        details.open = mode === 'desktop' || mobileOpen;
+    };
+}
+
 /** Small DOM-only utilities shared by the case study pages. */
 export function setLoadingState(message: string, note = ''): void {
     const text = document.getElementById('loading-text');

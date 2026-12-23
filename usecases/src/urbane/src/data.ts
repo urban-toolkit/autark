@@ -1,6 +1,6 @@
 import { csvParseRows } from 'd3';
 import type { Feature, FeatureCollection, Geometry, LineString, Position } from 'geojson';
-import { createCoordinateTransform, DEFAULT_WORKSPACE_CRS } from '@urban-toolkit/autk-core';
+import { createCoordinateTransform, crsMetresPerUnit, DEFAULT_WORKSPACE_CRS } from '@urban-toolkit/autk-core';
 import { METRIC_CRS, type UrbaneLevel } from './config';
 
 // CSV indicators — parse observations, prepare join inputs and attach results to features.
@@ -123,17 +123,18 @@ export function applyCsvIndicators(
 export const ROAD_SEGMENT_METERS = 125;
 export const ROAD_SEGMENT_MAX_METERS = 150;
 // Manhattan's UTM zone measures ground distances, unlike scale-distorted Mercator map units.
-export const toMeters = createCoordinateTransform(DEFAULT_WORKSPACE_CRS, METRIC_CRS);
+export const roadTransform = (crs: string) => createCoordinateTransform(crs, METRIC_CRS);
 
 // Use the same metric lengths to cut the road and to place the camera along it.
-function measurePath(path: Position[]) {
+function measurePath(path: Position[], toMeters: ReturnType<typeof roadTransform>) {
   const metric = path.map((point) => toMeters(point));
   const lengths = metric.slice(1).map((point, i) => Math.hypot(point[0] - metric[i][0], point[1] - metric[i][1]));
   return { lengths, length: lengths.reduce((sum, value) => sum + value, 0) };
 }
 
 /** Splits OSM linework at existing shared nodes and into balanced, approximately 125 m edges. */
-export function segmentRoadNetwork(roads: FeatureCollection): FeatureCollection<LineString> {
+export function segmentRoadNetwork(roads: FeatureCollection, crs = DEFAULT_WORKSPACE_CRS): FeatureCollection<LineString> {
+  const toMeters = roadTransform(crs);
   const lines = roads.features.flatMap((feature, sourceIndex) => {
     const geometry = feature.geometry;
     const parts =
@@ -165,7 +166,7 @@ export function segmentRoadNetwork(roads: FeatureCollection): FeatureCollection<
       if (end < coordinates.length - 1 && occurrences.get(`${point[0]},${point[1]}`) === 1) continue;
       const path = coordinates.slice(start, end + 1);
       start = end;
-      const { lengths, length } = measurePath(path);
+      const { lengths, length } = measurePath(path, toMeters);
       if (!length) continue;
       const count = Math.max(1, Math.round(length / ROAD_SEGMENT_METERS), Math.ceil(length / ROAD_SEGMENT_MAX_METERS));
       const step = length / count;
@@ -213,21 +214,23 @@ export function segmentRoadNetwork(roads: FeatureCollection): FeatureCollection<
 }
 
 /** Uses an on-road arc-length midpoint, not a polyline centroid that may lie off the street. */
-export function roadViewpoints(roads: FeatureCollection): FeatureCollection {
+export function roadViewpoints(roads: FeatureCollection, crs = DEFAULT_WORKSPACE_CRS): FeatureCollection {
+  const toMeters = roadTransform(crs);
+  const eyeHeight = 1.5 / (crsMetresPerUnit(crs) ?? 1);
   return {
     type: 'FeatureCollection',
     features: roads.features.map((feature, index) => {
       if (feature.geometry.type !== 'LineString' || feature.geometry.coordinates.length < 2)
         throw new Error('Sky exposure requires segmented road LineStrings.');
       const path = feature.geometry.coordinates;
-      const { lengths, length } = measurePath(path);
+      const { lengths, length } = measurePath(path, toMeters);
       let remaining = length / 2;
       for (let i = 1; i < path.length; i++) {
         if (remaining <= lengths[i - 1] && lengths[i - 1] > 0) {
           const fraction = remaining / lengths[i - 1];
           const x = path[i - 1][0] + (path[i][0] - path[i - 1][0]) * fraction;
           const y = path[i - 1][1] + (path[i][1] - path[i - 1][1]) * fraction;
-          return { ...feature, id: index, geometry: { type: 'Point', coordinates: [x, y, 1.5] } };
+          return { ...feature, id: index, geometry: { type: 'Point', coordinates: [x, y, eyeHeight] } };
         }
         remaining -= lengths[i - 1];
       }

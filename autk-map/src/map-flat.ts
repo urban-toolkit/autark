@@ -51,6 +51,7 @@ export class FlatMapRenderPath {
         private readonly picking: MapPickingController,
         /** Optional internal 2D overlay layers (such as native selection polygons) rendered on the ground plane. */
         private readonly getOverlayLayers?: (outlineWidthWorld: number) => readonly Layer[],
+        private readonly drawBoundaries?: (pass: GPURenderPassEncoder) => void,
     ) {}
 
     /** The rectangle and elevation last framed by {@link fitBounds}, which {@link resetCamera} returns to; `null` before one. */
@@ -185,6 +186,8 @@ export class FlatMapRenderPath {
                 layer.renderPass(this.camera, mainPassEncoder);
             }
         });
+        // Selection outlines belong above the ground raster but behind all roofs and walls.
+        this.drawBoundaries?.(mainPassEncoder);
         if (visible3DLayers.length > 0) {
             PipelineBuildingSSAO.compositeSharedPass(this.renderer, mainPassEncoder);
         }

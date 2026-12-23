@@ -1,11 +1,12 @@
 import { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
-import { FeatureCollection, Geometry } from 'geojson';
+import { FeatureCollection } from 'geojson';
 
 import { loadDb } from './duckdb';
-import { qualifySqlTable, quoteSqlIdentifier, quoteSqlLiteral, sqlEnvelope, sqlNumber } from './utils';
+import { qualifySqlTable, quoteSqlIdentifier, sqlCrs, sqlEnvelope, sqlNumber } from './utils';
 
 import {
     CsvTable,
+    type LayerCollection,
     GeotiffTable,
     GeojsonTable,
     isRasterTable,
@@ -528,7 +529,7 @@ export class AutkDb {
                     await this.normalizeGeometryPrecision(updatedTable);
                     if (execResult.surfaceMask) {
                         const maskJson = JSON.stringify(execResult.surfaceMask).replace(/'/g, "''");
-                        const mask = `ST_ReducePrecision(ST_Transform(ST_GeomFromGeoJSON('${maskJson}'), 'EPSG:4326', ${quoteSqlLiteral(targetCrs)}, always_xy := true), ${sqlNumber(workspaceData.precisionGrid)})`;
+                        const mask = `ST_ReducePrecision(ST_Transform(ST_GeomFromGeoJSON('${maskJson}'), 'EPSG:4326', ${sqlCrs(targetCrs)}, always_xy := true), ${sqlNumber(workspaceData.precisionGrid)})`;
                         const validation = (await this.conn.query(`SELECT ST_IsValid(${mask}) AS valid_geometry,
                             NOT ST_IsEmpty(ST_GeomFromGeoJSON('${maskJson}')) AND ST_IsEmpty(${mask}) AS collapsed`)).toArray()[0];
                         if (validation.collapsed) {
@@ -580,7 +581,7 @@ export class AutkDb {
                     ${sqlEnvelope({ minLon: region.west, minLat: region.south, maxLon: region.east, maxLat: region.north })})`;
                 const sea = `ST_ReducePrecision(ST_Transform(ST_CollectionExtract(
                     ST_Difference(${window}, ST_GeomFromGeoJSON('${classifiedLandJson}')), 3),
-                    'EPSG:4326', ${quoteSqlLiteral(targetCrs)}, always_xy := true), ${sqlNumber(workspaceData.precisionGrid)})`;
+                    'EPSG:4326', ${sqlCrs(targetCrs)}, always_xy := true), ${sqlNumber(workspaceData.precisionGrid)})`;
                 const waterName = `${outputTableName}_water`;
                 const waterTable = qualifySqlTable(this.currentWorkspace, waterName);
                 await this.conn.query('BEGIN TRANSACTION');
@@ -866,7 +867,7 @@ export class AutkDb {
      * const buildings = await db.getLayer('osm_buildings');
      * map.loadCollection('buildings', { collection: buildings, type: 'buildings' });
      */
-    async getLayer(layerTableName: string, options: GetLayerOptions = {}): Promise<FeatureCollection<Geometry | null>> {
+    async getLayer(layerTableName: string, options: GetLayerOptions = {}): Promise<LayerCollection> {
         if (!this.db || !this.conn || !this.getLayerUseCase)
             throw new Error('Database not initialized. Please call init() first.');
 

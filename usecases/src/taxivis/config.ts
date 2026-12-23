@@ -19,7 +19,7 @@ export const SCATTER_N = 4000;              // trips sampled per query for the s
 // Autk-map's raster quad maps texture row 0 to the bbox's minimum y, so row 0 is the south edge. If a heat map ever
 // shows upside down, this is the switch.
 export const HEAT_ROW0_IS_SOUTH = true;
-export const MANHATTAN = [-74.03, 40.69, -73.90, 40.88];   // lon/lat box the view starts on
+export const MANHATTAN = [-74.03, 40.69, -73.90, 40.88] as const;   // lon/lat box the view starts on
 export const PICK_LAYER = 'neighborhoods';
 export const NY_WALL = (y: number, m: number, d: number) => Date.UTC(y, m - 1, d) / 1000;
 

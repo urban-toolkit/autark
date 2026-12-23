@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Autark — Do nearby taxi pickups have similar fares?</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="./study.css" />
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-compute/">Compute guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Analytics</p>
+            <h1 id="example-title">Do nearby taxi pickups have similar fares?</h1>
+            <p class="description">Compare average fares or trip durations across neighboring pickup cells. Shuffle the cell averages to test how unusual the observed clustering is.</p>
+        </section>
+        <div class="controls">
+            <label>Measure <select id="measure" disabled><option>Fare</option><option>Duration</option></select></label>
+            <label>Shared boundaries <select id="links" disabled><option>Edges only</option><option>Edges and corners</option></select></label>
+        </div>
+        <div id="app" class="example-workspace">
+            <section class="map-panel" aria-label="Cell averages and neighboring averages">
+                <div class="panel-header"><h2>Cell averages and neighboring averages</h2></div>
+                <div class="chart-host" id="chart" aria-label="Cell averages and neighboring averages"></div>
+                <div class="panel-footer"><span data-example-status role="status">Loading observations…</span></div>
+            </section>
+            <aside class="details-panel">
+                <div class="panel-header"><h2>Spatial clustering</h2></div>
+                <div id="results" aria-live="polite"></div>
+                <p class="reading">Each dot pairs a cell with the average of its neighbors. An upward trend suggests positive spatial association. The test keeps the grid fixed and shuffles cell means. Isolated cells stay in the test with zero spatial lag.</p>
+            </aside>
+        </div>
+        <p class="credit">NYC Open Data · 2015 Manhattan yellow taxi sample. Each 0.005° × 0.004° cell has at least 10 positive-fare trips and receives equal weight. Results depend on this grid and sample. The smallest possible p-value here is 0.001.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./moran.ts"></script>
+</body>
+</html>

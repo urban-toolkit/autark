@@ -5,15 +5,13 @@ import { TILE_SOURCES } from '@urban-toolkit/autk-map';
 import type { Feature, FeatureCollection, Geometry, Point } from 'geojson';
 import { DENSITY_COLORS, DROPOFF_COLOR, ENDPOINT_LABELS, HEAT_RES, HEAT_ROW0_IS_SOUTH, MANHATTAN, PICKUP_COLOR, PICK_LAYER, POINT_SIZE, gray } from './config';
 import { fmt, rgb, type Result, type WorkspaceState } from './state';
-import { ColorMapDomainStrategy } from '@urban-toolkit/autk-core';
-import type { Place } from '@urban-toolkit/autk-core';
-import { lonLatToMerc } from './proj';
+import { ColorMapDomainStrategy, ensureAutkIds, reprojectBounds, type Place } from '@urban-toolkit/autk-core';
 
 // ---------- layers ----------
 export function featureCollection<G extends Geometry>(features: Feature<G>[]): FeatureCollection<G> { return { type: 'FeatureCollection', features }; }
 
 export function createMapView(state: WorkspaceState) {
-  const { S, hoodFeature, hoodId, mult } = state;
+  const { S, hoodFeature, hoodCodes, mult } = state;
   let dynamicLayers: string[] = [];                              // layers rebuilt on every refresh
 
   function removeLayers(ids: string[]) { for (const id of ids) { try { S.map.removeLayer(id); } catch { /* not there */ } } }
@@ -58,25 +56,25 @@ export function createMapView(state: WorkspaceState) {
     for (const r of results) for (const [h, n] of r.hoods ?? []) hoodCounts.set(h, (hoodCounts.get(h) ?? 0) + n);
     const max = d3.max(hoodCounts.values());
     if (!max) return;
-    const collection = featureCollection(S.hoods.features.map((f, i) => ({
-      ...f, properties: { ...(f.properties ?? {}), v: Math.sqrt((hoodCounts.get(hoodId(i)) ?? 0) / max) },
+    const collection = featureCollection(S.hoods.features.map(f => ({
+      ...f, properties: { ...(f.properties ?? {}), v: Math.sqrt((hoodCounts.get(Number(f.properties?.id)) ?? 0) / max) },
     })));
     S.map.loadCollection('hood-counts', { collection, type: 'polygons' });
     S.map.updateColorMap('hood-counts', { colorMap: densityColorMap });
     S.map.updateThematic('hood-counts', { collection, property: 'properties.v' });
     S.map.updateRenderInfo('hood-counts', { opacity: 0.95, isColorMap: true, showBorders: true, strokeColor: gray(255) });
     // neighborhoods without a trip are left out, so the map shows where the trips are
-    const hidden = S.hoods.features.flatMap((_, i) => (hoodCounts.get(hoodId(i)) ? [] : [i]));
-    S.map.setSkipped('hood-counts', S.map.getFeatureIndex('hood-counts').idsAt(hidden));
+    const hidden = ensureAutkIds(collection).features.flatMap(f => (hoodCounts.get(Number(f.properties?.id)) ? [] : [f.autkId]));
+    S.map.setSkipped('hood-counts', hidden);
     add('hood-counts');
   }
 
   /** Name the neighborhood in every display mode. Add counts in Neighborhoods mode. */
-  function hoodTooltip(index: number): string | null {
-    const name = S.hoodNames[hoodId(index) - 1];
+  function hoodTooltip(code: number): string | null {
+    const name = S.hoodNames[code - 1];
     if (!name || S.map.selectionTool !== 'none') return null;
     if (S.showMode !== 'hoods') return name;
-    const n = hoodCounts.get(hoodId(index)) ?? 0;
+    const n = hoodCounts.get(code) ?? 0;
     return `${name}: ${ENDPOINT_LABELS[S.mapEndpoints]} · ${fmt(n * mult())}${S.estimate ? ' (est.)' : ''}`;
   }
 
@@ -111,26 +109,24 @@ export function createMapView(state: WorkspaceState) {
       if (!pts.length) continue;
       const id = kind === 0 ? 'trips-pickups' : 'trips-dropoffs';
       const feats: Feature<Point>[] = pts.map(([x, y]) => ({
-        type: 'Feature', geometry: { type: 'Point', coordinates: lonLatToMerc(x, y) }, properties: {},
+        type: 'Feature', geometry: { type: 'Point', coordinates: [x, y] }, properties: {},
       }));
-      S.map.loadCollection(id, { collection: featureCollection(feats), type: 'points' });
+      S.map.loadCollection(id, { collection: featureCollection(feats), type: 'points', sourceCrs: 'EPSG:4326' });
       S.map.updateRenderInfo(id, { color: rgb(color), opacity: 0.7, pointSize: POINT_SIZE, isColorMap: false });
       add(id);
     }
   }
 
   function fitManhattan() {
-    const [x0, y0] = lonLatToMerc(MANHATTAN[0], MANHATTAN[1]);
-    const [x1, y1] = lonLatToMerc(MANHATTAN[2], MANHATTAN[3]);
-    S.map.fitBounds([x0, y0, x1, y1]);
+    S.map.fitBounds(reprojectBounds(MANHATTAN, 'EPSG:4326', S.map.workspaceCrs));
   }
 
   function addLayers() {
     S.map.loadCollection(PICK_LAYER, { collection: S.hoods, type: 'polygons' });
     S.map.updateRenderInfo(PICK_LAYER, { color: gray(120), opacity: 0.1, isColorMap: false, isClick: true, isHover: true });
     S.map.setTooltip(PICK_LAYER, id => {
-      const index = S.map.getFeatureIndex(PICK_LAYER).indexOf(id);
-      return index === undefined ? null : hoodTooltip(index);
+      const code = hoodCodes.get(id);
+      return code === undefined ? null : hoodTooltip(code);
     });
     fitManhattan();
     S.map.loadTiles('base', { source: TILE_SOURCES.esriWorldLightGray });

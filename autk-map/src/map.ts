@@ -36,7 +36,8 @@ import {
     SelectionEvent,
     samePlace,
     isNumericLike,
-    FeatureIndex,
+    getFeatureIds,
+    validateSuppliedAutkIds,
     type AutkId,
     TriangulatorPoints,
     PolylineBuilder,
@@ -56,7 +57,7 @@ import {
     resolveRenderLayerType,
 } from '@urban-toolkit/autk-core';
 
-import type { ColorRGB, ElevationValidationStats, LonLat } from '@urban-toolkit/autk-core';
+import type { ElevationValidationStats, LonLat } from '@urban-toolkit/autk-core';
 import { MapEvent, type CameraPhase, type MapEventRecord } from './types-events';
 
 import {
@@ -105,14 +106,16 @@ import { PolylineLayer } from './layer-polyline';
 import { composeRgbRaster, isRgbBands, toFloat32Band } from './raster-rgb';
 import type { RasterRgbBands, RasterRgbRange } from './raster-rgb';
 import { SpriteLayer } from './layer-sprite';
+import { MapControlState, type MapControls } from './controls';
 import { AutkMapUi, resolveMapUiConfig } from './map-ui';
 import { SelectionOverlay } from './selection-overlay';
 import type { SelectionTool } from './selection-overlay';
-import { MapStyle } from './map-style';
+import { MapStyle, parseCssColorToRgb } from './map-style';
+import { GroundBoundaries, type GroundBoundary } from './ground-boundaries';
 import { MapCamera } from './map-camera';
 import { FlatMapRenderPath } from './map-flat';
 import { PipelineBuildingSSAO } from './pipeline-triangle-ssao';
-import { MapPickingController, type PickableLayer } from './map-picking';
+import { featureIdsForComponents, MapPickingController, type PickableLayer } from './map-picking';
 import type { TooltipProvider } from './api';
 import { TerrainMapRenderPath } from './map-terrain';
 import { TileHeightSource } from './height-source-tiles';
@@ -166,6 +169,9 @@ export class AutkMap {
 
     /** Map UI controller. */
     protected _ui!: AutkMapUi;
+    private readonly controlState = new MapControlState(this);
+    /** Explicit, observable controls, also available with all native controls hidden. */
+    get controls(): MapControls { return this.controlState; }
     /** Whether floating UI elements should be built during initialization. */
     protected _showUi: boolean = true;
     /** Resolved per-element UI visibility configuration. */
@@ -185,6 +191,7 @@ export class AutkMap {
     private _namedSelectionUnsubs = new Map<NamedSelection, () => void>();
     private _selectionOverlay: SelectionOverlay | null = null;
     private _selectionLayers: Layer[] = [];
+    private readonly _groundBoundaries = new GroundBoundaries();
     private _selectionLayersDirty = false;
     private _selectionTool: SelectionTool = 'none';
     private _nextSelectionIndex = 0;
@@ -210,10 +217,10 @@ export class AutkMap {
     /** Shared picking coordinator used by both render paths. */
     private _picking!: MapPickingController;
     /** Thematic source used to re-encode vector values when a colormap's domain or kind changes. */
-    private _featureIndexes?: WeakMap<Layer, {
-        index: FeatureIndex;
+    private _layerFeatures?: WeakMap<Layer, {
+        ids: readonly AutkId[];
         components?: VectorLayer['components'];
-        componentsByPosition?: Map<number, number[]>;
+        componentsById?: Map<AutkId, number[]>;
     }>;
     private _thematicSources?: WeakMap<Layer, UpdateThematicParams>;
 
@@ -254,17 +261,17 @@ export class AutkMap {
         this._resizeEvents = new ResizeEvents(this);
         this._mapEvents = new EventEmitter<MapEventRecord>();
         this._picking = new MapPickingController(this._renderer, this._layerManager, this._mapEvents, () => this.requestPickingFrame(),
-            (layer, components) => this.featureIdsForComponents(layer, components),
-            (layer, component) => this.componentsForFeatureIds(layer, this.featureIdsForComponents(layer, [component])));
+            (layer, component) => this.componentsForFeatureIds(layer, featureIdsForComponents(layer, [component])));
         this._flatRenderPath = new FlatMapRenderPath(
             this._renderer,
             this._camera,
             this._layerManager,
             this._picking,
             (outlineWidth) => this.getSelectionOverlayLayers(outlineWidth),
+            pass => this._groundBoundaries.render(this, pass),
         );
 
-        this._ui = new AutkMapUi(this);
+        this._ui = new AutkMapUi(this, options.legendContainer, this.controlState);
     }
 
     /** Coordinate system shared by normalized data, imagery, and terrain. */
@@ -334,8 +341,8 @@ export class AutkMap {
     }
 
     /**
-     * The longitude and latitude under a position on the canvas, where the view ray meets the ground plane
-     * (elevation 0; terrain is not followed). For tools that work on the map, such as drawing a region.
+     * The longitude and latitude under a canvas position. The view ray intersects terrain
+     * when available and otherwise uses the ground plane at elevation zero.
      *
      * @param px - Pixels from the canvas's left edge as displayed (`clientX - rect.left`).
      * @param py - Pixels from the canvas's top edge as displayed (`clientY - rect.top`).
@@ -352,11 +359,11 @@ export class AutkMap {
         const rect = this._canvas.getBoundingClientRect();
         if (!rect.width || !rect.height) return null;
         const x = px / rect.width, y = 1 - py / rect.height;
-        const direction = this._camera.getWorldRayDirection(x, y);
+        const { origin, direction, maxDistance } = this._camera.getWorldRay(x, y);
         const [ox, oy] = this._layerManager.origin;
 
         if (this._terrainRenderPath) {
-            const hit = this._terrainRenderPath.raycast(this._camera.getEye(), direction, this._camera.getFar());
+            const hit = this._terrainRenderPath.raycast(origin, direction, maxDistance);
             if (hit) {
                 try {
                     const lonLat = crsToLonLat(this._workspaceCrs, hit[0] + ox, hit[1] + oy);
@@ -369,7 +376,7 @@ export class AutkMap {
 
         // A ray that does not point down never meets the ground; getGroundPoint would return a capped point instead.
         if (!(direction[2] < -1e-6)) return null;
-        if (this._camera.getProjection() === 'perspective' && -this._camera.getEye()[2] / direction[2] > this._camera.getFar()) return null;
+        if (this._camera.getProjection() === 'perspective' && -origin[2] / direction[2] > maxDistance) return null;
         const [gx, gy] = this._camera.getGroundPoint(x, y, Number.MAX_VALUE);
         try {
             const lonLat = crsToLonLat(this._workspaceCrs, gx + ox, gy + oy);
@@ -613,6 +620,12 @@ export class AutkMap {
             selections: this._namedSelections,
             changed,
         });
+    }
+
+    /** @internal Each drawer owns only its own persistent outlines. */
+    setGroundBoundaries(owner: object, boundaries: readonly GroundBoundary[]): void {
+        this._groundBoundaries.set(owner, boundaries);
+        this.requestRender();
     }
 
     private invalidateSelectionLayers(): void {
@@ -893,7 +906,7 @@ export class AutkMap {
         if (sType === 'tiles') {
             throw new Error(`Layer "${id}": tile layers are loaded with loadTiles(), not loadCollection().`);
         }
-        const index = sType === 'raster' ? undefined : new FeatureIndex(collection);
+        const ids = sType === 'raster' ? undefined : getFeatureIds(collection);
         if (sourceCrs !== undefined) {
             if (sType === 'raster' && sourceCrs !== this._workspaceCrs) {
                 throw new Error('Raster collections must already use the workspace CRS; reproject rasters with AutkDb.');
@@ -949,9 +962,9 @@ export class AutkMap {
             throw error;
         }
 
-        if (index) {
+        if (ids) {
             const layer = this._layerManager.searchByLayerId?.(id);
-            if (layer) (this._featureIndexes ??= new WeakMap()).set(layer, { index });
+            if (layer) (this._layerFeatures ??= new WeakMap()).set(layer, { ids });
         }
         this._ui.refreshLayerList();
     }
@@ -976,6 +989,15 @@ export class AutkMap {
             throw new Error(`Layer '${id}': map origin must be initialized before loading a mesh.`);
         }
 
+        const ids = new Set<AutkId>();
+        for (const component of components) {
+            if (component.autkId === undefined) continue;
+            if (!Number.isSafeInteger(component.autkId) || component.autkId < 0) throw new Error('Invalid mesh autkId.');
+            ids.add(component.autkId);
+        }
+        if (ids.size && components.some(c => c.autkId === undefined)) {
+            throw new Error('Supply autkId for every mesh component or omit it for all components.');
+        }
         const layerInfo: LayerInfo = {
             id,
             typeLayer: type,
@@ -994,6 +1016,10 @@ export class AutkMap {
         };
 
         this.createLayer(layerInfo, layerRenderInfo, layerData);
+        if (ids.size) {
+            const layer = this._layerManager.searchByLayerId(id);
+            if (layer) (this._layerFeatures ??= new WeakMap()).set(layer, { ids: [...ids] });
+        }
         this._ui.refreshLayerList();
     }
 
@@ -1091,11 +1117,8 @@ export class AutkMap {
      * generation are delegated to `ColorMap` based on the active layer
      * `colorMap` configuration.
      *
-     * Thematic values are aligned to rendered components through source feature
-     * metadata captured during triangulation. When both the layer and the input
-     * collection expose GeoJSON IDs, matching uses `feature.id`. Otherwise a
-     * complete set of session IDs matches by `autkId`. With neither set of IDs,
-     * supply the values in the original feature order.
+     * Match values to vector components by session ID, even when row order
+     * or GeoJSON IDs change. Every input feature must carry its autkId.
      *
      * @param id Layer identifier.
      * @param params Update parameters.
@@ -1121,6 +1144,18 @@ export class AutkMap {
         const components = layer.components;
         if (components.length === 0) { return; }
 
+        if (features.some(feature => !Object.prototype.hasOwnProperty.call(feature, 'autkId'))) {
+            throw new Error(`Layer '${id}': thematic autkId must be supplied for every row.`);
+        }
+        validateSuppliedAutkIds(collection);
+        const identified = features as (typeof features[number] & { autkId: AutkId })[];
+        const ids = new Set(identified.map(feature => feature.autkId));
+        for (const component of components) {
+            if (component.autkId === undefined || !ids.has(component.autkId)) {
+                throw new Error(`Layer '${id}': missing thematic value for autkId ${component.autkId}.`);
+            }
+        }
+
         const propertyResolver = (item: unknown) => valueAtPath(item, property);
         const values = features.map(propertyResolver);
         const sample = values
@@ -1144,31 +1179,9 @@ export class AutkMap {
         let resolvedDomain: ResolvedDomain = [];
 
         const colorMap = layer.layerRenderInfo.colormap.config;
-        const thematicByFeatureIndex: LayerThematic[] = [];
-        const canMatchById = components.every((component) => component.featureId !== undefined)
-            && features.every((feature) => feature.id !== undefined);
-        const sourceIndex = this._featureIndexes?.get(layer)?.index;
-        const hasSessionIds = sourceIndex && features.some(feature => Object.prototype.hasOwnProperty.call(feature, 'autkId'));
-        if (!canMatchById && hasSessionIds && !features.every(feature => Object.prototype.hasOwnProperty.call(feature, 'autkId'))) {
-            throw new Error(`Layer '${id}': thematic feature IDs must be supplied for every row.`);
-        }
-        const incomingIndex = !canMatchById && hasSessionIds ? new FeatureIndex(collection) : undefined;
-        const thematicByFeatureId = canMatchById ? new Map<string | number, LayerThematic>() : null;
-
-        const storeThematicValue = (featureIndex: number, value: number, valid: number): void => {
-            const thematic = { value, valid };
-            thematicByFeatureIndex[featureIndex] = thematic;
-
-            if (!thematicByFeatureId) {
-                return;
-            }
-
-            const featureId = features[featureIndex].id as string | number;
-            if (thematicByFeatureId.has(featureId)) {
-                throw new Error(`Layer '${id}': duplicate feature id '${featureId}' prevents thematic matching.`);
-            }
-
-            thematicByFeatureId.set(featureId, thematic);
+        const thematicById = new Map<AutkId, LayerThematic>();
+        const storeThematicValue = (row: number, value: number, valid: number): void => {
+            thematicById.set(identified[row].autkId, { value, valid });
         };
 
         if (dataType === 'number') {
@@ -1224,33 +1237,7 @@ export class AutkMap {
 
         this.warnIfPaletteShort(id, resolvedDomain, colorMap);
 
-        const thematicData: LayerThematic[] = [];
-        if (thematicByFeatureId) {
-            for (const component of components) {
-                const thematic = thematicByFeatureId.get(component.featureId as string | number);
-                if (!thematic) {
-                    throw new Error(
-                        `Layer '${id}': missing thematic value for feature id '${String(component.featureId)}'.`
-                    );
-                }
-                thematicData.push(thematic);
-            }
-        } else {
-            for (const component of components) {
-                const autkId = sourceIndex?.idAt(component.featureIndex);
-                const position = incomingIndex
-                    ? (autkId === undefined ? undefined : incomingIndex.indexOf(autkId))
-                    : component.featureIndex;
-                const thematic = position === undefined ? undefined : thematicByFeatureIndex[position];
-                if (!thematic) {
-                    throw new Error(
-                        `Layer '${id}': missing thematic value for source feature index ${component.featureIndex}.`
-                    );
-                }
-                thematicData.push(thematic);
-            }
-        }
-
+        const thematicData = components.map(component => thematicById.get(component.autkId!)!);
         if (!layer.loadThematic(thematicData)) {
             throw new Error(`Layer '${id}': failed to load thematic data.`);
         }
@@ -1541,40 +1528,30 @@ export class AutkMap {
     /** @internal Whether pointer motion is needed for hover. */
     get tracksHover(): boolean { return this._layerManager?.layers?.some(layer => layer.layerRenderInfo.isHover) ?? false; }
 
-    /** Resolves session IDs against the input positions of a loaded vector collection. */
-    getFeatureIndex(id: string): FeatureIndex {
+    /** Session IDs of the loaded source, including features without drawable geometry. */
+    getFeatureIds(id: string): readonly AutkId[] {
         const layer = this._layerManager.searchByLayerId(id);
-        const index = layer && this._featureIndexes?.get(layer)?.index;
-        if (!index) throw new Error(`Layer "${id}" has no feature index.`);
-        return index;
-    }
-
-    private featureIdsForComponents(layer: VectorLayer | SpriteLayer, components: readonly number[]): AutkId[] {
-        const index = this._featureIndexes?.get(layer)?.index;
-        // Raw mesh interaction still exposes component numbers.
-        if (!index) return [...components] as AutkId[];
-        const positions = components.flatMap(component => {
-            const position = layer.components[component]?.featureIndex;
-            return position === undefined ? [] : [position];
-        });
-        return [...new Set(index.idsAt(positions))];
+        const entry = layer && this._layerFeatures?.get(layer);
+        if (!entry) throw new Error(`Layer "${id}" has no identified features.`);
+        return entry.ids.slice();
     }
 
     private componentsForFeatureIds(layer: VectorLayer | SpriteLayer, ids: readonly AutkId[]): number[] {
-        const entry = this._featureIndexes?.get(layer);
-        if (!entry) return [...ids];
-        if (!entry.componentsByPosition || entry.components !== layer.components) {
-            const byPosition = new Map<number, number[]>();
-            layer.components.forEach(({ featureIndex }, component) => {
-                const group = byPosition.get(featureIndex);
+        const entry = this._layerFeatures?.get(layer);
+        if (!entry || !ids.length) return [];
+        if (!entry.componentsById || entry.components !== layer.components) {
+            const byId = new Map<AutkId, number[]>();
+            layer.components.forEach(({ autkId }, component) => {
+                if (autkId === undefined) return;
+                const group = byId.get(autkId);
                 if (group) group.push(component);
-                else byPosition.set(featureIndex, [component]);
+                else byId.set(autkId, [component]);
             });
-            entry.componentsByPosition = byPosition;
+            entry.componentsById = byId;
             entry.components = layer.components;
         }
-        const byPosition = entry.componentsByPosition;
-        return entry.index.positionsOf(ids).flatMap(position => byPosition.get(position) ?? []);
+        const byId = entry.componentsById;
+        return [...new Set(ids)].flatMap(id => byId.get(id) ?? []);
     }
 
     /** @internal Queues a GPU read for the active hover layer. */
@@ -1588,7 +1565,7 @@ export class AutkMap {
             if (version !== this.hoverVersion || this._isDestroyed || this.activeHoverLayer !== layer
                 || layer.layerRenderInfo.isSkip || this._layerManager.searchByLayerId(layerId) !== layer
                 || layer.components !== components) return;
-            const ids = id === null ? [] : this.featureIdsForComponents(layer, [id]);
+            const ids = id === null ? [] : featureIdsForComponents(layer, [id]);
             const next = this.componentsForFeatureIds(layer, ids);
             const previous = this.hovered?.layer === layer ? this.hovered.ids : [];
             if (next.length !== previous.length || next.some((component, position) => component !== previous[position])) {
@@ -1648,7 +1625,7 @@ export class AutkMap {
             layer.setHoveredIds(next);
             this.hovered = { layer, ids: next };
         }
-        this._mapEvents.emit(MapEvent.HOVER, { layerId: id, selection: this.featureIdsForComponents(layer, next), source: 'api' });
+        this._mapEvents.emit(MapEvent.HOVER, { layerId: id, selection: featureIdsForComponents(layer, next), source: 'api' });
     }
 
     private showTooltip(provider: TooltipProvider, id: AutkId | null, x: number, y: number): void {
@@ -1867,13 +1844,13 @@ export class AutkMap {
     /** Highlights component numbers on a layer loaded through loadMesh. */
     setComponentSelection(id: string, components: readonly number[]): void {
         const layer = this._layerManager.searchByLayerId(id);
-        if (layer?.supportsHighlight && !this._featureIndexes?.has(layer)) layer.setSelection([...components]);
+        if (layer?.supportsHighlight && !this._layerFeatures?.has(layer)) layer.setSelection([...components]);
     }
 
     /** Hides component numbers on a layer loaded through loadMesh. */
     setSkippedComponents(id: string, components: readonly number[]): void {
         const layer = this._layerManager.searchByLayerId(id);
-        if (!(layer instanceof VectorLayer) && !(layer instanceof SpriteLayer) || this._featureIndexes?.has(layer)) return;
+        if (!(layer instanceof VectorLayer) && !(layer instanceof SpriteLayer) || this._layerFeatures?.has(layer)) return;
         if (this.tracksHover) this.resetHover();
         layer.setSkipped([...components]);
     }
@@ -2255,6 +2232,7 @@ export class AutkMap {
         this._keyEvents.destroyEvents();
         this._mouseEvents.destroyEvents();
         this.resetHover();
+        this._groundBoundaries.destroy();
         this._picking.destroy();
         this._resizeEvents.destroyEvents();
         this._terrainRenderPath?.destroy();
@@ -2285,6 +2263,7 @@ export class AutkMap {
         this._isInitialized = false;
 
         this._ui.destroy();
+        this.controlState.destroy();
         PipelineBuildingSSAO.releaseSharedState(this._renderer);
         this._renderer.destroy();
     }
@@ -2550,7 +2529,7 @@ export class AutkMap {
             isSkip: false,
         };
 
-        const layerMesh = TriangulatorBuildings.buildPackedMesh(geojson, this.layerManager.origin, buildingsZeroHeight, layerName);
+        const layerMesh = TriangulatorBuildings.buildPackedMesh(geojson, this.layerManager.origin, buildingsZeroHeight, layerName, undefined, this._workspaceCrs);
         if (layerMesh.geometry.indices.length < 3 || layerMesh.components.length === 0) {
             throw new Error(`Layer "${layerName}" was not created: its ${geojson.features.length} feature(s) gave an empty buildings mesh.`);
         }
@@ -2677,33 +2656,4 @@ export class AutkMap {
             domainSpec: { type: ColorMapDomainStrategy.MIN_MAX },
         };
     }
-}
-
-function parseCssColorToRgb(css: string): ColorRGB {
-    const trimmed = css.trim();
-    const hex6 = /^#([0-9a-f]{6})$/i.exec(trimmed);
-    if (hex6) {
-        const value = parseInt(hex6[1], 16);
-        return { r: (value >> 16) & 255, g: (value >> 8) & 255, b: value & 255, alpha: 1 };
-    }
-    const hex3 = /^#([0-9a-f]{3})$/i.exec(trimmed);
-    if (hex3) {
-        const h = hex3[1];
-        return {
-            r: parseInt(h[0] + h[0], 16),
-            g: parseInt(h[1] + h[1], 16),
-            b: parseInt(h[2] + h[2], 16),
-            alpha: 1,
-        };
-    }
-    const rgb = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(trimmed);
-    if (rgb) {
-        return {
-            r: Math.max(0, Math.min(255, Number(rgb[1]))),
-            g: Math.max(0, Math.min(255, Number(rgb[2]))),
-            b: Math.max(0, Math.min(255, Number(rgb[3]))),
-            alpha: 1,
-        };
-    }
-    return { r: 18, g: 106, b: 130, alpha: 1 };
 }

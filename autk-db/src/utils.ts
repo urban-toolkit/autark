@@ -1,4 +1,4 @@
-import type { BoundingBox } from '@urban-toolkit/autk-core';
+import { resolveCrsDefinition, type BoundingBox } from '@urban-toolkit/autk-core';
 import { Column } from './interfaces';
 
 /** Quotes one DuckDB identifier, preserving embedded quotes and preventing additional statements. */
@@ -13,6 +13,12 @@ export function quoteSqlIdentifier(identifier: string): string {
 export function quoteSqlLiteral(value: string): string {
   if (typeof value !== 'string' || value.includes('\0')) throw new Error('SQL literal must be a string without NUL characters.');
   return `'${value.replace(/'/g, "''")}'`;
+}
+
+/** Only expand registered aliases at the SQL boundary. Metadata keeps the caller's CRS name. */
+export function sqlCrs(crs: string): string {
+  // DuckDB already recognizes the built-in World Mercator definition.
+  return quoteSqlLiteral(crs === 'EPSG:3395' ? crs : resolveCrsDefinition(crs));
 }
 
 /** Qualifies separate schema/table components; dots in either name remain literal. */

@@ -8,7 +8,7 @@ export type BoundingBoxTuple = [number, number, number, number];
 export interface HeatmapManifestConfig {
     rows: number;
     columns: number;
-    nearDistanceMeters: number;
+    nearDistanceMapUnits: number;
     smoothingSigma: number;
     maxCountDomain: number;
 }
@@ -146,13 +146,16 @@ export function parseManifest(raw: unknown): UrbanPulseManifest {
     }
     const rows = assertFiniteNumber(raw.heatmap.rows, 'Manifest heatmap.rows');
     const columns = assertFiniteNumber(raw.heatmap.columns, 'Manifest heatmap.columns');
-    const nearDistanceMeters = assertFiniteNumber(raw.heatmap.nearDistanceMeters, 'Manifest heatmap.nearDistanceMeters');
+    // Earlier v1 manifests also supplied workspace units under the legacy meters label.
+    const nearDistanceMapUnits = assertFiniteNumber(
+        raw.heatmap.nearDistanceMapUnits ?? raw.heatmap.nearDistanceMeters, 'Manifest heatmap.nearDistanceMapUnits',
+    );
     const smoothingSigma = assertFiniteNumber(raw.heatmap.smoothingSigma, 'Manifest heatmap.smoothingSigma');
     const maxCountDomain = assertFiniteNumber(raw.heatmap.maxCountDomain, 'Manifest heatmap.maxCountDomain');
     if (!Number.isSafeInteger(rows) || rows <= 0 || !Number.isSafeInteger(columns) || columns <= 0) {
         throw new Error('Manifest heatmap rows and columns must be positive integers.');
     }
-    if (nearDistanceMeters <= 0 || smoothingSigma < 0 || maxCountDomain <= 0) {
+    if (nearDistanceMapUnits <= 0 || smoothingSigma < 0 || maxCountDomain <= 0) {
         throw new Error('Manifest heatmap parameters must be positive (smoothingSigma >= 0).');
     }
 
@@ -223,7 +226,7 @@ export function parseManifest(raw: unknown): UrbanPulseManifest {
     return {
         version,
         notice: raw.notice === undefined ? undefined : assertNonEmptyString(raw.notice, 'Manifest notice'),
-        heatmap: { rows, columns, nearDistanceMeters, smoothingSigma, maxCountDomain },
+        heatmap: { rows, columns, nearDistanceMapUnits, smoothingSigma, maxCountDomain },
         datasets,
     };
 }

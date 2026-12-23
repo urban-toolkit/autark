@@ -1,13 +1,14 @@
 import type { Feature, FeatureCollection, Geometry, GeometryCollection, Point } from 'geojson';
-import { computeBoundingBox, computeGeometryCentroid, resolveBuildingParts } from '@urban-toolkit/autk-core';
-import { ComputeRender } from '@urban-toolkit/autk-compute';
+import { computeBoundingBox, computeGeometryCentroid, crsMetresPerUnit, DEFAULT_WORKSPACE_CRS, resolveBuildingParts } from '@urban-toolkit/autk-core';
+import { ComputeRender, type RenderObjectMetric } from '@urban-toolkit/autk-compute';
 import { buildMassingFeature, defaultMassingBlocks, type MassingBlock } from '../../shared/building-massing';
 
 import { VIEW_RANGE_MAP_UNITS } from './config';
 export type ProposalBlock = MassingBlock;
 export const defaultBlocks = defaultMassingBlocks;
-export type ImpactView = 'existing' | 'proposed' | 'difference';
-export type VisibilityChange = { id: string; existing: number; proposed: number; delta: number };
+export type ImpactView = 'existing' | 'proposed';
+type Comparison = { existing: number; proposed: number; delta: number };
+export type VisibilityChange = Comparison & { id: string; coverage?: Comparison };
 /** Only absolute changes strictly greater than this many percentage points count as impacts. */
 export const IMPACT_CHANGE_THRESHOLD = 1;
 
@@ -53,7 +54,7 @@ function mainFootprint(building: Feature) {
 }
 
 // The DB supplies the bounded scene. The camera still uses the main wall of the target.
-export function impactScene(buildings: FeatureCollection, siteId: string, targetId: string, proposal: Feature | null) {
+export function impactScene(buildings: FeatureCollection, siteId: string, targetId: string, proposal: Feature | null, crs = DEFAULT_WORKSPACE_CRS) {
   if (siteId === targetId) throw new Error('Choose a different building as the view target.');
   const site = buildings.features.find((feature) => buildingId(feature) === siteId);
   const target = buildings.features.find((feature) => buildingId(feature) === targetId);
@@ -77,6 +78,7 @@ export function impactScene(buildings: FeatureCollection, siteId: string, target
         : existing.features.map((feature) => (buildingId(feature) === siteId ? proposal : feature)),
   };
   // Evenly sample from 10% to 95% of the main part's wall height.
+  const metersPerUnit = crsMetresPerUnit(crs) ?? 1;
   const viewpoints: FeatureCollection<Point> = {
     type: 'FeatureCollection',
     features: Array.from({ length: VIEW_HEIGHTS }, (_, index) => 0.1 + (0.85 * index) / (VIEW_HEIGHTS - 1)).map(
@@ -85,7 +87,7 @@ export function impactScene(buildings: FeatureCollection, siteId: string, target
         properties: {},
         geometry: {
           type: 'Point',
-          coordinates: [origin[0], origin[1], footprint.base + fraction * (footprint.height - footprint.base)],
+          coordinates: [origin[0], origin[1], (footprint.base + fraction * (footprint.height - footprint.base)) / metersPerUnit],
         },
       }),
     ),
@@ -128,8 +130,9 @@ export async function computeImpact(
   siteId: string,
   targetId: string,
   proposal: Feature | null,
+  crs?: string,
 ): Promise<VisibilityChange[]> {
-  const scene = impactScene(buildings, siteId, targetId, proposal);
+  const scene = impactScene(buildings, siteId, targetId, proposal, crs);
   // Report every building present in either scene, including the site, so a change is never
   // dropped for lacking a footprint or for being the development itself.
   const ids = [
@@ -147,26 +150,35 @@ export async function computeImpact(
         {
           id: 'buildings',
           type: 'buildings',
+          crs,
           collection: withBuildingIds(collection),
           objectIdProperty: 'building_id',
         },
       ],
       viewpoints: { collection: scene.viewpoints, sampling: { directions: VIEW_DIRECTIONS } },
       camera: { fov: 45, clip: { near: 1, far: VIEW_RANGE_MAP_UNITS } },
-      aggregation: { type: 'objects' },
+      aggregation: { type: 'objects', coverage: 'tile-pixels' },
       tileSize: 96,
     });
     // Compute reports visibility per viewpoint. Give each camera height the same weight.
     const ratios = new Map<string, number>();
+    const pixels = new Map<string, number>();
     for (const feature of result.features) {
-      const objects = feature.properties?.compute?.render?.objects as
-        Record<string, { sampleRatio: number }> | undefined;
-      for (const [key, { sampleRatio }] of Object.entries(objects ?? {})) {
-        const id = decodeURIComponent(key.slice('buildings:'.length));
+      const objects: Record<string, RenderObjectMetric> = feature.properties!.compute.render.objects;
+      for (const { objectId: id, sampleRatio, coverage } of Object.values(objects)) {
+        if (coverage) pixels.set(id, (pixels.get(id) ?? 0) + coverage.fraction / result.features.length);
         ratios.set(id, (ratios.get(id) ?? 0) + sampleRatio / result.features.length);
       }
     }
-    return ratios;
+    return { ratios, pixels };
   };
-  return compareVisibility(ids, await measure(scene.existing), await measure(scene.proposed));
+  const before = await measure(scene.existing);
+  const after = await measure(scene.proposed);
+  // Keep the map and threshold on the original measurement. Report image share alongside it.
+  return compareVisibility(ids, before.ratios, after.ratios).map((row) => {
+    if (!before.pixels.has(row.id) && !after.pixels.has(row.id)) return row;
+    const existing = (before.pixels.get(row.id) ?? 0) * 100;
+    const proposed = (after.pixels.get(row.id) ?? 0) * 100;
+    return { ...row, coverage: { existing, proposed, delta: proposed - existing } };
+  });
 }
