@@ -73,7 +73,7 @@ export type PlotConfig = {
     height?: number;
     /** Display labels for axes and title. */
     labels?: {
-        /** Plot title. */
+        /** Plot title. Defaults to `'Autk Plot'`; an empty string draws none. */
         title?: string;
         /** Labels for each axis. */
         axis?: string[];
@@ -87,7 +87,7 @@ export type PlotConfig = {
     attributes?: {
         /** Property names mapped to axes. */
         axis?: string[];
-        /** Property name mapped to the color channel. */
+        /** Property name mapped to the color channel. With a transform, it may name one of the `axis` inputs. */
         color?: string;
         /** Source feature property grouping rows on shared scales. Mutually exclusive with color. */
         series?: string;

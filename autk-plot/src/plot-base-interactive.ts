@@ -83,6 +83,8 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
     private _hoveredMark: HTMLElement | SVGElement | null = null;
     /** Source feature ids hovered from another view. */
     protected _hoverFeatureIds: Set<AutkId> = new Set();
+    /** Whether an external hover lights whole aggregated marks instead of the hovered features' parts. */
+    private _hoverWhole = false;
     /** Marks currently painted with the hover color, restored when the hover moves. */
     private _hoverPainted: Set<HTMLElement | SVGElement> = new Set();
     /** Series identity of each grouped rendered row, independent of its palette color. */
@@ -677,7 +679,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
      */
     /** Parts of the marks produced by the hovered features, for an aggregated plot. */
     protected hoverParts(): SegregatedPart[] {
-        if (this._hoverFeatureIds.size === 0 || this._selectionProjection !== 'aggregated') return [];
+        if (this._hoverFeatureIds.size === 0 || this._selectionProjection !== 'aggregated' || this._hoverWhole) return [];
         const parts: SegregatedPart[] = [];
         for (const datum of this._data) {
             const rowId = this.rowIdOf(datum);
@@ -972,8 +974,10 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
      * Highlights the marks of these source features with the hover color, without changing selection.
      *
      * @param selection Source feature ids to hover; an empty list clears the external hover.
+     * @param options.whole Light each aggregated mark that holds a hovered feature, instead of the feature's part of it.
      */
-    public setHover(selection: readonly AutkId[]): void {
+    public setHover(selection: readonly AutkId[], { whole = false }: { whole?: boolean } = {}): void {
+        this._hoverWhole = whole;
         this._hoverFeatureIds = new Set(selection.filter(id => this._featuresById.has(id)));
         this.paintHover();
     }
@@ -981,8 +985,8 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
     /** Repaints hovered marks and restores the marks that stopped being hovered. */
     private paintHover(): void {
         const next = new Set<HTMLElement | SVGElement>();
-        // An aggregated plot shows the hovered feature as a part, not as a recolored whole mark.
-        const parts = this._hoverFeatureIds.size > 0 && this._selectionProjection === 'aggregated';
+        // Unless asked for whole marks, an aggregated plot shows the hovered feature as a part.
+        const parts = this._hoverFeatureIds.size > 0 && this._selectionProjection === 'aggregated' && !this._hoverWhole;
         d3.select(this._div).selectAll<d3.BaseType, unknown>('.autkMark').each((datum, i, nodes) => {
             const node = nodes[i];
             if ((! (node instanceof SVGElement) && !(node instanceof HTMLElement)) || !this.isHoverTarget(datum, node)) return;

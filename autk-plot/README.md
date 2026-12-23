@@ -275,7 +275,7 @@ plot.events.on(PlotEvent.HOVER, ({ selection, datum }) => {
 
 When hover clears, the event carries `selection: []` and `datum: null`.
 
-Hover can also come from another view. `plot.setHover(selection)` highlights those source features without changing the selection, and `plot.setHover([])` clears it. In an aggregated plot the hovered feature is drawn as a part of its mark, in the hover color; stroke-only marks such as parallel-coordinate lines also thicken while hovered. This is how a map hover can highlight plot marks:
+Hover can also come from another view. `plot.setHover(selection)` highlights those source features without changing the selection, and `plot.setHover([])` clears it. In an aggregated plot the hovered feature is drawn as a part of its mark, in the hover color, or lights the whole mark with `plot.setHover(selection, { whole: true })`; stroke-only marks such as parallel-coordinate lines also thicken while hovered. This is how a map hover can highlight plot marks:
 
 ```ts
 map.updateRenderInfo('neighborhoods', { isHover: true });
@@ -361,7 +361,7 @@ Data replay failure returns `{ applied: false, reason }` and preserves the curre
 * `run(rows, config, channels)`: Runs a built-in transform preset.
 * `reduceBuckets(params)`: Applies low-level bucket aggregation.
 * Transform presets: `binning-1d`, `binning-2d`, `binning-events`, `reduce-series`, `sort`, `box-stats`, `flows`, `binning-hex`, `hierarchy`, `cumulative`, `fold`, and `density`. `binning-1d` keeps the empty ranges of a numeric column (value 0, no `autkIds`), so a histogram does not skip them. In 1D and 2D, an internal edge belongs to the bin it opens, and the maximum belongs to the final bin. Quantitative axes place missing and non-finite values in an `unknown` bin after the numeric ranges. Numeric bin edges are labeled without SI prefixes.
-* In `attributes.axis`, an optional `'@transform'` after the input columns marks where the value the transform computes goes (in `attributes.color` when that value is drawn as a color); it is never an axis label.
+* In `attributes.axis`, an optional `'@transform'` after the input columns marks where the value the transform computes goes (in `attributes.color` when that value is drawn as a color); it is never an axis label. `attributes.color` can also name one of the input columns, for example to give each bar its category's color.
 * Reducers: `count`, `sum`, `avg`, `min`, and `max`.
 * Time resolutions: `hour`, `day`, `weekday`, `monthday`, `month`, and `year`.
 

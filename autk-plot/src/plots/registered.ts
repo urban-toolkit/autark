@@ -456,6 +456,9 @@ export function hasRegisteredPlot(name: string): boolean {
     return registry.has(name);
 }
 
+/** Top margin that fits a title above a row of series legend entries. */
+const TITLE_AND_LEGEND_TOP = 40;
+
 /**
  * Draws a legend of swatches in the marks group.
  *
@@ -916,9 +919,11 @@ export class RegisteredPlot extends PlotBaseInteractive {
         // A title the margin cannot hold clear of its tick labels gets room: `draw` grows the margin,
         // by at most half the plot area, and draws the plot once more.
         const room = this.placeAxisLabels(svgNode);
-        if ((room.bottom > 0 || room.left > 0) && !this._growingMargins) {
+        const top = this._title && legend?.length ? Math.max(this._margins.top, TITLE_AND_LEGEND_TOP) : this._margins.top;
+        if ((room.bottom > 0 || room.left > 0 || top > this._margins.top) && !this._growingMargins) {
             this._grownMargins = {
                 ...this._margins,
+                top,
                 bottom: this._margins.bottom + Math.min(room.bottom, height / 2),
                 left: this._margins.left + Math.min(room.left, width / 2),
             };
