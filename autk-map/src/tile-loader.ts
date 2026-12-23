@@ -73,8 +73,8 @@ export async function fetchTileImage(url: string, signal: AbortSignal, options?:
 
 /** Options for a {@link TileLoader}. */
 export interface TileLoaderOptions<T> {
-    /** Loads one tile. It should reject with an `AbortError` when `signal` aborts. */
-    load: (url: string, signal: AbortSignal) => Promise<T>;
+    /** Loads one tile, given its URL and key. It should reject with an `AbortError` when `signal` aborts. */
+    load: (url: string, signal: AbortSignal, key: string) => Promise<T>;
     /** A tile loaded. */
     onLoaded: (key: string, value: T) => void;
     /** A tile failed for good, after any retries. */
@@ -244,7 +244,7 @@ export class TileLoader<T> {
 
         let promise: Promise<T>;
         try {
-            promise = this.options.load(task.url, controller.signal);
+            promise = this.options.load(task.url, controller.signal, task.key);
         } catch (error) {
             promise = Promise.reject(error);
         }

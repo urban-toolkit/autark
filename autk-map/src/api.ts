@@ -12,6 +12,7 @@ import type { AutkId } from '@urban-toolkit/autk-core';
 
 import type { LonLat, Ring } from '@urban-toolkit/autk-core';
 import type { TileSource } from './tile-source';
+import type { BandTileSource, RasterColorStyle } from './raster-bands';
 import type { TerrainTileSource } from './terrain-tile-source';
 import {
     FeatureCollection,
@@ -272,8 +273,13 @@ export interface LoadTilesParams {
      * URL template. The attribution is required and is shown on the map, as
      * text or, where the source gives a URL, as a link; the caller is
      * responsible for following the provider's terms of use.
+     *
+     * A `BandTileSource`, such as one from `createCogTileSource`, supplies
+     * numeric bands instead of images and needs a `colorStyle`.
      */
-    source: TileSource;
+    source: TileSource | BandTileSource;
+    /** Band and colors to draw a `BandTileSource` with. Change it with {@link AutkMap.setRasterColorStyle}. */
+    colorStyle?: RasterColorStyle;
     /** Layer opacity from 0 to 1. Defaults to 1. */
     opacity?: number;
     /** Positive safe integer soft cache limit. Defaults to 256. Invalid values are rejected. */
