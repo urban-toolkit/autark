@@ -9,7 +9,7 @@ import {
     TILE_SOURCES,
     type DrawTool,
 } from '@urban-toolkit/autk-map';
-import { ColorMapDomainStrategy, type ColorRGB } from '@urban-toolkit/autk-core';
+import { ColorMapDomainStrategy, ensureAutkIds, type AutkId, type ColorRGB } from '@urban-toolkit/autk-core';
 import { BUILDINGS_LAYER, ROADS_LAYER } from './db';
 import type { RoiPolygon } from './metrics';
 import { applyCameraPose, readCameraPose, type CameraPose } from '../../shared/camera-param';
@@ -28,7 +28,7 @@ export class ShadowsMap {
     private legendTitle = '';
     private hasAttribution = false;
     private picking = false;
-    private highlightedPositions: number[] = [];
+    private highlightedIds: AutkId[] = [];
 
     public constructor(canvas: HTMLCanvasElement, legendContainer?: HTMLElement, crs?: string) {
         this.canvas = canvas;
@@ -86,12 +86,11 @@ export class ShadowsMap {
         this.map.draw();
     }
 
-    public onBuildingSelection(onSelection: (id: number | null) => void): void {
+    public onBuildingSelection(onSelection: (id: AutkId | null) => void): void {
         this.map.events.on(MapEvent.CLICK, ({ hit, layerId }) => {
             if (!this.picking || layerId !== BUILDINGS_LAYER) return;
             // With pickOn: 'both', hit identifies the pointer target independently of highlighted proposals.
-            const [position] = this.map.getFeatureIndex(layerId).positionsOf(hit == null ? [] : [hit]);
-            onSelection(position ?? null);
+            onSelection(hit ?? null);
         });
     }
 
@@ -229,11 +228,11 @@ export class ShadowsMap {
     }
 
     public highlightBuildingSources(buildings: FeatureCollection, sourceIds: ReadonlySet<string>): void {
-        this.highlightedPositions = [];
+        this.highlightedIds = [];
         if (sourceIds.size) {
-            buildings.features.forEach((feature, index) => {
+            ensureAutkIds(buildings).features.forEach(feature => {
                 if (sourceIds.has(String(feature.properties?.building_id ?? feature.id))) {
-                    this.highlightedPositions.push(index);
+                    this.highlightedIds.push(feature.autkId);
                 }
             });
         }
@@ -242,8 +241,7 @@ export class ShadowsMap {
     }
 
     private applyBuildingSelection(): void {
-        const ids = this.map.getFeatureIndex(BUILDINGS_LAYER).idsAt(this.highlightedPositions);
-        this.map.setSelection(BUILDINGS_LAYER, ids);
+        this.map.setSelection(BUILDINGS_LAYER, this.highlightedIds);
     }
 
     public setBuildingPicking(enabled: boolean): void {
@@ -259,7 +257,7 @@ export class ShadowsMap {
         this.legendTitle = '';
         this.hasAttribution = false;
         this.picking = false;
-        this.highlightedPositions = [];
+        this.highlightedIds = [];
         // Both preview and impact rasters belong to the previous geometry.
         if (this.activeRasterLayerId) {
             this.map.removeLayer(this.activeRasterLayerId);
@@ -318,8 +316,8 @@ export class ShadowsMap {
         this.map.draw();
     }
 
-    public highlightRoads(ids: number[]): void {
-        this.map.setSelection(ROADS_LAYER, this.map.getFeatureIndex(ROADS_LAYER).idsAt(ids));
+    public highlightRoads(ids: AutkId[]): void {
+        this.map.setSelection(ROADS_LAYER, ids);
         this.map.draw();
     }
 

@@ -120,7 +120,7 @@ export async function accumulateSourceAttributionAsync(
                         const minutes = graph.nodeMultiplicity[start + (row % size)] * sampleMinutes;
                         unionReceiverMinutes += minutes;
                         for (let rank = 0; rank < n; rank++) {
-                            const id = sourceIds[result.hit(row, rank)!.featureIndex];
+                            const id = sourceIds[result.hit(row, rank)!.ownerIndex!];
                             sourceReceiverMinutes.set(id, (sourceReceiverMinutes.get(id) ?? 0) + minutes);
                         }
                     });

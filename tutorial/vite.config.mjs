@@ -53,6 +53,7 @@ export default defineConfig({
   optimizeDeps: { exclude: modules },
   server: {
     fs: { allow: [fileURLToPath(new URL('..', import.meta.url))] },
-    open: process.env.PLAYWRIGHT ? false : '/',
+    // A workspace rebuild must not restart the walkthrough while it loads Manhattan.
+    ...(process.env.PLAYWRIGHT ? { open: false, hmr: false } : { open: '/' }),
   },
 });

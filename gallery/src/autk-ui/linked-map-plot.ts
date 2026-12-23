@@ -3,27 +3,23 @@ import '@urban-toolkit/autk-ui/styles.css';
 import type { FeatureCollection } from 'geojson';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
 import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
-import { bindUrl, choices, custom, linked, numbers } from '@urban-toolkit/autk-ui';
+import { bindUrl, choices, linked, numbers } from '@urban-toolkit/autk-ui';
 import { onExampleDispose, runExample } from '../example';
 import { applyCameraPose, cameraParam, readCameraPose } from './camera-param';
-import { brushFeatureIds, savedBrushExtent } from './brush-state';
+import { neighborhoodSelection, savedBrushExtent } from './brush-state';
 
 const BASE_URL = (import.meta as unknown as { env: { BASE_URL: string } }).env.BASE_URL;
 
-const indexList = custom<readonly number[]>(
-    (raw) => (raw ? Object.freeze(raw.split(',').map(Number).filter((n) => Number.isInteger(n) && n >= 0)) : []),
-    (ids) => (ids.length ? ids.join(',') : null),
-);
-
 async function main(): Promise<void> {
     const collection = (await fetch(`${BASE_URL}data/mnt_neighs_proj.geojson`).then((r) => r.json())) as FeatureCollection;
+    const saved = neighborhoodSelection(collection);
 
     const view = choices({
         cam: cameraParam(),
-        brushed: brushFeatureIds,
+        brushed: saved.brushed,
         box: numbers(4, { digits: 8 }),
         brush: numbers(4, { digits: 0 }),
-        sel: indexList,
+        sel: saved.selected,
     });
     const unbindUrl = bindUrl(view, { part: 'hash' });
 
@@ -77,7 +73,7 @@ async function main(): Promise<void> {
     const restoreSelectionFromView = () => {
         const { brush, brushed, box, sel } = view.value;
         if (brushed !== null) {
-            const ids = plot.getFeatureIndex().idsAt(brushed);
+            const ids = [...brushed];
             if (box) {
                 plot.setBrushExtent(savedBrushExtent(box), { selection: ids });
                 selection.publish(ids, 'plot');
@@ -89,7 +85,7 @@ async function main(): Promise<void> {
             selection.publish(plot.selection, 'plot');
         } else {
             plot.setBrushExtent(null);
-            selection.publish(plot.getFeatureIndex().idsAt(sel));
+            selection.publish([...sel]);
         }
     };
     restoreSelectionFromView();
@@ -101,7 +97,7 @@ async function main(): Promise<void> {
     });
     map.events.on(MapEvent.CLICK, ({ selection: ids }) => {
         selection.publish(ids, 'map');
-        view.update({ sel: map.getFeatureIndex('neighborhoods').positionsOf(ids), brush: null, brushed: null, box: null }, { history: 'push', source: 'map' });
+        view.update({ sel: ids, brush: null, brushed: null, box: null }, { history: 'push', source: 'map' });
     });
     map.events.on(MapEvent.HOVER, ({ selection: ids, source }) => {
         if (source === 'pointer') hover.publish(ids, 'map');
@@ -111,7 +107,7 @@ async function main(): Promise<void> {
         if (e.phase !== 'end') return;
         const { x, y } = e.extent?.normalized ?? {};
         view.update(
-            { brush: null, box: x && y ? [x[0], y[0], x[1], y[1]] : null, brushed: e.extent ? plot.getFeatureIndex().positionsOf(e.selection) : null, sel: [] },
+            { brush: null, box: x && y ? [x[0], y[0], x[1], y[1]] : null, brushed: e.extent ? e.selection : null, sel: [] },
             { history: 'push', source: 'plot' },
         );
     });

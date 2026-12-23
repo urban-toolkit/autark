@@ -5,73 +5,81 @@ on:
     branches: [main]
   push:
     branches: [main]
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
     name: Lint, test, typecheck, build, and validate packages
     runs-on: macos-latest
-    timeout-minutes: 30
-
+    timeout-minutes: 60
+    env:
+      FULL_CHECKS: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.NPM_RELEASE_ENABLED == 'true') }}
+      RELEASE_CHECKS: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.NPM_RELEASE_ENABLED == 'true' }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Setup Node
-        uses: actions/setup-node@v6
+      - uses: actions/checkout@v6
         with:
-          node-version: 26.11.1
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: package-lock.json
 
-      - name: Pin npm
-        run: npm install --global npm@12.2.0
+      - name: Find the last verified main ancestor
+        id: previous
+        if: github.event_name == 'push' && env.FULL_CHECKS != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node test/check/base.mjs
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Verify pull request
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: npm run check:pr -- --ci
 
-      - name: Lint
-        run: make lint
+      - name: Verify main
+        if: github.event_name == 'push' && env.FULL_CHECKS != 'true'
+        env:
+          BASE_SHA: ${{ steps.previous.outputs.sha }}
+        run: npm run check:main -- --ci
 
-      # One Make invocation shares the build prerequisite between both targets.
-      - name: Build, test, and typecheck
-        run: make test typecheck
+      - name: Run complete release verification
+        id: complete
+        if: env.FULL_CHECKS == 'true'
+        run: npm run check:release -- --ci
 
-      - name: Check UI behavior, accessibility and visual references
-        run: |
-          npm exec -- playwright install chromium --only-shell firefox webkit
-          npm run test:browser -w autk-ui
-
-      - name: Preserve UI failure traces and screenshot differences
-        if: failure()
+      - name: Preserve verification reports
+        if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: ui-browser-failures
-          path: .cache/ui-browser
-          if-no-files-found: ignore
+          name: test-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .cache/tests/plan.json
+            .cache/tests/verified.json
+            .cache/tests/*/summary.json
+            .cache/tests/*/inventory.json
+            .cache/tests/coverage/lines.json
+            .cache/tests/benchmark/vitest-browser.json
+            .cache/ui-browser
+            .cache/e2e
+          include-hidden-files: true
           retention-days: 7
 
-      - name: Validate package artifacts
-        run: npm run validate:packages
-
-      - name: Pack packages
-        run: npm run pack:packages
-
-      - name: Test isolated npm consumers and browser deployment
-        run: npm run test:packages -- --vite-browser
-
-      - name: Setup minimum consumer Node
-        uses: actions/setup-node@v6
-        with:
-          node-version: 22.14.0
-
-      - name: Test strict pnpm consumers on minimum Node
-        run: npm exec --yes --package=pnpm@12.4.2 -- node .github/scripts/test-packages.mjs --pnpm
-
-      - name: Upload tested release artifacts
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Upload fully verified release archives
+        if: success() && env.RELEASE_CHECKS == 'true' && env.FULL_CHECKS == 'true' && steps.complete.outputs.verified == 'release'
         uses: actions/upload-artifact@v6
         with:
           name: npm-packages-${{ github.run_id }}-${{ github.run_attempt }}

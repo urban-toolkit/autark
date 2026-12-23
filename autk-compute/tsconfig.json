@@ -20,29 +20,5 @@
     "noFallthroughCasesInSwitch": true,
     "types": ["@webgpu/types"]
   },
-  "include": [
-    "src",
-    "test/engine.test.ts",
-    "test/algorithms/neighborhood.test.ts",
-    "test/algorithms/neighborhood.webgpu.ts",
-    "test/algorithms/neighborhood-benchmark.webgpu.ts",
-    "test/algorithms/resident.webgpu.ts",
-    "test/algorithms/moran.webgpu.ts",
-    "test/algorithms/reference.webgpu.ts",
-    "test/algorithms/release.webgpu.ts",
-    "test/algorithms/scale.test.ts",
-    "test/algorithms/scale.webgpu.ts",
-    "test/algorithms/scale-benchmark.webgpu.ts",
-    "test/algorithms/release.test.ts",
-    "test/algorithms/release-benchmark.webgpu.ts",
-    "test/algorithms/moran-benchmark.webgpu.ts",
-    "test/workspace/stdlib/random/random.webgpu.ts",
-    "test/workspace/stdlib/**/*.test.ts",
-    "test/workspace/stdlib/data/fields.webgpu.ts",
-    "test/pipelines/render/surface.webgpu.ts",
-    "test/workspace/primitives.webgpu.ts",
-    "test/algorithms/pca-spatial.webgpu.ts",
-    "test/workspace/stdlib/spatial/spatial-index.webgpu.ts",
-    "test/workspace/stdlib/spatial/neighbors-benchmark.webgpu.ts"
-  ]
+  "include": ["src", "test/vitest/**/*.ts"]
 }

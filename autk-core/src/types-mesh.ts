@@ -1,3 +1,4 @@
+import type { AutkId } from './feature-identity';
 /**
  * @module MeshTypes
  * Shared mesh buffer types for triangulator output and mesh renderers.
@@ -24,8 +25,8 @@ export interface LayerGeometry {
     indices?: Uint32Array;
     /** Optional texture-coordinate buffer aligned with `position`. */
     texCoord?: Float32Array;
-    /** Optional source feature index associated with this geometry chunk. */
-    featureIndex?: number;
+    /** Optional source session ID associated with this geometry chunk. */
+    autkId?: AutkId;
 }
 
 /**
@@ -39,8 +40,8 @@ export interface LayerComponent {
     nPoints: number;
     /** Number of triangles contributed by the component. */
     nTriangles: number;
-    /** Index of the source feature represented by this component. */
-    featureIndex: number;
+    /** Session ID of the owning vector feature. Absent for unassociated raw meshes and rasters. */
+    autkId?: AutkId;
     /** Optional stable feature identifier copied from the source data. */
     featureId?: string | number;
 }

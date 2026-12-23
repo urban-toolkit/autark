@@ -1,5 +1,5 @@
 import type { FeatureCollection, Geometry } from 'geojson';
-import { identifiedPositions, type AutkId } from './feature-identity';
+import { identifiedPositions, type AutkId, type IdentifiedCollection } from './feature-identity';
 
 type Value = null | boolean | number | string | readonly Value[] | { readonly [key: string]: Value };
 type Path = readonly [string, ...string[]];
@@ -123,7 +123,7 @@ function update(base: RecordValue | null, branch: Branch, changed: Path[]): Reco
 export function applyCollectionChanges<G extends Geometry | null>(
     base: FeatureCollection<G>,
     edits: readonly PropertyEdit[],
-): { collection: FeatureCollection<G>; summary: ChangeSummary } {
+): { collection: IdentifiedCollection<FeatureCollection<G>>; summary: ChangeSummary } {
     if (Reflect.get(base, '__autk_layer') === 'raster') throw new TypeError('Property edits require a vector collection.');
     if (!Array.isArray(edits)) throw new TypeError('Expected a property edit array.');
     const positions = identifiedPositions(base);
@@ -158,5 +158,6 @@ export function applyCollectionChanges<G extends Geometry | null>(
     const paths = new Map<string, Path>();
     changed.forEach(path => paths.set(JSON.stringify(path), path));
     const summary = { affectedIds, changedProperties: [...paths.values()], geometryChanged: false, membershipChanged: false };
-    return { collection, summary };
+    // identifiedPositions validated every source ID. Property edits preserve them.
+    return { collection: collection as IdentifiedCollection<FeatureCollection<G>>, summary };
 }

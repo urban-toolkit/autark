@@ -2,7 +2,7 @@
 {
   "readme": "README.md",
   "plugin": ["typedoc-plugin-markdown"],
-  "out": "docs",
+  "out": "../.cache/typedoc/autk-map",
   "entryPoints": ["src"],
   "excludeProtected": true,
   "navigationLinks": {

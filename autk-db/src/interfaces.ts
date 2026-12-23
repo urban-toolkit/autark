@@ -1,4 +1,4 @@
-import type { BoundingBox, LayerType } from '@urban-toolkit/autk-core';
+import type { BoundingBox, IdentifiedCollection, LayerType } from '@urban-toolkit/autk-core';
 import type { FeatureCollection, GeoJsonProperties, Geometry } from 'geojson';
 
 /** Paths to a single DuckDB-Wasm browser bundle (module and worker). */
@@ -265,11 +265,25 @@ export function isRasterTable(
   return table.type === 'raster';
 }
 
+/** A raster payload has no vector feature identity. */
+type RasterCollection = Omit<FeatureCollection<null>, 'features'> & {
+  features: (FeatureCollection<null>['features'][number] & { autkId?: never })[];
+};
+
+/** Vector rows carry validated IDs. Compact rasters carry band data instead. */
+export type LayerCollection = IdentifiedCollection | RasterCollection;
+
 /**
  * Narrows a `getLayer()` result to a vector FeatureCollection with non-null geometries.
  *
  * Compact raster layers return `geometry: null` and evaluate to `false`.
  */
+export function isVectorFeatureCollection(
+  collection: LayerCollection,
+): collection is IdentifiedCollection<FeatureCollection<Geometry>>;
+export function isVectorFeatureCollection(
+  collection: FeatureCollection<Geometry | null, GeoJsonProperties>,
+): collection is FeatureCollection<Geometry, GeoJsonProperties>;
 export function isVectorFeatureCollection(
   collection: FeatureCollection<Geometry | null, GeoJsonProperties>,
 ): collection is FeatureCollection<Geometry, GeoJsonProperties> {

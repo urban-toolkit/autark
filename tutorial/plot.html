@@ -148,7 +148,7 @@
     <li><code>PlotEvent.BRUSH_Y</code>: emitted when brushing vertically.</li>
   </ul>
   <h3>3.2 Linked visualizations</h3>
-  <p>Register a callback with <code>plot.events.on(event, callback)</code>. The callback receives an object with <code>selection</code>, an array of indices of features in the original GeoJSON collection:</p>
+  <p>Register a callback with <code>plot.events.on(event, callback)</code>. The callback receives an object with <code>selection</code>, an array of <code>autkId</code> values for the selected source features.</p>
 <pre><code>p01.events.on(PlotEvent.BRUSH, ({selection}) => {
   console.log(selection);
 });</code></pre>

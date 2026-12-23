@@ -1,4 +1,4 @@
-import { FeatureIndex, ensureAutkIds, valueAtPath, type AutkId } from '@urban-toolkit/autk-core';
+import { ensureAutkIds, valueAtPath } from '@urban-toolkit/autk-core';
 import type { FeatureCollection, Geometry } from 'geojson';
 import type { AggregateScope, FeatureSet } from '../types';
 import { packGeometry } from '../../workspace/stdlib/data/geometry-encoding';
@@ -6,7 +6,7 @@ import { packGeometry } from '../../workspace/stdlib/data/geometry-encoding';
 type Collection = FeatureCollection<Geometry | null>;
 
 export function groupsFor(collection: Collection, scope: AggregateScope) {
-    const source = new FeatureIndex(collection);
+    const source = ensureAutkIds(collection);
     const groups = new Map<number | string, number[]>();
     const field = scope.type === 'group' ? scope.groupBy : undefined;
     if (scope.type === 'group' && (!field || ['compute', 'sourceAutkIds', '__proto__'].includes(field)))
@@ -25,11 +25,10 @@ export function groupsFor(collection: Collection, scope: AggregateScope) {
         features: [...groups].map(([key, indices]) => ({
             type: 'Feature',
             geometry: null,
-            properties: { ...(field ? { [field]: key } : {}), sourceAutkIds: source.idsAt(indices) },
+            properties: { ...(field ? { [field]: key } : {}), sourceAutkIds: indices.map(i => source.features[i].autkId) },
         })),
     };
-    ensureAutkIds(output);
-    return { output, ...packMembership(rows) };
+    return { source, output: ensureAutkIds(output), ...packMembership(rows) };
 }
 
 function packMembership(rows: number[][]) {
@@ -46,17 +45,18 @@ function packMembership(rows: number[][]) {
 }
 
 export function relatedRows(primary: Collection, set: FeatureSet) {
-    const targets = new FeatureIndex(primary);
-    const sources = new FeatureIndex(set.collection);
+    const targets = ensureAutkIds(primary);
+    const sources = ensureAutkIds(set.collection);
     const map = set.members;
     if (!map) return undefined;
+    const rows = new Map(sources.features.map((f, i) => [f.autkId, i]));
     if (map.size !== primary.features.length) throw new Error('Expected one membership list per primary feature.');
     return packMembership(
-        primary.features.map((_, i) => {
-            const ids = map.get(targets.idAt(i)!);
+        targets.features.map(({ autkId }) => {
+            const ids = map.get(autkId);
             if (!ids || new Set(ids).size !== ids.length) throw new Error('Missing or duplicate membership.');
             return ids.map((id) => {
-                const index = sources.indexOf(id as AutkId);
+                const index = rows.get(id);
                 if (index === undefined) throw new Error('Unknown secondary autkId: ' + id);
                 return index;
             });

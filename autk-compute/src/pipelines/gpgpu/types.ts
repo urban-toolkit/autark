@@ -8,7 +8,7 @@
 /// <reference types="@webgpu/types" />
 
 import type { FeatureCollection, Geometry } from 'geojson';
-import type { TypedArray, TypedArrayConstructor } from '@urban-toolkit/autk-core';
+import type { AutkId, TypedArray, TypedArrayConstructor } from '@urban-toolkit/autk-core';
 
 /**
  * Metadata for a global scalar or read-only storage array exposed to the generated WGSL shader.
@@ -107,7 +107,7 @@ export interface GpgpuPipelineParams<G extends Geometry | null = Geometry> {
 export interface FeatureSet {
     collection: FeatureCollection<Geometry | null>;
     variableMapping: Record<string, string>;
-    members?: ReadonlyMap<number, readonly number[]>;
+    members?: ReadonlyMap<AutkId, readonly AutkId[]>;
     attributeArrays?: Record<string, number>;
     attributeMatrices?: Record<string, { rows: number | 'auto'; cols: number }>;
 }

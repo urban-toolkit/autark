@@ -18,7 +18,6 @@
   "type": "module",
   "files": [
     "dist",
-    "COMPONENTS.md",
     "README.md"
   ],
   "main": "./dist/index.cjs",

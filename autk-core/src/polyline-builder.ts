@@ -37,7 +37,7 @@ export class PolylineBuilder {
         const roads = role === 'roads';
         const trims = new Map<number, number[]>();
         const resolveWidth = roads ? TriangulatorPolylines.resolveRoadHalfWidth : () => DEFAULT_LINE_WIDTH / 2;
-        for (const { feature, featureIndex, paths, width } of lineGroups(geojson, origin, diagnostics, role, resolveWidth)) {
+        for (const { feature, autkId, paths, width } of lineGroups(geojson, origin, diagnostics, role, resolveWidth)) {
             let nPoints = 0;
             let nTriangles = 0;
 
@@ -95,13 +95,13 @@ export class PolylineBuilder {
                 nTriangles += (writer.indexCount - firstIndex) / 3;
                 if (!pack) {
                     const { position, indices } = writer.finish();
-                    geometry.push({ position: position.slice(), indices: indices.slice(), featureIndex });
+                    geometry.push({ position: position.slice(), indices: indices.slice(), autkId });
                     writer.coordinateCount = writer.indexCount = 0;
                 }
             }
             if (nTriangles > 0) {
                 componentWidths.push(width * 2);
-                components.push({ nPoints, nTriangles, featureIndex, featureId: feature.id });
+                components.push({ nPoints, nTriangles, autkId, featureId: feature.id });
             }
         }
         if (pack && writer.coordinateCount) geometry.push(writer.finish());

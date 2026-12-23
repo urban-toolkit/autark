@@ -34,6 +34,9 @@ module.exports = [
         rules: {
             ...tsPlugin.configs.recommended.rules,
             'no-undef': 'off',
+            // Use the TypeScript rule so legal overload signatures share one implementation.
+            'no-redeclare': 'off',
+            '@typescript-eslint/no-redeclare': 'error',
             'no-useless-assignment': 'warn',
             'no-useless-escape': 'warn',
             '@typescript-eslint/no-explicit-any': 'off',

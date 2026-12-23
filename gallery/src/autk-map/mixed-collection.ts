@@ -1,3 +1,4 @@
+import { indexFeatures } from '@urban-toolkit/autk-core';
 import { AutkMap } from '@urban-toolkit/autk-map';
 import { AutkDb } from '@urban-toolkit/autk-db';
 import { duckdbBundles } from 'virtual:autark-db-assets';
@@ -34,10 +35,8 @@ async function main() {
         map.loadCollection(type, { collection, type });
         map.updateRenderInfo(type, { color: { ...colors[type], alpha: 1 }, isHover: type === hover, ...(type === 'points' && { pointSize: 4 }) });
         if (type !== hover) continue;
-        map.setTooltip(type, id => {
-            const index = map.getFeatureIndex(type).indexOf(id);
-            return index === undefined ? null : `${index + 1} · ${collection.features[index].properties?.name}`;
-        });
+        const byId = indexFeatures(collection);
+        map.setTooltip(type, id => byId.get(id)?.properties?.name ?? null);
     }
     const rows = collection.features.map((feature, index) => {
         const item = document.createElement('div');

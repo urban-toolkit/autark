@@ -121,12 +121,18 @@ export function exampleVariant(
     choices: Record<string, string>,
     parameter = 'variant',
     onChange?: (value: string) => void | Promise<void>,
+    defaultValue = Object.keys(choices)[0]!,
 ): string {
     const value = new URL(location.href).searchParams.get(parameter);
-    const selected = value && Object.prototype.hasOwnProperty.call(choices, value) ? value : Object.keys(choices)[0]!;
+    const selected = value && Object.prototype.hasOwnProperty.call(choices, value) ? value : defaultValue;
     const existing = [...document.querySelectorAll<HTMLSelectElement>('select[data-variant-parameter]')].find(control => control.dataset.variantParameter === parameter);
     if (existing) { existing.value = selected; return selected; }
-    const controls = document.createElement('div'); controls.className = 'controls';
+    let controls = document.querySelector('.variant-controls');
+    if (!controls) {
+        controls = document.createElement('div');
+        controls.className = 'controls variant-controls';
+        document.querySelector('.introduction')!.after(controls);
+    }
     const field = document.createElement('label'); field.textContent = label;
     const select = document.createElement('select'); select.setAttribute('aria-label', label);
     select.dataset.variantParameter = parameter; select.disabled = initializing;
@@ -142,7 +148,7 @@ export function exampleVariant(
         }
         rerunExample();
     });
-    field.append(select); controls.append(field); document.querySelector('.introduction')!.after(controls);
+    field.append(select); controls.append(field);
     return selected;
 }
 

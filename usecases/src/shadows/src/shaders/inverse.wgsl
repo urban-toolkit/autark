@@ -28,5 +28,5 @@ for (var s=first; s<last; s++) {
     }
     let bit = 1u << (s % 32u);
     let previous = atomicOr(&out0[cell*words+s/32u], bit);
-    if ((previous & bit) == 0u) { atomicAdd(&out1[featureIndex], 1u); }
+    if ((previous & bit) == 0u) { atomicAdd(&out1[ownerIndex], 1u); }
 }

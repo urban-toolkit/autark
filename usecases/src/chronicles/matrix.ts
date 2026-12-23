@@ -1,4 +1,4 @@
-import type { ColorHEX, ColorMapConfig } from '@urban-toolkit/autk-core';
+import { ensureAutkIds, type ColorHEX, type ColorMapConfig } from '@urban-toolkit/autk-core';
 import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
 import { button } from '@urban-toolkit/autk-ui/dom';
 import type { Summary } from './data';
@@ -67,6 +67,7 @@ export function renderMatrix(host: HTMLElement, rows: HistoryRow[], options: Mat
       },
     })),
   };
+  const sessions = new Map(ensureAutkIds(collection).features.map(f => [f.properties.location, f.autkId]));
   const indices = new Map(rows.map((row, index) => [row.id, index]));
   const frame = document.createElement('div');
   frame.className = 'matrix-frame';
@@ -151,8 +152,8 @@ export function renderMatrix(host: HTMLElement, rows: HistoryRow[], options: Mat
   const matrixCell = (key: string) =>
     plotHost.querySelector<SVGRectElement>(`.autkMark[data-matrix-key="${CSS.escape(key)}"]`);
   const featureIds = (id: string | null) => {
-    const index = id === null ? undefined : indices.get(id);
-    return index === undefined ? [] : plot?.getFeatureIndex().idsAt([index]) ?? [];
+    const sessionId = id === null ? undefined : sessions.get(id);
+    return sessionId === undefined ? [] : [sessionId];
   };
 
   function updateSeries(colors: ReadonlyMap<string, string>) {

@@ -1,3 +1,4 @@
+import { ensureAutkIds } from '@urban-toolkit/autk-core';
 import { bindUrl, choices, custom, type Current } from '@urban-toolkit/autk-ui';
 import { bar, button, iconButton, loadingOverlay } from '@urban-toolkit/autk-ui/dom';
 import { AutkDb } from '@urban-toolkit/autk-db';
@@ -68,7 +69,7 @@ function showStartupError(error: unknown, state?: WorkspaceState) {
 
 
 /** The database: neighborhoods and trips loaded as tables, and the neighborhoods as map geometry. */
-async function loadData({ S, setStatus, hoodFeature, hoodId }: WorkspaceState) {
+async function loadData({ S, setStatus, hoodFeature, hoodCodes }: WorkspaceState) {
   startup.setState('Starting the in-browser database…');
   setStatus('Starting the database…');
   S.db = new AutkDb();
@@ -93,12 +94,13 @@ async function loadData({ S, setStatus, hoodFeature, hoodId }: WorkspaceState) {
       S.hoods.features.length !== S.rawHoods.features.length) {
     throw new Error('TaxiVis neighborhood IDs are missing or duplicated.');
   }
-  S.hoods.features.forEach((feature, index) => {
-    const code = hoodId(index);
+  ensureAutkIds(S.hoods).features.forEach(feature => {
+    const code = Number(feature.properties?.id);
     if (!Number.isSafeInteger(code) || code <= 0 || !inputCodes.delete(code)) {
       throw new Error('TaxiVis neighborhood IDs do not match the projected map.');
     }
     hoodFeature.set(code, feature);
+    hoodCodes.set(feature.autkId, code);
     S.hoodNames[code - 1] = String(feature.properties?.name ?? `#${code}`);
   });
 }
@@ -330,6 +332,7 @@ async function main() {
       hoodNames: S.hoodNames, hoods: S.hoods, rawHoods: S.rawHoods, grid: S.grid, heatBbox: S.heatBbox,
     });
     for (const [id, feature] of first.state.hoodFeature) hoodFeature.set(id, feature);
+    for (const [id, code] of first.state.hoodCodes) second.state.hoodCodes.set(id, code);
     second.mountPicker();
     setDatasetNotes(second.state);
     return second;

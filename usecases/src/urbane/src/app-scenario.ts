@@ -1,3 +1,4 @@
+import { ensureAutkIds } from '@urban-toolkit/autk-core';
 import type { Feature, FeatureCollection } from 'geojson';
 import {
   buildingId,
@@ -212,16 +213,16 @@ export class ProposalSession {
 
   public highlightImpactResult(id: string): void {
     if (this.scenario.analysis === 'sky') {
-      const index = this.scenario.roads.features.findIndex((feature) => feature.properties?.[ROAD_IMPACT_ID] === id);
-      if (index >= 0) this.map.highlightSkyImpact(index);
+      const selected = ensureAutkIds(this.scenario.roads).features.find((feature) => feature.properties?.[ROAD_IMPACT_ID] === id);
+      if (selected) this.map.highlightSkyImpact(selected.autkId);
       return;
     }
     if (id === this.scenario.siteId) {
       this.map.highlightImpactSite();
       return;
     }
-    const index = this.scenario.context.features.findIndex((feature) => buildingId(feature) === id);
-    if (index >= 0) this.map.highlightImpact(index);
+    const selected = ensureAutkIds(this.scenario.context).features.find((feature) => buildingId(feature) === id);
+    if (selected) this.map.highlightImpact(selected.autkId);
   }
 
   public close(): void {

@@ -87,6 +87,7 @@ export type {
     Vector3,
 } from './pipelines/render/projection';
 export { ComputeRender } from './pipelines/render/render';
+export type { RenderObject, RenderObjectMetric } from './pipelines/render/types';
 export type { GpuRenderResult } from './pipelines/render/render';
 export type {
     RenderLayer,

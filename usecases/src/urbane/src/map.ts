@@ -10,6 +10,7 @@ import {
   type DrawTool,
 } from '@urban-toolkit/autk-map';
 import {
+  getFeature,
   type AutkId,
   type StyleChange,
   ColorMapDomainStrategy,
@@ -181,8 +182,7 @@ export class UrbaneMap {
   }
 
   public impactBuilding(id: AutkId) {
-    const position = this.map.getFeatureIndex(IMPACT_CONTEXT).indexOf(id);
-    return position === undefined ? undefined : this.impactContext?.features[position];
+    return this.impactContext ? getFeature(this.impactContext, id) : undefined;
   }
 
   public highlight(level: UrbaneLevel, ids: AutkId[]): void {
@@ -306,22 +306,22 @@ export class UrbaneMap {
     this.map.draw();
   }
 
-  public highlightSkyImpact(index: number): void {
+  public highlightSkyImpact(id: AutkId): void {
     this.map.setSelection(IMPACT_SITE, []);
     this.map.setSelection(IMPACT_CONTEXT, []);
-    this.map.setSelection(IMPACT_ROADS, this.map.getFeatureIndex(IMPACT_ROADS).idsAt([index]));
+    this.map.setSelection(IMPACT_ROADS, [id]);
     this.map.draw();
   }
 
   public highlightImpactSite(): void {
     this.map.setSelection(IMPACT_CONTEXT, []);
-    if (this.renderedSite) this.map.setSelection(IMPACT_SITE, this.map.getFeatureIndex(IMPACT_SITE).idsAt([0]));
+    if (this.renderedSite) this.map.setSelection(IMPACT_SITE, this.map.getFeatureIds(IMPACT_SITE));
     this.map.draw();
   }
 
-  public highlightImpact(index: number): void {
+  public highlightImpact(id: AutkId | null): void {
     this.map.setSelection(IMPACT_SITE, []);
-    this.map.setSelection(IMPACT_CONTEXT, this.map.getFeatureIndex(IMPACT_CONTEXT).idsAt(index < 0 ? [] : [index]));
+    this.map.setSelection(IMPACT_CONTEXT, id === null ? [] : [id]);
     this.map.draw();
   }
 

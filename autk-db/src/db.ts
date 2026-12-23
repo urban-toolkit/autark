@@ -1,11 +1,12 @@
 import { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
-import { FeatureCollection, Geometry } from 'geojson';
+import { FeatureCollection } from 'geojson';
 
 import { loadDb } from './duckdb';
 import { qualifySqlTable, quoteSqlIdentifier, sqlCrs, sqlEnvelope, sqlNumber } from './utils';
 
 import {
     CsvTable,
+    type LayerCollection,
     GeotiffTable,
     GeojsonTable,
     isRasterTable,
@@ -866,7 +867,7 @@ export class AutkDb {
      * const buildings = await db.getLayer('osm_buildings');
      * map.loadCollection('buildings', { collection: buildings, type: 'buildings' });
      */
-    async getLayer(layerTableName: string, options: GetLayerOptions = {}): Promise<FeatureCollection<Geometry | null>> {
+    async getLayer(layerTableName: string, options: GetLayerOptions = {}): Promise<LayerCollection> {
         if (!this.db || !this.conn || !this.getLayerUseCase)
             throw new Error('Database not initialized. Please call init() first.');
 

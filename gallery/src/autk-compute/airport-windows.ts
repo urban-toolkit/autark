@@ -1,4 +1,4 @@
-import { FeatureIndex } from '@urban-toolkit/autk-core';
+import { ensureAutkIds, type AutkId } from '@urban-toolkit/autk-core';
 import { AutkComputeEngine } from '@urban-toolkit/autk-compute';
 import { AutkPlot } from '@urban-toolkit/autk-plot';
 import { csvParse } from 'd3-dsv';
@@ -29,7 +29,7 @@ study(async (signal) => {
         features: Array.from({ length: 24 }, (_, hour) => ({
             type: 'Feature',
             geometry: null,
-            properties: { start: clock(hour) },
+            properties: { hour, start: clock(hour) },
         })),
     };
     const engine = new AutkComputeEngine();
@@ -39,21 +39,20 @@ study(async (signal) => {
         const airport = choice('airport'),
             days = choice('days'),
             span = number('span');
-        const hourly = Array.from({ length: 24 }, (): number[] => []);
-        const tripIds = new FeatureIndex(trips);
-        trips.features.forEach((f, i) => {
+        const hourly = Array.from({ length: 24 }, (): AutkId[] => []);
+        ensureAutkIds(trips).features.forEach(f => {
             const p = f.properties!;
             if (p.airport === airport && (days === 'All days' || days === p.days))
-                hourly[p.hour].push(tripIds.idAt(i)!);
+                hourly[p.hour].push(f.autkId);
         });
         // API in focus
         // Each window has a session ID and an ordered list of trip IDs.
         // A trip can belong to several windows, including ones across midnight.
-        const windowIds = new FeatureIndex(windows);
-        const members = new Map<number, number[]>();
+        const windowIds = ensureAutkIds(windows).features.map(f => f.autkId);
+        const members = new Map<AutkId, AutkId[]>();
         for (let start = 0; start < 24; start++) {
             const ids = Array.from({ length: span }, (_, i) => hourly[(start + i) % 24]).flat();
-            members.set(windowIds.idAt(start)!, ids);
+            members.set(windowIds[start], ids);
         }
         const result = await engine.gpgpuPipeline({
             collection: windows,
@@ -70,11 +69,11 @@ study(async (signal) => {
         });
         // Display
         const observations = result.features
-            .map((f, i) => ({
+            .map(f => ({
                 start: f.properties!.start,
                 mean: Number(f.properties!.compute.meanMinutes),
-                n: members.get(windowIds.idAt(i)!)!.length,
-                end: clock(i + span),
+                n: members.get(f.autkId)!.length,
+                end: clock(f.properties!.hour + span),
             }))
             .filter((row) => row.n > 0);
         const sorted = [...observations].sort((a, b) => b.mean - a.mean);

@@ -27,10 +27,10 @@ let sharedDevicePromise: Promise<GPUDevice> | null = null;
  */
 export async function getSharedGpuDevice(): Promise<GPUDevice> {
     if (!sharedDevicePromise) {
-        let devicePromise!: Promise<GPUDevice>;
-        devicePromise = (async () => {
+        // Cache the pending request before even a synchronous adapter failure can clear it.
+        const devicePromise = Promise.resolve().then(async () => {
             try {
-                if (!('gpu' in navigator)) {
+                if (!globalThis.navigator?.gpu) {
                     throw new Error('WebGPU not supported.');
                 }
 
@@ -69,7 +69,7 @@ export async function getSharedGpuDevice(): Promise<GPUDevice> {
                 }
                 throw error;
             }
-        })();
+        });
         sharedDevicePromise = devicePromise;
     }
     return sharedDevicePromise;

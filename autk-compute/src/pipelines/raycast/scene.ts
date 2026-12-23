@@ -1,4 +1,4 @@
-import { ensureAutkIds } from '@urban-toolkit/autk-core';
+import { ensureAutkIds, type AutkId } from '@urban-toolkit/autk-core';
 import { buildTriangleBvh } from '../../workspace/stdlib/spatial/indexing/bvh/triangles';
 import { packTriangleScene, type RayFeature, type RaySceneInput } from '../triangle-scene';
 import type { GpuRaycastOptions, RayHit, RaycastResult } from './types';
@@ -35,9 +35,11 @@ export function prepareRays(options: GpuRaycastOptions, origin: number[]) {
         : origins instanceof Float32Array
           ? origins.slice()
           : new Float32Array(origins.features.length * 3);
-    if ('features' in origins && xyz instanceof Float32Array) {
-        ensureAutkIds(origins);
-        origins.features.forEach(({ geometry: g }, i) => {
+    const collection = 'features' in origins
+        ? { ...origins, features: [...ensureAutkIds(origins).features] }
+        : undefined;
+    if (collection && xyz instanceof Float32Array) {
+        collection.features.forEach(({ geometry: g }, i) => {
             if (g?.type !== 'Point' || g.coordinates.length !== 3 || !g.coordinates.every(Number.isFinite))
                 throw new Error('Expected XYZ Point origins.');
             xyz.set([g.coordinates[0] - origin[0], g.coordinates[1] - origin[1], g.coordinates[2]], 3 * i);
@@ -82,7 +84,6 @@ export function prepareRays(options: GpuRaycastOptions, origin: number[]) {
         +(query.type === 'all' && query.distinctBy === 'feature'),
     ]);
     new Float32Array(params.buffer).set([minDistance, maxDistance], 4);
-    const collection = 'features' in origins ? { ...origins, features: [...origins.features] } : undefined;
     return { xyz, vectors, params, rows, cols, toTarget, collection };
 }
 
@@ -131,10 +132,7 @@ export function decode(
         const normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
         const length = Math.hypot(...normal);
         return {
-            ...metadata,
-            featureIndex: metadata?.featureIndex ?? owner,
-            partIndex: words[t + 11],
-            triangleIndex: words[t + 7],
+            ...(metadata ?? { ownerIndex: owner, partIndex: words[t + 11], triangleIndex: words[t + 7] }),
             distance,
             value: floats[p + 3],
             normal: normal.map((v) => v / length) as [number, number, number],
@@ -148,8 +146,10 @@ export function decode(
     // Preserve the observer's session identity. The nested autkId identifies
     // the blocker, which can belong to a different layer.
     const collection = rays.collection;
+    const firstRows = collection && new Map<AutkId, number>();
     if (collection) {
         collection.features = collection.features.map((feature, i) => {
+            firstRows!.set(feature.autkId, i * samples);
             const raycast =
                 samples === 1
                     ? {
@@ -164,5 +164,10 @@ export function decode(
             return { ...feature, properties: { ...feature.properties, compute } };
         });
     }
-    return { counts, truncated, values, blockedCounts, hit, collection };
+    function hitById(observerId: AutkId, { direction = 0, rank = 0 } = {}) {
+        const first = firstRows?.get(observerId);
+        if (first === undefined || !Number.isInteger(direction) || direction < 0 || direction >= samples) return;
+        return hit(first + direction, rank);
+    }
+    return { counts, truncated, values, blockedCounts, hit, hitById, collection };
 }

@@ -10,7 +10,7 @@ study(async (signal) => {
     const origins = points(samples);
     const scene = await new ComputeRaycast().prepare(city);
     signal.addEventListener('abort', () => void scene.dispose());
-    const buildings = city.layers[0].collection.features.length;
+    const buildings = scene.featureCount;
 
     return async () => {
         const all = choice('rule') === 'All blockers';
@@ -36,7 +36,7 @@ study(async (signal) => {
                         body: `let shaded = arrayLength(&out0) - 2u;
                         if (truncated) { atomicStore(&out0[shaded + 1u], 1u); }
                         if (rank == 0u) { atomicAdd(&out0[shaded], 1u); }
-                        atomicAdd(&out0[featureIndex], 1u);`,
+                        atomicAdd(&out0[ownerIndex], 1u);`,
                     },
                 );
             }
@@ -45,16 +45,16 @@ study(async (signal) => {
         if (totals[buildings + 1]) throw new Error('Increase the distinct building limit before ranking.');
         // Display
         const shaded = totals[buildings];
-        const leaders = Array.from({ length: buildings }, (_, i) => i)
-            .filter((i) => totals[i] > 0)
-            .sort((a, b) => totals[b] - totals[a])
+        const leaders = scene.featureValues(totals.subarray(0, buildings))
+            .filter(({ value }) => value > 0)
+            .sort((a, b) => b.value - a.value)
             .slice(0, 6);
-        city.highlight(leaders);
+        city.highlight(leaders.map(({ autkId }) => autkId));
         city.map.draw();
         report(
             ((100 * shaded) / (samples.length * directions.length)).toFixed(1) + '%',
             'of street observations in shade',
-            leaders.map((i) => [city.name(i), ((100 * totals[i]) / shaded).toFixed(1) + '%']),
+            leaders.map(({ autkId, value }) => [city.name(autkId), ((100 * value) / shaded).toFixed(1) + '%']),
             shaded.toLocaleString() + ' shaded rays · ' + choice('rule'),
         );
     };

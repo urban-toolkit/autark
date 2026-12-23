@@ -57,8 +57,7 @@ ${roles.includes('points') ? "  if (type === 'points') map.updateRenderInfo(type
         case 'I01': return `map.updateRenderInfo('table_osm_buildings', { isClick: true });
 map.events.on(MapEvent.CLICK, ({ selection, layerId }) => {
   if (layerId !== 'table_osm_buildings') return;
-  const positions = map.getFeatureIndex(layerId).positionsOf(selection);
-  const picked = positions.map(i => buildings.features[i]);
+  const picked = getFeatures(buildings, selection);
   console.log(picked.length, 'buildings selected');
 });`;
         case 'I02': return `const hidden = new Set<number>();
@@ -155,9 +154,9 @@ const timeline = new AutkPlot(timelineHost, {
 timeline.events.on(PlotEvent.CLICK, ({ selection, shares }) => {
   const selected = new Map<string, Set<number>>();
   for (const id of selection) {
-    const position = timeline.getFeatureIndex().indexOf(id);
-    if (position === undefined) continue;
-    const hour = hours.indexOf(points.features[position].properties.hour);
+    const point = getFeature(points, id);
+    if (!point) continue;
+    const hour = hours.indexOf(point.properties.hour);
     for (const { id: airport } of shares?.[id]?.series ?? []) {
       const set = selected.get(airport) ?? new Set<number>();
       set.add(hour);
@@ -235,24 +234,28 @@ const updateThematic = () => map.updateThematic('neighborhoods', {
 updateThematic();
 map.updateRenderInfo('neighborhoods', { isColorMap: true });
 complaint.addEventListener('change', updateThematic);`;
-        case 'A03': return `await db.spatialQuery({
-  tableRootName: ${variant === 'buildings' ? "'table_osm_buildings'" : "'table_osm_roads'"},
+        case 'A03': return `const target = ${variant === 'buildings' ? "'table_osm_buildings'" : "'table_osm_roads'"};
+await db.spatialQuery({
+  tableRootName: target,
   tableJoinName: 'noise',
-  near: { distance: 200 },
+  near: { distance: 200, useCentroid: ${state.measure !== 'geometry'} },
   groupBy: [{ column: 'key', aggregateFn: 'count' }],
 });`;
-        case 'A04': return `await db.buildHeatmap({
+        case 'A04': {
+            const cells = variant === 'veryFine' ? 240 : variant === 'fine' ? 120 : 60;
+            return `await db.buildHeatmap({
   tableJoinName: 'noise',
-  near: { distance: 200 },
+  near: { distance: ${Number(state.radius ?? 200)} },
   outputTableName: 'heatmap',
-  grid: { rows: ${variant === 'fine' ? 120 : 60}, columns: ${variant === 'fine' ? 120 : 60} },
-  smoothingSigma: ${variant === 'fine' ? 3 : 1.5},
+  grid: { rows: ${cells}, columns: ${cells} },
+  smoothingSigma: ${Number(state.sigma ?? 2)},
   groupBy: [{ column: 'key', aggregateFn: 'count' }],
 });
 map.loadCollection('heatmap', {
   collection: await db.getRaster('heatmap'), type: 'raster', property: 'band_1',
 });
 map.updateRenderInfo('heatmap', { opacity: 0.5, isColorMap: true });`;
+        }
         case 'A05': return `const layer = ${variant === 'roads' ? "'table_osm_roads'" : "'neighborhoods'"};
 const result = await new ComputeGpgpu().run({
   collection: await db.getLayer(layer),
