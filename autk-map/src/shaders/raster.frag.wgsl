@@ -5,8 +5,6 @@
 
 @fragment 
 fn main(@location(0) inTexCoord: vec2f) -> @location(0) vec4f {
-    var color = textureSample(rasterData, rasterSampler, inTexCoord);
-
-    let alpha = color.a * opacity;
-    return vec4f(color.rgb * alpha, alpha);
+    // The texture holds colors multiplied by alpha: filtered any other way, they darken beside transparent texels.
+    return textureSample(rasterData, rasterSampler, inTexCoord) * opacity;
 }
