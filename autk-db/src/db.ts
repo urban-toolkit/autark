@@ -495,6 +495,7 @@ export class AutkDb {
             const requestedLayers = params.autoLoadLayers.layers;
             const layers = [...new Set([...requestedLayers, 'surface' as const])];
             for (const layer of layers) {
+                params.onProgress?.('loading-layer', layer);
                 const shouldCropToBbox = layer !== 'buildings';
 
                 const layerParams: LoadOsmLayerParams = {
@@ -562,6 +563,7 @@ export class AutkDb {
             }
 
             if (surfaceLayerName && clippableLayerNames.length > 0) {
+                params.onProgress?.('clipping-layers');
                 for (const layerName of clippableLayerNames) {
                     const cropGeometry = !layerName.endsWith('_buildings');
                     await this.clipLayerToLayer(layerName, surfaceLayerName, this.currentWorkspace, cropGeometry);
