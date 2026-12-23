@@ -171,6 +171,13 @@ timeline.events.on(PlotEvent.BRUSH_X, ({ extent }) => {
   const selected = x?.kind === 'categorical' ? new Set(x.keys.map(key => hourBuckets.indexOf(key))) : null;
   showHours(selected && new Map(groups.map(id => [id, selected])));
 });`;
+        case 'P13': return `const plot = new AutkPlot(host, {
+  type: 'scatterplot', collection, attributes: { axis: ['volume', 'speed'] },
+  touchMode: 'scroll', preserveBrushOnResize: 'data', events: [PlotEvent.BRUSH],
+});
+// One finger scrolls the page until the reader chooses to brush.
+brushButton.onclick = () => plot.setTouchMode('brush');
+scrollButton.onclick = () => plot.setTouchMode('scroll');`;
         case 'P12': return `// Use the same numeric domains in both cohorts for a fair comparison.
 const weekday = new AutkPlot(weekdayHost, {
   type: 'scatterplot', collection: weekdayTrips, scales: bounds,
