@@ -51,6 +51,12 @@ Other teaching mismatches are worth fixing alongside those programs.
 - **U02** uses `linked<number[]>` in the short excerpt. The live and longer programs already use `linked<AutkId[]>`. **U01–U03** include a loading label in the generated markup but remove the shared runner that updates it. Finish the status update in the standalone wrapper.
 - **U08** already uses stable neighborhood codes and normalized brush dimensions. Show the actual codec in the short excerpt. Keep historical pixel links readable. A future data-domain lesson can teach how to restore a numerical interval after a scale change.
 
+## Follow-up for UI lessons
+
+The [current catalog](../gallery/catalog.ts) pairs each UI lesson with a working example from another section. Keep its data, task, and page layout. Add one [UI feature](../gallery/src/autk-ui/additions/) and mark only its essential calls for **API in focus**. Put setup and cleanup in the collapsed **Minimal runnable example**. The first link in **Related examples** opens the original page.
+
+For example, compare [D01](http://localhost:5173/src/autk-map/standalone-geojson-vis.html) with [U13](http://localhost:5173/src/autk-map/standalone-geojson-vis.html?ui=U13). Both switch between the same three geometry files. U13 adds a loading overlay with a retry action for a failed request. The inventory below records the original review and links to the earlier standalone component references.
+
 ## Example inventory
 
 Examples are grouped by the first module in the [catalog](../gallery/catalog.ts). The extra [timeseries page](../gallery/src/autk-plot/timeseries-click.html) redirects to P07.

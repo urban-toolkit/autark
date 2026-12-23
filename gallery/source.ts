@@ -581,49 +581,42 @@ const samples = result.features.reduce((count, feature) =>
   count + Object.keys(feature.properties?.compute?.render?.objects ?? {}).length, 0);
 console.log(samples, 'building samples from', result.features.length, 'road viewpoints');
 map.draw();`;
-        case 'A09': return `import { NamedSelection, SelectionEvent, pointInRing } from '@urban-toolkit/autk-core';
-import type { Ring } from '@urban-toolkit/autk-core';
-import { AutkDb, selectionSql } from '@urban-toolkit/autk-db';
+        case 'A09': return `import { AutkDb, selectionSql, type TableLayout } from '@urban-toolkit/autk-db';
 // In vite.config.ts, add autarkDbAssets() from '@urban-toolkit/autk-db/vite' to plugins.
 import { duckdbBundles } from 'virtual:autark-db-assets';
-import type { TableLayout } from '@urban-toolkit/autk-db';
-import { AutkMap, RegionDrawer, RegionDrawerEvent } from '@urban-toolkit/autk-map';
-import { AutkPlot } from '@urban-toolkit/autk-plot';
+import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
 
 const db = new AutkDb();
 await db.init({ duckdbBundles });
 await db.loadCsv({ csvFileUrl: '/data/manhattan-taxi-trips.csv', outputTableName: 'trips' });
+
+const canvas = document.querySelector('canvas')!;
+const map = new AutkMap(canvas, { crs: 'EPSG:3857', showUi: { selection: true } });
+await map.init();
 const trips: TableLayout = {
   pickup: { location: ['pickup_lon', 'pickup_lat'] },
   dropoff: { location: ['dropoff_lon', 'dropoff_lat'] },
 };
 
-const canvas = document.querySelector('canvas')!;
-const map = new AutkMap(canvas, { crs: 'EPSG:3857' });
-await map.init();
-const manhattan = await fetch('/data/mnt_neighs.geojson').then(response => response.json());
-map.loadCollection('manhattan', { collection: manhattan, sourceCrs: 'EPSG:4326' });
-map.fitBounds();
-map.draw();
+// Draw two regions, then drag a flow arrow from pickup to dropoff.
+let queryTicket = 0;
+map.events.on(MapEvent.NAMED_SELECTION, async ({ selections }) => {
+  const ticket = ++queryTicket;
+  ${exampleCode(id, state)}
+  if (clauses.length === 0) return;
 
-const selection = new NamedSelection('Manhattan flows', '#2563eb');
-const drawer = new RegionDrawer(map, canvas.parentElement!);
-const regions: Ring[] = [];
-
-drawer.events.on(RegionDrawerEvent.REGION, ({ ring }) => regions.push(ring));
-drawer.events.on(RegionDrawerEvent.ARROW, ({ from, to }) => {
-  const origin = regions.find(ring => pointInRing(from, ring));
-  const dest = regions.find(ring => pointInRing(to, ring));
-  if (origin && dest) selection.addFlow({ from: { kind: 'region', ring: origin }, to: { kind: 'region', ring: dest }, a: from, b: to });
-});
-selection.events.on(SelectionEvent.CHANGE, async () => {
-  const where = selectionSql(selection, trips, { flow: ['pickup', 'dropoff'] });
+  const where = clauses.map(clause => \`(\${clause})\`).join(' OR ');
   const hourly = await db.rawQuery({
     query: \`SELECT hour, count(*) AS trips FROM trips WHERE \${where} GROUP BY hour ORDER BY hour\`,
     output: { type: 'RETURN_OBJECT' },
   });
-  console.log('Hourly flow counts:', hourly);
-});`;
+  if (ticket === queryTicket) console.log('Hourly flow counts:', hourly);
+});
+
+const manhattan = await fetch('/data/mnt_neighs.geojson').then(response => response.json());
+map.loadCollection('manhattan', { collection: manhattan, sourceCrs: 'EPSG:4326' });
+map.fitBounds();
+map.draw();`;
         default: throw new Error(`Missing source excerpt for ${id}`);
     }
 }

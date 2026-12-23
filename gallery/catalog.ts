@@ -2,6 +2,7 @@ export type ModuleId = 'autk-map' | 'autk-db' | 'autk-compute' | 'autk-plot' | '
 
 export interface GalleryExample {
     id: string;
+    baseId?: string;
     title: string;
     description: string;
     path: string;
@@ -36,7 +37,7 @@ export function externalServices(example: GalleryExample): string[] {
     return services;
 }
 
-export const examples: GalleryExample[] = [
+const originals: GalleryExample[] = [
     { id: 'D01', title: 'Load map layers from a file', description: 'Fetch a prepared GeoJSON collection and add its points, lines, or polygons to the map.', path: 'src/autk-map/standalone-geojson-vis.html', modules: ['autk-map'], tryIt: 'Switch between polygons, boundaries, and centers to see each layer and how it is loaded.' },
     { id: 'D02', title: 'Load layers in mixed CRSs', description: 'Data arrives in longitude/latitude; the map projects it into the workspace CRS you choose.', path: 'src/autk-map/standalone-geographic-geojson-vis.html', modules: ['autk-map'], tryIt: 'Switch the projected CRS and compare the same features and center coordinates.' },
     { id: 'D03', title: 'Import into database workspaces', description: 'Keep each city isolated in its own AutkDb workspace so imported tables never collide.', path: 'src/autk-map/geojson-vis.html', modules: ['autk-db', 'autk-map'], tryIt: 'Switch workspaces and come back: each workspace keeps its own table, so the collection is not imported twice.' },
@@ -76,7 +77,7 @@ export const examples: GalleryExample[] = [
     { id: 'A06', title: 'Measure sky exposure', description: 'Estimate sky-view exposure across streets and buildings in a local 3D city scene.', path: 'src/autk-map/compute-render-osm-sky-exposure.html', modules: ['autk-compute', 'autk-db', 'autk-map'], tryIt: 'Inspect the result colors and compare open and enclosed locations.' },
     { id: 'A07', title: 'Calculate a view score', description: 'Evaluate a custom landmark view-scoring rule against a local 3D OpenStreetMap scene.', path: 'src/autk-map/compute-render-osm-view-score.html', modules: ['autk-compute', 'autk-db', 'autk-map'], tryIt: 'Compare locations with different view scores using the legend.' },
     { id: 'A08', title: 'Analyze visibility', description: 'Compute observer-to-target line-of-sight visibility across a local 3D city scene.', path: 'src/autk-map/compute-render-osm-visibility.html', modules: ['autk-compute', 'autk-db', 'autk-map'], tryIt: 'Select an observer or target and inspect the visibility result.' },
-    { id: 'A09', title: 'Explore Manhattan taxi flows', description: 'Draw regions and flow arrows over Manhattan to query 2015 NYC taxi trips with SQL.', path: 'src/autk-map/manhattan-taxi-flows.html', modules: ['autk-db', 'autk-map', 'autk-plot'], tryIt: 'Draw two regions with Polygon or Rectangle, switch to Flow Arrow, and drag from origin to destination to see blue pickups, orange dropoffs, and the hourly bar chart update.' },
+    { id: 'A09', title: 'Explore Manhattan taxi flows', description: 'Draw regions and flow arrows over Manhattan to query 2015 NYC taxi trips with SQL.', path: 'src/autk-map/manhattan-taxi-flows.html', modules: ['autk-db', 'autk-map', 'autk-plot'], tryIt: 'Draw two regions and drag a flow arrow between them to query trips by hour.' },
     { id: 'A10', topics: 'ComputeRaycast raycasting closest any all visibility', title: 'Trace a Lower Manhattan sight line', description: 'Which buildings stand between the waterfront and the Financial District? Trace a ray through real building footprints and vary its height.', path: 'src/autk-compute/raycast.html', modules: ['autk-compute', 'autk-db', 'autk-map'], tryIt: 'Raise the target or switch to the closest obstruction.' },
     { id: 'A11', topics: 'ComputeRender ComputeGpgpu multidirectional orthographic occlusion masks directional interval shadow accrual ordered runs reduction', title: 'Find shade along Manhattan streets', description: 'Compare total shade with the longest uninterrupted stretch of shade on Lower Manhattan streets.', path: 'src/autk-compute/sunlight.html', modules: ['autk-compute', 'autk-db', 'autk-map'], tryIt: 'Switch seasons, then compare the two measures without recomputing the shadows.' },
     { id: 'A12', topics: 'ComputeRender object pixel coverage visibility', title: 'Measure a building’s share of the view', description: 'Rank Lower Manhattan buildings by the pixels they occupy across eight street views. Compare coverage with the number of views in which each building appears.', path: 'src/autk-compute/skyline.html', modules: ['autk-compute', 'autk-db', 'autk-map'], tryIt: 'Change the observation point and compare the two rankings.' },
@@ -90,6 +91,10 @@ export const examples: GalleryExample[] = [
     { id: 'A20', topics: 'kernel density estimation KDE smoothing', title: 'Map the density of Manhattan taxi pickups', description: 'How does the smoothing radius change which pickup concentrations stand out? Compare Gaussian kernels on the same grid.', path: 'src/autk-compute/density.html', modules: ['autk-compute'], tryIt: 'Increase bandwidth and watch the peak density change.' },
     { id: 'A21', topics: 'shortest path multi-source graph accessibility', title: 'Which clinic is closest by travel time?', description: 'Follow the shortest path from a clinic to a highlighted intersection. Close a bridge or add a second clinic to compare access across the network.', path: 'src/autk-compute/access.html', modules: ['autk-compute'], tryIt: 'Close the central bridge, then add the second clinic.' },
     { id: 'A22', topics: 'machine learning classification logistic ridge regression min-max correlation matrix custom algorithm Brier score', title: 'Can we predict a long taxi ride?', description: 'Predict whether a ride lasts at least 15 minutes. Compare logistic regression with clipped ridge predictions and a constant baseline on unseen trips.', path: 'src/autk-compute/long-trips.html', modules: ['autk-compute', 'autk-plot'], tryIt: 'Compare the Brier score against the constant baseline.' },
+];
+
+// Preserve existing bookmarks for the standalone component references.
+export const uiReferences: GalleryExample[] = [
     { id: 'U01', title: 'Save map settings in the URL', description: 'Sync AutkMap style and color scale in a choices() model backed by URL hash and history.', path: 'src/autk-ui/url-state-map.html', modules: ['autk-ui', 'autk-map'], tryIt: 'Switch map style and color scale, then use Back and Forward to replay your changes.' },
     { id: 'U02', title: 'Link a map and plot without echoes', description: 'Coordinate selection and hover between AutkMap and AutkPlot views with linked() channels.', path: 'src/autk-ui/linked-map-plot.html', modules: ['autk-ui', 'autk-map', 'autk-plot'], tryIt: 'Brush the scatterplot, double-click on the map, or hover either view, then click Clear selection.' },
     { id: 'U03', title: 'Run queries only when a brush ends', description: 'Combine brush end events with Latest and progressBanner() to drop obsolete slow queries.', path: 'src/autk-ui/brush-end-latest.html', modules: ['autk-ui', 'autk-map', 'autk-plot'], tryIt: 'Brush the histogram bars and notice the query runs once on release; brush again or click Cancel mid-run.' },
@@ -111,4 +116,38 @@ export const examples: GalleryExample[] = [
     { id: 'U19', title: 'Move panels between regions', description: 'Move a district summary between the background and the inspector. Restore its original position without losing your notes.', path: 'src/autk-ui/move-panels.html', modules: ['autk-ui'], tryIt: 'Edit the notes and move the summary. Resize the window to try a separate mobile arrangement.' },
     { id: 'U20', title: 'Compose a map workspace', description: 'Use map layer controls, a live legend and drawing tools with the same workspace layout.', path: 'src/autk-ui/map-controls.html', modules: ['autk-ui', 'autk-map'], tryIt: 'Hide and show the neighborhoods, toggle the legend and draw a rectangle.' },
     { id: 'U21', title: 'Edit and compare a building proposal', description: 'Edit a draft height, review its effect on the design and navigate back to the building.', path: 'src/autk-ui/inspector-compositions.html', modules: ['autk-ui'], tryIt: 'Open the building and change its height. Apply the draft, then compare it to the original height.' },
+];
+
+function withUi(id: string, baseId: string, title: string, tryIt: string, topics: string): GalleryExample {
+    const base = originals.find(item => item.id === baseId)!;
+    return {
+        ...base, id, baseId, title, tryIt, topics,
+        path: `${base.path}?ui=${id}`,
+        modules: ['autk-ui', ...base.modules],
+    };
+}
+
+export const examples: GalleryExample[] = [
+    ...originals,
+    withUi('U01', 'S04', 'Save layer opacity in the URL', 'Adjust the two sliders and reload to restore the same view of Salzburg.', 'bindUrl choices decimal'),
+    withUi('U02', 'P02', 'Clear a linked selection', 'Brush the scatterplot and clear the selection in both views with one action.', 'linked selection'),
+    withUi('U03', 'P03', 'Summarize a histogram brush on release', 'Drag across the histogram and release to see the share of neighborhoods selected.', 'stat brush end'),
+    withUi('U04', 'P01', 'Inspect a neighborhood in a drawer', 'Click a bar to read the selected neighborhood names over the map.', 'drawer'),
+    withUi('U05', 'P09', 'Switch linked charts with tabs', 'Brush the scatterplot and switch tabs to see the selection in the histogram.', 'tabs'),
+    withUi('U06', 'P09', 'Arrange linked charts in a grid', 'Compare the same selection across both charts in a grid with two rows.', 'gridLayout'),
+    withUi('U07', 'S04', 'Review layer settings in a dialog', 'Adjust opacity and open the dialog to review which layers are visible.', 'modal'),
+    withUi('U08', 'S03', 'Save the map camera in a link', 'Zoom in on Venice and reload the page to return to the same viewpoint.', 'cameraParam bindUrl'),
+    withUi('U09', 'D02', 'Toggle community borders in Chicago', 'Use the checkbox to compare community boundaries in each projected CRS.', 'checkbox'),
+    withUi('U10', 'D07', 'Switch map layers with a segmented control', 'Switch between roads, buildings and tram stops on the same map.', 'segmented'),
+    withUi('U11', 'P01', 'Count selected neighborhoods', 'Select bars or neighborhoods and watch the count update.', 'stat'),
+    withUi('U12', 'S03', 'Choose a map style from a dropdown', 'Open the style menu and use the arrow keys and Enter to restyle Venice.', 'dropdown'),
+    withUi('U13', 'D01', 'Show progress while a map layer loads', 'Switch geometry to see the loading overlay while the new GeoJSON file arrives.', 'loadingOverlay retry'),
+    withUi('U14', 'S04', 'Reset layer opacity', 'Move both sliders and reset their values without replacing the controls.', 'bindRange'),
+    withUi('U15', 'I03', 'Open a guide to the camera tour', 'Open the help popover during the tour and press Escape to dismiss it.', 'popover'),
+    withUi('U16', 'S01', 'Pick a map coloring with the keyboard', 'Open the picker and use the arrow keys to compare coloring options.', 'custom picker'),
+    withUi('U17', 'P05', 'Collapse the records table', 'Select a record and hide the table to inspect the map, then reopen it.', 'toggle'),
+    withUi('U18', 'A03', 'Fit filters into a narrow map', 'Narrow the window to find Measure under More filters, then widen it again.', 'adaptive controls'),
+    withUi('U19', 'P03', 'Change the order of the map and histogram', 'Brush the histogram and change its position to follow the same selection.', 'segmented move panels'),
+    withUi('U20', 'D01', 'Manage a GeoJSON layer on the map', 'Use the layer control to hide and show the current geometry.', 'layerPanel'),
+    withUi('U21', 'A04', 'Compare heatmap grid sizes', 'Change resolution and compare the number of cells against a 60 by 60 grid.', 'resultComparison'),
 ];

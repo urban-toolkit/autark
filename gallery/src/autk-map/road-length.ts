@@ -1,5 +1,6 @@
 /** Sum only edges within individual lines, even when a road has several parts. */
 export const ROAD_LENGTH_WGSL = `
+// The default workspace stores road coordinates in projected meters (EPSG:3395).
 var total = 0.0;
 for (var n = road.index; n < road.next; n++) {
     let line = road_node(n);

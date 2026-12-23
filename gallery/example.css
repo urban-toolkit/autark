@@ -13,6 +13,8 @@
 
 * { box-sizing: border-box; }
 body.gallery-example { font-family: inherit; margin: 0; display: block; color: #3c3c43; background: #fff; }
+/* Loading the component font must not change the gallery text or page geometry. */
+body.gallery-example.ui-lesson { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 a { color: inherit; text-decoration: none; }
 a:hover { color: var(--accent); }
 a:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; border-radius: 3px; }
@@ -83,7 +85,7 @@ h1 { margin: 0; font-size: clamp(28px, 4vw, 38px); font-weight: 750; line-height
 /* Shared controls and legacy layouts retain their original IDs and event bindings. */
 button, input, select { font: inherit; }
 .gallery-example button, .gallery-example select, .gallery-example input:not([type="range"]):not([type="checkbox"]) { min-height: 40px; padding: 9px 13px; border: 1px solid var(--border); border-radius: 7px; background: #fff; color: var(--accent); font-size: 13px; }
-.gallery-example select { appearance: none; padding-right: 40px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%233451b2' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; background-size: 12px 8px; }
+.gallery-example select:where(:not(.autk-select)) { appearance: none; padding-right: 40px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%233451b2' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; background-size: 12px 8px; }
 @media (forced-colors: active) { .gallery-example select { appearance: auto; background-image: none; } }
 .gallery-example button { cursor: pointer; }
 .gallery-example button:hover:not(:disabled) { background: var(--surface); }

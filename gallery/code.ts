@@ -1,6 +1,5 @@
 import { uiExcerpt } from './src/autk-ui/example-source';
 import { computeExcerpt } from './src/autk-compute/lessons';
-import { ROAD_LENGTH_WGSL } from './src/autk-map/road-length';
 
 /** The exact API calls for each feature; the runnable program is under "Minimal runnable example". */
 export function exampleCode(id: string, state: Record<string, string>): string {
@@ -256,15 +255,11 @@ map.loadCollection('heatmap', {
 });
 map.updateRenderInfo('heatmap', { opacity: 0.5, isColorMap: true });`;
         }
-        case 'A05': return `const layer = ${variant === 'roads' ? "'table_osm_roads'" : "'neighborhoods'"};
-const result = await new ComputeGpgpu().run({
-  collection: await db.getLayer(layer),
-  variableMapping: ${variant === 'roads' ? "{ road: 'geometry' }" : "{ x: 'shape_area', y: 'shape_leng' }"},
-  resultField: 'result',
-  wgslBody: ${variant === 'roads' ? `\`\n${ROAD_LENGTH_WGSL}\n\`` : "'return (4 * 3.1415927 * x) / (y * y);'"},
-});
-map.updateThematic(layer, { collection: result, property: 'properties.compute.result' });
-map.updateRenderInfo(layer, { isColorMap: true });`;
+        case 'A05': return `const result = await new ComputeGpgpu().run({
+  collection: await db.getLayer(${variant === 'roads' ? "'table_osm_roads'" : "'neighborhoods'"}),
+  variableMapping: ${variant === 'roads' ? "{ road: 'geometry' }" : "{ x: 'shape_area', y: 'shape_leng' }"}, resultField: 'result',
+  wgslBody: ${variant === 'roads' ? "roadLength, // projected meters (EPSG:3395)" : "'return (4 * 3.1415927 * x) / (y * y);',"}
+});`;
         case 'A06': return `const result = await new ComputeRender().run({
   layers: [{ id: 'table_osm_buildings', collection: buildings, type: 'buildings' }],
   viewpoints: { collection: roads, sampling: { directions: 1 } },
@@ -297,22 +292,9 @@ map.updateThematic('table_osm_roads', {
 });
 // Each viewpoint reports every sampled building under compute.render.objects.
 const objects = result.features[0].properties?.compute?.render?.objects ?? {};`;
-        case 'A09': return `const selection = new NamedSelection('Manhattan flows', '#2563eb');
-const drawer = new RegionDrawer(map, canvas.parentElement!);
-const trips: TableLayout = {
-  pickup: { location: ['pickup_lon', 'pickup_lat'] },
-  dropoff: { location: ['dropoff_lon', 'dropoff_lat'] },
-};
-
-drawer.events.on(RegionDrawerEvent.ARROW, ({ from, to }) => {
-  const origin = regions.find(ring => pointInRing(from, ring));
-  const dest = regions.find(ring => pointInRing(to, ring));
-  if (origin && dest) selection.addFlow({ from: { kind: 'region', ring: origin }, to: { kind: 'region', ring: dest }, a: from, b: to });
-});
-selection.events.on(SelectionEvent.CHANGE, async () => {
-  const where = selectionSql(selection, trips, { flow: ['pickup', 'dropoff'] });
-  const hourly = await db.rawQuery({ query: \`SELECT hour, count(*) AS trips FROM trips WHERE \${where} GROUP BY hour\`, output: { type: 'RETURN_OBJECT' } });
-});`;
+        case 'A09': return `const clauses = selections
+    .filter(selection => selection.flows.length > 0)
+    .map(selection => selectionSql(selection, trips, { flow: ['pickup', 'dropoff'] }));`;
         case 'U01': return `const view = choices({
   style: omitDefault(choice(['light', 'dark', 'osm'], 'light')),
   palette: omitDefault(choice(['blues', 'reds'], 'blues')),
@@ -325,7 +307,9 @@ view.onChange((next, prev) => {
   if (next.palette !== prev.palette) map.updateColorMap('neighborhoods', { colorMap: { interpolator: next.palette === 'reds' ? ColorMapInterpolator.SEQ_REDS : ColorMapInterpolator.SEQ_BLUES } });
   map.draw();
 });`;
-        case 'U02': return `const selection = linked<number[]>({ initial: [] });
+        case 'U02': return `import type { AutkId } from '@urban-toolkit/autk-core';
+
+const selection = linked<AutkId[]>({ initial: [] });
 selection.connect('map', (ids) => map.setSelection('neighborhoods', ids), { replay: false });
 selection.connect('plot', (ids) => plot.setSelection(ids), { replay: false });
 
@@ -384,7 +368,12 @@ pop.body.append(styleControl.element, opacityControl.element);
 
 const dlg = modal({ title: 'Scene summary', subtitle: 'Manhattan neighborhoods' });
 layout.element.append(pop.element, dlg.element);`;
-        case 'U08': return `const view = choices({ cam: cameraParam(), brushed: brushFeatureIds, box: numbers(4, { digits: 8 }), hideLayer: flag() });
+        case 'U08': return `// The URL stores stable NTA codes. The map and plot share session IDs.
+const saved = neighborhoodSelection(collection);
+const view = choices({
+  cam: cameraParam(), brushed: saved.brushed, sel: saved.selected,
+  box: numbers(4, { digits: 8 }), hideLayer: flag(),
+});
 bindUrl(view, { part: 'hash' });
 
 map.events.on(MapEvent.CAMERA, (e) => {

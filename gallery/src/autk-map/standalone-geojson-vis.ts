@@ -11,7 +11,7 @@ const datasets: Record<string, { file: string; layer: string; label: string; typ
     points: { file: 'mnt_neigh_centers.geojson', layer: 'neighborhood-centers', label: 'Neighborhood centers', type: 'points', tune: 'size' },
 };
 
-async function main(): Promise<void> {
+async function main() {
     const geometry = exampleVariant('Geometry', { polygons: 'Neighborhood polygons', lines: 'Neighborhood boundaries', points: 'Neighborhood centers' });
     const { file, layer, label, type, tune } = datasets[geometry]!;
     document.querySelector('#map-title')!.textContent = label;
@@ -28,5 +28,6 @@ async function main(): Promise<void> {
     if (tune === 'size') map.updateRenderInfo(layer, { pointSize: 160 });
     map.fitBounds();
     map.draw();
+    return { map };
 }
 void runExample(main);

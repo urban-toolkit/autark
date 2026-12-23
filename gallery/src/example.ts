@@ -1,11 +1,18 @@
-import { examples, modules, externalServices } from '../catalog';
+import { examples, uiReferences, modules, externalServices } from '../catalog';
 import { exampleCode } from '../code';
 import { exampleSource } from '../source';
+import { additionCode, additionSource } from './autk-ui/addition-source';
 import { highlightTypeScript } from '../highlight';
 
-const example = examples.find(item => location.pathname.endsWith(`/${item.path}`));
+const original = [...examples, ...uiReferences].find(item => location.pathname.endsWith(`/${item.path}`));
+const ui = new URLSearchParams(location.search).get('ui');
+const example = examples.find(item => item.baseId && item.baseId === original?.id && item.id === ui) ?? original;
+type Addition = { default: (context: unknown) => () => void } | typeof import('./autk-ui/additions/U13');
+const additions = import.meta.glob<Addition>('./autk-ui/additions/U*.ts');
+const addition = example?.baseId ? additions[`./autk-ui/additions/${example.id}.ts`] : undefined;
+type Initialize = () => Promise<unknown>;
 const cleanups = new Set<() => void>();
-let initializer: (() => Promise<void>) | undefined;
+let initializer: Initialize | undefined;
 let preserveInitialStatus = false;
 let initializing = false;
 let changingVariant = false;
@@ -17,6 +24,7 @@ export function onExampleDispose(cleanup: () => void): void {
 window.addEventListener('pagehide', () => { for (const cleanup of cleanups) cleanup(); cleanups.clear(); }, { once: true });
 
 if (example) {
+    if (example.baseId) document.body.classList.add('ui-lesson');
     const primary = example.modules[0];
     const guide = document.querySelector<HTMLAnchorElement>('.guide-link');
     if (guide) {
@@ -69,10 +77,13 @@ if (example) {
         });
         return state;
     };
+    const source = (state: Record<string, string>) => example.baseId
+        ? additionSource(example)
+        : exampleSource(example.id, state);
     const refresh = () => {
         const state = currentState();
-        code.innerHTML = highlightTypeScript(exampleCode(example.id, state));
-        if (details.dataset.loaded) content.innerHTML = highlightTypeScript(exampleSource(example.id, state));
+        code.innerHTML = highlightTypeScript(example.baseId ? additionCode(example.id) : exampleCode(example.id, state));
+        if (details.dataset.loaded) content.innerHTML = highlightTypeScript(source(state));
     };
     document.addEventListener('change', refresh);
     document.addEventListener('input', refresh);
@@ -82,7 +93,7 @@ if (example) {
     details.addEventListener('toggle', () => {
         if (!details.open) return;
         details.dataset.loaded = 'true';
-        content.innerHTML = highlightTypeScript(exampleSource(example.id, currentState()));
+        content.innerHTML = highlightTypeScript(source(currentState()));
     });
     learning.append(details);
     const candidates = examples.filter(item => item.modules[0] === primary && item.id !== example.id);
@@ -90,6 +101,7 @@ if (example) {
     const distance = (item: typeof example) => Math.abs(examples.indexOf(item) - examples.indexOf(example));
     const shared = (item: typeof example) => item.modules.filter(id => example.modules.includes(id)).length;
     candidates.sort((a, b) => shared(b) - shared(a) || distance(a) - distance(b));
+    if (example.baseId && original) candidates.unshift(original);
     const related = candidates.slice(0, 3);
     if (related.length) {
         const heading = document.createElement('h2'); heading.textContent = 'Related examples'; learning.append(heading);
@@ -194,13 +206,20 @@ export function setExampleState(state: 'loading' | 'ready' | 'error', message?: 
     document.querySelectorAll<HTMLElement>('.map-stage').forEach(stage => stage.setAttribute('aria-busy', String(state === 'loading')));
 }
 
-export async function runExample(initialize: () => Promise<void>, preserveStatus = false): Promise<void> {
+export async function runExample(initialize: Initialize, preserveStatus = false): Promise<void> {
     if (!initializer) { initializer = initialize; preserveInitialStatus = preserveStatus; }
     initializing = true;
     setExampleControlsDisabled(true);
     setExampleState('loading', 'Loading map and data…');
     try {
-        await initialize();
+        // In-place data updates keep the controls mounted. Rebuild them only with the original view.
+        if (initialize === initializer && addition) {
+            const lesson = await addition();
+            if ('duringLoad' in lesson) await lesson.duringLoad(initialize, rerunExample, onExampleDispose);
+            else onExampleDispose(lesson.default(await initialize()));
+        } else {
+            await initialize();
+        }
         fitExamplePlots();
         setExampleState('ready', preserveStatus ? undefined : 'Interactive map');
     } catch (error) {

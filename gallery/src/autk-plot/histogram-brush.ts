@@ -4,7 +4,7 @@ import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
 
 const BASE_URL = (import.meta as any).env.BASE_URL;
 
-async function main(): Promise<void> {
+async function main() {
     const collection = await fetch(`${BASE_URL}data/mnt_neighs_proj.geojson`).then(response => response.json());
 
     const map = new AutkMap(document.querySelector<HTMLCanvasElement>('canvas')!);
@@ -32,5 +32,6 @@ async function main(): Promise<void> {
     });
     plot.events.on(PlotEvent.BRUSH_X, ({ selection }) => map.setSelection('neighborhoods', selection));
     plot.events.on(PlotEvent.HOVER, ({ selection }) => map.setHover('neighborhoods', selection));
+    return { plot, collection };
 }
 void runExample(main);

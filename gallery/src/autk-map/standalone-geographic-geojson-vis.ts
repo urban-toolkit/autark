@@ -28,7 +28,7 @@ function describe(crs: keyof typeof SYSTEMS): void {
     text('crs-status', `Geographic center ${CENTER.latitude.toFixed(3)}, ${CENTER.longitude.toFixed(3)} (WGS 84)`);
 }
 
-async function main(): Promise<void> {
+async function main() {
     // The data is always longitude/latitude; these buttons choose the projected workspace.
     const crs = exampleChoices('Projected CRS', { 'EPSG:3395': 'EPSG:3395', 'EPSG:3857': 'EPSG:3857' }, 'crs') as keyof typeof SYSTEMS;
     describe(crs);
@@ -44,5 +44,6 @@ async function main(): Promise<void> {
     map.setView({ center: CENTER, zoom: 11 });
     map.loadCollection('community-areas', { collection, sourceCrs: 'EPSG:4326' });
     map.draw();
+    return { map };
 }
 void runExample(main);

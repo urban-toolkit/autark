@@ -5,7 +5,7 @@ import { onExampleDispose, runExample } from '../example';
 
 const BASE_URL = (import.meta as any).env.BASE_URL;
 const BBOX: [number, number, number, number] = [12.300, 45.420, 12.360, 45.450];
-async function main(): Promise<void> {
+async function main() {
     const style = document.querySelector<HTMLSelectElement>('#variant')!;
     const initialStyle = new URL(location.href).searchParams.get('variant');
     if ([...style.options].some(option => option.value === initialStyle)) style.value = initialStyle!;
@@ -39,5 +39,6 @@ async function main(): Promise<void> {
         history.replaceState(null, '', url);
     });
     style.disabled = false;
+    return { map };
 }
 void runExample(main);

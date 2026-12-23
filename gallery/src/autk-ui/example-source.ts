@@ -1,6 +1,6 @@
-import { examples as catalog } from '../../catalog';
+import { uiReferences as catalog } from '../../catalog';
 import cameraModule from '../../../usecases/src/shared/camera-param.ts?raw';
-import selectionModule from './brush-state.ts?raw';
+import selectionModule from './neighborhood-selection.ts?raw';
 import exampleCss from '../../example.css?raw';
 import uiCss from './ui-gallery.css?raw';
 

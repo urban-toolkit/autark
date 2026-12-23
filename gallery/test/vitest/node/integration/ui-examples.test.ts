@@ -2,12 +2,31 @@ import { resolve } from 'node:path';
 import ts from 'typescript';
 import { expect, it } from 'vitest';
 import * as dom from '@urban-toolkit/autk-ui/dom';
-import { examples } from '../../../../catalog';
+import { additionCode, additionSource } from '../../../../src/autk-ui/addition-source';
+import { examples, uiReferences } from '../../../../catalog';
+import { exampleCode } from '../../../../code';
 import { uiExampleSource } from '../../../../src/autk-ui/example-source';
 
-it('type-checks the standalone TypeScript shown for every UI gallery example', () => {
+it('adds one focused excerpt to each existing visualization and keeps the original route', () => {
+  const lessons = examples.filter(item => item.modules[0] === 'autk-ui');
+  expect(lessons.map(item => item.id)).toEqual(uiReferences.map(item => item.id));
+  for (const lesson of lessons) {
+    const base = examples.find(item => item.id === lesson.baseId)!;
+    expect(base.modules).not.toContain('autk-ui');
+    expect(lesson.path).toBe(base.path + '?ui=' + lesson.id);
+    const code = additionCode(lesson.id);
+    expect(code.trim()).not.toBe('');
+    expect(code.split('\n').length, lesson.id).toBeLessThanOrEqual(4);
+    const program = additionSource(lesson);
+    expect(program).not.toMatch(/new Autk(Map|Plot)|fetch\(/);
+    expect(program).toContain('runExample(');
+    for (const line of code.split('\n')) expect(program).toContain(line);
+  }
+});
+
+it('type-checks the standalone TypeScript shown in the component references', () => {
   const files = new Map<string, string>();
-  for (const { id } of examples.filter((example) => example.modules[0] === 'autk-ui')) {
+  for (const { id } of uiReferences) {
     const source = uiExampleSource(id);
     expect(source, id).toBeDefined();
     files.set(resolve('gallery', `${id}.ts`), source!);
@@ -69,4 +88,24 @@ it('restores neighborhood codes and historical links across reordering and ID ch
   expect(brushed.parse('MN0101,MN0202')).toBeNull();
   expect(selected.parse('999')).toEqual([]);
   expect(() => choices([['MN0101', 1], ['MN0101', 2]])).toThrow(/unique/);
+});
+
+it('teaches stable neighborhood codes and typed selections without the old positional bookmark format', async () => {
+  const { neighborhoodSelection } = await import('../../../../src/autk-ui/neighborhood-selection');
+  const high = 2 ** 40 + 3;
+  const { brushed, selected } = neighborhoodSelection({
+    type: 'FeatureCollection',
+    features: [{ nta2020: 'MN0201', autkId: high }, { nta2020: 'MN0101', autkId: 0 }].map(({ nta2020, autkId }) =>
+      ({ type: 'Feature', geometry: null, autkId, properties: { nta2020 } })),
+  });
+  expect(brushed.parse('0,1')).toBeNull();
+  expect(selected.parse('MN0101,MN0201')).toEqual([0, high]);
+  expect(selected.format(selected.parse('MN0201,MN0101'))).toBe('MN0201,MN0101');
+  for (const id of ['U02', 'U03', 'U04', 'U05', 'U06', 'U08']) {
+    const source = uiExampleSource(id)!;
+    expect(source).toContain('neighborhoodSelection(collection)');
+    expect(source).not.toContain('legacyCodes');
+  }
+  expect(exampleCode('U02', {})).toContain('linked<AutkId[]>');
+  expect(exampleCode('U08', {})).toContain('brushed: saved.brushed');
 });

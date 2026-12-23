@@ -8,7 +8,10 @@ import { ROAD_LENGTH_WGSL } from './road-length';
 const BASE_URL = (import.meta as any).env.BASE_URL;
 
 async function main(): Promise<void> {
-    const input = exampleVariant('Input', { polygons: 'Neighborhood compactness', roads: 'Road lengths' });
+    const input = exampleVariant('Input', {
+        polygons: 'Neighborhood compactness',
+        roads: 'Road lengths (projected m, EPSG:3395)',
+    });
     const db = new AutkDb();
     onExampleDispose(() => { void db.destroy(); });
     await db.init({ duckdbBundles });
@@ -36,6 +39,7 @@ async function main(): Promise<void> {
     });
 
     const map = new AutkMap(document.querySelector<HTMLCanvasElement>('canvas')!);
+    onExampleDispose(() => map.destroy());
     await map.init();
     for (const data of db.getLayersMetadata()) {
         map.loadCollection(data.name, { collection: data.name === layer ? result : await db.getLayer(data.name), type: data.type });

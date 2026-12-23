@@ -24,7 +24,12 @@ async function run(outcome: string) {
   await new Promise(resolve => setTimeout(resolve, 850));
   if (!current()) return;
   loading.hide();
-  if (outcome === 'Error') error.show('Districts unavailable. Try again.');
+  if (outcome === 'Error') {
+    error.show('Districts unavailable. Try again.');
+    result.replaceChildren(retry.element);
+    return;
+  }
+  empty.element.append(retry.element);
   const ready = ui.alert({ message: 'Two districts loaded.', tone: 'success' });
   result.replaceChildren(outcome === 'Results' ? ready.element : empty.element);
 }
