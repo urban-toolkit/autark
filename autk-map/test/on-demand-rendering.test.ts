@@ -229,6 +229,8 @@ function pinch(canvas: FakeCanvas): void {
     pointer('pointerdown', canvas, { ...touch, pointerId: 1, clientX: 100, clientY: 100 });
     pointer('pointerdown', canvas, { ...touch, pointerId: 2, clientX: 200, clientY: 100 });
     pointer('pointermove', canvas, { ...touch, pointerId: 2, clientX: 260, clientY: 100 });
+    // The next frame shows that the first finger stayed still.
+    pointer('pointermove', canvas, { ...touch, pointerId: 2, clientX: 260, clientY: 100 });
     pointer('pointerup', canvas, { ...touch, pointerId: 2, clientX: 260, clientY: 100 });
     pointer('pointerup', canvas, { ...touch, pointerId: 1, clientX: 100, clientY: 100 });
 }

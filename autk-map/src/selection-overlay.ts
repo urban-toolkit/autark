@@ -233,6 +233,10 @@ export class SelectionOverlay {
         };
     }
 
+    finishPolygon(): boolean { return this._drawer.finishPolygon(); }
+
+    cancelDrawing(): boolean { return this._drawer.cancel(); }
+
     /** Switches the active selection editor tool. */
     setTool(tool: SelectionTool): void {
         if (this._isDestroyed) return;
@@ -397,9 +401,28 @@ export class SelectionOverlay {
         return null;
     }
 
-    private hitTestArrow(px: number, py: number): { selection: NamedSelection; flow: Flow } | null {
+    // Preserve exact containment and z-order before considering a nearby boundary.
+    private touchEdge(px: number, py: number) {
+        let nearest = 12;
+        let hit: ReturnType<SelectionOverlay['hitTestRegion']> = null;
+        for (const selection of this.map.namedSelections) {
+            for (const place of selection.places) {
+                if (place.kind !== 'region') continue;
+                const points = place.ring.map(([x, y]) => this.map.lonLatToScreen(x, y));
+                if (!points.every((p): p is XY => p !== null)) continue;
+                const distance = pointToPolylineDistance(px, py, points);
+                if (distance <= nearest) {
+                    hit = { selection, place };
+                    nearest = distance;
+                }
+            }
+        }
+        return hit;
+    }
+
+    private hitTestArrow(px: number, py: number, radius = ARROW_HIT_RADIUS_PX): { selection: NamedSelection; flow: Flow } | null {
         let best: { selection: NamedSelection; flow: Flow } | null = null;
-        let bestDist = ARROW_HIT_RADIUS_PX;
+        let bestDist = radius;
         for (let i = this._renderedArrows.length - 1; i >= 0; i--) {
             const entry = this._renderedArrows[i];
             const dist = pointToPolylineDistance(px, py, entry.canvasPoints);
@@ -413,20 +436,28 @@ export class SelectionOverlay {
 
     /** Handles a canvas `pointerdown` from `MouseEvents`. Returns `true` when consumed by move/delete. */
     handlePointerDown(event: PointerEvent): boolean {
-        if (this._isDestroyed || event.button !== 0) return false;
+        if (this._isDestroyed) return false;
+        // Another contact must not take over the gesture while a region is being moved.
+        if (this._drag && this._drag.pointerId !== event.pointerId) {
+            event.stopPropagation();
+            event.preventDefault();
+            return true;
+        }
+        if (event.button !== 0) return false;
         if (this._tool !== 'move' && this._tool !== 'delete') return false;
         if (this._tool === 'move' && event.shiftKey) return false;
 
         const [px, py] = this.canvasPoint(event);
         if (this._tool === 'delete') {
-            const arrowHit = this.hitTestArrow(px, py);
+            const arrowHit = this.hitTestArrow(px, py, event.pointerType === 'touch' ? 22 : ARROW_HIT_RADIUS_PX);
             if (arrowHit) {
                 event.stopPropagation();
                 event.preventDefault();
                 this.deleteFlow(arrowHit.selection, arrowHit.flow);
                 return true;
             }
-            const regionHit = this.hitTestRegion(this.map.screenToLonLat(px, py));
+            const regionHit = this.hitTestRegion(this.map.screenToLonLat(px, py)) ??
+            (event.pointerType === 'touch' ? this.touchEdge(px, py) : null);
             if (regionHit) {
                 event.stopPropagation();
                 event.preventDefault();
@@ -437,7 +468,8 @@ export class SelectionOverlay {
         }
 
         const startLonLat = this.map.screenToLonLat(px, py);
-        const regionHit = this.hitTestRegion(startLonLat);
+        const regionHit = this.hitTestRegion(startLonLat) ??
+            (event.pointerType === 'touch' ? this.touchEdge(px, py) : null);
         if (regionHit && startLonLat) {
             this.startMoveDrag(event, regionHit.selection, regionHit.place.ring, startLonLat);
             return true;
