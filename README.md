@@ -116,11 +116,14 @@ sudo apt-get install build-essential
 
 Run `npm run hooks:install` once per clone. The [pre-push check](test/README.md#verify-before-pushing) verifies each outgoing revision in a temporary checkout before Git sends it. Use `npm run check:pr`, `npm run check:main` or `npm run check:release` to run the corresponding GitHub Actions checks locally.
 
-See the [testing guide](test/README.md) for focused commands, test conventions and coverage reports. With current package builds, use `npm run test:fast` for regular Node checks, `npm run test:full` for all correctness groups or `npm run test:coverage` to include browser and Node coverage.
+Use `npm run test:dev` between batches of edits and `npm run test:task` when the task is complete. Each command tracks its own successful checks in this worktree. See the [testing guide](test/README.md#local-development) for selection rules, cache behavior and limits. With current package builds, use `npm run test:fast` for regular Node checks, `npm run test:full` for all correctness groups or `npm run test:coverage` to include browser and Node coverage.
 
 Run from the repository root:
 
 ```bash
+npm run test:dev -- --plan   # preview the next iteration
+npm run test:dev             # test the latest edits
+npm run test:task            # check the accumulated task and relevant types
 npm run test:plan           # explain the checks selected from local Git changes
 npm run test:affected       # build prerequisites and run those checks
 npm test                    # build packages, then run Vitest in Node

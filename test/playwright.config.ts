@@ -2,6 +2,7 @@ import { defineConfig } from '@playwright/test';
 
 const gallery = 'http://127.0.0.1:4180';
 const tutorial = 'http://127.0.0.1:4181';
+const localProject = process.env.AUTK_LOCAL_E2E;
 export default defineConfig({
     forbidOnly: true,
     outputDir: '../.cache/e2e',
@@ -23,16 +24,16 @@ export default defineConfig({
         { name: 'tutorial', testDir: '../tutorial/test/playwright', use: { baseURL: tutorial, viewport: { width: 1366, height: 900 } } },
     ],
     webServer: [
-        {
+        ...(localProject === 'tutorial' ? [] : [{
             cwd: process.cwd(),
             command: 'node node_modules/vite/bin/vite.js --config gallery/test/playwright/vite.config.mjs --host 127.0.0.1 --port 4180 --strictPort',
             url: gallery + '/gallery/index.html',
-        },
-        {
+        }]),
+        ...(localProject === 'gallery' ? [] : [{
             cwd: process.cwd(),
             command: 'node node_modules/vite/bin/vite.js build --config tutorial/vite.config.mjs --outDir ../.cache/tutorial-preview --emptyOutDir && node node_modules/vite/bin/vite.js preview --config tutorial/vite.config.mjs --outDir ../.cache/tutorial-preview --host 127.0.0.1 --port 4181 --strictPort',
             url: tutorial + '/index.html',
             env: { PLAYWRIGHT: 'true' },
-        },
+        }]),
     ],
 });

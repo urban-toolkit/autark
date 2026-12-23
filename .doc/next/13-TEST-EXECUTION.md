@@ -2,15 +2,16 @@
 
 December 23, 2026 · [Testing guide](../../test/README.md) · [Original audit and five phases](13-TEST-SUITE.md) · [Release checklist](../NPM-RELEASE.md)
 
-**During development, check the smallest area that can reveal a regression.** A change to an Urbane control should exercise its application and the shared interactions it uses. A change to Core feature identity can affect every consumer. The same command handles both situations.
+**During development, check the smallest area that can reveal a regression.** Use the [local development profiles](../../test/README.md#local-development) for incremental feedback. Each worktree tracks iteration and task checks separately. The integration selector and push checks remain independent of both checkpoints.
 
 ```sh
-npm run test:plan -- --list
-npm run test:affected
+npm run test:dev -- --plan
+npm run test:dev
+npm run test:task
 npm run test:plan -- --base=origin/main
 ```
 
-The default compares the working tree with HEAD, including untracked files. Use `--base=origin/main` to include committed branch work since the common ancestor. Use `--staged` to select paths from the index. The selected tests always run against the working tree. No local commit hook is installed.
+For broader impact, preview with `npm run test:plan` and run with `npm run test:affected`. The default compares the working tree with HEAD, including untracked files. Use `--base=origin/main` to include committed branch work since the common ancestor. The broader commands also accept `--staged` to select paths from the index. The selected tests always run against the working tree. No local commit hook is installed.
 
 ## Before a push
 
