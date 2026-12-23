@@ -79,6 +79,8 @@ const MAX_ENCODED_OBJECT_ID_COUNT = (1 << (ENCODED_OBJECT_ID_BYTE_COUNT * 8)) - 
 const ENCODED_BYTE_MASK = 0xff;
 const OBJECT_VISIBILITY_COUNT_BYTES_PER_ENTRY = Uint32Array.BYTES_PER_ELEMENT;
 const MAX_CPU_OBJECT_VISIBILITY_ACCUMULATION_BYTES = 256 * 1024 * 1024;
+/** Every sample draws the whole scene. Bound each submission so slower GPUs are not reset for a long-running job. */
+const MAX_TRIANGLES_PER_SUBMISSION = 100_000_000;
 
 /**
  * Computes render-derived metrics for a feature collection.
@@ -212,12 +214,12 @@ export class ComputeRender extends GpuPipeline {
         if (!gpu) this.validateObjectAggregationCpuBufferSize(rows, metadata);
         // Host batches can be merged in double precision even when the entire dense
         // result would exceed one GPU binding or a per-viewpoint pixel counter.
-        const batchSize = Math.min(
+        const maxBatchSize = Math.min(
             this.computeMaxBatchSize(device, tileSize, cameraStride, metadata),
             Math.floor(device.limits.maxStorageBufferBindingSize / (4 * cols * stride)),
             coverage || metadata.includeClasses ? Math.floor(0xffffffff / tileSize ** 2) : Infinity,
         );
-        if (batchSize < 1) throw new Error('A render batch exceeds GPU storage or pixel counter limits.');
+        if (maxBatchSize < 1) throw new Error('A render batch exceeds GPU storage or pixel counter limits.');
         const counters = gpu ? await gpu.zeros(rows, cols * stride, 'u32') : undefined;
         const destination = gpu && counters ? gpu[internal]().storage(counters, device) : undefined;
         const totals =
@@ -260,6 +262,9 @@ export class ComputeRender extends GpuPipeline {
                     return { draws, renderPipeline, camBGL, countPipeline, countBGL, idBGs };
                 },
             );
+
+            const triangles = draws.reduce((sum, draw) => sum + draw.indexCount / 3, 0);
+            const batchSize = Math.max(1, Math.min(maxBatchSize, Math.floor(MAX_TRIANGLES_PER_SUBMISSION / triangles)));
 
             for (let batchStart = 0; batchStart < sampleCount; batchStart += batchSize) {
                 const batchSamples = samples.slice(batchStart, Math.min(sampleCount, batchStart + batchSize));
@@ -1058,7 +1063,7 @@ export class ComputeRender extends GpuPipeline {
     }
 
     /**
-     * Encodes one render pass per sample into the tiled target texture.
+     * Encodes every sample into its own tile of the target texture.
      *
      * Each sample writes into a viewport-scoped tile, reusing the same shared
      * attachments across the batch.
@@ -1076,28 +1081,28 @@ export class ComputeRender extends GpuPipeline {
         draws: GpuFeatureDraw[],
         idBGs: GPUBindGroup[],
     ): void {
+        // Tiles do not overlap, so one pass serves every sample without reloading the attachments.
+        const pass = encoder.beginRenderPass({
+            colorAttachments: [
+                {
+                    view: tileView,
+                    loadOp: 'clear',
+                    storeOp: 'store',
+                    clearValue: { r: 0, g: 0, b: 0, a: 0 },
+                },
+            ],
+            depthStencilAttachment: {
+                view: depthView,
+                depthLoadOp: 'clear',
+                depthStoreOp: 'discard',
+                depthClearValue: 1,
+            },
+        });
+        pass.setPipeline(renderPipeline);
+
         for (let i = 0; i < sampleCount; i++) {
             const col = i % gridSize;
             const row = Math.floor(i / gridSize);
-
-            const pass = encoder.beginRenderPass({
-                colorAttachments: [
-                    {
-                        view: tileView,
-                        loadOp: i === 0 ? 'clear' : 'load',
-                        storeOp: 'store',
-                        clearValue: { r: 0, g: 0, b: 0, a: 0 },
-                    },
-                ],
-                depthStencilAttachment: {
-                    view: depthView,
-                    depthLoadOp: i === 0 ? 'clear' : 'load',
-                    depthStoreOp: 'store',
-                    depthClearValue: 1,
-                },
-            });
-
-            pass.setPipeline(renderPipeline);
             pass.setViewport(col * tileSize, row * tileSize, tileSize, tileSize, 0, 1);
             pass.setScissorRect(col * tileSize, row * tileSize, tileSize, tileSize);
             pass.setBindGroup(0, camBG, [i * cameraStride]);
@@ -1109,9 +1114,9 @@ export class ComputeRender extends GpuPipeline {
                 pass.setIndexBuffer(draw.iBuf, 'uint32');
                 pass.drawIndexed(draw.indexCount, 1, draw.firstIndex ?? 0);
             }
-
-            pass.end();
         }
+
+        pass.end();
     }
 
     /**
