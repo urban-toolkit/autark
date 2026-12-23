@@ -110,6 +110,7 @@ export class GetLayerUseCase {
     }
 
     for (const feature of featureCollection.features) {
+      if ('sourceAutkIds' in feature && feature.sourceAutkIds === null) Reflect.deleteProperty(feature, 'sourceAutkIds');
       if (!feature.properties || typeof feature.properties !== 'object' || !('__autk_layer' in feature.properties)) continue;
       delete (feature.properties as Record<string, unknown>).__autk_layer;
     }

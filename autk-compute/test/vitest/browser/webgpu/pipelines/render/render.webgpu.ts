@@ -148,7 +148,10 @@ async function runWebGpuCases() {
     points.push(Object.assign(structuredClone(points[0]), { autkId: 0 }));
     const pending = new ComputeRender().run(reordered);
     points.reverse();
+    Object.assign(points[0], { autkId: 99 });
+    points[0].properties!.changed = true;
     const output = await pending;
+    if (output.features.some(f => f.properties?.changed)) throw new Error('Render retained mutable attributes');
     if (output.features.map(feature => Reflect.get(feature, 'autkId')).join() !== '97,0') {
         throw new Error('Render results lost the dispatch order');
     }

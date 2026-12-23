@@ -1,3 +1,4 @@
+import { ensureAutkIds } from '@urban-toolkit/autk-core';
 import { test } from 'vitest';
 import { gpuCase } from '../../../../../../../../test/fixtures/webgpu';
 import '../../../../../../fixtures/gpu-errors';
@@ -41,6 +42,7 @@ const collection: FeatureCollection = {
         properties: {
             h,
             y: 10 * h,
+            target: [10 * h, h],
             xy: [h, -h],
             table: [[0], [h]],
             ragged: i
@@ -83,13 +85,12 @@ async function runWebGpuCases() {
     registerAlgorithm({
         name: algorithm,
         inputs: schema,
-        async execute({ gpu, inputs, rows }) {
-            const data = await gpu.map({ inputs: [inputs.patch.data], rows, cols: 2, body: 'return x0[i]+1.0;' });
-            const points = await gpu.map({
+        async execute({ gpu, inputs }) {
+            const data = await gpu.mapRows({ inputs: [inputs.patch.data], cols: 2, body: 'return x0[col]+1.0;' });
+            const points = await gpu.mapRows({
                 inputs: [inputs.location.points],
-                rows: inputs.location.points.rows,
                 cols: 4,
-                body: 'return x0[i]+select(0.0,1.0,col==0u);',
+                body: 'return x0[col]+select(0.0,1.0,col==0u);',
             });
             return {
                 outputs: { ...inputs, patch: { ...inputs.patch, data }, location: { ...inputs.location, points } },
@@ -102,13 +103,13 @@ async function runWebGpuCases() {
         inputs: { h: { type: 'scalar' } },
         requiresTarget: true,
         targetWidth: 2,
-        async execute({ gpu, inputs, target, fitted, gpuFitted, rows }) {
-            const pair = target ?? gpuFitted?.pair ?? (await gpu.upload(Float32Array.from(fitted!.pair), 2));
-            const data = await gpu.map({
-                inputs: [pair, inputs.h.data],
-                rows,
+        async execute({ gpu, inputs, target, fitted, gpuFitted }) {
+            const pair = gpuFitted?.pair ?? (target ? await gpu.reduce(target, 'min') : await gpu.upload(Float32Array.from(fitted!.pair), 2));
+            const data = await gpu.mapRows({
+                inputs: [inputs.h.data],
+                constants: [pair],
                 cols: 2,
-                body: 'return x0[col]+x1[row];',
+                body: 'return c0[col]+x0[0];',
             });
             return { model: { pair }, outputs: { prediction: { type: 'vector', length: 2, data } } };
         },
@@ -134,8 +135,8 @@ async function runWebGpuCases() {
             collection,
             inputs: { image: schema.patch },
             attributes: { image: 'patch' },
-            async execute({ gpu, inputs, rows }) {
-                const data = await gpu.map({ inputs: [inputs.image.data], rows, cols: 2, body: 'return x0[i]*2.0;' });
+            async execute({ gpu, inputs }) {
+                const data = await gpu.mapRows({ inputs: [inputs.image.data], cols: 2, body: 'return x0[col]*2.0;' });
                 return { outputs: { doubled: { ...inputs.image, data } } };
             },
         });
@@ -160,18 +161,23 @@ async function runWebGpuCases() {
             const pipeline = await gpu.gpgpuPipeline({
                 inputs: { patch: schema.patch },
                 fields: { patch: b.outputs!.patch },
-                async execute({ gpu, inputs, rows }) {
-                    const data = await gpu.map({
+                async execute({ gpu, inputs }) {
+                    const data = await gpu.mapRows({
                         inputs: [inputs.patch.data],
-                        rows,
                         cols: 1,
-                        body: 'return x0[row*2u+1u];',
+                        body: 'return x0[1];',
                     });
                     return { outputs: { pixel: { type: 'scalar', data } } };
                 },
             });
             const scalar = { h: inputs.h };
-            const target = await gpu.upload(new Float32Array([10, 1, 20, 2, 30, 3]), 2);
+            const raw = await gpu.upload(new Float32Array([10, 1, 20, 2, 30, 3]), 2);
+            await rejects(() => gpu.fit({ algorithm: supervised, inputs: scalar, target: raw }), /identified/);
+            const labels = await gpu.uploadFields(
+                { ...collection, features: collection.features.slice().reverse() },
+                { target: { type: 'vector', length: 2 } },
+            );
+            const target = labels.target.data;
             const local = await gpu.fit({ algorithm: supervised, inputs: scalar, target });
             const prediction = await local.predictResult(scalar);
             await rejects(() => gpu.run({ algorithm, inputs: scalar }), /named inputs/);
@@ -184,11 +190,12 @@ async function runWebGpuCases() {
             equal((await gpu.readFields({ patch: b.outputs!.patch })).patch, [[[2, 3]], [[2, 4]], [[2, 5]]]);
             equal(gpu.readbacks.reads, 1);
             equal((await gpu.readFields(pipeline.outputs)).pixel, [3, 4, 5]);
-            equal((await gpu.readFields(prediction.outputs!)).prediction, [
-                [11, 2],
-                [12, 3],
-                [13, 4],
-            ]);
+            const predictions = await gpu.readFieldsById(prediction.outputs!);
+            equal(predictions.size, 3);
+            for (const { autkId, properties } of ensureAutkIds(collection).features) {
+                const h = properties!.h;
+                equal(predictions.get(autkId)?.prediction, [10 + h, 1 + h]);
+            }
             equal([...(await gpu.read(b.matrices!.transposed))], [1, 2, 3, -1, -2, -3]);
             const restored = await gpu.readFields(b.outputs!);
             equal(restored.location[0], { type: 'Point', coordinates: [3, 0, 10] });

@@ -1,4 +1,4 @@
-import type { AutkId } from '@urban-toolkit/autk-core';
+import { isAutkId, type AutkId } from '@urban-toolkit/autk-core';
 /**
  * Provenance graph of one plot draw cycle.
  *
@@ -430,8 +430,8 @@ export function sourceIdOf(id: ProvenanceId): AutkId | undefined {
     const rest = id.slice('feature:'.length);
     const index = Number(rest);
     // Only ids that featureId() would produce: a non-negative integer written canonically.
-    if (!Number.isSafeInteger(index) || index < 0 || String(index) !== rest) return undefined;
-    return index as AutkId;
+    if (!isAutkId(index) || String(index) !== rest) return undefined;
+    return index;
 }
 
 /**

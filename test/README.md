@@ -2,7 +2,32 @@
 
 Autark uses two test frameworks. **Vitest** exercises modules directly in Node or in a real browser. **Playwright Test** drives complete pages and verifies behavior across browsers. Vitest Browser Mode uses Playwright to launch Chrome. Vitest still registers, runs and reports those tests.
 
-Start with `npm run test:plan` to see which checks your changes affect. Run `npm run test:affected` to build the prerequisites and run that selection. Local commits do not trigger a hook. See the [CI and release policy](../.doc/next/13-TEST-EXECUTION.md) for the additional checks GitHub runs.
+Use `npm run test:dev` while editing and `npm run test:task` when finishing a task. Local commits do not trigger a hook. See the [CI and release policy](../.doc/next/13-TEST-EXECUTION.md) for the additional checks GitHub runs.
+
+## Local development
+
+Run from the worktree root after installing dependencies. Group related edits before each check.
+
+```sh
+npm run test:dev -- --plan       # preview pending checks without building or updating the cache
+npm run test:dev                 # run the iteration
+npm run test:task -- --list      # show and run the accumulated task checks
+npm run test:task -- --base=main # include committed changes since the merge base
+npm run test:dev -- --fresh      # recheck the current diff and rebuild prerequisites
+```
+
+Both commands accept these options. The first run compares the working tree with HEAD, including staged, unstaged and untracked files. Each subsequent run checks changes since that command last succeeded against the same base. Run the task check before committing or specify a base that includes the work. A successful iteration leaves all pending task checks intact. For example, edit U01, run `test:dev`, edit U13, then run `test:dev` again. The second iteration sees U13. The first task check sees both edits.
+
+| Scope | Selection |
+| --- | --- |
+| Iteration | Edited tests, direct source references and matching feature names, including browser and WebGPU tests. A single recognized Gallery lesson can select one Playwright title. |
+| Task | Accumulated changes, owning library tests, direct integration boundaries and consumers identified by imports and exported symbols. TypeScript changes also check the owning workspace when it has a project. Large tests run when selected directly or by a relevant data or fixture rule. |
+| Shared or unknown code | An unmapped library change widens to that library. A shared Gallery change selects Gallery tests. Unclassified infrastructure gets a warning and infrastructure checks. Review the plan and add focused checks where needed. |
+| Reports | AGENTS.md, the testing guide, Markdown and CSV notes in `.doc/next`, `.doc/archive` and `.doc/handoff`, and the Gallery and Compute review reports require no local tests. Package README contracts and release instructions remain eligible. |
+
+The [local selector](local-plan.mjs) uses file and source heuristics. Dynamic dependencies and indirect consumers can escape this selection. Use a focused command for a missing behavior and `test:plan` or `test:affected` for the broader impact. All integration profiles, including pre-push verification, use their own selection and ignore local checkpoints.
+
+Each worktree stores separate checkpoints in `.cache/tests/dev/` and `.cache/tests/task/`. The [cache](local-cache.mjs) checks file contents, configuration, lockfiles, runtime settings and previous build outputs. Changes during execution, failed tests and interruptions leave work pending. Shared build records under `.cache/tests/builds/` require matching source, dependency and artifact fingerprints. The first run can rebuild prerequisites even after a manual build. Use `--fresh` after external changes such as a browser upgrade. Reports include runner timings, and the local completion line includes preparation time.
 
 ## Verify before pushing
 
@@ -69,6 +94,8 @@ npm run test:webgpu -- raster-rgb.webgpu.ts
 
 | Root command | Scope |
 | --- | --- |
+| `npm run test:dev` | Incremental feedback on recent edits |
+| `npm run test:task` | Accumulated task checks with owning workspace types |
 | `npm run test:plan` | Explain the Git selection without building or running tests |
 | `npm run test:affected` | Build prerequisites and run selected correctness files |
 | `npm run test:inventory` | Print file assignments without running tests |

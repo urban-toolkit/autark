@@ -1,15 +1,30 @@
-import { ensureAutkIds, type AutkId } from '@urban-toolkit/autk-core';
+import { snapshotFeatures, featureRows } from '../../feature-snapshot';
+import type { AutkId } from '@urban-toolkit/autk-core';
 import { buildTriangleBvh } from '../../workspace/stdlib/spatial/indexing/bvh/triangles';
 import { packTriangleScene, type RayFeature, type RaySceneInput } from '../triangle-scene';
 import type { GpuRaycastOptions, RayHit, RaycastResult } from './types';
 
 export function prepareRayScene(input: RaySceneInput) {
     const scene = packTriangleScene(input, 'triangle');
+    // Canonical owner slots break distance ties without changing triangle or part IDs.
+    // Preserve the submitted layer order separately for reporting feature counts.
+    const owners = Uint32Array.from(scene.features, (_, i) => i);
+    owners.sort((i, j) => {
+        const a = scene.features[i];
+        const b = scene.features[j];
+        return a.autkId - b.autkId || (a.layerId < b.layerId ? -1 : a.layerId > b.layerId ? 1 : 0);
+    });
+    const features = Array.from(owners, i => scene.features[i]);
+    const reportOrder = new Uint32Array(owners.length);
+    owners.forEach((slot, rank) => (reportOrder[slot] = rank));
+    if (features.length) {
+        for (let i = 3; i < scene.words.length; i += 12) scene.words[i] = reportOrder[scene.words[i]];
+    }
     const nodes = buildTriangleBvh(scene);
-    return { ...scene, nodes };
+    return { ...scene, features, nodes, reportOrder };
 }
 
-export function prepareRays(options: GpuRaycastOptions, origin: number[]) {
+export function prepareRays(options: GpuRaycastOptions, origin: number[], featureScene: boolean) {
     const { sampling, query, origins, minDistance = 1e-6, maxDistance = 3.402823e38 } = options;
     const k = query.type === 'all' ? query.maxHits : 1;
     if (
@@ -35,9 +50,7 @@ export function prepareRays(options: GpuRaycastOptions, origin: number[]) {
         : origins instanceof Float32Array
           ? origins.slice()
           : new Float32Array(origins.features.length * 3);
-    const collection = 'features' in origins
-        ? { ...origins, features: [...ensureAutkIds(origins).features] }
-        : undefined;
+    const collection = 'features' in origins ? snapshotFeatures(origins) : undefined;
     if (collection && xyz instanceof Float32Array) {
         collection.features.forEach(({ geometry: g }, i) => {
             if (g?.type !== 'Point' || g.coordinates.length !== 3 || !g.coordinates.every(Number.isFinite))
@@ -50,7 +63,13 @@ export function prepareRays(options: GpuRaycastOptions, origin: number[]) {
             throw new Error('Expected finite XYZ origins.');
     } else if (xyz.kind !== 'f32' || xyz.cols !== 3) throw new Error('Expected three-column f32 GPU origins.');
     const originCount = xyz instanceof Float32Array ? xyz.length / 3 : xyz.rows;
-    const valid = options.valid;
+    const { valid, validIds } = options;
+    if (collection && valid) throw new Error('Use validIds instead of a positional mask for Point features.');
+    if (validIds && !collection) throw new Error('Only Point features support validIds.');
+    const selection = validIds && collection &&
+        Uint32Array.from(collection.features, ({ autkId }) => Number(validIds.has(autkId)));
+    if (selection && validIds && selection.reduce((sum, v) => sum + v, 0) !== validIds.size)
+        throw new Error('Unknown observer ID in validIds.');
     if (valid && (valid.kind !== 'u32' || valid.cols !== 1 || valid.rows !== originCount))
         throw new Error('Expected a one-column u32 validity mask per origin.');
     const samples =
@@ -81,10 +100,10 @@ export function prepareRays(options: GpuRaycastOptions, origin: number[]) {
         0,
         0,
         +toTarget,
-        +(query.type === 'all' && query.distinctBy === 'feature'),
+        +(query.type === 'all' && (query.distinctBy === 'feature' || (query.distinctBy === undefined && featureScene))),
     ]);
     new Float32Array(params.buffer).set([minDistance, maxDistance], 4);
-    return { xyz, vectors, params, rows, cols, toTarget, collection };
+    return { xyz, vectors, params, rows, cols, toTarget, collection, mask: selection ?? valid };
 }
 
 export function decode(
@@ -146,10 +165,9 @@ export function decode(
     // Preserve the observer's session identity. The nested autkId identifies
     // the blocker, which can belong to a different layer.
     const collection = rays.collection;
-    const firstRows = collection && new Map<AutkId, number>();
+    const observers = collection && featureRows(collection.features);
     if (collection) {
         collection.features = collection.features.map((feature, i) => {
-            firstRows!.set(feature.autkId, i * samples);
             const raycast =
                 samples === 1
                     ? {
@@ -164,10 +182,25 @@ export function decode(
             return { ...feature, properties: { ...feature.properties, compute } };
         });
     }
-    function hitById(observerId: AutkId, { direction = 0, rank = 0 } = {}) {
-        const first = firstRows?.get(observerId);
-        if (first === undefined || !Number.isInteger(direction) || direction < 0 || direction >= samples) return;
-        return hit(first + direction, rank);
+    function sampleRow(observerId: AutkId, direction: number) {
+        const observer = observers?.get(observerId);
+        if (observer === undefined || !Number.isInteger(direction) || direction < 0 || direction >= samples) return;
+        return observer * samples + direction;
     }
-    return { counts, truncated, values, blockedCounts, hit, hitById, collection };
+    function hitById(observerId: AutkId, { direction = 0, rank = 0 } = {}) {
+        const row = sampleRow(observerId, direction);
+        return row === undefined ? undefined : hit(row, rank);
+    }
+    function sampleById(observerId: AutkId, direction = 0) {
+        const row = sampleRow(observerId, direction);
+        if (row === undefined) return;
+        return {
+            count: counts[row],
+            truncated: Boolean(truncated[row]),
+            value: values[row],
+            blockedCount: blockedCounts[Math.floor(row / samples)],
+            sampleCount: samples,
+        };
+    }
+    return collection ? { hitById, sampleById, collection } : { counts, truncated, values, blockedCounts, hit };
 }

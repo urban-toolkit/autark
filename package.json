@@ -11,6 +11,8 @@
     "check:main": "node test/check/cli.mjs main",
     "check:release": "node test/check/cli.mjs release",
     "hooks:install": "node test/check/install.mjs",
+    "test:dev": "node test/run.mjs dev",
+    "test:task": "node test/run.mjs task",
     "test:plan": "node test/run.mjs plan",
     "test:affected": "node test/run.mjs affected",
     "test:inventory": "node test/run.mjs inventory",

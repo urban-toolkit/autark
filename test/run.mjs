@@ -13,10 +13,15 @@ if (mode === 'inventory') {
     console.table(catalog().map(({ group, environment, file }) => ({ group, environment, file })));
     process.exit(0);
 }
-if (!all && ![...groups, 'fast', 'benchmark', 'plan', 'affected'].includes(mode)) throw new Error('Unknown test group ' + mode);
+if (!all && ![...groups, 'fast', 'benchmark', 'plan', 'affected', 'dev', 'task'].includes(mode)) throw new Error('Unknown test group ' + mode);
 if (all && filters.length) throw new Error('Full runs cannot be filtered');
-let selected;
-if (mode === 'plan' || mode === 'affected') {
+let selected, local;
+if (mode === 'dev' || mode === 'task') {
+    const { prepareLocal } = await import('./local.mjs');
+    local = prepareLocal(mode, filters);
+    if (!local) process.exit(0);
+    selected = local.tests;
+} else if (mode === 'plan' || mode === 'affected') {
     const built = filters.includes('--built');
     const plan = affected(filters.filter(arg => arg !== '--built'));
     if (mode === 'plan' || !plan.tests.length) process.exit(0);
@@ -85,8 +90,11 @@ for (const [environment, config] of [['node', 'vitest.config.mjs'], ['browser', 
 for (const [name, cwd, config] of [['ui', fromRoot('autk-ui'), 'playwright.config.ts'], ['e2e', root, 'test/playwright.config.ts']]) {
     const paths = files('playwright').filter(file => file.startsWith('autk-ui/') === (name === 'ui'));
     if (!paths.length) continue;
+    const grep = local?.grep ? ['--grep', local.grep] : [];
+    const projects = new Set(paths.map(file => file.split('/')[0]));
+    const env = { AUTK_LOCAL_E2E: local && name === 'e2e' && projects.size === 1 ? [...projects][0] : '' };
     await run(name, [fromRoot('node_modules/@playwright/test/cli.js'), 'test', '--config', config,
-        '--reporter=list,json', ...paths], 'playwright', paths, cwd);
+        '--reporter=list,json', ...grep, ...paths], 'playwright', paths, cwd, env);
 }
 for (const file of files('benchmark')) {
     const args = ['--expose-gc', file];
@@ -97,6 +105,7 @@ for (const file of files('benchmark')) {
     await run(file.split('/').at(-1), args);
 }
 console.table(summary);
+if (local && !process.exitCode) local.finish();
 if (process.env.GITHUB_STEP_SUMMARY) {
     const rows = summary.map(s => [s.name, s.status, s.passed, s.failed, s.skipped, s.durationMs].join(' | '));
     await appendFile(process.env.GITHUB_STEP_SUMMARY, [

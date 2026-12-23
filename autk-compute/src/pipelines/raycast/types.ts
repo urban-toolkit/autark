@@ -11,62 +11,103 @@ export interface RaycastOptions {
         | { type: 'direction'; direction: Vector3 }
         | { type: 'directions'; directions: readonly Vector3[] }
         | { type: 'target'; target: Vector3 };
+    /** All hits default to one per feature in layer scenes and one per triangle in raw meshes. */
     query: { type: 'any' | 'closest' } | { type: 'all'; maxHits: number; distinctBy?: 'feature' | 'triangle' };
     minDistance?: number;
     maxDistance?: number;
-    /** Returns a scalar per hit or miss. Receives hit, direction, originIndex and directionIndex. */
+    /** Returns a scalar per hit or miss. Receives hit, direction and directionIndex. Only numerical origins expose originIndex. */
     wgslBody?: string;
     signal?: AbortSignal;
 }
-/** GPU queries additionally accept local XYZ rows and an optional validity mask in the destination workspace. */
-export type GpuRaycastOptions = Omit<RaycastOptions, 'origins'> & {
-    origins: RaycastOptions['origins'] | GpuMatrix;
+type NumericalRays = {
+    origins: Float32Array | GpuMatrix;
     valid?: GpuMatrix;
+    validIds?: never;
 };
-export type RayHit = {
+/** Select Point observers by ID. Only plain numerical origins can use a device mask. */
+export type GpuRaycastOptions = Omit<RaycastOptions, 'origins'> & (NumericalRays | {
+    origins: FeatureCollection<Point>;
+    valid?: never;
+    validIds?: ReadonlySet<AutkId>;
+});
+export type RayHit<S extends RaySceneInput = RaySceneInput> = {
     distance: number;
     position: Vector3;
     normal: Vector3;
     value: number;
-} & (
-    | (RayFeature & { ownerIndex?: never; triangleIndex?: never; partIndex?: never })
-    | { ownerIndex: number; triangleIndex: number; partIndex: number; layerId?: never; autkId?: never }
-);
-export interface RaycastResult {
-    /** Enriched origin features when the caller supplied a Point collection. */
-    collection?: IdentifiedCollection<FeatureCollection<Point>>;
-    /** One row per origin and direction, in origin-major order. */
-    counts: Uint32Array;
-    truncated: Uint8Array;
-    /** Number of blocked directions per origin. */
-    blockedCounts: Uint32Array;
-    /** Custom scalar for the first hit or miss. Defaults to 1 or 0. */
-    values: Float32Array;
-    /** Look up an observer by session ID. Direction and hit rank are zero-based and default to zero.
-     * Returns undefined for absent observers, raw origins, misses and out-of-bounds requests. */
-    hitById(observerId: AutkId, options?: { direction?: number; rank?: number }): RayHit | undefined;
-    /** Packed row access for numerical callers. */
-    hit(row: number, rank?: number): RayHit | undefined;
+} & (S extends { layers: unknown } ? RayFeature : { ownerIndex: number; triangleIndex: number; partIndex: number });
+
+export interface RaySample {
+    count: number;
+    truncated: boolean;
+    value: number;
+    blockedCount: number;
+    sampleCount: number;
 }
-export interface PreparedRayScene {
-    /** Number of feature counters needed for scatter. Raw meshes have no source features. */
-    readonly featureCount: number;
-    /** Attach one scalar per packed owner to its original layer and session ID. */
-    featureValues(values: ArrayLike<number>): (RayFeature & { value: number })[];
-    run(options: RaycastOptions): Promise<RaycastResult>;
-    /** Device-side result rows. The destination workspace owns the returned matrix. */
-    runGpu(gpu: GpuWorkspace, options: GpuRaycastOptions): Promise<GpuMatrix>;
-    /** Run a WGSL body for each retained hit. The body receives the packed u32 ownerIndex. No hit data leaves the GPU. */
+
+/** Accumulate retained hits on the device across multiple batches. */
+export interface RayFeatureCounts {
+    add(options: GpuRaycastOptions): Promise<void>;
+    /** Numerical receivers only. Set contribution (u32) per hit, without indexing the feature counters. */
+    addWeighted(options: MeshRayOptions, kernel: {
+        inputs: readonly GpuMatrix[];
+        outputs: readonly GpuMatrix[];
+        maxPerHit: number;
+        body: string;
+    }): Promise<void>;
+    read(): Promise<{
+        features: (RayFeature & { value: number })[];
+        blockedCount: number;
+        truncated: boolean;
+    }>;
+}
+
+/** Point observers are queried by ID. Raw XYZ arrays have no feature identity. */
+export type RaycastResult<
+    Origins extends RaycastOptions['origins'] = RaycastOptions['origins'],
+    S extends RaySceneInput = RaySceneInput,
+> = Origins extends Float32Array
+    ? {
+          collection?: never;
+          counts: Uint32Array;
+          truncated: Uint8Array;
+          blockedCounts: Uint32Array;
+          values: Float32Array;
+          /** One row per numerical origin and direction, in origin-major order. */
+          hit(row: number, rank?: number): RayHit<S> | undefined;
+      }
+    : {
+          collection: IdentifiedCollection<FeatureCollection<Point>>;
+          /** Direction and rank default to zero. Misses and unknown observers return undefined. */
+          hitById(observerId: AutkId, options?: { direction?: number; rank?: number }): RayHit<S> | undefined;
+          /** A miss has count zero. An unknown observer or direction returns undefined. */
+          sampleById(observerId: AutkId, direction?: number): RaySample | undefined;
+      };
+
+export type PreparedRayScene<S extends RaySceneInput = RaySceneInput> = {
+    run<O extends RaycastOptions['origins']>(options: RaycastOptions & { origins: O }): Promise<RaycastResult<O, S>>;
+    dispose(): Promise<void>;
+} & (S extends { layers: unknown }
+    ? {
+          /** Count hits by layer and feature. Each blocker counts once per ray unless distinctBy is 'triangle'. */
+          createFeatureCounts(gpu: GpuWorkspace): Promise<RayFeatureCounts>;
+      }
+    : MeshRayOperations);
+
+type MeshRayOptions = Omit<RaycastOptions, 'origins'> & NumericalRays;
+export interface MeshRayOperations {
+    /** Device-side hit rows for a raw mesh and numerical origins. */
+    runGpu(gpu: GpuWorkspace, options: MeshRayOptions): Promise<GpuMatrix>;
+    /** Run WGSL per retained raw mesh hit. ownerIndex addresses the supplied mesh. */
     scatter(
         gpu: GpuWorkspace,
-        options: GpuRaycastOptions,
+        options: MeshRayOptions,
         kernel: {
             inputs: readonly GpuMatrix[];
             outputs: readonly GpuMatrix[];
             body: string;
         },
     ): Promise<void>;
-    dispose(): Promise<void>;
 }
 
 /** One ray query with either a local triangle mesh or a set of scene layers. */

@@ -48,7 +48,7 @@ describe('structured feature fields', () => {
                 patch,
             ),
         ).toThrow(/finite/);
-        const packed = prepareFields(rows(new Uint8Array([1, 2, 3, 4])), patch);
+        const { packed } = prepareFields(rows(new Uint8Array([1, 2, 3, 4])), patch);
         expect(packed.v).toMatchObject({ width: 4, data: new Float32Array([1, 2, 3, 4]) });
         expect(() =>
             prepareFields(

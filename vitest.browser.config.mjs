@@ -8,7 +8,7 @@ export default defineConfig({
     root,
     plugins: [glsl(), autarkDbAssets()],
     optimizeDeps: { include: ['highlight.js/lib/core', 'highlight.js/lib/languages/typescript', '@duckdb/duckdb-wasm',
-        '@osmix/pbf', '@urban-toolkit/autk-db > apache-arrow', 'd3', 'geotiff', 'polyclip-ts', 'suncalc'] },
+        '@osmix/pbf', '@urban-toolkit/autk-db > apache-arrow', 'd3', 'd3-dsv', 'geotiff', 'polyclip-ts', 'suncalc'] },
     define: { 'import.meta.env.VITE_AUTK_RECORD': JSON.stringify(process.env.AUTK_RECORD ?? '') },
     test: {
         include: process.env.AUTK_EXAMPLE_FILE ? [process.env.AUTK_EXAMPLE_FILE] : suiteFiles('vitest/browser'),

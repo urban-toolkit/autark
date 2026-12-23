@@ -34,12 +34,13 @@ export class NiteroiData {
             `COALESCE(json_extract(properties, '$.sjoin.avg."lst.band_${i + 1}"')::DOUBLE, 0)`
         ).join(', ');
         onProgress('Preparing temperature series...');
-        await this.db.rawQuery({
-            query: `SELECT geometry, __autk_feature_id,
-                json_merge_patch(COALESCE(CAST(properties AS JSON), '{}'::JSON),
-                    json_object('lst_timeseries', [${bands}])) AS properties
-                FROM ${ROADS_LAYER}`,
-            output: { type: 'CREATE_TABLE', tableName: ROADS_LAYER, source: 'osm', tableType: 'roads' },
+        await this.db.deriveLayer({
+            sourceTableName: ROADS_LAYER, outputTableName: ROADS_LAYER, identity: 'preserve',
+            columns: {
+                geometry: 'geometry',
+                properties: `json_merge_patch(COALESCE(CAST(properties AS JSON), '{}'::JSON),
+                    json_object('lst_timeseries', [${bands}]))`,
+            },
         });
     }
 }

@@ -1,5 +1,5 @@
 import type { Feature, FeatureCollection } from 'geojson';
-import { createCoordinateTransform, getFeatures, getFeature, type AutkId } from '@urban-toolkit/autk-core';
+import { createCoordinateTransform, getFeatures, indexFeatures, type AutkId } from '@urban-toolkit/autk-core';
 import { linked } from '@urban-toolkit/autk-ui';
 import { computeRoadSkyView } from './compute-sky';
 import { computeScore, DEFAULT_INVERTED_FIELDS } from './compute-score';
@@ -42,6 +42,12 @@ export class UrbaneApp {
   private plots!: UrbanePlots;
   private neighborhoods!: FeatureCollection;
   private activeBuildings!: FeatureCollection;
+  private activeById!: ReturnType<typeof indexFeatures<FeatureCollection>>;
+
+  private setActiveBuildings(collection: FeatureCollection): void {
+    this.activeById = indexFeatures(collection);
+    this.activeBuildings = collection;
+  }
   private allBuildings!: FeatureCollection;
   private baselineRoads!: FeatureCollection;
   private busy = false;
@@ -225,7 +231,7 @@ export class UrbaneApp {
 
   private displayScores(scored: FeatureCollection, column: string, change: 'axes' | 'weights') {
     if (this.currentLevel === 'neighborhoods') this.neighborhoods = scored;
-    else this.activeBuildings = scored;
+    else this.setActiveBuildings(scored);
     this.neighborhoodsNeedScore = this.currentLevel === 'active_buildings';
 
     if (change === 'axes') this.reloadPlots();
@@ -278,7 +284,7 @@ export class UrbaneApp {
         this.activeBuildings && applyCsvIndicators(this.activeBuildings, indicators, 'active_buildings');
       this.csvIndicators = indicators;
       this.neighborhoods = neighborhoods;
-      if (buildings) this.activeBuildings = buildings;
+      if (buildings) this.setActiveBuildings(buildings);
       this.dimensions = [...this.dimensions, `csv.${id}`];
       this.reloadPlots();
       this.plots.setSelection(this.selection);
@@ -332,7 +338,7 @@ export class UrbaneApp {
       const buildings = await this.data.loadActiveBuildings(this.datasets, names, this.distance);
       const scored = await this.scorePopulation(applyCsvIndicators(buildings, this.csvIndicators, 'active_buildings'));
       this.map.showBuildings(scored);
-      this.activeBuildings = scored;
+      this.setActiveBuildings(scored);
       this.currentLevel = 'active_buildings';
       this.selectedBuildingIds = [];
       this.reloadPlots();
@@ -372,7 +378,7 @@ export class UrbaneApp {
       throw new Error('Select a single building to use as the development site.');
     }
     // The baseline and drill-down are different populations. Cross that boundary by building ID.
-    const selected = getFeature(this.activeBuildings, this.selectedBuildingIds[0]);
+    const selected = this.activeById.get(this.selectedBuildingIds[0]);
     const siteId = selected && buildingId(selected);
     const site = siteId && this.allBuildings.features.find((feature) => buildingId(feature) === siteId);
     if (!site || !siteId) throw new Error('The selected building is missing a stable site ID.');
@@ -418,7 +424,7 @@ export class UrbaneApp {
     this.session?.setImpactView(view);
   }
 
-  public highlightImpactResult(id: string): void {
+  public highlightImpactResult(id: string | AutkId): void {
     this.session?.highlightImpactResult(id);
   }
 

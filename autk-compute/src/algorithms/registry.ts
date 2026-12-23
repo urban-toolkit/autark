@@ -1,8 +1,12 @@
+import { align, orderOf, permutation } from '../workspace/stdlib/data/feature-order';
+import { referenceMatrix, type GpuFeatureReferences } from '../workspace/stdlib/graph/feature-references';
 import { knnRegression, knnClassification } from './builtin/neighbors/knn';
 import { dbscan } from './builtin/clustering/dbscan';
 import { parameterSnapshot, type ModelData, type ModelFormat, type AlgorithmParameters } from './serialization';
 
 import {
+    alignFields,
+    fieldOrder,
     freezeSchema,
     validateFields,
     validateNames,
@@ -56,6 +60,7 @@ export interface AlgorithmResult {
     output?: GpuMatrix;
     outputs?: GpuFields;
     matrices?: MatrixFields;
+    references?: Record<string, GpuFeatureReferences>;
     statistics?: Record<string, ColumnStatistics>;
     model?: ModelData<ModelFormat>;
     metrics?: Record<string, number | boolean>;
@@ -85,8 +90,7 @@ export interface AlgorithmDefinition<
     independentPredictions?: boolean | ((parameters: AlgorithmParameters) => number);
     /** Return global statistics directly or learn a dense model from them. */
     fitSummary?: 'statistics' | ((gpu: GpuWorkspace, summary: GpuStatistics) => Promise<MatrixFields>);
-    /** Names of u32 column matrices referencing input features. Use the row count for no match.
-     * Collection runs resolve these into autkId or null fields. GPU runs keep the packed matrices. */
+    /** Names returned in references. Collection runs resolve each match to an AutkId or null. */
     featureReferences?: readonly string[];
     /** Default when constructing weights from a collection. Costs should preserve their original units. */
     defaultWeightNormalization?: 'none' | 'row';
@@ -216,13 +220,20 @@ export function registerAlgorithm<const I extends InputBindings = readonly strin
     const execute: Definition['execute'] = async (ctx) => {
         const rows = 'input' in ctx ? ctx.input.rows : ctx.rows;
         const width = 'input' in ctx ? ctx.input.cols : ctx.attributes.length;
-        const result = await implementation.call(exposed, ctx);
+        const ids = 'input' in ctx ? orderOf(ctx.input) : fieldOrder(ctx.inputs);
+        const aligned = 'input' in ctx ? ctx : { ...ctx, inputs: await alignFields(ctx.gpu, ctx.inputs) };
+        const result = { ...await implementation.call(exposed, aligned) };
         if (result.outputs) validateFields(result.outputs, undefined, rows);
+        if (result.outputs && ids) result.outputs = await alignFields(ctx.gpu, result.outputs, ids);
         if (result.matrices) validateNames(Object.keys(result.matrices));
-        for (const name of exposed.featureReferences ?? []) {
-            const ref = result.matrices?.[name];
-            if (!ref || ref.kind !== 'u32' || ref.cols !== 1 || ref.rows !== rows || result.outputs?.[name])
-                throw new Error('Expected a distinct u32 feature reference per input row for ' + name);
+        const names = exposed.featureReferences ?? [];
+        if (Object.keys(result.references ?? {}).length !== names.length)
+            throw new Error('Expected exactly the declared feature references.');
+        for (const name of names) {
+            const ref = result.references?.[name];
+            if (!ref || referenceMatrix(ref).rows !== rows || result.outputs?.[name] || result.matrices?.[name])
+                throw new Error('Expected distinct feature references for ' + name);
+            permutation(orderOf(referenceMatrix(ref)), ids);
         }
         const { output } = result;
         const summary = 'summary' in result ? result.summary : undefined;
@@ -230,13 +241,14 @@ export function registerAlgorithm<const I extends InputBindings = readonly strin
         if (
             ctx.requested?.output !== false &&
             !output &&
-            (!(result.statistics || summary || result.outputs || result.matrices || scalarSummary) ||
+            (!(result.statistics || summary || result.outputs || result.matrices || result.references || scalarSummary) ||
                 exposed.outputWidth)
         )
             throw new Error('Algorithm produced no results.');
         if (output) {
             validateShape(exposed, width, output.cols, ctx.parameters);
             if (output.rows !== rows) throw new Error('Algorithm output row count does not match input.');
+            if (ids) result.output = await align(ctx.gpu, output, ids);
         }
         if (summary) {
             const { min, max, variance, standardDeviation, mean } = summary;

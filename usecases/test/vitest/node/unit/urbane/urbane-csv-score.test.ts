@@ -71,3 +71,28 @@ it('isolates score inputs and resolves reordered results against session IDs', a
     await expect(score()).rejects.toThrow(/invalid computed score/);
     expect(source).toEqual(before);
 });
+
+it('identifies the shared population and scores the submitted snapshot while callers edit it', async () => {
+    const source: FeatureCollection = { type: 'FeatureCollection', features: [0.25, 0.75].map((tree_norm, i) => ({
+        type: 'Feature', id: i === 0 ? 'west' : 'east',
+        geometry: { type: 'Point', coordinates: [i, 0] },
+        properties: { sjoin: { count: { tree_norm }, avg: { skyExposure: 0, skyExposure_norm: 0 } } },
+    })) };
+    const initial = await computeScore(source, ['tree'], [1], 0);
+    expect(source.features.map(f => f.autkId)).toEqual(initial.features.map(f => f.autkId));
+
+    const [west, east] = source.features;
+    west.autkId = 0;
+    east.autkId = 2 ** 40 + 9;
+    const pending = computeScore(source, ['tree'], [1], 0);
+    [west.autkId, east.autkId] = [east.autkId, west.autkId];
+    west.properties!.sjoin.count.tree_norm = 1;
+    if (east.geometry.type === 'Point') east.geometry.coordinates[0] = 42;
+    source.features.reverse();
+    const result = await pending;
+    expect(result.features.map(f => [f.id, f.autkId, f.properties?.compute.score])).toEqual([
+        ['west', 0, 0.25], ['east', 2 ** 40 + 9, 0.75],
+    ]);
+    expect(result.features[0].properties?.sjoin.count.tree_norm).toBe(0.25);
+    expect(result.features[1].geometry).toEqual({ type: 'Point', coordinates: [1, 0] });
+});

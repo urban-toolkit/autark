@@ -1,6 +1,6 @@
 import type { Feature, FeatureCollection } from 'geojson';
 import { describe, expect, it } from 'vitest';
-import { allocateFeatureId, ensureAutkIds, getFeatureIds, getFeature, getFeatures, indexFeatures, reserveAutkIds, validateSuppliedAutkIds } from '../../../../src/feature-identity';
+import { allocateFeatureId, ensureAutkIds, isAutkId, getFeatureIds, getFeature, getFeatures, indexFeatures, reserveAutkIds, validateSuppliedAutkIds } from '../../../../src/feature-identity';
 
 function collection(...features: Array<Feature<null>>): FeatureCollection<null> {
     return { type: 'FeatureCollection', features };
@@ -9,6 +9,13 @@ function collection(...features: Array<Feature<null>>): FeatureCollection<null> 
 const feature = (): Feature<null> => ({ type: 'Feature', geometry: null, properties: {} });
 
 describe('session feature identity', () => {
+    it('checks the full numeric range without claiming membership or reserving IDs', () => {
+        const previous = allocateFeatureId();
+        for (const id of [0, 2 ** 32 + 17, Number.MAX_SAFE_INTEGER]) expect(isAutkId(id)).toBe(true);
+        for (const id of [-1, 0.1, NaN, Infinity, 2 ** 53, '0', null, undefined, true]) expect(isAutkId(id)).toBe(false);
+        expect(allocateFeatureId()).toBe(previous + 1);
+    });
+
     it('looks up identified features after copies, filters and reordering without depending on source keys', () => {
         const source = collection(...[72, 0, 2 ** 34].map(autkId => ({ ...feature(), id: 'same', autkId })));
         const [a, b, c] = ensureAutkIds(source).features.map(f => f.autkId);

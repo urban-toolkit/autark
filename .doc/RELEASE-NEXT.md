@@ -52,7 +52,7 @@ console.log(getFeatures(chart, selected).map(f => f.properties?.key)) // ['C']
 
 With TypeScript, `IdentifiedCollection` exposes `feature.autkId` directly. The ID stays typed through property edits, reprojection of identified data and Compute results. For DB output, narrow `await db.getLayer(name)` with `isVectorFeatureCollection` first because compact raster cells have no feature IDs.
 
-For repeated lookups use `indexFeatures(lots).get(id)` and keep the index while the source features and their IDs remain unchanged. A building and all its rendered parts share one ID. Selecting any part selects the building once.
+Use `isAutkId(value)` to check the numeric representation. A valid number can still be absent from a collection. For repeated lookups use `indexFeatures(lots).get(id)` and keep the index while the source features and their IDs remain unchanged. A building and all its rendered parts share one ID. Selecting any part selects the building once.
 
 Assign IDs before cloning a source. When Map and Plot share the same identified data, a click can go straight to the receiving view even if its records were sorted or filtered.
 
@@ -64,7 +64,7 @@ map.events.on(MapEvent.CLICK, ({ layerId, selection }) => {
 })
 ```
 
-Two independent loads of an unidentified file require explicit matching by a stable domain key. For a bookmark, save the parcel key `C` and resolve it after loading. The neighborhood gallery examples use NTA 2020 codes in links. The Urbane tutorial caches sky exposure by OSM way ID.
+Two independent loads of an unidentified file require explicit matching by a stable domain key. For a bookmark, save the parcel key `C` and resolve it after loading. The neighborhood gallery examples use NTA 2020 codes in links. The Urbane tutorial caches sky exposure by OSM way ID. The Urbane application assigns each road segment its own session ID and keeps the parent road ID for provenance.
 
 ### Preview edits and share geometry rules
 
@@ -78,13 +78,14 @@ Map, Compute and Urbane share building part and wall elevation rules. A part wit
 
 Vector tables now store session IDs in the reserved `__autk_feature_id` column. Existing tables acquire IDs on first access. Repeated exports, projections and spatial joins preserve the IDs of retained entities. A matched `updateTable` patch may omit the ID. A replacement must carry the IDs you want to preserve.
 
-When deriving a table of the same roads, include the reserved column in your SQL projection.
+Use `deriveLayer` for a vector projection. Choose `preserve` for the same entities, `new` for splits or `group` for aggregates. DB assigns new entities fresh IDs and records the contributing source IDs in `feature.sourceAutkIds`.
 
-```sql
-SELECT __autk_feature_id, properties, geometry FROM autk.roads
+```ts
+await db.deriveLayer({
+    sourceTableName: 'roads', outputTableName: 'long_roads', identity: 'preserve',
+    clauses: 'WHERE ST_Length(src.geometry) > 100',
+});
 ```
-
-Omit that column when creating new entities, such as road segments. Keep a separate parent road key for provenance.
 
 ### Ask the same question of a sample and the full table
 
@@ -241,9 +242,11 @@ console.log(excess) // 6
 
 Object visibility metrics expose `layerId`, `autkId` and the string `objectId` directly. This lets a map select a building even when the analysis uses a custom object key. [Skyline example](../gallery/src/autk-compute/skyline.ts)
 
-For point observers, call `result.hitById(observer.autkId)` to find a blocker. Use `{ direction: 1, rank: 2 }` as the second argument for the third hit along the second direction. The new raycasting pipeline returns `layerId` and `autkId` for a hit on a feature layer. The observer keeps its own ID. For repeated queries, allocate `scene.featureCount` counters and call `scene.featureValues(counts)` to pair GPU totals with features. For a raw triangle mesh, `ownerIndices` and `hit.ownerIndex` describe local mesh ownership. [Building attribution example](../gallery/src/autk-compute/casters.ts)
+For point observers, call `result.hitById(observer.autkId)` to find a blocker. Use `{ direction: 1, rank: 2 }` as the second argument for the third hit along the second direction. The new raycasting pipeline returns `layerId` and `autkId` for a hit on a feature layer. The observer keeps its own ID. For point samples, use `result.sampleById(id, direction)` for counts and truncation. For repeated queries, call `await scene.createFeatureCounts(gpu)`, accumulate with `await counts.add(options)` and retrieve the totals with `await counts.read()`. For a raw triangle mesh, `ownerIndices` and `hit.ownerIndex` describe local mesh ownership. [Building attribution example](../gallery/src/autk-compute/casters.ts)
 
-Spatial weights and feature sets use session IDs for both keys and members. The shortest-path algorithms report `properties.compute.predecessor` as an ID. A source points to itself and an unreachable destination has a null predecessor. [Clinic route example](../gallery/src/autk-compute/access.ts)
+Compute captures feature inputs at submission. A later edit to geometry, properties, membership or neighbors cannot change a pending result. Spatial weights and feature sets use session IDs for both keys and members. The shortest-path algorithms report `properties.compute.predecessor` as an ID. A source points to itself and an unreachable destination has a null predecessor. [Clinic route example](../gallery/src/autk-compute/access.ts)
+
+Extensions built against the development version should replace packed predecessor rows with `gpu.shortestPaths` and return the opaque reference in `references`. Declare `featureReferences: ['predecessor']` on the algorithm and use `result.references?.predecessor.get(id)` on the host. For feature layers, replace packed pixel indices with the `feature` channel and `featureAt(pixel)` or `readFeatures()`. Read directional results by ID with `result.byId`. Recompute saved positional results from the original source and reconnect independent loads by stable domain keys.
 
 Shadows combines ordered observations with `reduceRuns()` for continuous shade and uses ray hits for attribution. Depth estimates depend on sampling and resolution. Its forward and inverse paper adapters remain experimental. [Compute guide](../autk-compute/README.md) · [104 runnable examples](COMPUTE-EXAMPLES.md) · [Reference checks](../test/README.md#compute-numerical-references)
 

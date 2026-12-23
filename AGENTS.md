@@ -28,7 +28,7 @@ Write all authored material in US English, including documentation, code comment
 - **Never expose positional feature identification, even to custom algorithm authors.** Never require callers to align rows, decode storage keys or manage translations. Numeric offsets are valid within raw arrays, rasters and meshes only as local addresses. If a feature workflow requires a translation, fix the owning public API.
 - Validate once per operation whenever safe. Reuse the validated snapshot internally. Rebuild dependent lookups when membership, order, references or IDs change. A mutable collection's object identity alone cannot establish cache validity.
 - Keep IDs, attributes, geometry, relationships and results consistent across asynchronous work. Capture the inputs an operation needs before yielding. Never combine data from different snapshots.
-- Test feature workflows by ID with reordered and filtered inputs, ID zero, sparse and large IDs, and changes while work is pending. See the [identity implementation plan](.doc/next/14-FEATURE-IDENTITY.md) for open gaps.
+- Test feature workflows by ID with reordered and filtered inputs, ID zero, sparse and large IDs, and changes while work is pending. See the [feature identity release notes](.doc/RELEASE-NEXT.md#carry-identity-across-views) for migration guidance.
 
 ## Package responsibilities and design principles
 
@@ -102,7 +102,8 @@ Use npm workspaces with the repository's supported Node.js and npm versions. For
 - Follow the existing test structure, frameworks and naming conventions. Test public contracts in the owning package and integrations where modules are combined.
 - **Validate analytical results against independent references.** Assess numerical accuracy, reproducibility and performance separately.
 - Rebuild changed packages before testing consumers of compiled exports. Exercise browser and WebGPU behavior in the corresponding runtime.
-- During development use `npm run test:plan` and `npm run test:affected`. Before opening or updating a PR, verify its committed revision against the latest target with `npm run check:pr` from a clean checkout.
+- Batch related edits. Use `npm run test:dev` for iteration feedback and `npm run test:task` once when the requested task is complete. Use `-- --plan` to inspect either selection. Check the reported scope and add focused tests for uncovered behavior, especially browser and WebGPU interactions. Avoid repeating successful checks on unchanged inputs.
+- Reserve `npm run test:plan` and `npm run test:affected` for reviewing or exercising the broader impact. Local development results never replace integration checks. Before opening or updating a PR, verify its committed revision against the latest target with `npm run check:pr` from a clean checkout.
 - **No code should be pushed without successfully completing the locally reproducible verification required by its destination.** Run `npm run hooks:install` once per clone. Preserve existing hooks and integrate the [pre-push hook](test/check/pre-push) when necessary. Never bypass a failed check or use `--no-verify`.
 - Use the [shared verification profiles](test/README.md#verify-before-pushing) for feature branches (`check:pr`), main (`check:main`) and release candidates or tags (`check:release`). Verify the proposed merge with main before a remote merge. A failed, missing or interrupted check blocks the push. Fix the cause and rerun. Local verification never authorizes a push or publication.
 - Report results, checks you could not run and remaining limitations.

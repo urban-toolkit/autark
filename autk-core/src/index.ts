@@ -237,7 +237,7 @@ export type { ElevationValidationOptions, ElevationValidationStats, ResolvedElev
 export { NamedSelection, SelectionEvent, placeKey, samePlace, ringKey, pointInRing, pointInGeometry } from './selection';
 export type { LonLat, Ring, Place, Flow, NamedSelectionEvents } from './selection';
 
-export { allocateFeatureId, ensureAutkIds, getFeature, getFeatures, getFeatureIds, indexFeatures, type IdentifiedFeature, type IdentifiedCollection, reserveAutkIds, validateSuppliedAutkIds } from './feature-identity';
+export { allocateFeatureId, ensureAutkIds, isAutkId, getFeature, getFeatures, getFeatureIds, indexFeatures, type IdentifiedFeature, type IdentifiedCollection, reserveAutkIds, validateSuppliedAutkIds } from './feature-identity';
 export type { AutkId } from './feature-identity';
 export { parseFilter, evaluateFilter } from './predicate';
 export type { Filter, ParsedFilter } from './predicate';

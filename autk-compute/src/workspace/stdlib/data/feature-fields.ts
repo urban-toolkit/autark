@@ -1,5 +1,6 @@
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
-import { type IdentifiedCollection, valueAtPath } from '@urban-toolkit/autk-core';
+import { align, bindLayout, bindOrder, layoutOf, orderOf, permutation, type FeatureOrder } from './feature-order';
+import { ensureAutkIds, type IdentifiedCollection, valueAtPath } from '@urban-toolkit/autk-core';
 import type { GpuMatrix, GpuWorkspace, MatrixData } from '../../workspace';
 import { packGeometry, unpackGeometry } from './geometry-encoding';
 
@@ -199,22 +200,111 @@ export function packFields(features: readonly Row[], schema: FieldSchema, paths:
     );
 }
 
-export async function uploadPacked(gpu: GpuWorkspace, packed: PackedFields): Promise<GpuFields> {
+// Retain only the immutable packing metadata. Payloads, including values produced
+// by later GPU operations, stay on the device during realignment.
+const layouts = new WeakMap<GpuMatrix, { ids: FeatureOrder; index: Uint32Array; geometry: boolean }>();
+
+function idsOf(field: GpuField) {
+    const index = field.type === 'geometry' ? field.topology : field.offsets;
+    const data = field.type === 'geometry' ? field.points : field.data;
+    const layout = index && layouts.get(index);
+    if (
+        layoutOf(data) !== (layout && index) ||
+        (layout && layout.geometry !== (field.type === 'geometry')) ||
+        (index && orderOf(data))
+    ) throw new Error('Incompatible feature field layout.');
+    return index ? layout?.ids : orderOf(data);
+}
+
+export function fieldOrder(fields: GpuFields) {
+    const entries = Object.values(fields);
+    if (!entries.length) throw new Error('Expected at least one GPU field.');
+    const ids = idsOf(entries[0]);
+    for (const field of entries) {
+        if (!!ids !== !!idsOf(field)) throw new Error('Cannot combine numerical fields and identified feature fields.');
+    }
+    return ids;
+}
+
+// Rebase preorder node and point ranges for each moved subtree. Empty sequences
+// and empty geometries produce no item indices, even when all features are empty.
+function rearrange(index: Uint32Array, geometry: boolean, order: Uint32Array, rows: number) {
+    const next = new Uint32Array(index.length);
+    const items = new Uint32Array(rows);
+    const base = 1 + order.length;
+    let cursor = 0;
+    let node = 0;
+    if (geometry) next[0] = order.length;
+    order.forEach((source, target) => {
+        const root = index[source + 1];
+        const offset = base + root * 4;
+        const start = geometry ? index[offset + 1] : index[source];
+        const end = geometry ? index[offset + 2] : index[source + 1];
+        if (geometry) {
+            next[target + 1] = node;
+            const delta = node - root;
+            for (let n = root; n < index[offset + 3]; n++) {
+                const from = base + n * 4;
+                const to = base + node++ * 4;
+                next[to] = index[from];
+                next[to + 1] = index[from + 1] - start + cursor;
+                next[to + 2] = index[from + 2] - start + cursor;
+                next[to + 3] = index[from + 3] + delta;
+            }
+        } else {
+            next[target + 1] = cursor + end - start;
+        }
+        for (let item = start; item < end; item++) items[cursor++] = item;
+    });
+    return { next, items };
+}
+
+export async function alignFields(gpu: GpuWorkspace, fields: GpuFields, expectedIds?: FeatureOrder) {
+    const ids = fieldOrder(fields);
+    if (!ids) {
+        if (expectedIds) throw new Error('Expected identified feature outputs.');
+        return fields;
+    }
+    const target = expectedIds ?? ids;
+    const result: Record<string, GpuField> = {};
+    for (const [name, field] of Object.entries(fields)) {
+        if (field.type !== 'geometry' && !field.offsets) {
+            result[name] = { ...field, data: await align(gpu, field.data, target) };
+            continue;
+        }
+        const layout = layouts.get(field.type === 'geometry' ? field.topology : field.offsets!)!;
+        const order = permutation(layout.ids, target);
+        if (!order) {
+            result[name] = field;
+            continue;
+        }
+        const values = field.type === 'geometry' ? field.points : field.data;
+        const { next, items } = rearrange(layout.index, layout.geometry, order, values.rows);
+        const index = await gpu.upload(next);
+        const data = bindLayout(await gpu.gather(values, await gpu.upload(items)), index);
+        layouts.set(index, { ids: target, index: next, geometry: layout.geometry });
+        result[name] = field.type === 'geometry'
+            ? { ...field, points: data, topology: index }
+            : { ...field, data, offsets: index };
+    }
+    return result;
+}
+
+export async function uploadPacked(gpu: GpuWorkspace, { packed, ids }: { packed: PackedFields; ids: FeatureOrder }): Promise<GpuFields> {
     const fields: Record<string, GpuField> = {};
     for (const [name, field] of Object.entries(packed)) {
         if ('points' in field) {
-            fields[name] = {
-                ...field.spec,
-                count: field.topology[0],
-                topology: await gpu.upload(field.topology),
-                points: await gpu.upload(field.points, 4),
-            };
+            const topology = await gpu.upload(field.topology);
+            layouts.set(topology, { ids, index: field.topology, geometry: true });
+            const points = bindLayout(await gpu.upload(field.points, 4), topology);
+            fields[name] = { ...field.spec, count: field.topology[0], topology, points };
         } else {
-            fields[name] = {
-                ...field.spec,
-                data: await gpu.upload(field.data, field.width),
-                ...(field.offsets ? { offsets: await gpu.upload(field.offsets) } : {}),
-            };
+            const data = await gpu.upload(field.data, field.width);
+            if (field.offsets) {
+                const offsets = await gpu.upload(field.offsets);
+                layouts.set(offsets, { ids, index: field.offsets, geometry: false });
+                fields[name] = { ...field.spec, data: bindLayout(data, offsets), offsets };
+            } else fields[name] = { ...field.spec, data: bindOrder(data, ids) };
         }
     }
     return fields;
@@ -234,7 +324,8 @@ export function prepareFields<S extends FieldSchema>(
     if (attributes) validateBindings(schema, attributes);
     const paths = names.map((name) => (attributes ? attributes[name] : defaultPath(schema, name)));
     validateNames(paths);
-    return packFields(collection.features, schema, paths);
+    const { features } = ensureAutkIds(collection);
+    return { packed: packFields(features, schema, paths), ids: features.map(feature => feature.autkId) };
 }
 
 export function fieldHandles(fields: GpuFields): GpuMatrix[] {

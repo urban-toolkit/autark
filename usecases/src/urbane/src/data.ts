@@ -1,6 +1,6 @@
 import { csvParseRows } from 'd3';
-import type { Feature, FeatureCollection, Geometry, LineString, Position } from 'geojson';
-import { createCoordinateTransform, crsMetresPerUnit, DEFAULT_WORKSPACE_CRS } from '@urban-toolkit/autk-core';
+import type { Feature, FeatureCollection, Geometry, LineString, Point, Position } from 'geojson';
+import { ensureAutkIds, type IdentifiedCollection, createCoordinateTransform, crsMetresPerUnit, DEFAULT_WORKSPACE_CRS } from '@urban-toolkit/autk-core';
 import { METRIC_CRS, type UrbaneLevel } from './config';
 
 // CSV indicators — parse observations, prepare join inputs and attach results to features.
@@ -93,22 +93,28 @@ export function applyCsvIndicators(
   level: UrbaneLevel,
 ): FeatureCollection {
   if (!indicators.length) return collection;
+  const targets = ensureAutkIds(collection).features.map(feature => ({
+    feature, key: csvFeatureIdentity(feature, level),
+  }));
   const columns = indicators.map((indicator) => {
-    const values = collection.features.map(
-      (feature) => indicator.values[level].get(csvFeatureIdentity(feature, level)) ?? null,
-    );
-    const finite = values.filter((value): value is number => value !== null && Number.isFinite(value));
-    const min = finite.length ? Math.min(...finite) : 0,
-      max = finite.length ? Math.max(...finite) : 0;
+    const values = indicator.values[level];
+    let min = Infinity;
+    let max = -Infinity;
+    for (const { key } of targets) {
+      const value = values.get(key);
+      if (value == null || !Number.isFinite(value)) continue;
+      min = Math.min(min, value);
+      max = Math.max(max, value);
+    }
     return { indicator, values, min, max };
   });
   return {
     ...collection,
-    features: collection.features.map((feature, index) => {
+    features: targets.map(({ feature, key }) => {
       const csv: Record<string, number | null> = {};
       const csvNormalized: Record<string, number> = {};
       for (const { indicator, values, min, max } of columns) {
-        const raw = values[index];
+        const raw = values.get(key) ?? null;
         csv[indicator.id] = raw;
         const normalized = raw === null || min === max ? 0 : (raw - min) / (max - min);
         csvNormalized[indicator.id] = raw === null ? 0 : indicator.lowerIsBetter ? 1 - normalized : normalized;
@@ -135,7 +141,7 @@ function measurePath(path: Position[], toMeters: ReturnType<typeof roadTransform
 /** Splits OSM linework at existing shared nodes and into balanced, approximately 125 m edges. */
 export function segmentRoadNetwork(roads: FeatureCollection, crs = DEFAULT_WORKSPACE_CRS): FeatureCollection<LineString> {
   const toMeters = roadTransform(crs);
-  const lines = roads.features.flatMap((feature, sourceIndex) => {
+  const lines = ensureAutkIds(roads).features.flatMap((feature) => {
     const geometry = feature.geometry;
     const parts =
       geometry.type === 'LineString'
@@ -148,7 +154,7 @@ export function segmentRoadNetwork(roads: FeatureCollection, crs = DEFAULT_WORKS
         const coordinates = part.filter((point, i) => !i || point[0] !== part[i - 1][0] || point[1] !== part[i - 1][1]);
         if (coordinates.some((point) => !Number.isFinite(point[0]) || !Number.isFinite(point[1])))
           throw new Error('Road coordinates must be finite.');
-        return { feature, sourceIndex, partIndex, coordinates };
+        return { feature, partIndex, coordinates };
       })
       .filter((line) => line.coordinates.length > 1);
   });
@@ -159,7 +165,7 @@ export function segmentRoadNetwork(roads: FeatureCollection, crs = DEFAULT_WORKS
       occurrences.set(key, (occurrences.get(key) ?? 0) + 1);
     }
   const features: FeatureCollection<LineString>['features'] = [];
-  for (const { feature, sourceIndex, partIndex, coordinates } of lines) {
+  for (const { feature, partIndex, coordinates } of lines) {
     let start = 0;
     for (let end = 1; end < coordinates.length; end++) {
       const point = coordinates[end];
@@ -178,14 +184,14 @@ export function segmentRoadNetwork(roads: FeatureCollection, crs = DEFAULT_WORKS
           const fraction = (cut * step - traversed) / lengths[i - 1];
           const at = path[i - 1].map((value, axis) => value + ((path[i][axis] ?? value) - value) * fraction);
           edge.push(at);
-          const id = `road:${sourceIndex}:${partIndex}:${end}:${cut}`;
+          const id = `road:${feature.autkId}:${partIndex}:${end}:${cut}`;
           features.push({
             type: 'Feature',
             id,
             properties: {
               ...feature.properties,
               roadSegmentId: id,
-              roadSourceId: feature.id ?? sourceIndex,
+              roadSourceId: feature.id, sourceAutkId: feature.autkId,
               roadLengthMeters: step,
             },
             geometry: { type: 'LineString', coordinates: edge },
@@ -196,30 +202,30 @@ export function segmentRoadNetwork(roads: FeatureCollection, crs = DEFAULT_WORKS
         if (edge[edge.length - 1][0] !== path[i][0] || edge[edge.length - 1][1] !== path[i][1]) edge.push(path[i]);
         traversed += lengths[i - 1];
       }
-      const id = `road:${sourceIndex}:${partIndex}:${end}:${count}`;
+      const id = `road:${feature.autkId}:${partIndex}:${end}:${count}`;
       features.push({
         type: 'Feature',
         id,
         properties: {
           ...feature.properties,
           roadSegmentId: id,
-          roadSourceId: feature.id ?? sourceIndex,
+          roadSourceId: feature.id, sourceAutkId: feature.autkId,
           roadLengthMeters: step,
         },
         geometry: { type: 'LineString', coordinates: edge },
       });
     }
   }
-  return { type: 'FeatureCollection', features };
+  return ensureAutkIds({ type: 'FeatureCollection', features });
 }
 
 /** Uses an on-road arc-length midpoint, not a polyline centroid that may lie off the street. */
-export function roadViewpoints(roads: FeatureCollection, crs = DEFAULT_WORKSPACE_CRS): FeatureCollection {
+export function roadViewpoints(roads: FeatureCollection, crs = DEFAULT_WORKSPACE_CRS): IdentifiedCollection<FeatureCollection<Point>> {
   const toMeters = roadTransform(crs);
   const eyeHeight = 1.5 / (crsMetresPerUnit(crs) ?? 1);
   return {
     type: 'FeatureCollection',
-    features: roads.features.map((feature, index) => {
+    features: ensureAutkIds(roads).features.map((feature) => {
       if (feature.geometry.type !== 'LineString' || feature.geometry.coordinates.length < 2)
         throw new Error('Sky exposure requires segmented road LineStrings.');
       const path = feature.geometry.coordinates;
@@ -230,7 +236,7 @@ export function roadViewpoints(roads: FeatureCollection, crs = DEFAULT_WORKSPACE
           const fraction = remaining / lengths[i - 1];
           const x = path[i - 1][0] + (path[i][0] - path[i - 1][0]) * fraction;
           const y = path[i - 1][1] + (path[i][1] - path[i - 1][1]) * fraction;
-          return { ...feature, id: index, geometry: { type: 'Point', coordinates: [x, y, eyeHeight] } };
+          return { ...feature, geometry: { type: 'Point', coordinates: [x, y, eyeHeight] } };
         }
         remaining -= lengths[i - 1];
       }

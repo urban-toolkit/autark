@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 const calls = vi.hoisted(() => ({
     init: vi.fn(), loadOsm: vi.fn(), loadGeoTiff: vi.fn(), loadCsv: vi.fn(),
-    spatialQuery: vi.fn(), rawQuery: vi.fn(), removeLayer: vi.fn(),
+    spatialQuery: vi.fn(), deriveLayer: vi.fn(), removeLayer: vi.fn(),
     getLayer: vi.fn().mockResolvedValue({ type: 'FeatureCollection', features: [] }),
 }));
 vi.mock('@urban-toolkit/autk-db', async (importOriginal) => ({
@@ -13,7 +13,7 @@ vi.mock('@urban-toolkit/autk-db', async (importOriginal) => ({
         loadGeoTiff = calls.loadGeoTiff;
         loadCsv = calls.loadCsv;
         spatialQuery = calls.spatialQuery;
-        rawQuery = calls.rawQuery;
+        deriveLayer = calls.deriveLayer;
         removeLayer = calls.removeLayer;
         getLayer = calls.getLayer;
     },
@@ -33,6 +33,7 @@ it('loads the local Niterói PBF before the unchanged raster/24-band join', asyn
     expect(calls.loadOsm.mock.invocationCallOrder[0]).toBeLessThan(calls.loadGeoTiff.mock.invocationCallOrder[0]);
     expect(calls.spatialQuery.mock.calls[0][0].near.distance).toBe(1000);
     expect(calls.spatialQuery.mock.calls[0][0].groupBy).toHaveLength(24);
+    expect(calls.deriveLayer).toHaveBeenCalledWith(expect.objectContaining({ identity: 'preserve' }));
 });
 
 it('loads the local Manhattan PBF directly for Shadow Profiler', async () => {

@@ -93,11 +93,11 @@ export async function verifyLifecycle(reads: number[]) {
             equal(fitted?.classes, ['a', 'b']);
             equal(fitted?.tree, { left: 0, right: 1 });
             check(requested?.output === true, 'Expected a prediction');
-            const output = await gpu.map({
-                inputs: [input, gpuFitted.offset, gpuFitted.weights],
-                rows: input.rows,
+            const output = await gpu.mapRows({
+                inputs: [input],
+                constants: [gpuFitted.offset, gpuFitted.weights],
                 cols: 1,
-                body: 'return (x0[i]-x1[0])*x2[0];',
+                body: 'return (x0[col]-c0[0])*c1[0];',
             });
             return { output };
         },
@@ -142,11 +142,11 @@ async function verifyFieldPipeline(reads: number[]) {
             const center = fitted
                 ? await gpu.upload(Float32Array.from(fitted.center))
                 : await gpu.reduce(input, 'mean');
-            const data = await gpu.map({
-                inputs: [input, center],
-                rows: input.rows,
+            const data = await gpu.mapRows({
+                inputs: [input],
+                constants: [center],
                 cols: 1,
-                body: 'return x0[i]-x1[0];',
+                body: 'return x0[col]-c0[0];',
             });
             return { outputs: { value: { type: 'scalar', data } }, model: { center } };
         },

@@ -256,9 +256,10 @@ async function drillDown() {
   if (!names.length) { toast("Select a neighborhood in the current map."); return; }
   const inList = names.map(n => `'${n.replace(/'/g, "''")}'`).join(", ");
   state.level = "active_buildings";
-  await db.rawQuery({
-    query: `SELECT __autk_feature_id, geometry, properties, building_id FROM table_osm_buildings WHERE properties->'sjoin'->'matches'->0->'properties'->>'ntaname' IN (${inList})`,
-    output: {type: "CREATE_TABLE", tableName: "active_buildings", source: "osm", tableType: "buildings"},
+  await db.deriveLayer({
+    sourceTableName: "table_osm_buildings", outputTableName: "active_buildings", identity: "preserve",
+    columns: {geometry: "src.geometry", properties: "src.properties", building_id: "src.building_id", id: "src.building_id"},
+    clauses: `WHERE properties->'sjoin'->'matches'->0->'properties'->>'ntaname' IN (${inList})`,
   });
   for (const d of DATASETS)   // for buildings, count what is within `distance` meters
     await db.spatialQuery({tableRootName: "active_buildings", tableJoinName: d, near: {distance: state.distance, useCentroid: true},

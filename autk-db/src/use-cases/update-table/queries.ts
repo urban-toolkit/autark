@@ -1,12 +1,13 @@
-import { AUTK_ID_COLUMN } from '../../consts';
+import { AUTK_ID_COLUMN, AUTK_SOURCE_IDS_COLUMN } from '../../consts';
 import { qualifySqlTable, quoteSqlIdentifier, quoteSqlLiteral } from '../../utils';
 import { parseIdColumn } from './interfaces';
 
 /** Replaces a layer using file data, never interpolating feature values as SQL. */
-export const REPLACE_LAYER_TABLE_QUERY = (tempFileName: string, tableName: string, workspace: string) => `
+export const REPLACE_LAYER_TABLE_QUERY = (tempFileName: string, tableName: string, workspace: string, provenance = false) => `
   CREATE OR REPLACE TABLE ${qualifySqlTable(workspace, tableName)} AS
   SELECT row_number() OVER () AS id, feature->'id' AS geojson_id,
     CAST(feature->>'autkId' AS BIGINT) AS ${AUTK_ID_COLUMN},
+    ${provenance ? `CAST(feature->'sourceAutkIds' AS BIGINT[]) AS ${AUTK_SOURCE_IDS_COLUMN},` : ''}
     ST_GeomFromGeoJSON(feature->>'geometry') AS geometry, feature->'properties' AS properties
   FROM (SELECT UNNEST(features) AS feature
     FROM read_json(${quoteSqlLiteral(tempFileName)}, columns = {type: 'VARCHAR', features: 'JSON[]'}));

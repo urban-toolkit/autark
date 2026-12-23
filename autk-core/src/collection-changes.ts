@@ -1,5 +1,5 @@
 import type { FeatureCollection, Geometry } from 'geojson';
-import { identifiedPositions, type AutkId, type IdentifiedCollection } from './feature-identity';
+import { identifiedPositions, isAutkId, type AutkId, type IdentifiedCollection } from './feature-identity';
 
 type Value = null | boolean | number | string | readonly Value[] | { readonly [key: string]: Value };
 type Path = readonly [string, ...string[]];
@@ -133,8 +133,8 @@ export function applyCollectionChanges<G extends Geometry | null>(
         const op = ownValue(edit, 'op');
         if (op !== 'set' && op !== 'unset') throw new TypeError('Unknown property operation.');
         if (Reflect.ownKeys(edit).length !== (op === 'set' ? 4 : 3)) throw new TypeError('Unexpected property edit fields.');
-        const id = ownValue(edit, 'id') as AutkId;
-        if (!positions.has(id)) throw new TypeError('Unknown property edit target.');
+        const id = ownValue(edit, 'id');
+        if (!isAutkId(id) || !positions.has(id)) throw new TypeError('Unknown property edit target.');
         const plan = plans.get(id) ?? new Map<string, Branch | Leaf>();
         stage(plan, edit, order);
         plans.set(id, plan);

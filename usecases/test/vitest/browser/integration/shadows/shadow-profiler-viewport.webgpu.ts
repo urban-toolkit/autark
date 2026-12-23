@@ -1,7 +1,6 @@
 import { test } from 'vitest';
 import { gpuCase } from '../../../../../../test/fixtures/webgpu';
 import { AutkComputeEngine, type Vector3 } from '@urban-toolkit/autk-compute';
-import { packCasters } from '../../../../../src/shadows/src/compute-raycast';
 
 /**
  * One synthetic hour on a flat square. A one-meter wall at x=0 casts a
@@ -10,24 +9,11 @@ import { packCasters } from '../../../../../src/shadows/src/compute-raycast';
  */
 async function runWebGpuCases() {
     const size = 800;
-    const { mesh } = packCasters([
-        {
-            sourceId: 'wall',
-            vertices: [
-                [0, -2, 0],
-                [0, 2, 0],
-                [0, 2, 1],
-            ],
-        },
-        {
-            sourceId: 'wall',
-            vertices: [
-                [0, -2, 0],
-                [0, 2, 1],
-                [0, -2, 1],
-            ],
-        },
-    ]);
+    // Raw XYZ geometry for a binary visibility query with no feature attribution.
+    const mesh = { positions: new Float32Array([
+        0, -2, 0, 0, 2, 0, 0, 2, 1,
+        0, -2, 0, 0, 2, 1, 0, -2, 1,
+    ]) };
     const engine = new AutkComputeEngine();
     const ground = {
         mesh: {

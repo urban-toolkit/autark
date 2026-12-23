@@ -23,6 +23,7 @@ export async function buildNodes(
         const level = await gpu.upload(new Uint32Array([depth, 2 ** (height - depth)]));
         await gpu.pass({
             bindings: [points, order, nodes, level],
+            writable: [nodes],
             shader,
             workgroups: Math.min(65535, Math.ceil(2 ** depth / 64)),
         });

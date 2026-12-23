@@ -1,9 +1,9 @@
 import { expect, test } from 'vitest';
 import { duckdbBundles } from 'virtual:autark-db-assets';
 import { AutkDb, isVectorFeatureCollection } from '@urban-toolkit/autk-db';
-import { indexFeatures, type AutkId } from '@urban-toolkit/autk-core';
+import { ensureAutkIds, getFeatureIds, indexFeatures } from '@urban-toolkit/autk-core';
 import { AutkComputeEngine } from '@urban-toolkit/autk-compute';
-import { AutkMap } from '@urban-toolkit/autk-map';
+import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
 import { AutkPlot } from '@urban-toolkit/autk-plot';
 import { gpuCase } from '../../../fixtures/webgpu';
 
@@ -14,17 +14,18 @@ test('a computed attribute follows stored IDs through a filtered chart and a reo
     const map = new AutkMap(canvas, { showUi: false });
     let plot: AutkPlot | undefined;
     try {
-        const [low, middle, high] = [57, 0, 912] as AutkId[];
+        const source = ensureAutkIds({
+            type: 'FeatureCollection',
+            features: [57, 0, 2 ** 40 + 9].map((autkId, i) => ({
+                type: 'Feature' as const, id: 10 + i, autkId,
+                properties: { key: ['A', 'B', 'C'][i], value: [10, 30, 90][i] },
+                geometry: { type: 'Point' as const, coordinates: [1000 + i * 15, 1200] },
+            })),
+        });
+        const [low, middle, high] = getFeatureIds(source);
         await db.init({ duckdbBundles });
         await db.loadGeojson({
-            outputTableName: 'sites', layerType: 'points', sourceCrs: 'EPSG:3395',
-            geojsonObject: {
-                type: 'FeatureCollection',
-                features: [low, middle, high].map((autkId, i) => ({
-                    type: 'Feature', id: 10 + i, autkId, properties: { value: [10, 30, 90][i] },
-                    geometry: { type: 'Point', coordinates: [1000 + i * 15, 1200] },
-                })),
-            },
+            outputTableName: 'sites', layerType: 'points', sourceCrs: 'EPSG:3395', geojsonObject: source,
         });
         const sites = await db.getLayer('sites');
         if (!isVectorFeatureCollection(sites)) throw new Error('Expected a point layer');
@@ -33,7 +34,7 @@ test('a computed attribute follows stored IDs through a filtered chart and a reo
             collection: sites, algorithm: 'min-max', attributes: ['value'], outputColumns: ['score'],
         });
         const byId = indexFeatures(collection);
-        expect([...byId.keys()].sort((a, b) => a - b)).toEqual([0, 57, 912]);
+        expect([...byId.keys()].sort((a, b) => a - b)).toEqual([0, 57, 2 ** 40 + 9]);
         expect(byId.get(middle)?.properties?.compute.score).toBeCloseTo(0.25);
         expect(byId.get(low)?.properties?.compute.score).toBe(0);
         expect(byId.get(high)?.properties?.compute.score).toBe(1);
@@ -44,10 +45,22 @@ test('a computed attribute follows stored IDs through a filtered chart and a reo
             type: 'table', attributes: { axis: ['value'] },
             collection: { ...collection, features: [byId.get(low)!, byId.get(middle)!] },
         });
-        expect(map.getFeatureIds('sites')).toEqual([912, 0, 57]);
-        plot.setSelection(map.getFeatureIds('sites').slice(0, 2));
+        expect(map.getFeatureIds('sites')).toEqual([2 ** 40 + 9, 0, 57]);
+        map.events.on(MapEvent.HOVER, ({ selection }) => plot!.setSelection(selection));
+        map.setHover('sites', [high, middle]);
         expect(plot.selection).toEqual([0]);
         expect(byId.get(plot.selection[0])?.properties?.value).toBe(30);
+        // An independent load uses a different order and receives fresh session IDs.
+        const saved = plot.selection.map(id => byId.get(id)!.properties!.key);
+        const fresh = ensureAutkIds({
+            type: 'FeatureCollection',
+            features: ['B', 'C', 'A'].map(key => ({
+                type: 'Feature' as const, geometry: null, properties: { key },
+            })),
+        });
+        const restored = fresh.features.filter(f => saved.includes(f.properties.key)).map(f => f.autkId);
+        expect(restored).toEqual([fresh.features[0].autkId]);
+        expect(restored).not.toEqual(plot.selection);
         return { status: 'passed' };
     } finally {
         plot?.destroy();

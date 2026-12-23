@@ -1,4 +1,4 @@
-import { AUTK_ID_COLUMN } from '../../consts';
+import { AUTK_ID_COLUMN, AUTK_SOURCE_IDS_COLUMN } from '../../consts';
 import { Table } from '../../interfaces';
 import { quoteJsonPathKey, qualifySqlTable, quoteSqlIdentifier as quoteIdentifier, quoteSqlLiteral, sqlNumber } from '../../utils';
 
@@ -422,7 +422,7 @@ function buildPropertiesObjectExpression(table: Table): string {
  * @throws No runtime errors.
  */
 function buildRowObjectExpression(table: Table): string {
-  const propertyColumns = table.columns.filter((column) => column.type !== 'GEOMETRY' && column.name !== 'properties' && column.name !== 'geojson_id' && column.name !== AUTK_ID_COLUMN);
+  const propertyColumns = table.columns.filter((column) => column.type !== 'GEOMETRY' && column.name !== 'properties' && column.name !== 'geojson_id' && column.name !== AUTK_ID_COLUMN && column.name !== AUTK_SOURCE_IDS_COLUMN);
   if (propertyColumns.length === 0) {
     return `'{}'::JSON`;
   }
@@ -515,7 +515,7 @@ function buildSimpleJoinSelect(tableRoot: Table, tableJoin: Table, geometricColu
   const joinPropertiesExpr = hasPropertiesColumn(tableJoin)
     ? `COALESCE(CAST(${tableJoin.name}.properties AS JSON), '{}'::JSON)`
     : `json_object(${tableJoin.columns
-        .filter((column) => column.name !== AUTK_ID_COLUMN && column.name !== geometricColumnJoin && column.type !== 'GEOMETRY')
+        .filter((column) => column.name !== AUTK_ID_COLUMN && column.name !== AUTK_SOURCE_IDS_COLUMN && column.name !== geometricColumnJoin && column.type !== 'GEOMETRY')
         .map((column) => `'${escapeSqlString(column.name)}', ${buildDirectColumnReference(tableJoin.name, column.name)}`)
         .join(', ')})`;
 

@@ -1,10 +1,30 @@
 # Feature identity across modules
 
-**Implementation plan · Pending.** The [feature identity contract](../../AGENTS.md#feature-identity) applies to applications, built-ins and external algorithms. A developer should be able to pass a selection from a map to a filtered chart, use it in a computation and apply the results to a reordered layer using only `AutkId` values.
+The [feature identity contract](../../AGENTS.md#feature-identity) applies to applications, built-ins and external algorithms. See the [release summary](../RELEASE-NEXT.md#carry-identity-across-views), [DB guide](../../autk-db/README.md#feature-identity-in-duckdb) and [Compute migration guide](../../autk-compute/README.md#migrating-feature-workflows) for current behavior.
 
-Core already assigns and validates IDs. Vector DB exports, collection-based Compute results and Core edits already expose typed identities. Map and Plot accept selections by ID. Keep these contracts and close the remaining gaps below. The implementation steps and acceptance tests are proposed work.
+## Regression coverage
 
-## Implementation order
+- The [WebGPU tests](../../autk-compute/test/vitest/browser/webgpu/algorithms/identity.webgpu.ts) reproduce the pending-request cases below and check typed references in a custom algorithm. Reordering the caller's features during execution now gives the same distances and statistics as the original order.
+- The [derived-layer tests](../../autk-db/test/vitest/node/integration/derive-layer.test.ts) cover filtering, ordering, splits, groups, repeated exports and rollback of a join that duplicates an entity.
+- The [public TypeScript consumer](../../test/vitest/node/integration/feature-identity-types.test.ts) and [cross-module browser test](../../test/vitest/browser/integration/db-compute-views.webgpu.ts) exercise IDs through DB, Compute, Map and Plot. An independent load restores the selection by a stable key.
+
+## Local measurements
+
+A Node.js 26.13.0 probe loaded 10,000 identified square polygons with a numeric thematic property. A stub replaced GPU layer creation. Each of five fresh processes per version counted ID descriptor inspections on a warm-up load, then timed ten loads with garbage collection before each. The table reports the median of the five process measurements. Each process used the upper middle load time and its peak resident memory.
+
+| Styled polygon load | Original | Shared validation |
+| --- | ---: | ---: |
+| ID descriptor inspections | 40,000 | 10,000 |
+| CPU load time | 15.08 ms | 12.59 ms |
+| Peak resident memory | 136.0 MiB | 129.5 MiB |
+
+Fill, border and initial styling now share validation. Later independent updates still validate the current collection. These local measurements exclude GPU rendering.
+
+A separate probe measured the Compute submission snapshot for the same polygon shape and count. The median of nine trials after warm-up was 16.71 ms and 6.71 MiB of additional retained JavaScript heap, measured after garbage collection with the copy still live. The cost depends on geometry and nested properties.
+
+## Original implementation plan
+
+The remaining sections record the original gaps, reproduction steps and acceptance criteria before implementation.
 
 ### 1. Fix asynchronous alignment in Compute
 
@@ -73,7 +93,7 @@ I reproduced incorrect results in Chromium with WebGPU when an application reord
 Use the shared setup and example 102 in [Compute examples](../COMPUTE-EXAMPLES.md#shortest-paths). Replace the call with the following.
 
 ```ts
-const collection = mark([11])
+const collection = mark([a])
 const pending = engine.run({
   algorithm: 'shortest-path', collection, attributes: ['source'], weights: { neighbors },
 })

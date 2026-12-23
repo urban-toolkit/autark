@@ -3,6 +3,11 @@ import type { FeatureCollection, Geometry } from 'geojson';
 /** A validated feature identity within an Autark session. */
 export type AutkId = number & { readonly __autkId: 'session' };
 
+/** Checks the numeric representation only. Membership and uniqueness belong to the collection. */
+export function isAutkId(value: unknown): value is AutkId {
+    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
 type Collection = FeatureCollection<Geometry | null>;
 const allocatorKey = Symbol.for('@urban-toolkit/autk-core/autkId/v1');
 const session = globalThis as typeof globalThis & { [allocatorKey]?: { last: number } };
@@ -44,7 +49,7 @@ function inspectIds(collection: Collection, mode: 'assign' | 'optional' | 'requi
             continue;
         }
         const id: unknown = descriptor.value;
-        if (!descriptor.enumerable || typeof id !== 'number' || !Number.isSafeInteger(id) || id < 0) {
+        if (!descriptor.enumerable || !isAutkId(id)) {
             throw new TypeError(`Invalid autkId at position ${position}.`);
         }
         const previous = seen.get(id);

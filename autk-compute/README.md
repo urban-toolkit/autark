@@ -22,7 +22,7 @@ Use **`AutkComputeEngine`** for GPU analytics, raster measurements and ray queri
 | Discover, run or fit an algorithm | `listAlgorithms`, `run`, `fit`, `pipeline` |
 | Compute on features, render viewpoints or trace rays | `gpgpuPipeline`, `renderPipeline`, `raycastPipeline` |
 | Reuse geometry for directional or camera passes, or reuse a ray index | `prepareRender`, `prepareRaycast` |
-| Combine GPU operations or summarize ordered masks | `workspace`, `reduceRuns` |
+| Combine GPU operations or summarize ordered masks | `workspace`, `reduceRuns`, `reduceFeatureRuns` |
 
 Use a registered algorithm for a collection-wide analysis. Choose a pipeline for a custom formula, camera measurement or geometric query. Inside `workspace()`, compose multiple passes and read only the final values. The specialized classes `ComputeGpgpu`, `ComputeRender`, `ComputeRaycast` and `GpuWorkspace` remain available independently.
 
@@ -125,17 +125,71 @@ Use `batchSize` on descriptive statistics, scalers and independent fitted predic
 
 For graph algorithms, key `weights.neighbors` by session ID. A shortest-path result includes `properties.compute.predecessor` with the previous feature's ID, the source's own ID or `null` for unreachable destinations. The [clinic example](../gallery/src/autk-compute/access.ts) follows these IDs to draw the route.
 
-An algorithm definition can list `featureReferences` by matrix name. Return a single-column `u32` matrix per name with one local offset per input and the row count for a missing match. Collection execution converts each offset into a session ID or `null` in the named output. Workspace execution keeps the matrix on the GPU.
+### Return feature references from custom algorithms
+
+Declare the names in `featureReferences` and return opaque GPU references under `references`. This extension computes the distance to the predecessor of each destination. The source points to itself. Unreachable destinations get a missing predecessor and a numeric value of −1.
+
+```ts
+import { registerAlgorithm } from '@urban-toolkit/autk-compute';
+
+registerAlgorithm({
+  name: 'distance-to-predecessor',
+  supportsFit: false,
+  featureReferences: ['predecessor'],
+  defaultWeightNormalization: 'none',
+  async execute({ gpu, input, weights }) {
+    if (!weights) throw new Error('Supply a graph of positive costs.');
+    const { distance, predecessor } = await gpu.shortestPaths(input, weights);
+    const output = await gpu.gatherFeatures(distance, predecessor, { missing: -1 });
+    return { output, references: { predecessor } };
+  },
+});
+```
+
+Run it with a binary source attribute and ID-keyed neighbors. Read `result.references?.predecessor.get(id)` on the host. A known feature without a match returns `null`. An ID outside the result returns `undefined`. The enriched feature also carries `properties.compute.predecessor`.
+
+To choose a neighbor by a custom score, call `await gpu.selectNeighbor(scores, weights, 'min')` or use `'max'`. The score matrix must have one scalar per input. Ties in collection-backed graphs favor the smallest session ID. Follow a reference with `gpu.gatherFeatures` to use its values in another device pass. The workspace releases the references when it closes.
 
 Custom algorithms and GPGPU programs can declare an `inputs` schema for scalars, vectors, matrices, sequences, time series, images, tensors and GeoJSON geometry. Return named `outputs` to add fields under `properties.compute`. An algorithm can also return independent `matrices` such as a covariance matrix.
 
-Use `gpu.uploadFields` to prepare inputs once. Pass `result.outputs` to another algorithm as `inputs` or to a GPGPU program as `fields`. Download selected values with `gpu.readFields`. See the [structured data examples](../.doc/COMPUTE-EXAMPLES.md#structured-inputs-and-outputs).
+Use `gpu.uploadFields` to prepare inputs once. Pass `result.outputs` to another algorithm as `inputs` or to a GPGPU program as `fields`. Download selected feature attributes with `gpu.readFieldsById`. Use `gpu.readFields` for numerical buffers. See the [structured data examples](../.doc/COMPUTE-EXAMPLES.md#structured-inputs-and-outputs).
+
+### Combine feature values on the GPU
+
+Use `gpu.uploadFields` for independent views of the same identified data. Compute aligns the fields, targets and graph by ID. It rejects mismatched feature sets and anonymous numerical buffers paired with feature graphs. Geometry, sequences and variable-length matrices may be uploaded separately in different orders. Compute realigns entire geometries and sequences by ID without downloading their values. Keep each payload with its own topology or offsets.
+
+For example, use a Point collection called `sites` with a numeric `height` and at least two sites. Each input to `mapFeatures` is a single scalar channel. The WGSL function receives values for the same entity and returns an f32.
+
+```ts
+await engine.workspace(async gpu => {
+  const fields = await gpu.uploadFields(sites, { height: { type: 'scalar' } });
+  const graph = await gpu.spatialWeights({ collection: sites, k: 1 });
+  const heights = fields.height.data;
+  const nearest = await gpu.selectNeighbor(heights, graph, 'max');
+  const nearby = await gpu.gatherFeatures(heights, nearest);
+  const difference = await gpu.mapFeatures([heights, nearby], 'return x0 - x1;');
+  const neighbors = await gpu.readReferences(nearest);
+  for (const [id, change] of await gpu.readById(difference)) {
+    console.log(id, neighbors.get(id), change);
+  }
+});
+```
+
+The result of `model.predictResult` includes the same ID-keyed references as a collection run. An algorithm that declares feature references needs the complete graph. A `batchSize` that would split that input is rejected, even if the algorithm declares independent predictions.
 
 ## Feature identity in results
 
+Compute assigns missing IDs on the shared source before dispatch. For linked views, identify the source before making separate copies. Collection operations capture the GeoJSON data and relationships they need before yielding. Reordering the caller’s array, editing nested properties or replacing neighbors while a request is pending leaves the submitted calculation unchanged. Use structured-cloneable data for GeoJSON attributes. Copying geometry and properties for the returned collection requires additional host memory.
+
 Algorithm results, model predictions, feature formulas and rendered viewpoints expose typed `feature.autkId` values. Pass those IDs directly to Map or Plot. An aggregate receives a new ID and lists contributing IDs in `properties.sourceAutkIds`.
 
-For object visibility, each `RenderObjectMetric` in `properties.compute.render.objects` includes `layerId`, `autkId` and `objectId`. Use `autkId` for linked selections. The string `objectId` carries the configured domain key or defaults to the string form of the session ID. GPU object results expose the same references in `result.objects`, one per matrix column. See the [skyline example](../gallery/src/autk-compute/skyline.ts).
+For object visibility, each `RenderObjectMetric` in `properties.compute.render.objects` includes `layerId`, `autkId` and `objectId`. Use `autkId` for linked selections. The string `objectId` carries the configured domain key or defaults to the string form of the session ID. GPU object results list the available objects in `result.objects`. Request a channel with `await result.objectMetric({ layerId, autkId }, 'sampleRatio')`. With tile-pixel coverage enabled, `'coverage'` and `'visiblePixels'` are also available. For class aggregation, choose a name from `result.classes` and call `await result.classShare(name)`. Read the returned channel with `gpu.readById` and use `result.sampleCounts.get(viewpointId)` for the number of samples. Call `result.dispose()` to release internal buffers early. Extracted channels remain usable in the workspace. See the [skyline example](../gallery/src/autk-compute/skyline.ts).
+
+### Directional measurements and pixels
+
+For Point receivers, pass optional normals as a `ReadonlyMap<AutkId, Vector3>`. After `scene.run(options)`, use `result.byId.get(id)` to read the count, longest run, prefix and suffix for that receiver. A single direction includes `blocked`. Request `output: 'masks'` to include a per-receiver `mask` in sample order. To combine consecutive batches with the same receiver IDs, use `await engine.reduceFeatureRuns([morning, afternoon])`. It counts uninterrupted runs across the boundary even if the maps have different iteration orders. See the [sunlight example](../gallery/src/autk-compute/sunlight.ts).
+
+For layer-backed camera pixels, request `output: ['feature']`. Use `pixels.featureAt(y * pixels.width + x)` to get `{ layerId, autkId }` or `undefined` for the background. Pixel coordinates begin at the upper left. In a GPU workspace, `const featureAt = await pixels.readFeatures()` downloads that channel on demand. The lookup remains usable after the workspace closes.
 
 ## Trace a line of sight
 
@@ -151,17 +205,45 @@ const hits = await engine.raycastPipeline({
   sampling: { type: 'target', target: [450120, 4636010, 24] },
   query: { type: 'closest' },
 });
-for (const observer of hits.collection!.features) {
+for (const observer of hits.collection.features) {
   const blocker = hits.hitById(observer.autkId);
   console.log(observer.autkId, blocker?.layerId, blocker?.autkId);
 }
 ```
 
-For multiple directions or an `all` query, use `hits.hitById(observerId, { direction: 1, rank: 2 })` for the third hit along the second direction. Both options default to zero. Missing observers, misses and invalid indices return `undefined`. Packed XYZ origins have no IDs and use `hit(row, rank)`.
+For multiple directions or an `all` query, use `hits.hitById(observerId, { direction: 1, rank: 2 })` for the third hit along the second direction. Both options default to zero. Missing observers, misses and invalid indices return `undefined`. Use `hits.sampleById(observerId, direction)` for the retained hit `count`, `truncated` flag and first hit or miss `value`, along with `blockedCount` and `sampleCount` across all directions. A miss has count zero. Unknown observers and directions return `undefined`. Packed XYZ origins have no IDs and use `hit(row, rank)`.
 
 For a collection-backed hit, `autkId` identifies the blocker within `layerId`. The enriched observer keeps its own ID. Camera origins and samples use the viewpoint's `autkId`. A generated window has its own ID and carries `sourceAutkId` for its building.
 
-For GPU aggregation over feature layers, allocate `scene.featureCount` counters. Inside `scene.scatter`, use `atomicAdd(&out0[ownerIndex], 1u);`. After reading the counters, `scene.featureValues(counts)` returns one `{ layerId, autkId, value }` per feature, including zero counts. The [caster example](../gallery/src/autk-compute/casters.ts) ranks buildings this way.
+To count blockers on the GPU, prepare a scene from feature layers. Each call to `add` accumulates retained hits in the same counters. Layer queries count each building once per layer and ray by default. Equal-distance hits in `closest` and `all` prefer the lowest full session ID, then the lexicographically first layer ID. Use `distinctBy: 'triangle'` for explicit triangle counts. With Point origins, optionally pass `validIds` as a set of observer IDs to `counts.add`. An empty set skips every observer.
+
+```ts
+const scene = await engine.prepareRaycast({
+  layers: [{ id: 'city', type: 'buildings', collection: buildings }],
+  coordinateOrigin: [450000, 4636000],
+});
+try {
+  const totals = await engine.workspace(async gpu => {
+    const counts = await scene.createFeatureCounts(gpu);
+    await counts.add({
+      origins: observers,
+      sampling: { type: 'target', target: [450120, 4636010, 24] },
+      query: { type: 'all', distinctBy: 'feature', maxHits: 32 },
+    });
+    return counts.read();
+  });
+  if (totals.truncated) throw new Error('Increase maxHits before ranking blockers.');
+  console.log(totals.blockedCount, totals.features);
+} finally {
+  await scene.dispose();
+}
+```
+
+`blockedCount` counts rays that hit at least one feature. Each entry of `features` reports `{ layerId, autkId, value }`, including zero counts. See the [caster example](../gallery/src/autk-compute/casters.ts) for multiple batches.
+
+For triangulated buildings, pass a layer with `{ id, triangles }`. Each triangle contains its building's `autkId` and three XYZ `vertices`. Multiple triangles may share the same ID. Hits and counts use the same feature API as GeoJSON layers.
+
+For numerical receivers, `counts.addWeighted(options, { inputs, outputs, maxPerHit, body })` runs a WGSL body per hit. Set `contribution` to a nonnegative integer up to `maxPerHit`. The default is zero. Compute accumulates it for the hit feature. The [Shadows example](../usecases/src/shadows/src/compute-inverse.ts) credits a building only when it first shades a cell in a time slice.
 
 For a raw mesh, `ownerIndices` assigns one local owner slot per triangle. Read `ownerIndex`, `partIndex` and `triangleIndex` on raw hits. Keep these offsets separate from session IDs, which can exceed 32 bits.
 
@@ -183,6 +265,22 @@ console.log(sumOfSquares); // 14
 ```
 
 See [raycasting and GPU composition](../.doc/COMPUTE-EXAMPLES.md#ray-queries) for multiple hits, directional queries, limits and custom processing.
+
+## Migrating feature workflows
+
+Compute captures feature inputs at submission. Keep geometry and properties compatible with `structuredClone`. The snapshot needs additional host memory while a request is pending. Later changes to the original features do not alter that request.
+
+These changes remove public dependencies on the order of features and private GPU storage.
+
+- Replace feature-reference matrices, row offsets and missing-row codes with `references` handles. Replace `outputs.predecessor` with `references?.predecessor.get(id)` in collection results. Collection-backed weights keep their adjacency private. Raw numerical graphs can still use `GpuMatrixWeights`.
+- For low-level `gpu.pass` calls that read identified matrices, list the numerical destinations in `writable`. Feature data, offsets and topology are read-only. Passes involving only raw numerical matrices still infer binding access.
+- For custom algorithms, use `gpu.mapRows({ inputs: [input], cols: 1, body: 'return x0[0] * 2.0;' })` to preserve feature identities. The subscript selects a component of the current feature. Anonymous buffers from arbitrary numerical kernels cannot be attached as feature outputs solely because their lengths match.
+- Replace position-aligned feature uploads with `gpu.uploadFields`. Use `gpu.readById` or `gpu.readFieldsById` to associate results with their source. Numerical arrays and matrix operations remain available for raw data.
+- Replace GPU render matrix columns with `classShare` and `objectMetric`. Replace array access on `sampleCounts` with `sampleCounts.get(id)`.
+- For Point observers, replace a positional validity mask with `validIds`. For layer-backed scenes, use explicit `distinctBy: 'triangle'` to retain the former default. Raw mesh queries still count triangles by default.
+- For Point observers, custom WGSL receives `hit`, `direction` and `directionIndex`. Only numerical origin arrays expose `originIndex`. Replace `hit(row, rank)` and packed count arrays with `hitById` and `sampleById`. Replace layer-based `scatter`, `featureCount` and `featureValues` with `createFeatureCounts`. Raw mesh queries with numerical origins keep `runGpu` and `scatter`.
+- For Point receivers, replace position-aligned normal arrays and run summaries with ID-keyed maps. Float32Array receivers retain the numerical API. For layer-backed pixels, replace manual indexing of the feature and layer tables with the `feature` channel. The numerical `featureId` and `layerId` channels apply to raw meshes only.
+- Saved model parameters keep the existing format. Persist stable domain keys for entities across sessions. Resolve keys to current session IDs when loading an analysis. Recompute results saved only as positions if the original correspondence is unavailable.
 
 ## Documentation
 

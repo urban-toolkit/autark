@@ -1,5 +1,5 @@
 import type { AsyncDuckDB } from '@duckdb/duckdb-wasm';
-import { applyCollectionChanges, type PropertyEdit } from '@urban-toolkit/autk-core';
+import { applyCollectionChanges, isAutkId, type PropertyEdit } from '@urban-toolkit/autk-core';
 import { AUTK_ID_COLUMN } from '../../consts';
 import { isVectorTable, type Table } from '../../interfaces';
 import { qualifySqlTable, quoteSqlIdentifier } from '../../utils';
@@ -20,7 +20,7 @@ export async function patchProperties(
   // unrelated reads and writes out of the transaction.
   const changes: readonly PropertyEdit[] = structuredClone(edits);
   const ids = new Set(changes.map(edit => {
-    if (!Number.isSafeInteger(edit.id) || edit.id < 0) throw new TypeError('Invalid property edit target.');
+    if (!isAutkId(edit.id)) throw new TypeError('Invalid property edit target.');
     if (edit.path[0] === '__autk_layer') throw new TypeError('Cannot patch the internal layer marker.');
     if (table.type === 'buildings' && ['parts', 'building_id'].includes(edit.path[0])) {
       throw new TypeError('Changing building components or their association requires a full feature update.');

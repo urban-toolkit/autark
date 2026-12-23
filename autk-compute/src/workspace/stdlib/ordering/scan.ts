@@ -25,6 +25,7 @@ export async function scan(
     await gpu.pass({
         workgroups,
         bindings: [x, partial, totals],
+        writable: [partial, totals],
         shader: `
         @group(0) @binding(0) var<storage,read> values:array<${kind}>;
         @group(0) @binding(1) var<storage,read_write> prefix:array<${kind}>;

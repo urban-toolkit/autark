@@ -1,7 +1,7 @@
 struct Triangle { a:vec3f, owner:u32, b:vec3f, original:u32, c:vec3f, part:u32 }
 struct Hit {
     found:bool, distance:f32, position:vec3f, normal:vec3f,
-    ownerIndex:u32, triangleIndex:u32, partIndex:u32,
+    /* MESH FIELDS */
 }
 struct Params {
     rows:u32, samples:u32, limit:u32, stride:u32,
@@ -15,7 +15,7 @@ struct Params {
 /* MASK */
 @group(0) @binding(/* OUTPUT */) var<storage,read_write> result:array<u32>;
 
-fn evaluate(hit:Hit, direction:vec3f, originIndex:u32, directionIndex:u32)->f32 {
+fn evaluate(hit:Hit, direction:vec3f, /* ORIGIN PARAM */ directionIndex:u32)->f32 {
     /* CUSTOM */
 }
 
@@ -103,7 +103,7 @@ fn trace(row:u32) {
     if(params.asTarget!=0u){
         d-=o;
         let len=length(d);
-        if(len<=params.near){result[base+5u]=bitcast<u32>(evaluate(Hit(),vec3f(0.0),oi,di));return;}
+        if(len<=params.near){result[base+5u]=bitcast<u32>(evaluate(Hit(),vec3f(0.0),/* ORIGIN ARG */di));return;}
         upper=min(upper,len);
         d/=len;
     }
@@ -126,11 +126,11 @@ fn trace(row:u32) {
         let p=base+2u+4u*i;
         let t=triangles[result[p+1u]];
         let dist=bitcast<f32>(result[p+2u]);
-        let h=Hit(true,dist,o+d*dist,normalize(cross(t.b-t.a,t.c-t.a)),t.owner,t.original,t.part);
-        result[p+3u]=bitcast<u32>(evaluate(h,d,oi,di));
+        let h=Hit(true,dist,o+d*dist,normalize(cross(t.b-t.a,t.c-t.a))/* MESH VALUES */);
+        result[p+3u]=bitcast<u32>(evaluate(h,d,/* ORIGIN ARG */di));
     }
     if(result[base]==0u){
-        result[base+5u]=bitcast<u32>(evaluate(Hit(),d,oi,di));
+        result[base+5u]=bitcast<u32>(evaluate(Hit(),d,/* ORIGIN ARG */di));
     }
 }
 

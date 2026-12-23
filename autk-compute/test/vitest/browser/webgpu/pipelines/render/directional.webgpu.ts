@@ -1,3 +1,4 @@
+import { ensureAutkIds } from '@urban-toolkit/autk-core';
 import { expect, test } from 'vitest';
 import { gpuCase } from '../../../../../../../test/fixtures/webgpu';
 import '../../../../../fixtures/gpu-errors';
@@ -66,24 +67,33 @@ test('building layers use a shared origin, independent height scales and receive
             ] },
         }] },
     });
+    const receivers = ensureAutkIds({
+        type: 'FeatureCollection' as const,
+        features: [2, 12, 7, 8].map((x, i) => ({
+            type: 'Feature' as const, properties: {}, autkId: [0, 2 ** 43, 97, 10][i],
+            geometry: { type: 'Point' as const, coordinates: [origin[0] + x, origin[1] + 2, 6] },
+        })),
+    });
+    const ids = receivers.features.map(f => f.autkId);
+    const normals = new Map(ids.map((id, i) => [id, [0, 0, i === 3 ? -2 : 2] as const]));
     const scene = await engine.prepareRender({
         coordinateOrigin: origin,
         layers: [building(0, 1), building(10, 2)],
-        receivers: {
-            type: 'FeatureCollection',
-            features: [2, 12, 7, 8].map(x => ({
-                type: 'Feature' as const, properties: {},
-                geometry: { type: 'Point' as const, coordinates: [origin[0] + x, origin[1] + 2, 6] },
-            })),
-        },
-        normals: new Float32Array([0, 0, 2, 0, 0, 2, 0, 0, 2, 0, 0, -2]),
+        receivers, normals,
     });
+    receivers.features.reverse();
+    normals.clear();
     const sampling = { type: 'directions', directions: [[0, 0, 1]] } as const;
     try {
         await expect(scene.run({ sampling, resolution: 0 })).rejects.toThrow(/resolution/);
         const result = await scene.run({ sampling, resolution: 128 });
         // At z=6 only the scaled roof (z=8) and the downward-facing receiver are blocked.
-        expect(Array.from(result.blocked!)).toEqual([0, 1, 0, 1]);
+        expect(ids.map(id => result.byId.get(id)?.blocked)).toEqual([false, true, false, true]);
+        expect(result).not.toHaveProperty('count');
+        const reversed = { ...result, byId: new Map([...result.byId].reverse()) };
+        const runs = await engine.reduceFeatureRuns([result, reversed, result]);
+        expect(ids.map(id => runs.get(id)?.longestRun)).toEqual([0, 3, 0, 3]);
+        await expect(engine.reduceFeatureRuns([result, { ...result, byId: new Map() }])).rejects.toThrow(/receiver IDs/);
         return { passed: ['building-scale-and-normals'] };
     } finally {
         await scene.dispose();

@@ -36,7 +36,9 @@ import {
     SelectionEvent,
     samePlace,
     isNumericLike,
-    getFeatureIds,
+    isAutkId,
+    ensureAutkIds,
+    type IdentifiedCollection,
     validateSuppliedAutkIds,
     type AutkId,
     TriangulatorPoints,
@@ -898,12 +900,12 @@ export class AutkMap {
         if (sType === 'tiles') {
             throw new Error(`Layer "${id}": tile layers are loaded with loadTiles(), not loadCollection().`);
         }
-        const ids = sType === 'raster' ? undefined : getFeatureIds(collection);
-        if (sourceCrs !== undefined) {
-            if (sType === 'raster' && sourceCrs !== this._workspaceCrs) {
+        if (sourceCrs !== undefined && sourceCrs !== this._workspaceCrs) {
+            if (sType === 'raster') {
                 throw new Error('Raster collections must already use the workspace CRS; reproject rasters with AutkDb.');
             }
-            collection = reprojectFeatureCollection(collection, sourceCrs, this._workspaceCrs);
+            // Identify the shared source before the nonmutating projection creates new features.
+            collection = reprojectFeatureCollection(ensureAutkIds(collection), sourceCrs, this._workspaceCrs);
         }
         const initializedOrigin = !this.layerManager.hasOrigin;
         if (initializedOrigin) {
@@ -954,7 +956,9 @@ export class AutkMap {
             throw error;
         }
 
-        if (ids) {
+        if (sType !== 'raster') {
+            // All vector builders validate the entire input, including skipped geometries.
+            const ids = (collection as IdentifiedCollection).features.map(feature => feature.autkId);
             const layer = this._layerManager.searchByLayerId?.(id);
             if (layer) (this._layerFeatures ??= new WeakMap()).set(layer, { ids });
         }
@@ -984,7 +988,7 @@ export class AutkMap {
         const ids = new Set<AutkId>();
         for (const component of components) {
             if (component.autkId === undefined) continue;
-            if (!Number.isSafeInteger(component.autkId) || component.autkId < 0) throw new Error('Invalid mesh autkId.');
+            if (!isAutkId(component.autkId)) throw new Error('Invalid mesh autkId.');
             ids.add(component.autkId);
         }
         if (ids.size && components.some(c => c.autkId === undefined)) {
@@ -1129,7 +1133,11 @@ export class AutkMap {
      * @param params.property Dot-path accessor resolved from each feature.
      * @throws If the layer does not exist, does not support thematic updates, the collection is empty, feature ids are duplicated, or thematic values cannot be matched to layer components.
      */
-    updateThematic(id: string, { collection, property }: UpdateThematicParams): void {
+    updateThematic(id: string, params: UpdateThematicParams): void {
+        this.applyThematic(id, params, false);
+    }
+
+    private applyThematic(id: string, { collection, property }: UpdateThematicParams, initial: boolean): void {
         const layer = this._layerManager.searchByLayerId(id) as VectorLayer | SpriteLayer | null;
 
         if (!layer) {
@@ -1147,10 +1155,12 @@ export class AutkMap {
         const components = layer.components;
         if (components.length === 0) { return; }
 
-        if (features.some(feature => !Object.prototype.hasOwnProperty.call(feature, 'autkId'))) {
-            throw new Error(`Layer '${id}': thematic autkId must be supplied for every row.`);
+        if (!initial) {
+            if (features.some(feature => !Object.prototype.hasOwnProperty.call(feature, 'autkId'))) {
+                throw new Error(`Layer '${id}': thematic autkId must be supplied for every row.`);
+            }
+            validateSuppliedAutkIds(collection);
         }
-        validateSuppliedAutkIds(collection);
         const identified = features as (typeof features[number] & { autkId: AutkId })[];
         const ids = new Set(identified.map(feature => feature.autkId));
         for (const component of components) {
@@ -2393,7 +2403,10 @@ export class AutkMap {
             isSkip: false,
         };
 
-        const layerMesh = TriangulatorPolygons.buildMesh(geojson, this.layerManager.origin, layerName, true);
+        const polygon = typeLayer === 'polygons'
+            ? TriangulatorPolygons.buildMeshWithBorder(geojson, this.layerManager.origin, layerName, true)
+            : undefined;
+        const layerMesh = polygon?.mesh ?? TriangulatorPolygons.buildMesh(geojson, this.layerManager.origin, layerName, true);
         if (!layerMesh[0].some(chunk => (chunk.indices?.length ?? 0) >= 3) || layerMesh[1].length === 0) {
             throw new Error(
                 `Layer "${layerName}" was not created: its ${geojson.features.length} feature(s) gave an empty ${typeLayer} mesh. ` +
@@ -2403,8 +2416,8 @@ export class AutkMap {
         }
 
         let layerBorder: [LayerData['border'], LayerData['borderComponents']];
-        if (typeLayer === 'polygons') {
-            layerBorder = TriangulatorPolygons.buildBorder(geojson, this.layerManager.origin, true);
+        if (polygon) {
+            layerBorder = polygon.border;
             if (!layerBorder[0] || !layerBorder[1] || layerBorder[0].length === 0 || layerBorder[1].length === 0) {
                 throw new Error(`Layer "${layerName}" was not created: its ${geojson.features.length} feature(s) gave an empty border mesh.`);
             }
@@ -2430,7 +2443,7 @@ export class AutkMap {
 
         if (property) {
             try {
-                this.updateThematic(layerName, { collection: geojson, property });
+                this.applyThematic(layerName, { collection: geojson, property }, true);
             } catch (error) {
                 this._layerManager.removeLayerById(layerName);
                 throw error;
@@ -2488,7 +2501,7 @@ export class AutkMap {
 
         if (property) {
             try {
-                this.updateThematic(layerName, { collection: geojson, property });
+                this.applyThematic(layerName, { collection: geojson, property }, true);
             } catch (error) {
                 this._layerManager.removeLayerById(layerName);
                 throw error;
@@ -2541,7 +2554,7 @@ export class AutkMap {
 
         if (property) {
             try {
-                this.updateThematic(layerName, { collection: geojson, property });
+                this.applyThematic(layerName, { collection: geojson, property }, true);
             } catch (error) {
                 this._layerManager.removeLayerById(layerName);
                 throw error;
@@ -2592,7 +2605,7 @@ export class AutkMap {
 
         if (property) {
             try {
-                this.updateThematic(layerName, { collection: geojson, property });
+                this.applyThematic(layerName, { collection: geojson, property }, true);
             } catch (error) {
                 this._layerManager.removeLayerById(layerName);
                 throw error;

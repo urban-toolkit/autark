@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FeatureCollection, LineString } from 'geojson';
-import { createCoordinateTransform, DEFAULT_WORKSPACE_CRS } from '@urban-toolkit/autk-core';
+import { getFeatureIds, createCoordinateTransform, DEFAULT_WORKSPACE_CRS } from '@urban-toolkit/autk-core';
 import { roadViewpoints, segmentRoadNetwork } from '../../../../../src/urbane/src/data';
 
 const toMap = createCoordinateTransform('EPSG:32618', DEFAULT_WORKSPACE_CRS);
@@ -11,6 +11,7 @@ describe('Urbane road network', () => {
     it('splits long OSM features into balanced 100–150 m ground-distance segments without changing the path', () => {
         const roads: FeatureCollection = { type: 'FeatureCollection', features: [{ type: 'Feature', id: 'osm-way',
             properties: { name: 'Broadway' }, geometry: { type: 'LineString', coordinates: [point(0), point(250), point(600)] } }] };
+        const [parent] = getFeatureIds(roads);
         const original = JSON.stringify(roads);
         const network = segmentRoadNetwork(roads);
         expect(network.features).toHaveLength(5);
@@ -29,7 +30,13 @@ describe('Urbane road network', () => {
             expect(feature.properties?.roadSourceId).toBe('osm-way');
         }
         expect(JSON.stringify(roads)).toBe(original);
-        expect(segmentRoadNetwork(roads)).toEqual(network);
+        expect(network.features.every(f => f.properties?.sourceAutkId === parent)).toBe(true);
+        const idsBySegment = getFeatureIds(network);
+        expect(idsBySegment).not.toContain(parent);
+        expect(getFeatureIds(roadViewpoints(network))).toEqual(idsBySegment);
+        const next = segmentRoadNetwork(roads);
+        expect(getFeatureIds(next).every(id => !idsBySegment.includes(id))).toBe(true);
+        expect(next.features.map(f => f.geometry)).toEqual(network.features.map(f => f.geometry));
     });
 
     it('preserves shared junctions and short connectors, explodes multipart ways, and skips zero-length parts', () => {

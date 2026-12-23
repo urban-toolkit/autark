@@ -10,12 +10,12 @@ it('lets road sky exposure run without a landmark and shows segment changes and 
     const scenario = {
         analysis: 'view', use: 'office', blocks: [{ stories: 3, floorHeight: 3 }], siteId: 'site',
         site: { properties: { name: 'Development site' } }, context: { features: [] },
-        roads: { features: [{ properties: { urbaneRoadId: '0', name: 'Broadway' } }] },
-        skyChanges: [] as { id: string; existing: number; proposed: number; delta: number }[],
+        roads: { features: [{ autkId: 1, properties: { name: 'Broadway' } }] },
+        skyChanges: [] as { id: number; existing: number; proposed: number; delta: number }[],
         changes: [] as { id: string; existing: number; proposed: number; delta: number }[], skyComputed: false, computed: false, running: false, view: 'proposed', targetId: undefined as string | undefined,
     };
     let runs = 0;
-    let selected = '';
+    let selected: string | number = '';
     const app = {
         datasets: [], weights: [], skyExposureWeight: 0, invertedFields: new Set(), uploadedIndicators: [],
         activeDimensions: ['compute.score', 'sjoin.avg.skyExposure'], thematicColumn: 'compute.score',
@@ -23,14 +23,14 @@ it('lets road sky exposure run without a landmark and shows segment changes and 
         scenario, onChange: () => {}, setBasemap: () => {},
         setImpactAnalysis(analysis: string) { scenario.analysis = analysis; this.onChange(); },
         setImpactView(view: string) { scenario.view = view; this.onChange(); },
-        highlightImpactResult(id: string) { selected = id; },
+        highlightImpactResult(id: string | number) { selected = id; },
         async runImpact() {
             runs++;
-            scenario.skyChanges = [{ id: '0', existing: 50, proposed: 25, delta: -25 },
-                ...Array.from({ length: 24 }, (_, i) => ({ id: String(i + 1), existing: 50, proposed: 51 + i, delta: 1 + i })),
-                { id: '25', existing: 50, proposed: 49.9, delta: -0.1 },
-                ...[-1, 0.5, -0.5, 1.1, -1.1].map((delta, i) => ({ id: String(i + 26), existing: 50, proposed: 50 + delta, delta }))];
-            scenario.roads.features = scenario.skyChanges.map(row => ({ properties: { urbaneRoadId: row.id, name: 'Broadway' } }));
+            scenario.skyChanges = [{ id: 1, existing: 50, proposed: 25, delta: -25 },
+                ...Array.from({ length: 24 }, (_, i) => ({ id: i + 2, existing: 50, proposed: 51 + i, delta: 1 + i })),
+                { id: 26, existing: 50, proposed: 49.9, delta: -0.1 },
+                ...[-1, 0.5, -0.5, 1.1, -1.1].map((delta, i) => ({ id: i + 27, existing: 50, proposed: 50 + delta, delta }))];
+            scenario.roads.features = scenario.skyChanges.map(row => ({ autkId: row.id, properties: { name: 'Broadway' } }));
             scenario.skyComputed = true;
             scenario.view = 'proposed';
             this.onChange();
@@ -85,7 +85,7 @@ it('lets road sky exposure run without a landmark and shows segment changes and 
     expect(runs).toBe(1);
     expect(guide.textContent).toContain('Define the building design');
     document.querySelector<HTMLButtonElement>('#impactResults button')!.click();
-    expect(selected).toBe('0');
+    expect(selected).toBe(1);
     expect(document.querySelectorAll('#impactResults li')).toHaveLength(26);
     expect(document.querySelector('#impactResults')!.textContent).not.toContain('Broadway · segment 26');
     expect(document.querySelector('#impactResults')!.textContent).not.toContain('Broadway · segment 27');

@@ -1,4 +1,4 @@
-import type { AutkId } from './feature-identity';
+import { isAutkId, type AutkId } from './feature-identity';
 
 type FieldTypes = { number: number; string: string; boolean: boolean };
 type Kind = keyof FieldTypes;
@@ -38,10 +38,6 @@ function fail(path: string, reason: string): never {
 
 function own(obj: object, key: string): boolean {
     return Object.prototype.hasOwnProperty.call(obj, key);
-}
-
-function isId(value: unknown): value is AutkId {
-    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
 function scalar<K extends Kind>(value: unknown, kind: K, path: string): FieldTypes[K] {
@@ -114,7 +110,7 @@ export function parseFilter(
             const copy: AutkId[] = [];
             for (let i = 0; i < ids.length; i++) {
                 const id: unknown = ids[i];
-                if (!isId(id)) fail(`${path}.values[${i}]`, 'invalid autkId');
+                if (!isAutkId(id)) fail(`${path}.values[${i}]`, 'invalid autkId');
                 copy.push(id);
             }
             return Object.freeze({ op, values: Object.freeze(copy) });
@@ -240,6 +236,6 @@ function test(node: Filter, filter: ParsedFilter, row: Row): Truth {
  * A null result represents SQL unknown. A missing identity binding is always an error.
  */
 export function evaluateFilter(filter: ParsedFilter, row: Row): Truth {
-    if (filter.usesIds && !isId(row.autkId)) fail('row.autkId', 'expected a session ID');
+    if (filter.usesIds && !isAutkId(row.autkId)) fail('row.autkId', 'expected a session ID');
     return test(filter.expression, filter, row);
 }

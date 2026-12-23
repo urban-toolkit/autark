@@ -1,4 +1,4 @@
-import type { BoundingBox, IdentifiedCollection, LayerType } from '@urban-toolkit/autk-core';
+import type { AutkId, BoundingBox, IdentifiedCollection, LayerType } from '@urban-toolkit/autk-core';
 import type { FeatureCollection, GeoJsonProperties, Geometry } from 'geojson';
 
 /** Paths to a single DuckDB-Wasm browser bundle (module and worker). */
@@ -271,7 +271,15 @@ type RasterCollection = Omit<FeatureCollection<null>, 'features'> & {
 };
 
 /** Vector rows carry validated IDs. Compact rasters carry band data instead. */
-export type LayerCollection = IdentifiedCollection | RasterCollection;
+export type LayerCollection = VectorCollection<Geometry | null> | RasterCollection;
+
+type VectorCollection<G extends Geometry | null> = Omit<IdentifiedCollection<FeatureCollection<G>>, 'features'> & {
+  features: Array<FeatureCollection<G>['features'][number] & {
+    autkId: AutkId;
+    /** Immediate contributors to entities created by deriveLayer. */
+    sourceAutkIds?: readonly AutkId[];
+  }>;
+};
 
 /**
  * Narrows a `getLayer()` result to a vector FeatureCollection with non-null geometries.
@@ -280,7 +288,7 @@ export type LayerCollection = IdentifiedCollection | RasterCollection;
  */
 export function isVectorFeatureCollection(
   collection: LayerCollection,
-): collection is IdentifiedCollection<FeatureCollection<Geometry>>;
+): collection is VectorCollection<Geometry>;
 export function isVectorFeatureCollection(
   collection: FeatureCollection<Geometry | null, GeoJsonProperties>,
 ): collection is FeatureCollection<Geometry, GeoJsonProperties>;

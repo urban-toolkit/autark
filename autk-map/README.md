@@ -346,7 +346,7 @@ The new line path removes CPU polygon buffering/triangulation, but carries addit
 * `updateRenderInfo(id, params)`: Updates render state such as point radius, polyline width, visibility, opacity, clicking, hovering, and colormap activation.
 * `removeLayer(id)`: Removes a layer from the map.
 * `getFeatureIds(id)` lists the layer’s session IDs, including records without drawable geometry.
-* `updateThematic(id, { collection, property })` matches by `autkId`. Preserve IDs on every row when reordering or enriching data. A source `feature.id` cannot override session identity. Every rendered feature needs a matching value row.
+* `updateThematic(id, { collection, property })` matches by `autkId`. Preserve IDs on every row when reordering or enriching data. A source `feature.id` cannot override session identity. Every rendered feature needs a matching value row. A polygon load shares validation across the fill, border and initial style. Each subsequent update checks the supplied collection again.
 * `setSelection(id, selection)`: Replaces the highlighted vector features by session ID, or the selected tiles of a tile layer by number; `[]` clears them. Programmatic highlights remain visible even when the layer does not receive pointer clicks (`isClick: false`), without changing the active picking layer.
 * `setHover(id, selection)`: Highlights every listed session ID or tile number as hovered and emits `MapEvent.HOVER`, without changing `setSelection`. Pass `[]` to clear.
 * `setLayerOrder(ids)`, `getLayerOrder()`: Set the 2D stacking order and read the visible 2D layer IDs, bottom first.

@@ -135,8 +135,8 @@ async function runWebGpuCases() {
     await rejects(() => engine.run({ ...base, weights: { k: 4 } }), /number of sites/);
     await rejects(() => engine.run(base), /weights/);
     await engine.workspace(async (gpu) => {
-        const x = await gpu.upload(new Float32Array([1, 2, 3, 4]));
-        const w = await gpu.spatialWeights({ collection, neighbors });
+        const x = (await gpu.uploadFields(collection, { x: { type: 'scalar' } })).x.data;
+        const w = await gpu.spatialWeights({ collection: { ...collection, features: collection.features.slice().reverse() }, neighbors });
         const lag = await gpu.spatialLag(x, w);
         const points = await gpu.upload(new Float32Array([0, 1, 5, 6]));
         const near = await gpu.spatialWeights({ points, k: 1 });
@@ -145,7 +145,7 @@ async function runWebGpuCases() {
         close(gpu.readbacks.bytesRead, 4);
         close((await gpu.read(result.metrics!.moranI as GpuMatrix))[0], 0.4);
         (await gpu.read(lag)).forEach((v, i) => close(v, [2, 2, 3, 3][i]));
-        (await gpu.read(await gpu.spatialLag(x, near))).forEach((v, i) => close(v, [2, 1, 4, 3][i]));
+        (await gpu.read(await gpu.spatialLag(await gpu.upload([1, 2, 3, 4]), near))).forEach((v, i) => close(v, [2, 1, 4, 3][i]));
         const weighted = new Map(neighbors);
         weighted.set(b, [a, { id: c, weight: 3 }]);
         weighted.set(d, []);
@@ -154,7 +154,8 @@ async function runWebGpuCases() {
         const weightedResult = await gpu.run({ algorithm: 'moran-i', input: x, weights: directed });
         // Sum z_i lag_i = 0.75 - 0 + 0.25 + 0. The isolate still counts towards n.
         close((await gpu.read(weightedResult.metrics!.moranI as GpuMatrix))[0], 4 / 15);
-        await rejects(() => gpu.spatialLag(points, { ...w, values: points }), /match/);
+        const invalidValues = await gpu.zeros(3);
+        await rejects(() => gpu.spatialLag(points, { ...near, values: invalidValues }), /match/);
     });
     return {
         errors,

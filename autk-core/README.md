@@ -52,6 +52,7 @@ A selection of B and C resolves to C in the chart. The map and chart can forward
 
 | Operation | Result |
 | --- | --- |
+| `isAutkId(value)` | Checks that a value is a nonnegative safe integer, including zero. Use `indexFeatures(collection).has(id)` to check membership. |
 | `ensureAutkIds(collection)` | The same collection with typed top-level `autkId` values. Existing IDs survive. |
 | `getFeature(collection, id)` | The matching feature or `undefined`. ID zero is valid. |
 | `getFeatures(collection, ids)` | Matching features in request order, preserving duplicates and omitting missing IDs. |

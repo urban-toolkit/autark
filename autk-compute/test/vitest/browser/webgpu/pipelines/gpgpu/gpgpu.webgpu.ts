@@ -50,9 +50,11 @@ async function runWebGpuCases() {
         collection: reordered, variableMapping: { h: 'properties.h' }, wgslBody: 'return h * 3.0;', resultField: 'out',
     });
     reordered.features.reverse();
+    reordered.features[0].properties!.h = 100;
+    Object.assign(reordered.features[0], { autkId: 22 });
     const dispatched = await pending;
     dispatched.features.forEach((feature, i) => {
-        if (Reflect.get(feature, 'autkId') !== ids[i] || feature.properties?.compute.out !== 3 * (i + 1)) {
+        if (Reflect.get(feature, 'autkId') !== ids[i] || feature.properties?.h !== i + 1 || feature.properties?.compute.out !== 3 * (i + 1)) {
             throw new Error('GPGPU results lost the association with the dispatched features');
         }
     });

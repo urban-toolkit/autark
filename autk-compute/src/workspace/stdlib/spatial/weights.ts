@@ -1,5 +1,6 @@
+import { featureRows } from '../../../feature-snapshot';
 import type { FeatureCollection, Geometry } from 'geojson';
-import { ensureAutkIds, type AutkId } from '@urban-toolkit/autk-core';
+import { ensureAutkIds, type AutkId, type IdentifiedCollection } from '@urban-toolkit/autk-core';
 import type { GpuWorkspace, GpuMatrix } from '../../workspace';
 
 /** @inline */
@@ -13,7 +14,17 @@ export type SpatialWeightsInput =
     | (SpatialWeightsOptions & { collection: Collection })
     | { points: GpuMatrix; k: number; normalization?: 'row' | 'none' };
 
-export interface GpuSpatialWeights {
+export type GpuSpatialWeights = GpuFeatureWeights | GpuMatrixWeights;
+
+declare const featureWeights: unique symbol;
+/** Pass the relation directly to graph and spatial operations. */
+export interface GpuFeatureWeights {
+    readonly [featureWeights]: true;
+    readonly values: GpuMatrix;
+}
+
+/** Compressed adjacency for raw numerical matrices. */
+export interface GpuMatrixWeights {
     /** One start offset per row followed by the total edge count. */
     offsets: GpuMatrix;
     /** Neighbor row indices in adjacency order. */
@@ -22,8 +33,19 @@ export interface GpuSpatialWeights {
     values: GpuMatrix;
 }
 
+const storage = new WeakMap<GpuFeatureWeights, GpuMatrixWeights>();
+
+export function weightMatrices(weights: GpuSpatialWeights): GpuMatrixWeights {
+    if ('indices' in weights) return weights;
+    const packed = storage.get(weights);
+    if (!packed) throw new Error('Expected matching workspace spatial weights.');
+    return packed;
+}
+
 export function weightHandles(weights?: GpuSpatialWeights) {
-    return weights ? [weights.offsets, weights.indices, weights.values] : [];
+    if (!weights) return [];
+    const { offsets, indices, values } = weightMatrices(weights);
+    return [offsets, indices, values];
 }
 
 // Resolve identity before uploading adjacency. Collection order can change between requests.
@@ -32,8 +54,16 @@ export function packWeights(
     neighbors: ReadonlyMap<AutkId, readonly SpatialNeighbor[]>,
     normalize: boolean,
 ) {
-    const { features } = ensureAutkIds(collection);
-    const index = new Map(features.map((f, i) => [f.autkId, i]));
+    return adjacency(ensureAutkIds(collection), neighbors, normalize);
+}
+
+function adjacency(
+    collection: IdentifiedCollection<Collection>,
+    neighbors: ReadonlyMap<AutkId, readonly SpatialNeighbor[]>,
+    normalize: boolean,
+) {
+    const { features } = collection;
+    const index = featureRows(features);
     const n = collection.features.length;
     if (neighbors.size !== n) throw new Error('Expected a neighbor list for each autkId.');
     const offsets = new Uint32Array(n + 1);
@@ -65,11 +95,12 @@ export function packWeights(
     return { offsets, indices: Uint32Array.from(indices), values: Float32Array.from(values) };
 }
 
-function coordinates(collection: Collection) {
+function coordinates(collection: Collection, order?: Uint32Array) {
     const data = new Float32Array(collection.features.length * 2);
     let x0 = 0,
         y0 = 0;
-    collection.features.forEach(({ geometry }, i) => {
+    for (let i = 0; i < collection.features.length; i++) {
+        const { geometry } = collection.features[order?.[i] ?? i];
         if (geometry?.type !== 'Point') throw new Error('Expected Point features for k-nearest spatial weights.');
         const [x, y] = geometry.coordinates;
         if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('Expected finite XY coordinates.');
@@ -79,27 +110,81 @@ function coordinates(collection: Collection) {
         }
         data[2 * i] = x - x0;
         data[2 * i + 1] = y - y0;
-    });
+    }
     if (!data.every(Number.isFinite)) throw new Error('Spatial extent exceeds f32 range.');
     return data;
 }
 
-export async function spatialWeights(gpu: GpuWorkspace, input: SpatialWeightsInput): Promise<GpuSpatialWeights> {
+// Only a graph produced from identified data has an ID-based tie order.
+// The graph is created anew for each operation and owns its private snapshot.
+export const featureOrder = new WeakMap<GpuSpatialWeights, readonly AutkId[]>();
+
+export function rankedIds(ids: readonly AutkId[]) {
+    if (!ids.some((id, i) => i && id < ids[i - 1])) return;
+    const order = Uint32Array.from(ids, (_, i) => i).sort((a, b) => ids[a] - ids[b]);
+    const rank = new Uint32Array(order.length);
+    order.forEach((row, i) => (rank[row] = i));
+    return { order, rank };
+}
+
+export function prepareWeights(collection: IdentifiedCollection<Collection>, input: SpatialWeightsOptions) {
     const { normalization = 'row' } = input;
     if (normalization !== 'row' && normalization !== 'none') throw new Error('Expected row or none normalization.');
-    if ('neighbors' in input && input.neighbors !== undefined) {
+    const ids = collection.features.map((f) => f.autkId);
+    if (input.neighbors !== undefined) {
         if (input.k !== undefined) throw new Error('Choose neighbors or k.');
-        const graph = packWeights(input.collection, input.neighbors, normalization === 'row');
-        return {
-            offsets: await gpu.upload(graph.offsets),
-            indices: await gpu.upload(graph.indices),
-            values: await gpu.upload(graph.values),
-        };
+        return { ids, graph: adjacency(collection, input.neighbors, normalization === 'row') };
     }
-    const points = 'points' in input ? input.points : await gpu.upload(coordinates(input.collection), 2);
-    const k = input.k;
+    // KNN breaks exact ties by input position. Sort privately and restore the submitted order on the GPU.
+    const ranks = rankedIds(ids);
+    return { ids, ranks, points: coordinates(collection, ranks?.order), k: input.k, normalization };
+}
+
+export async function uploadWeights(gpu: GpuWorkspace, prepared: ReturnType<typeof prepareWeights>) {
+    const { ids, graph } = prepared;
+    const result = graph
+        ? {
+              offsets: await gpu.upload(graph.offsets),
+              indices: await gpu.upload(graph.indices),
+              values: await gpu.upload(graph.values),
+          }
+        : await nearestWeights(
+              gpu,
+              await gpu.upload(prepared.points, 2),
+              prepared.k,
+              prepared.normalization,
+              prepared.ranks,
+          );
+    const weights = Object.freeze({ values: result.values }) as GpuFeatureWeights;
+    storage.set(weights, result);
+    featureOrder.set(weights, ids);
+    return weights;
+}
+
+export function spatialWeights(gpu: GpuWorkspace, input: SpatialWeightsInput): Promise<GpuSpatialWeights> {
+    if ('points' in input) return nearestWeights(gpu, input.points, input.k, input.normalization);
+    return uploadWeights(gpu, prepareWeights(ensureAutkIds(input.collection), input));
+}
+
+async function nearestWeights(
+    gpu: GpuWorkspace,
+    points: GpuMatrix,
+    k: number,
+    normalization = 'row',
+    ranks?: ReturnType<typeof rankedIds>,
+) {
+    if (normalization !== 'row' && normalization !== 'none') throw new Error('Expected row or none normalization.');
     if (!Number.isSafeInteger(k) || k < 1 || k >= points.rows) throw new Error('Expected 1 <= k < number of sites.');
-    const indices = await gpu.nearestNeighbors(points, { k });
+    const nearest = await gpu.nearestNeighbors(points, { k });
+    const indices = ranks
+        ? await gpu.map({
+              inputs: [nearest, await gpu.upload(ranks.rank), await gpu.upload(ranks.order)],
+              rows: points.rows,
+              cols: k,
+              kind: 'u32',
+              body: `return x2[x0[x1[row]*${k}u+col]];`,
+          })
+        : nearest;
     const offsets = await gpu.map({ inputs: [], rows: points.rows + 1, cols: 1, kind: 'u32', body: `return i*${k}u;` });
     const values = await gpu.map({
         inputs: [],

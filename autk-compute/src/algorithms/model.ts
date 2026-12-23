@@ -81,12 +81,13 @@ export abstract class FittedPredictor {
         const { steps, attributes, fitted } = this.replay();
         const {
             collection: predictions,
+            references,
             outputs,
             matrices,
             metrics,
             statistics,
         } = await runStages({ collection, attributes, signal, batchSize }, steps, fitted);
-        return { collection: predictions, outputs, matrices, metrics, statistics, model: undefined };
+        return { collection: predictions, references, outputs, matrices, metrics, statistics, model: undefined };
     }
     async predict<G extends Geometry | null>(collection: FeatureCollection<G>, options?: PredictionOptions) {
         return (await this.predictResult(collection, options)).collection;

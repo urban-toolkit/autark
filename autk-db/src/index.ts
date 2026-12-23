@@ -87,6 +87,7 @@ export type {
   JsonGeometryLayerType,
   LoadJsonParams,
 } from './use-cases/load-json/interfaces';
+export type { DeriveLayerParams } from './use-cases/raw-query/derive-layer';
 export type { RawQueryParams, RawQueryOutput } from './use-cases/raw-query/interfaces';
 export type { UpdateTableParams, UpdateStrategy } from './use-cases/update-table/interfaces';
 

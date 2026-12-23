@@ -27,11 +27,11 @@ async function runWebGpuCases() {
             type: 'Polygon' as const, coordinates: [[[20, 30], [60, 30], [60, 70], [20, 70], [20, 30]]],
         } };
         view.showImpact(site, site, undefined, 'proposed', [{ id: 'site', existing: 20, proposed: 10, delta: -10 }]);
-        const roads: FeatureCollection = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { urbaneRoadId: '0' },
+        const roads: FeatureCollection = { type: 'FeatureCollection', features: [{ type: 'Feature', ...{ autkId: 0 }, properties: {},
             geometry: { type: 'LineString', coordinates: [[-80, 0], [80, 0]] },
         }] };
         map.loadCollection('table_osm_roads', { collection: roads, type: 'roads' });
-        view.showSkyImpact(roads, [{ id: '0', existing: 50, proposed: 25, delta: -25 }], 'proposed', true);
+        view.showSkyImpact(roads, [{ id: map.getFeatureIds('table_osm_roads')[0], existing: 50, proposed: 25, delta: -25 }], 'proposed', true);
         map.fitBounds([-100, -100, 100, 100]);
         const camera = JSON.stringify(map.camera.saveState());
         readback = map.renderer.device.createBuffer({ size: 128 * 512, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });

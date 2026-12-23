@@ -1,3 +1,4 @@
+import { isFeatureStorage } from '../stdlib/data/feature-order';
 import { GpuBuffers, type GpuMatrix, size } from './buffers';
 
 export interface Kernel {
@@ -44,7 +45,7 @@ export abstract class GpuExecution extends GpuBuffers {
                 ${outputs.map((_, i) => `_ = arrayLength(&out${i});`).join('\n')}
                 for(var i=id.x;i<${rows}u;i+=${workgroups * 64}u){applyRow(i);}
             }`;
-        return this.pass({ shader, workgroups, bindings: [...inputs, ...outputs] });
+        return this.pass({ shader, workgroups, bindings: [...inputs, ...outputs], writable: outputs });
     }
 
     /** Run a complete WGSL kernel with group 0 input bindings followed by one output. */
@@ -53,7 +54,7 @@ export abstract class GpuExecution extends GpuBuffers {
         const { shader, inputs, rows, cols, kind = 'f32', workgroups } = kernel;
         const out = await this.zeros(rows, cols, kind);
         try {
-            await this.pass({ shader, workgroups, bindings: [...inputs, out] });
+            await this.pass({ shader, workgroups, bindings: [...inputs, out], writable: [out] });
             return out;
         } catch (error) {
             if (this.buffers.has(out)) this.release(out);
@@ -66,15 +67,24 @@ export abstract class GpuExecution extends GpuBuffers {
         shader,
         workgroups,
         bindings,
+        writable = [],
         entryPoint = 'main',
     }: {
         shader: string;
         workgroups: number;
         bindings: readonly GpuMatrix[];
+        /** When reading identified data, list the numerical destinations explicitly.
+         * WebGPU enforces read-only access to feature values, offsets and topology. */
+        writable?: readonly GpuMatrix[];
         entryPoint?: string;
     }) {
         this.check();
-        const key = entryPoint + '\n' + shader;
+        // A raw pass can write any binding. Use a device-enforced layout for
+        // feature storage, even if this shader was already cached for raw arrays.
+        const access = bindings.some(isFeatureStorage) ? bindings.map(m => writable.includes(m)) : undefined;
+        if (access && writable.some(isFeatureStorage))
+            throw new Error('Identified feature storage is read-only. Use mapRows to derive new values.');
+        const key = (access ? access.map(Number).join('') : 'auto') + '\n' + entryPoint + '\n' + shader;
         const device = this.device;
         if (
             !Number.isSafeInteger(workgroups) ||
@@ -92,8 +102,15 @@ export abstract class GpuExecution extends GpuBuffers {
         const encode = (encoder: GPUCommandEncoder) => {
             let pipeline = this.pipelines.get(key);
             if (!pipeline) {
+                const layout = access && device.createBindGroupLayout({
+                    entries: access.map((write, binding) => ({
+                        binding,
+                        visibility: GPUShaderStage.COMPUTE,
+                        buffer: { type: write ? 'storage' : 'read-only-storage' },
+                    })),
+                });
                 pipeline = device.createComputePipeline({
-                    layout: 'auto',
+                    layout: layout ? device.createPipelineLayout({ bindGroupLayouts: [layout] }) : 'auto',
                     compute: { module: device.createShaderModule({ code: shader }), entryPoint },
                 });
                 this.pipelines.set(key, pipeline);
@@ -125,11 +142,16 @@ export abstract class GpuExecution extends GpuBuffers {
         this.check();
     }
 
-    /** Row-major element map. The body can index any input, including a related feature set. */
+    /** Numerical element map. For feature outputs, use mapRows or mapFeatures. */
     map(kernel: Kernel) {
+        return this.mapCells(kernel);
+    }
+
+    protected mapCells(kernel: Kernel, helper = '') {
         const { inputs, rows, cols, body, kind = 'f32' } = kernel;
         const groups = Math.min(Math.ceil(size(rows, cols) / 64), this.device.limits.maxComputeWorkgroupsPerDimension);
         const shader = `${bindings(inputs, kind)}
+            ${helper}
             fn valueAt(i:u32, row:u32, col:u32) -> ${kind} { ${body} }
             @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id:vec3u){
                 ${inputs.map((_, i) => `_ = x${i}[0];`).join('\n')}

@@ -1,5 +1,5 @@
-import { ComputeGpgpu, ComputeRender } from '@urban-toolkit/autk-compute';
-import { ColorMapDomainStrategy as Domain } from '@urban-toolkit/autk-core';
+import { ComputeGpgpu, ComputeRender, type FeatureDirectionalResult } from '@urban-toolkit/autk-compute';
+import { ensureAutkIds, ColorMapDomainStrategy as Domain } from '@urban-toolkit/autk-core';
 import { sample, sun } from './street-samples';
 import { downtown, points } from './downtown';
 import { choice, report, study } from './study';
@@ -8,7 +8,7 @@ study(async (signal) => {
     const city = await downtown(signal);
     const samples: number[][] = [];
     for (const f of city.roads.features) sample(f.geometry, samples);
-    const receivers = points(samples);
+    const receivers = ensureAutkIds(points(samples));
     city.map.loadCollection('street-shade', { collection: receivers, type: 'points' });
     city.map.updateRenderInfo('street-shade', { pointSize: 11, isColorMap: true });
     city.map.updateColorMap('street-shade', {
@@ -20,14 +20,14 @@ study(async (signal) => {
     });
     const scene = await new ComputeRender().prepare({ ...city, receivers });
     signal.addEventListener('abort', () => void scene.dispose());
-    const cache = new Map<string, Awaited<ReturnType<ComputeGpgpu['reduceRuns']>>>();
+    const cache = new Map<string, Awaited<ReturnType<ComputeGpgpu['reduceFeatureRuns']>>>();
     // API in focus
     async function analyze(season: string) {
         const tilt = season === 'Equinox' ? 0 : season === 'June solstice' ? 23.44 : -23.44;
         const directions = Array.from({ length: 24 }, (_, i) => sun(9 + (i + 0.5) / 4, tilt));
         // At the equinox the path follows a great circle, so each half can
         // use a shared projection plane. Solstices use explicit directions.
-        const masks: Uint8Array[] = [];
+        const chunks: FeatureDirectionalResult[] = [];
         for (const half of [directions.slice(0, 12), directions.slice(12)]) {
             const result = await scene.run({
                 sampling:
@@ -36,22 +36,24 @@ study(async (signal) => {
                         : { type: 'directions', directions: half },
                 resolution: 1024,
                 biasMeters: 1,
-                output: 'masks',
                 signal,
             });
-            masks.push(...result.masks!);
+            chunks.push(result);
         }
         // Keep a continuous run intact when it crosses solar noon.
-        const order = masks.map((_, i) => i);
-        return new ComputeGpgpu().reduceRuns(masks, order, signal);
+        return new ComputeGpgpu().reduceFeatureRuns(chunks, signal);
     }
     // Display
     return async () => {
         const season = choice('season');
         if (!cache.has(season)) cache.set(season, await analyze(season));
-        const { count, longestRun } = cache.get(season)!;
-        const minutes = (choice('measure') === 'Total shade' ? count : longestRun).map((n) => 15 * n);
-        receivers.features.forEach((f, i) => (f.properties!.minutes = minutes[i]));
+        const totals = cache.get(season)!;
+        const metric = choice('measure') === 'Total shade' ? 'count' : 'longestRun';
+        const minutes = receivers.features.map(f => {
+            const duration = 15 * totals.get(f.autkId)![metric];
+            f.properties!.minutes = duration;
+            return duration;
+        });
         city.map.updateThematic('street-shade', { collection: receivers, property: 'properties.minutes' });
         city.map.draw();
         const mean = minutes.reduce((a, b) => a + b, 0) / minutes.length;

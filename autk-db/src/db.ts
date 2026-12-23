@@ -1,6 +1,7 @@
 import { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import { FeatureCollection } from 'geojson';
 
+import { derivedQuery, type DeriveLayerParams } from './use-cases/raw-query/derive-layer';
 import { loadDb } from './duckdb';
 import { qualifySqlTable, quoteSqlIdentifier, sqlCrs, sqlEnvelope, sqlNumber } from './utils';
 
@@ -24,6 +25,8 @@ import {
     DEFAULT_SOURCE_CRS,
     DEFAULT_WORKSPACE_CRS,
     DEFAULT_WORKSPACE_PRECISION_GRID,
+    AUTK_ID_COLUMN,
+    AUTK_SOURCE_IDS_COLUMN,
     OSM_ELEMENT_METADATA_COLUMN,
 } from './consts';
 
@@ -773,11 +776,47 @@ export class AutkDb {
         )
             throw new Error('Database not initialized. Please call init() first.');
 
-        return this.loadVectorTable(() => this.loadGeojsonUseCase!.exec({
-            ...params,
-            workspace: this.currentWorkspace,
-            workspaceCrs: this.getCurrentWorkspaceData().crs,
-        }));
+        const workspace = this.currentWorkspace;
+        const load = await this.loadGeojsonUseCase.prepare({
+            ...params, workspace, workspaceCrs: this.getCurrentWorkspaceData().crs,
+        });
+        if (workspace !== this.currentWorkspace) throw new Error('Workspace changed during GeoJSON loading.');
+        return this.loadVectorTable(load);
+    }
+
+    /**
+     * Derive a layer in the workspace CRS with explicit identity semantics.
+     * For splits and groups, getLayer returns the source IDs on each new feature.
+     * A join that duplicates an entity cannot preserve identity.
+     */
+    async deriveLayer(params: DeriveLayerParams): Promise<Table> {
+        const { conn, rawQueryUseCase: sql, getLayerUseCase: layers, currentWorkspace: workspace } = this;
+        if (!conn || !sql || !layers) throw new Error('Database not initialized. Please call init() first.');
+        const source = this.getTablesMetadata().find(t => t.name === params.sourceTableName);
+        if (!source || !isVectorTable(source) || !this.tableHasGeometry(source)) {
+            throw new TypeError('A derived layer requires a vector source.');
+        }
+        const { identity } = params;
+        const query = derivedQuery(params, source, workspace);
+        sql.validate(query);
+        await layers.ensureTableIds(source, workspace);
+        return this.loadVectorTable(async () => {
+            const result = await sql.exec(query, workspace) as Table;
+            if (!result.columns.some(c => c.name === 'geometry' && c.type === 'GEOMETRY')) {
+                throw new TypeError('A derived layer requires a GEOMETRY column named geometry.');
+            }
+            const table = qualifySqlTable(workspace, result.name);
+            const invalid = identity === 'preserve'
+                ? `SELECT 1 FROM ${table} GROUP BY ${AUTK_ID_COLUMN}
+                   HAVING ${AUTK_ID_COLUMN} IS NULL OR count(*) > 1 LIMIT 1`
+                : `SELECT 1 FROM ${table} WHERE ${AUTK_SOURCE_IDS_COLUMN} IS NULL
+                   OR list_count(${AUTK_SOURCE_IDS_COLUMN}) <> len(${AUTK_SOURCE_IDS_COLUMN}) LIMIT 1`;
+            if ((await conn.query(invalid)).numRows) {
+                throw new Error('Missing or duplicate source identity in derived layer.');
+            }
+            await layers.ensureTableIds(result, workspace);
+            return result;
+        }, false);
     }
 
     /**
@@ -1030,20 +1069,19 @@ export class AutkDb {
         const table = this.getTablesMetadata().find((t) => t.name === params.tableName);
         if (!table) throw new Error(`Table ${params.tableName} not found.`);
 
-        if (params.strategy === 'update') await this.getLayerUseCase.ensureTableIds(table, this.currentWorkspace);
+        const { tableName, strategy } = params;
+        const apply = this.updateTableUseCase.prepare({ ...params, workspace: this.currentWorkspace }, table);
+        if (strategy === 'update') await this.getLayerUseCase.ensureTableIds(table, this.currentWorkspace);
         const workspaceData = this.getCurrentWorkspaceData();
         const previous = this.snapshotWorkspaceData(workspaceData);
         await this.conn.query('BEGIN TRANSACTION');
         try {
-            const result = await this.updateTableUseCase.exec(
-                { ...params, workspace: this.currentWorkspace },
-                table
-            );
-            const tableIndex = workspaceData.tables.findIndex((t) => t.name === params.tableName);
+            const result = await apply();
+            const tableIndex = workspaceData.tables.findIndex((t) => t.name === tableName);
             if (tableIndex !== -1) workspaceData.tables[tableIndex] = result.table;
             if (result.table.source === 'osm' && result.table.columns.some(column => column.name === OSM_ELEMENT_METADATA_COLUMN && column.type === 'JSON')) {
                 // An arbitrary user update can change source identity, tags or component order.
-                await this.conn.query(`UPDATE ${qualifySqlTable(this.currentWorkspace, params.tableName)}
+                await this.conn.query(`UPDATE ${qualifySqlTable(this.currentWorkspace, tableName)}
                     SET ${OSM_ELEMENT_METADATA_COLUMN} = NULL`);
             }
             await this.normalizeGeometryPrecision(result.table);

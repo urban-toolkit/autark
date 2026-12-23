@@ -2,12 +2,11 @@ import type { Feature, FeatureCollection } from 'geojson';
 
 import { AutkDb, isVectorFeatureCollection } from '@urban-toolkit/autk-db';
 import { initializeUseCaseDb } from '../../shared/duckdb';
-import { computeBoundingBox, normalizeBuildingFeature } from '@urban-toolkit/autk-core';
+import { ensureAutkIds, isAutkId, computeBoundingBox, normalizeBuildingFeature } from '@urban-toolkit/autk-core';
 import { buildingId } from './compute-impact';
 import {
   MANHATTAN_AREA,
   MANHATTAN_PBF,
-  ROAD_IMPACT_ID,
   ROAD_IMPACT_RADIUS_METERS,
   VIEW_RANGE_MAP_UNITS,
 } from './config';
@@ -130,17 +129,15 @@ export class UrbaneData {
     // A boundary building can match several neighborhoods. EXISTS keeps it once.
     const inList = neighborhoodNames.map((name) => `'${name.replace(/'/g, "''")}'`).join(', ') || 'NULL';
 
-    await this.db.rawQuery({
-      query: `
-                SELECT __autk_feature_id, geometry, properties, building_id, building_id AS id
-                FROM   table_osm_buildings
-                WHERE EXISTS (
+    await this.db.deriveLayer({
+      sourceTableName: 'table_osm_buildings', outputTableName: 'active_buildings', identity: 'preserve',
+      columns: { geometry: 'geometry', properties: 'properties', building_id: 'building_id', id: 'building_id' },
+      clauses: `WHERE EXISTS (
                     SELECT 1
                     FROM json_each(properties->'sjoin'->'matches') AS neighborhood_match
                     WHERE neighborhood_match.value->'properties'->>'ntaname' IN (${inList})
                 )
             `,
-      output: { type: 'CREATE_TABLE', tableName: 'active_buildings', source: 'osm', tableType: 'buildings' },
     });
 
     for (const dataset of datasets) {
@@ -286,38 +283,14 @@ function metricFootprint(site: Feature, crs: string) {
   return polygons;
 }
 
-/** Keep whole road segments in baseline order. OSM way IDs can repeat across segments. */
-function selectRoadRows(baseline: FeatureCollection, indices: number[]): FeatureCollection {
-  const features = indices.map((index) => {
-    const feature = baseline.features[index];
-    if (!feature) throw new Error('Unknown road sample.');
-    return { ...feature, properties: { ...feature.properties, [ROAD_IMPACT_ID]: String(index) } };
-  });
-  return { type: 'FeatureCollection', features };
-}
-
 /** One sample table per app. A visibility-only session never creates it. */
 export class RoadSearch {
-  private ready?: Promise<void>;
+  // Each database has one sample table. Serialize replacements with the queries that read them.
+  private static tables = new WeakMap<AutkDb, { pending: Promise<void>; samples?: number[][] }>();
   constructor(
     private readonly db: AutkDb,
     readonly baseline: FeatureCollection,
   ) {}
-
-  private async loadSamples() {
-    // Store numeric columns so the map workspace cannot clip, snap or reproject UTM samples.
-    const { crs } = this.db.getWorkspaceConfiguration();
-    const toMeters = roadTransform(crs);
-    const rows = roadViewpoints(this.baseline, crs).features.map(({ geometry }, index) => {
-      if (geometry.type !== 'Point') throw new Error('Road sky exposure requires point samples.');
-      const [x, y] = toMeters(geometry.coordinates);
-      return [index, x, y];
-    });
-    await this.db.loadCsv({
-      outputTableName: 'urbane_road_samples',
-      csvObject: [['idx', 'easting', 'northing'], ...rows],
-    });
-  }
 
   async nearbyRoads(site: Feature): Promise<FeatureCollection> {
     if (!this.baseline.features.length) return { type: 'FeatureCollection', features: [] };
@@ -326,24 +299,48 @@ export class RoadSearch {
       const json = JSON.stringify({ type: 'Polygon', coordinates }).replace(/'/g, "''");
       return `(ST_GeomFromGeoJSON('${json}'))`;
     });
-    this.ready ??= this.loadSamples().catch((error) => {
-      this.ready = undefined;
-      throw error;
+    const baseline = structuredClone(ensureAutkIds(this.baseline));
+    const { crs } = this.db.getWorkspaceConfiguration();
+    const toMeters = roadTransform(crs);
+    const samples = roadViewpoints(baseline, crs).features.map(({ geometry, autkId }) => {
+      const [x, y] = toMeters(geometry.coordinates);
+      return [autkId, x, y];
     });
-    await this.ready;
+    const table = RoadSearch.tables.get(this.db) ?? { pending: Promise.resolve(), samples: undefined };
+    RoadSearch.tables.set(this.db, table);
+    const query = table.pending.then(async () => {
+      const old = table.samples;
+      if (!old || old.length !== samples.length || samples.some((row, i) => row.some((v, j) => v !== old[i][j]))) {
+        table.samples = undefined;
+        await this.db.loadCsv({
+          outputTableName: 'urbane_road_samples',
+          csvObject: [['segment_id', 'easting', 'northing'], ...samples],
+        });
+        table.samples = samples;
+      }
+      return this.querySamples(polygons);
+    });
+    table.pending = query.then(() => undefined, () => undefined);
+    const ids = await query;
+    const features = baseline.features.filter(feature => ids.has(feature.autkId));
+    if (features.length !== ids.size) throw new Error('Unknown road sample.');
+    return { type: 'FeatureCollection', features };
+  }
+
+  private async querySamples(polygons: string[]) {
     // Retain the small tolerance for points projected exactly onto the 300 m boundary.
     const radius = Math.sqrt(ROAD_IMPACT_RADIUS_METERS ** 2 + 1e-5);
     const rows = await this.db.rawQuery({
-      query: `SELECT DISTINCT idx FROM urbane_road_samples
+      query: `SELECT DISTINCT segment_id FROM urbane_road_samples
               CROSS JOIN (VALUES ${polygons.join(',')}) AS parts(footprint)
-              WHERE ST_DWithin(ST_Point(easting, northing), footprint, ${radius})
-              ORDER BY idx`,
+              WHERE ST_DWithin(ST_Point(easting, northing), footprint, ${radius})`,
       output: { type: 'RETURN_OBJECT' },
     });
-    if (!Array.isArray(rows)) throw new Error('Expected road sample indices.');
-    return selectRoadRows(
-      this.baseline,
-      rows.map((row) => Number(row.idx)),
-    );
+    if (!Array.isArray(rows)) throw new Error('Expected road sample IDs.');
+    return new Set(rows.map(row => {
+      const id = typeof row.segment_id === 'bigint' ? Number(row.segment_id) : row.segment_id;
+      if (!isAutkId(id)) throw new Error('Invalid road sample ID.');
+      return id;
+    }));
   }
 }

@@ -3,7 +3,7 @@ import { globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { root, select } from './catalog.mjs';
 
-const libraries = ['autk-core', 'autk-db', 'autk-map', 'autk-compute', 'autk-plot', 'autk-ui', 'autk'];
+export const libraries = ['autk-core', 'autk-db', 'autk-map', 'autk-compute', 'autk-plot', 'autk-ui', 'autk'];
 const packages = new Set(libraries);
 const apps = ['chronicles', 'niteroi', 'provenance', 'pulse', 'shadows', 'taxivis', 'urbane'];
 const application = app => 'usecases/src/' + app;

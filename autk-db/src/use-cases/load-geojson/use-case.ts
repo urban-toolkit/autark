@@ -1,4 +1,4 @@
-import { resolveGeojsonIds } from '../../internal/geojson-ids';
+import { hasSourceIds, resolveGeojsonIds } from '../../internal/geojson-ids';
 import { AsyncDuckDB, AsyncDuckDBConnection } from '@duckdb/duckdb-wasm';
 import { GeojsonTable } from '../../interfaces';
 import { LoadGeojsonParams } from './interfaces';
@@ -40,7 +40,12 @@ export class LoadGeojsonUseCase {
    * const useCase = new LoadGeojsonUseCase(db, conn);
    * const table = await useCase.exec({ geojsonFileUrl: '/tmp/fc.json', outputTableName: 'my_layer' });
    */
-  async exec({
+  async exec(params: LoadGeojsonParams & { workspaceCrs?: string }): Promise<GeojsonTable> {
+    return (await this.prepare(params))();
+  }
+
+  /** Serialize the identified input before opening a transaction or yielding to a caller. */
+  async prepare({
     geojsonFileUrl,
     geojsonObject,
     outputTableName,
@@ -49,7 +54,8 @@ export class LoadGeojsonUseCase {
     workspace = DEFAULT_WORKSPACE_NAME,
     layerType,
     workspaceCrs = DEFAULT_WORKSPACE_CRS,
-  }: LoadGeojsonParams & { workspaceCrs?: string }): Promise<GeojsonTable> {
+  }: LoadGeojsonParams & { workspaceCrs?: string }): Promise<() => Promise<GeojsonTable>> {
+    if (boundingBox) boundingBox = { ...boundingBox };
     if (!geojsonFileUrl && !geojsonObject) {
       throw new Error('Either geojsonFileUrl or geojsonObject must be provided');
     }
@@ -77,6 +83,7 @@ export class LoadGeojsonUseCase {
     if (layerType !== undefined) assertVectorLayerType(layerType, outputTableName);
     const family = inferGeometryFamily(geojson);
     const geometryType = layerType ?? (family === 'mixed' ? undefined : family);
+    const provenance = hasSourceIds(geojson.features);
     ensureAutkIds(geojson);
     const ids = resolveGeojsonIds(geojson.features);
     const features = geojson.features.map((feature, index) => {
@@ -85,22 +92,18 @@ export class LoadGeojsonUseCase {
     });
     geojson = { ...geojson, features };
 
-    const describeTableResponse = await this.createTableFromFeatureCollection(
-      geojson,
-      outputTableName,
-      sourceCrs,
-      workspaceCrs,
-      workspace,
-      boundingBox,
-      geometryType !== 'buildings',
-    );
-
-    return {
-      source: 'geojson',
-      type: geometryType,
-      ...(layerType !== undefined && { explicitLayerType: true }),
-      columns: getColumnsFromDuckDbTableDescribe(describeTableResponse.toArray()),
-      name: outputTableName,
+    const serialized = JSON.stringify(geojson);
+    return async () => {
+      const response = await this.createTableFromFeatureCollection(
+        serialized, outputTableName, sourceCrs, workspaceCrs, workspace, boundingBox, geometryType !== 'buildings', provenance,
+      );
+      return {
+        source: 'geojson',
+        type: geometryType,
+        ...(layerType !== undefined && { explicitLayerType: true }),
+        columns: getColumnsFromDuckDbTableDescribe(response.toArray()),
+        name: outputTableName,
+      };
     };
   }
 
@@ -119,17 +122,18 @@ export class LoadGeojsonUseCase {
    * @private
    */
   private async createTableFromFeatureCollection(
-    geojson: FeatureCollection<Geometry | null>,
+    geojson: string,
     outputTableName: string,
     sourceCrs: string,
     targetCrs: string,
     workspace: string,
     boundingBox?: BoundingBox,
     cropGeometry = true,
+    provenance = false,
   ) {
     const fileName = `temp_geojson_${Date.now()}_${Math.random().toString(36).substr(2, 9)}.json`;
 
-    await this.db.registerFileText(fileName, JSON.stringify(geojson));
+    await this.db.registerFileText(fileName, geojson);
 
     const stagingTable = `${outputTableName}_feature_collection_${Date.now()}`;
     try {
@@ -139,7 +143,7 @@ export class LoadGeojsonUseCase {
       }
       await this.conn.query(LOAD_FEATURE_COLLECTION_QUERY(fileName, stagingTable, workspace));
       return await this.conn.query(LOAD_LAYER_FROM_FEATURE_COLLECTION_QUERY(
-        stagingTable, outputTableName, sourceCrs, targetCrs, workspace, boundingBox, cropGeometry,
+        stagingTable, outputTableName, sourceCrs, targetCrs, workspace, boundingBox, cropGeometry, provenance,
       ));
     } finally {
       try {

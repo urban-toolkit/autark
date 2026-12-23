@@ -72,9 +72,10 @@ async function paths(algorithm: string) {
         algorithm, collection: { ...collection, features: [...collection.features].reverse() },
         attributes: ['a'], weights: { neighbors },
     });
-    expect(reversed.outputs?.predecessor).toEqual([...predecessor].reverse());
+    const expectedById = new Map(predecessor.map((parent, i) => [id(i), parent]));
+    expect(reversed.references?.predecessor).toEqual(expectedById);
     expect(result.matrices?.predecessor).toBeUndefined();
-    expect(result.outputs?.predecessor).toEqual(predecessor);
+    expect(result.references?.predecessor).toEqual(expectedById);
     expect(result.collection.features.map(f => f.properties!.compute.predecessor)).toEqual(predecessor);
     return {
         distance: maxError(result.collection.features.map(f => Number(f.properties!.compute.distance)),

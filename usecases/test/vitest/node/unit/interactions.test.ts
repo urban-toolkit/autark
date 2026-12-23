@@ -70,7 +70,7 @@ describe('Urbane operation state', () => {
         const loadLayer = async (name: string) => name === 'table_osm_buildings' ? city : name === 'table_osm_roads' ? roads() : neighborhoods;
         mocks.urbaneData.getLayer.mockImplementation(loadLayer);
         mocks.urbaneData.nearbyRoads.mockResolvedValue({type:'FeatureCollection', features: [
-            {...roads().features[0], properties: {urbaneRoadId: '0'}},
+            {...roads().features[0], autkId: 0, properties: {}},
         ]});
         mocks.urbaneData.getVectorLayer.mockImplementation(loadLayer);
         mocks.score.mockImplementation(async (data: FeatureCollection) => data);
@@ -163,7 +163,7 @@ describe('Urbane operation state', () => {
         app.selectedBuildingIds = [0];
         app.openProposal();
         await app.setImpactAnalysis('sky');
-        const changes = [{ id: '0', existing: 50, proposed: 25, delta: -25 }];
+        const changes = [{ id: 0, existing: 50, proposed: 25, delta: -25 }];
         mocks.skyImpact.mockResolvedValueOnce(changes);
         app.setImpactView('existing');
         await app.runImpact();
@@ -171,7 +171,7 @@ describe('Urbane operation state', () => {
         expect(mocks.impact).not.toHaveBeenCalled();
         expect(app.scenario).toMatchObject({ skyComputed: true, skyChanges: changes, view: 'proposed', running: false });
         expect(mocks.urbaneMap.showSkyImpact).toHaveBeenLastCalledWith(app.scenario?.roads, changes, 'proposed', true);
-        app.highlightImpactResult('0');
+        app.highlightImpactResult(0);
         expect(mocks.urbaneMap.highlightSkyImpact).toHaveBeenLastCalledWith(Reflect.get(app.scenario.roads.features[0], 'autkId'));
         app.setImpactAnalysis('view');
         app.highlightImpactResult('0');

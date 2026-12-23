@@ -92,7 +92,7 @@ describe('subdued generic layer defaults', () => {
     map._ui = { refreshLayerList: vi.fn() };
     map.defaultColorMap = vi.fn(() => ({}));
     map.createLayer = vi.fn();
-    const border = vi.spyOn(TriangulatorPolygons, 'buildBorder');
+    const border = vi.spyOn(TriangulatorPolygons, 'buildMeshWithBorder');
     const collection: FeatureCollection = { type: 'FeatureCollection', features: [{ type: 'Feature',
       geometry: { type: 'Polygon', coordinates: [[[0, 0], [100, 0], [100, 100], [0, 100], [0, 0]]] }, properties: {} }] };
     map.loadCollection('tag_polygons', { collection, type: 'polygons' });

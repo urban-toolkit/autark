@@ -101,10 +101,10 @@ describe('Urbane map modes', () => {
         const view = new UrbaneMap(canvas);
         view.beginImpact(collection);
         const roads: FeatureCollection = { type: 'FeatureCollection', features: ['0', '1', '2'].map(id => ({
-            type: 'Feature', properties: { urbaneRoadId: id }, geometry: { type: 'LineString', coordinates: [[0, 0], [10, 10]] },
+            type: 'Feature', autkId: Number(id), properties: {}, geometry: { type: 'LineString', coordinates: [[0, 0], [10, 10]] },
         })) };
         const changes = [-25, 25, 0].map((delta, i) => ({ id: String(i), existing: 50, proposed: 50 + delta, delta }));
-        view.showSkyImpact(roads, changes, 'proposed', true);
+        view.showSkyImpact(roads, changes.map(c => ({ ...c, id: Number(c.id) })), 'proposed', true);
         expect(map.updateRenderInfo).toHaveBeenLastCalledWith(IMPACT_ROADS, expect.objectContaining({ isClick: true }));
         expect(map.updateRenderInfo).toHaveBeenCalledWith(IMPACT_CONTEXT, { isClick: false });
         expect(map.updateThematic).toHaveBeenLastCalledWith(IMPACT_ROADS, expect.objectContaining({ collection: {
@@ -125,7 +125,7 @@ describe('Urbane map modes', () => {
         expect(map.updateRenderInfo).toHaveBeenCalledWith('table_osm_roads', { isSkip: false });
         view.beginImpact(collection);
         view.setRoads(false);
-        view.showSkyImpact(roads, changes, 'existing', true);
+        view.showSkyImpact(roads, changes.map(c => ({ ...c, id: Number(c.id) })), 'existing', true);
         expect(map.updateThematic.mock.calls.at(-1)?.[1].collection.features.every((feature: { properties: { impact: string } }) => feature.properties.impact === 'Not analyzed')).toBe(true);
         view.showSkyImpact(undefined, [], 'existing', false);
         expect(map.updateRenderInfo).toHaveBeenCalledWith('table_osm_roads', { isSkip: true });
@@ -136,7 +136,7 @@ describe('Urbane map modes', () => {
         const deltas = [-1.01, -1, -0.9, 0, 0.9, 1, 1.01];
         const expected = ['Loss', ...Array(5).fill('No measured change'), 'Gain'];
         const buildings: FeatureCollection = { type: 'FeatureCollection', features: deltas.map((_, i) => ({
-            type: 'Feature', properties: { building_id: String(i), urbaneRoadId: String(i) },
+            type: 'Feature', autkId: i, properties: { building_id: String(i) },
             geometry: { type: 'Polygon', coordinates: [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]] },
         })) };
         const changes = deltas.map((delta, i) => ({ id: String(i), existing: 50, proposed: 50 + delta, delta }));
@@ -154,7 +154,7 @@ describe('Urbane map modes', () => {
         const roads: FeatureCollection = { ...buildings, features: buildings.features.map(feature => ({ ...feature,
             geometry: { type: 'LineString', coordinates: [[0, 0], [10, 10]] },
         })) };
-        view.showSkyImpact(roads, changes, 'proposed', true);
+        view.showSkyImpact(roads, changes.map(c => ({ ...c, id: Number(c.id) })), 'proposed', true);
         expect(map.updateThematic.mock.calls.at(-1)?.[1].collection.features.map((feature: { properties: { impact: string } }) => feature.properties.impact)).toEqual(expected);
         expect(changes.map(change => change.delta)).toEqual(deltas);
     });

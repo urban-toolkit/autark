@@ -7,6 +7,9 @@ import {
     type NeighborReductionOptions,
 } from './stdlib/graph/neighborhood';
 import { generate, type UniformOptions, type PermutationOptions } from './stdlib/random/random';
+import { mapRows, type RowKernel } from './stdlib/data/map-rows';
+import { align, bindOrder, orderOf, preserveOrder, type FeatureOrder } from './stdlib/data/feature-order';
+import { resolveReferences, references, referenceMatrix, selectNeighbor, type GpuFeatureReferences } from './stdlib/graph/feature-references';
 import { shortestPaths } from './stdlib/graph/shortest-paths';
 import { connectedComponents } from './stdlib/graph/connected-components';
 import { buildPointTree, type SpatialIndexOptions, type PointTree } from './stdlib/spatial/indexing/spatial-index';
@@ -14,10 +17,13 @@ import { scan, type ScanOptions } from './stdlib/ordering/scan';
 import { kernelDensity } from './stdlib/spatial/density';
 import { correlation, covariance, type CovarianceOptions } from './stdlib/statistics/covariance';
 import {
+    featureOrder,
     spatialWeights,
     weightHandles,
     type SpatialWeightsInput,
     type GpuSpatialWeights,
+    type GpuFeatureWeights,
+    type GpuMatrixWeights,
 } from './stdlib/spatial/weights';
 import { batchRows, summarize, summarizeBatches, type GpuStatistics } from './stdlib/statistics/batches';
 import { shiftColumns, moments, type ColumnMoments } from './stdlib/statistics/moments';
@@ -35,6 +41,8 @@ import {
 import { markMatrix } from './runtime/handles';
 import type { FeatureCollection, Geometry } from 'geojson';
 import {
+    alignFields,
+    fieldOrder,
     fieldHandles,
     prepareFields,
     readFields,
@@ -68,8 +76,13 @@ import { orderedRuns, gather, transpose } from './stdlib/matrix/operations';
 import { multiply } from './stdlib/linear-algebra/multiply';
 
 export type { GpuMatrix, MatrixData } from './runtime/buffers';
+export type { RowKernel } from './stdlib/data/map-rows';
 export type { Kernel } from './runtime/execution';
 export type { Reduction } from './stdlib/matrix/reduction';
+
+// Query identities describe the result. Reference identities describe which
+// values a neighbor reduction can consume. Neither is inferred from shape.
+const neighborhoods = new WeakMap<Neighborhood, { queries?: FeatureOrder; reference?: FeatureOrder }>();
 
 // Only sibling engines can adopt storage or manage a long-lived scene workspace.
 export const internal = Symbol('compute runtime');
@@ -113,7 +126,18 @@ export class GpuWorkspace extends GpuExecution {
         });
     }
 
-    /** Download only the named fields supplied by the caller. */
+    /** Download selected feature attributes, including geometry and sequences, by session ID. */
+    readFieldsById(fields: GpuFields) {
+        return this.scope(fieldHandles(fields), async gpu => {
+            const aligned = await alignFields(gpu, fields);
+            const ids = fieldOrder(aligned);
+            if (!ids) throw new Error('Expected identified fields.');
+            const entries = Object.entries(await readFields(gpu, aligned));
+            return new Map(ids.map((id, i) => [id, Object.fromEntries(entries.map(([name, values]) => [name, values[i]]))]));
+        });
+    }
+
+    /** Download numerical fields. For feature attributes use readFieldsById. */
     readFields(fields: GpuFields) {
         return readFields(this, fields);
     }
@@ -280,6 +304,7 @@ export class GpuWorkspace extends GpuExecution {
         return this.scope([input], async (gpu, keep) => {
             const result = await moments(gpu, input);
             result.mean = gpu.columnRow(result.mean);
+            preserveOrder(result.centered, input);
             Object.values(result).forEach(keep);
             return result;
         });
@@ -311,7 +336,7 @@ export class GpuWorkspace extends GpuExecution {
             const full = { ...mean, rows: storage.size / (mean.cols * 4) };
             gpu.buffers.set(full, storage);
             gpu.borrowed.add(full);
-            const result = await shiftColumns(gpu, input, full, offset, inverse);
+            const result = preserveOrder(await shiftColumns(gpu, input, full, offset, inverse), input);
             keep(result);
             return result;
         });
@@ -323,8 +348,8 @@ export class GpuWorkspace extends GpuExecution {
     }
 
     /** Gaussian probability density at each query, in the same units as the samples. */
-    kernelDensity(queries: GpuMatrix, samples: GpuMatrix, bandwidth = 1) {
-        return kernelDensity(this, queries, samples, bandwidth);
+    async kernelDensity(queries: GpuMatrix, samples: GpuMatrix, bandwidth = 1) {
+        return preserveOrder(await kernelDensity(this, queries, samples, bandwidth), queries);
     }
 
     /** Sample covariance between columns, centered by default. */
@@ -351,14 +376,26 @@ export class GpuWorkspace extends GpuExecution {
         return this.matrixOperation([], (gpu) => generate(gpu, rows, options.cols ?? 1, options, 'f32'));
     }
 
+    /** Permute observations independently within each column while keeping the receiving sites fixed. */
+    permuteValues(input: GpuMatrix, options: PermutationOptions = {}) {
+        if (input.cols !== 1) throw new Error('Expected a single observation per site.');
+        return this.matrixOperation([input], async gpu => {
+            const order = await gpu.permutation(input.rows, options);
+            const result = await gpu.map({
+                inputs: [input, order], rows: input.rows, cols: order.cols, kind: input.kind, body: 'return x0[x1[i]];',
+            });
+            return bindOrder(result, orderOf(input));
+        });
+    }
+
     /** Each column is a reproducible shuffle of row indices 0 through rows - 1. */
     permutation(rows: number, options: PermutationOptions = {}) {
         return this.matrixOperation([], (gpu) => generate(gpu, rows, options.count ?? 1, options, 'u32'));
     }
 
     /** Count outgoing neighbors of each row, including repeated entries. */
-    degree(graph: Neighborhood) {
-        return degree(this, graph);
+    async degree(graph: Neighborhood) {
+        return bindOrder(await degree(this, graph), neighborhoods.get(graph)?.queries);
     }
 
     /** Aggregate source columns over KNN or radius rows. Mode ties favor smaller values. */
@@ -368,29 +405,114 @@ export class GpuWorkspace extends GpuExecution {
         op: NeighborReduction,
         options: NeighborReductionOptions = {},
     ) {
-        return neighborReduce(this, values, graph, op, options);
+        const ids = neighborhoods.get(graph);
+        if (!ids) return neighborReduce(this, values, graph, op, options);
+        const { mask, weights } = options;
+        const borrowed = [values, ...adjacency(graph).inputs, ...(mask ? [mask] : []), ...(weights ? [weights] : [])];
+        return this.matrixOperation(borrowed, async gpu => {
+            const aligned = await align(gpu, values, ids.reference);
+            const flags = mask && await align(gpu, mask, ids.reference);
+            const reduced = await neighborReduce(gpu, aligned, graph, op, { ...options, mask: flags });
+            return bindOrder(reduced, ids.queries);
+        });
     }
 
     /** Weak components numbered by first row. A zero mask excludes the vertex and gives it label -1. */
     connectedComponents(graph: Neighborhood, options: { mask?: GpuMatrix } = {}) {
         const { mask } = options;
-        return this.matrixOperation([...adjacency(graph).inputs, ...(mask ? [mask] : [])], (gpu) =>
-            connectedComponents(gpu, graph, mask),
-        );
+        const ids = neighborhoods.get(graph)?.queries;
+        return this.matrixOperation([...adjacency(graph).inputs, ...(mask ? [mask] : [])], async gpu => {
+            const flags = mask && await align(gpu, mask, ids);
+            return bindOrder(await connectedComponents(gpu, graph, flags), ids);
+        });
     }
 
-    /** Minimum directed cost from marked rows. Use raw weights. Unreachable distances are -1.
-     * Predecessors are zero-based, with self for sources and row count for unreachable rows. */
+    /** Apply WGSL independently to every observation. x0, x1, ... are arrays of
+     * its values, col is the result component, and c0, c1, ... are shared constants. */
+    mapRows(kernel: RowKernel) {
+        const inputs = [...kernel.inputs];
+        const constants = [...(kernel.constants ?? [])];
+        return this.matrixOperation([...inputs, ...constants], gpu => mapRows(gpu, { ...kernel, inputs, constants }));
+    }
+
+    /** Apply a scalar WGSL expression to identified fields. x0, x1, ... are values of the same feature. */
+    async mapFeatures(inputs: readonly GpuMatrix[], body: string) {
+        const ids = inputs.length && orderOf(inputs[0]);
+        if (!ids || inputs.some(matrix => matrix.cols !== 1))
+            throw new Error('Expected identified scalar fields.');
+        const fields = [...inputs];
+        return this.matrixOperation(fields, async gpu => {
+            const aligned = await Promise.all(fields.map(field => align(gpu, field, ids)));
+            const values = aligned.map((_, i) => `x${i}[row]`);
+            const params = aligned.map((field, i) => `x${i}:${field.kind}`);
+            const output = await gpu.mapCells({
+                inputs: aligned, rows: ids.length, cols: 1, body: `return evaluate(${values.join(',')});`,
+            }, `fn evaluate(${params.join(',')}) -> f32 { ${body} }`);
+            return bindOrder(output, ids);
+        });
+    }
+
+    /** Read one scalar per feature. No collection order is needed at the call site. */
+    async readById(input: GpuMatrix) {
+        const ids = orderOf(input);
+        if (!ids || input.cols !== 1) throw new Error('Expected one identified scalar per feature.');
+        const values = await this.read(input);
+        return new Map(ids.map((id, i) => [id, values[i]]));
+    }
+
+    /** Resolve references to full session IDs. Missing destinations are null. */
+    readReferences(refs: GpuFeatureReferences) {
+        return resolveReferences(this, refs);
+    }
+
+    /** Select each feature's minimum- or maximum-scoring outgoing neighbor, or no match. */
+    async selectNeighbor(scores: GpuMatrix, graph: GpuSpatialWeights, mode: 'min' | 'max') {
+        const result = await this.matrixOperation([scores, ...weightHandles(graph)], async gpu =>
+            selectNeighbor(gpu, await align(gpu, scores, featureOrder.get(graph)), graph, mode));
+        return references(result, graph);
+    }
+
+    /** Follow references on the device, even if the input and graph were uploaded in different orders. */
+    async gatherFeatures(input: GpuMatrix, refs: GpuFeatureReferences, { missing = 0 } = {}) {
+        const links = referenceMatrix(refs);
+        if (links.rows !== input.rows) throw new RangeError('Expected values for the same feature set.');
+        if (input.kind === 'u32' ? !Number.isInteger(missing) || missing < 0 || missing > 0xffffffff :
+            !Number.isFinite(Math.fround(missing))) throw new RangeError('Invalid missing feature value.');
+        return this.matrixOperation([input, links], async gpu => {
+            const ids = orderOf(links);
+            const aligned = await align(gpu, input, ids);
+            const values = await gpu.map({
+                inputs: [aligned, links], rows: input.rows, cols: input.cols, kind: input.kind,
+                body: `let dest = x1[row];
+                    if (dest >= ${input.rows}u) { return ${input.kind}(${missing}); }
+                    return x0[dest * ${input.cols}u + col];`,
+            });
+            return align(gpu, bindOrder(values, ids), orderOf(input));
+        });
+    }
+
+    /** Release an owned reference or a numerical matrix before the workspace closes. */
+    override release(handle: GpuMatrix | GpuFeatureReferences) {
+        super.release('rows' in handle ? handle : referenceMatrix(handle));
+    }
+
+    /** Minimum directed cost from marked sources. Sources refer to themselves.
+     * Unreachable features have distance -1 and no predecessor. */
     shortestPaths(sources: GpuMatrix, graph: GpuSpatialWeights, { single = false } = {}) {
         return this.scope([sources, ...weightHandles(graph)], async (gpu, keep) => {
-            const paths = await shortestPaths(gpu, sources, graph, single);
-            keep(paths.distance);
+            const ids = featureOrder.get(graph);
+            const paths = await shortestPaths(gpu, await align(gpu, sources, ids), graph, single);
+            const distance = await align(gpu, bindOrder(paths.distance, ids), orderOf(sources));
+            keep(distance);
             keep(paths.predecessor);
-            return paths;
+            return { distance, predecessor: references(paths.predecessor, graph) };
         });
     }
 
     /** Build a sparse neighborhood from feature IDs or nearest points. */
+    spatialWeights(input: Extract<SpatialWeightsInput, { points: GpuMatrix }>): Promise<GpuMatrixWeights>;
+    spatialWeights(input: Exclude<SpatialWeightsInput, { points: GpuMatrix }>): Promise<GpuFeatureWeights>;
+    spatialWeights(input: SpatialWeightsInput): Promise<GpuSpatialWeights>;
     spatialWeights(input: SpatialWeightsInput): Promise<GpuSpatialWeights> {
         return this.scope('points' in input ? [input.points] : [], async (gpu, keep) => {
             const result = await spatialWeights(gpu, input);
@@ -401,7 +523,11 @@ export class GpuWorkspace extends GpuExecution {
 
     /** Multiply each observation column by a sparse spatial weights matrix. */
     spatialLag(input: GpuMatrix, weights: GpuSpatialWeights) {
-        return spatialLag(this, input, weights);
+        return this.matrixOperation([input, ...weightHandles(weights)], async gpu => {
+            const ids = featureOrder.get(weights);
+            const lag = await spatialLag(gpu, await align(gpu, input, ids), weights);
+            return align(gpu, bindOrder(lag, ids), orderOf(input));
+        });
     }
 
     /** Solve X B ≈ Y. Optional alpha penalizes squared slopes. Check the returned rank flag. */
@@ -417,7 +543,8 @@ export class GpuWorkspace extends GpuExecution {
     ): Promise<LeastSquaresResult>;
     leastSquares(input: GpuMatrix, target: GpuMatrix, { center = false, alpha = 0 } = {}) {
         return this.scope([input, target], async (gpu, keep) => {
-            const result = await leastSquares(gpu, input, target, center, alpha);
+            const response = await align(gpu, target, orderOf(input));
+            const result = await leastSquares(gpu, input, response, center, alpha);
             keep(result.coefficients);
             keep(result.rankDeficient);
             if (result.mean) {
@@ -488,7 +615,15 @@ export class GpuWorkspace extends GpuExecution {
     private nearest(input: GpuMatrix, options: NeighborOptions, tree?: PointTree) {
         return this.matrixOperation(
             [input, options.reference ?? input, ...(tree ? [tree.order, tree.nodes] : [])],
-            (gpu) => nearestNeighbors(gpu, input, options, this.maxMatrixBytes, tree),
+            async gpu => {
+                const queries = orderOf(input);
+                const reference = orderOf(options.reference ?? input);
+                const result = await nearestNeighbors(gpu, input, options, this.maxMatrixBytes, tree);
+                if (queries || reference) neighborhoods.set(result, { queries, reference });
+                // An index into numerical centers is a class label. Indices into a
+                // feature set may only feed an operation that consumes the graph.
+                return reference ? result : bindOrder(result, queries);
+            },
         );
     }
 
@@ -501,7 +636,10 @@ export class GpuWorkspace extends GpuExecution {
         return this.scope(
             [input, options.reference ?? input, ...(tree ? [tree.order, tree.nodes] : [])],
             async (gpu, keep) => {
+                const queries = orderOf(input);
+                const reference = orderOf(options.reference ?? input);
                 const result = await radiusNeighbors(gpu, input, options, this.maxMatrixBytes, tree);
+                if (queries || reference) neighborhoods.set(result, { queries, reference });
                 keep(result.offsets);
                 if (result.indices) keep(result.indices);
                 return result;
@@ -534,15 +672,24 @@ export class GpuWorkspace extends GpuExecution {
 
     /** Squared Euclidean distances for aligned rows or selected reference rows. Invalid indices give the largest finite f32. */
     squaredDistances(input: GpuMatrix, reference: GpuMatrix, indices?: GpuMatrix) {
-        return squaredDistances(this, input, reference, indices);
+        const ids = orderOf(input);
+        if (!ids) return squaredDistances(this, input, reference, indices);
+        return this.matrixOperation([input, reference, ...(indices ? [indices] : [])], async gpu => {
+            const relation = indices && neighborhoods.get(indices);
+            if (indices && !relation?.queries) throw new Error('Expected an identified neighborhood.');
+            const queries = await align(gpu, input, relation?.queries ?? ids);
+            const points = await align(gpu, reference, relation ? relation.reference : ids);
+            const result = await squaredDistances(gpu, queries, points, indices);
+            return align(gpu, bindOrder(result, relation?.queries ?? ids), ids);
+        });
     }
 
     transpose(x: GpuMatrix) {
         return transpose(this, x);
     }
 
-    multiply(a: GpuMatrix, b: GpuMatrix) {
-        return multiply(this, a, b);
+    async multiply(a: GpuMatrix, b: GpuMatrix) {
+        return preserveOrder(await multiply(this, a, b), a);
     }
 
     /** Column reductions. Labels may be outputs from an earlier GPU pass. */
