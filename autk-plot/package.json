@@ -40,7 +40,7 @@
     "format": "prettier --write .",
     "doc": "typedoc --options typedoc.json",
     "doc:watch": "typedoc --options typedoc.json --watch",
-    "test:browser": "node test/run-browser.mjs"
+    "test:browser": "node ../test/run.mjs browser autk-plot/"
   },
   "devDependencies": {
     "prettier": "^3.9.10",

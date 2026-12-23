@@ -29,6 +29,7 @@ export type {
   TableSource,
   Table,
   BaseTable,
+  LayerCollection,
   RasterBandMetadata,
   UserTable,
   OsmTable,

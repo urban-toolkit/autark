@@ -1,3 +1,4 @@
+import { ensureAutkIds } from './feature-identity';
 /**
  * @module triangulator-points
  * Point geometry helpers for GeoJSON features.
@@ -48,9 +49,9 @@ export class TriangulatorPoints {
         const components: LayerComponent[] = [];
 
         const diagnostics = new GeometryDiagnostics(layerId);
-        for (const [fId, feature] of geojson.features.entries()) {
+        for (const feature of ensureAutkIds(geojson).features) {
             const before = instances.length / 2;
-            for (const geom of diagnostics.leaves(feature.geometry, fId, 'points')) {
+            for (const geom of diagnostics.leaves(feature.geometry, feature.autkId, 'points')) {
                 if (geom.type === 'Point') {
                     this.pushPointInstance(instances, geom.coordinates, origin);
                 } else if (geom.type === 'MultiPoint') {
@@ -65,7 +66,7 @@ export class TriangulatorPoints {
             components.push({
                 nPoints: instanceCount,
                 nTriangles: instanceCount * 2,
-                featureIndex: fId,
+                autkId: feature.autkId,
                 featureId: feature.id,
             });
         }

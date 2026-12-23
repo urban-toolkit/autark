@@ -2,7 +2,7 @@
 
 **Status — Deferred to a future cycle.** Keep the current implementation in place. This report records a design for review. The proposed calls below are unavailable until implemented and verified.
 
-[API alignment](09-API-ALIGNMET.md) · [Public API snapshot](10-PUBLIC-API.md) · [Urbane review](11-URBANE-API-REVIEW.md) · [Module boundaries](../archive/analytical-workflows/MODULE-INTEROPERABILITY.md)
+[Current releases](../RELEASE-NEXT.md) · [Module boundaries](../../AGENTS.md#module-interoperability) · [Urbane](../../usecases/src/urbane/README.md)
 
 ## 1. Decision to revisit
 
@@ -177,4 +177,4 @@ encodings.publish({ colorAttribute: 'height' });
 | 3. Map | Implement both overloads through existing operations. | Compare the wrapper with direct calls for valid, missing, cleared and restored fields. Verify layer isolation. |
 | 4. Events | Resolve scope, origin and notification count. | Exercise API changes, axis activation, legend toggles and synchronous echoes. Keep existing listeners working. |
 | 5. Applications | Pilot isolated colors in Niterói and TaxiVis. Recheck Urbane's linked controls. | A change on one dashboard leaves the other unchanged. Compare application code before adopting each change. |
-| 6. Verification | Run `make verify`, Plot and use-case browser tests, and [Urbane's WebGPU regression](../../usecases/test/urbane/urbane-colors.webgpu.ts). | Record compatibility results and any remaining limitations before release. |
+| 6. Verification | Run `make verify`, Plot and use-case browser tests, and [Urbane's WebGPU regression](../../usecases/test/vitest/browser/integration/urbane/urbane-colors.webgpu.ts). | Record compatibility results and any remaining limitations before release. |

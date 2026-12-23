@@ -1,3 +1,4 @@
+import { indexFeatures, getFeatures, type AutkId } from '@urban-toolkit/autk-core';
 import { onExampleDispose, runExample } from '../example';
 import { AutkDb } from '@urban-toolkit/autk-db';
 import { duckdbBundles } from 'virtual:autark-db-assets';
@@ -39,8 +40,8 @@ function heightOf(feature: Feature<Geometry | null>): { metres: number; measured
     return values.length ? { metres: Math.max(...values), measured: true } : null;
 }
 
-function summarize(buildings: FeatureCollection<Geometry | null>, ids: number[]): void {
-    const features = ids.map(id => buildings.features[id]).filter((feature): feature is Feature<Geometry | null> => !!feature);
+function summarize(buildings: FeatureCollection<Geometry | null>, ids: AutkId[]): void {
+    const features = getFeatures(buildings, ids);
     const heights = features.map(heightOf);
     const measured = heights.filter((height): height is { metres: number; measured: boolean } => height !== null);
     const metres = measured.map(height => height.metres).sort((a, b) => b - a);
@@ -84,13 +85,13 @@ async function main(): Promise<void> {
     }
     map.updateRenderInfo(LAYER, { isClick: true });
     map.updateRenderInfo(LAYER, { isHover: true });
+    const byId = indexFeatures(buildings);
     map.setTooltip(LAYER, id => {
-        const position = map.getFeatureIndex(LAYER).indexOf(id);
-        const feature = position === undefined ? undefined : buildings.features[position];
+        const feature = byId.get(id);
         if (!feature) return null;
         const name = feature.properties?.name;
         const height = heightOf(feature);
-        const title = typeof name === 'string' && name.trim() ? name.trim() : `Building ${(position ?? 0) + 1}`;
+        const title = typeof name === 'string' && name.trim() ? name.trim() : `Building ${feature.id ?? id}`;
         const metric = `${Math.round(height?.metres ?? DEFAULT_HEIGHT)} m`;
         return `${title}\n${metric} · ${height ? 'From OpenStreetMap tags' : 'Display height (no height tags)'}`;
     });
@@ -98,7 +99,7 @@ async function main(): Promise<void> {
 
     // Picking toggles ids, so repeated clicks accumulate a selection.
     map.events.on(MapEvent.CLICK, ({ selection, layerId }) => {
-        if (layerId === LAYER) summarize(buildings, map.getFeatureIndex(LAYER).positionsOf(selection));
+        if (layerId === LAYER) summarize(buildings, selection);
     });
     document.querySelector('#clear-selection')!.addEventListener('click', () => {
         map.setSelection(LAYER, []);

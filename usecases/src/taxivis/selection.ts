@@ -6,7 +6,7 @@ import type { WorkspaceState } from './state';
 import { NEIGHBORHOODS, Query, isEmpty, regionProblem } from './sql';
 
 export function createSelection(state: WorkspaceState) {
-  const { S, activeQuery, hoodId, newQuery, queries, scheduleRefresh, setStatus, unwatch } = state;
+  const { S, activeQuery, newQuery, queries, scheduleRefresh, setStatus, unwatch } = state;
   // TaxiVis style: every region you make is its own query, with its own color, so the charts can compare them.
   // Hold Shift to add to the active query instead (a union), as the paper's "group".
 
@@ -42,8 +42,8 @@ export function createSelection(state: WorkspaceState) {
   /** A neighborhood as a place of the selection: a feature of the `neighborhoods` layer. */
   const hood = (id: number): Place => ({ kind: 'feature', layer: NEIGHBORHOODS, id });
 
-  function toggleHood(index: number) {
-    const place = hood(hoodId(index));
+  function toggleHood(code: number) {
+    const place = hood(code);
     // Picking a neighborhood that already belongs to a query takes it out again.
     const active = activeQuery();
     const activeHolder = active?.sel.hasPlace(place) ? active : undefined;

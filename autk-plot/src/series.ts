@@ -1,5 +1,4 @@
-import type { FeatureIndex } from '@urban-toolkit/autk-core';
-import type { Feature, Geometry } from 'geojson';
+import type { IdentifiedFeature } from '@urban-toolkit/autk-core';
 import { ColorMap, ColorMapDomainStrategy, ColorMapInterpolator, valueAtPath } from '@urban-toolkit/autk-core';
 import type { ColorMapOptions } from '@urban-toolkit/autk-core';
 import type { AutkDatum } from './types-plot';
@@ -12,9 +11,9 @@ export type PlotSeriesGroup = {
 };
 
 /** Resolves stable group slots and colors without replacing rows or source IDs. */
-export function resolveSeries(field: string, index: FeatureIndex, features: Feature<Geometry | null>[], rows: AutkDatum[], palette?: ColorMapOptions) {
-    const sourceKeys = features.map(feature => valueAtPath(feature.properties ?? {}, field));
-    const keys = [...new Set(sourceKeys.filter((key): key is string => typeof key === 'string' && key.trim() !== ''))];
+export function resolveSeries(field: string, features: IdentifiedFeature[], rows: AutkDatum[], palette?: ColorMapOptions) {
+    const sourceKeys = new Map(features.map(feature => [feature.autkId, valueAtPath(feature.properties ?? {}, field)]));
+    const keys = [...new Set([...sourceKeys.values()].filter((key): key is string => typeof key === 'string' && key.trim() !== ''))];
     const scale = palette?.type !== undefined ? palette : palette?.interpolator ?? ColorMapInterpolator.CAT_OBSERVABLE10;
     const schemeSize = ColorMap.getCategoricalSchemeSize(scale);
     if (schemeSize === null) throw new Error('Plot series require a categorical style.colorMap.');
@@ -39,7 +38,7 @@ export function resolveSeries(field: string, index: FeatureIndex, features: Feat
     const colorByRow = new WeakMap<AutkDatum, string>();
     for (const row of rows) {
         const id = row.autkIds![0];
-        const key = sourceKeys[index.indexOf(id)!];
+        const key = sourceKeys.get(id);
         const group = typeof key === 'string' ? groups.get(key) : undefined;
         if (!group) throw new Error(`Plot attributes.series "${field}" requires a nonempty string key at feature ${id}.`);
         group.rows.push(row);

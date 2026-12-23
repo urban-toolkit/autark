@@ -51,11 +51,11 @@ The map and calculation use the same building collection. OSM building features 
 
 ## How shadows are computed
 
-The deployed workflow and experimental adapters differ from the published algorithms. The [reproduction plan](../../../.doc/archive/compute/SHADOW-ACCRUAL-REPRODUCTION.md) describes the two target modes, the role of each Autark module and the comparisons needed to establish fidelity.
+The deployed workflow and experimental adapters differ from the published algorithms. Compare projected coverage and attribution against reference rays separately for ground, roof and facade receivers before drawing conclusions about paper fidelity.
 
 The ground is a 512 × 512 grid over the bounding rectangle of the loaded layers, water included, so its cells are tens of meters across and not square. Every building triangle casts shadow; the centroids of roof and facade triangles are receivers, and building colors are area-weighted averages of those samples, not per-face values. Surfaces facing away from the sun count as shaded.
 
-Each sun direction is tested with a 4096 × 4096 directional depth map and a 1 m bias. At city scale a texel covers several meters, so the resolution, the bias and one sample per triangle can produce false or missed shadows near edges, on facades and on large flat roofs. In a [two-city comparison](../../../.doc/archive/compute/IMPLEMENTATION-REVIEW.md#shadows), the largest discrepancy after normal checks was 22 of 128 sampled Manhattan roof points at a low sun angle. Treat building results as estimates.
+Each sun direction is tested with a 4096 × 4096 directional depth map and a 1 m bias. At city scale a texel covers several meters, so the resolution, the bias and one sample per triangle can produce false or missed shadows near edges, on facades and on large flat roofs. In an earlier two-city comparison, the largest discrepancy after normal checks was 22 of 128 sampled Manhattan roof points at a low sun angle. Treat building results as estimates.
 
 Samples are taken every 15 minutes, at the middle of each step (every 30 minutes for the monthly profile and for attribution). A continuous run ends at night and at the end of each day's window.
 
@@ -65,17 +65,17 @@ Samples are taken every 15 minutes, at the middle of each step (every 30 minutes
 
 [Source attribution](src/compute-attribution.ts) uses `ComputeRaycast` on up to 140 sampled ground cells. Nearest attribution credits the first building along the ray. Overlap attribution credits each distinct building once. The app retries truncated batches with higher limits and rejects unresolved overflow. The sampling cap and area weights are unchanged.
 
-The default analysis renders unique daylight directions. Pass `method: "forward"` to `computeAreaShadows` for ordered batches of all daylight directions without clustering. The experimental [inverse method](src/compute-inverse.ts) uses ray queries, a custom [projection shader](src/shaders/inverse.wgsl) and GPU bitmask reductions on a ground plane. When several projected sources compete for the same cell and time, the first atomic write receives credit. Use the separate attribution query for nearest or overlapping credit. The original WebGPU depth and brute-force ray implementations live in the [test fixtures](../../test/shadows/).
+The default analysis renders unique daylight directions. Pass `method: "forward"` to `computeAreaShadows` for ordered batches of all daylight directions without clustering. The experimental [inverse method](src/compute-inverse.ts) uses ray queries, a custom [projection shader](src/shaders/inverse.wgsl) and GPU bitmask reductions on a ground plane. When several projected sources compete for the same cell and time, the first atomic write receives credit. Use the separate attribution query for nearest or overlapping credit. The original WebGPU depth and brute-force ray implementations live in the [test fixtures](../../test/fixtures/shadows/).
 
 ## Verification
 
-The [viewport test](../../test/shadows/shadow-profiler-viewport.webgpu.ts) uses the public Compute API to render camera pixels, follow a moving wall shadow for 60 minutes and check four instants with rays. Its synthetic projection tests GPU composition independently of the app's solar model and the paper's camera fit.
+The [viewport test](../../test/vitest/browser/integration/shadows/shadow-profiler-viewport.webgpu.ts) uses the public Compute API to render camera pixels, follow a moving wall shadow for 60 minutes and check four instants with rays. Its synthetic projection tests GPU composition independently of the app's solar model and the paper's camera fit.
 
 ```sh
-./node_modules/.bin/vitest run usecases/test/shadows
+./node_modules/.bin/vitest run usecases/test/vitest/node/unit/shadows
 npm run test:browser -w usecases -- shadows
-node autk-compute/test/run-webgpu.mjs /usecases/test/shadows/shadow-profiler-depth.webgpu.ts   # likewise area, instant, compute, forward, inverse
-node autk-compute/test/run-webgpu.mjs /usecases/test/shadows/shadow-profiler-viewport.webgpu.ts
+npm run test:webgpu -- shadow-profiler-depth.webgpu.ts   # likewise area, instant, compute, forward, inverse
+npm run test:webgpu -- shadow-profiler-viewport.webgpu.ts
 npm run build --workspace=usecases
 ```
 

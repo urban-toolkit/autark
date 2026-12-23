@@ -1,6 +1,6 @@
 import { csvParse } from 'd3-dsv';
 import type { FeatureCollection, LineString, MultiPolygon, Point, Polygon } from 'geojson';
-import { lonLatToCrs } from '@urban-toolkit/autk-core';
+import { lonLatToCrs, indexFeatures, type AutkId } from '@urban-toolkit/autk-core';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
 
 const DATA_URL = `${import.meta.env.BASE_URL}data/`;
@@ -48,7 +48,8 @@ export async function taxiMap(zoneData: TaxiZones, selectable: number[], pick: (
     const map = new AutkMap(canvas, { crs: 'EPSG:3857', showUi: false });
     const features = zoneData.features.filter(feature => selectable.includes(feature.properties.id));
     const zones = new Map(zoneData.features.map(feature => [feature.properties.id, feature.properties]));
-    let active: number[] = [];
+    const byId = indexFeatures({ ...zoneData, features });
+    let active: AutkId[] = [];
     let hasLinks = false;
     let compactView = cityOnly;
     const frame = (compact: boolean) => {
@@ -75,16 +76,16 @@ export async function taxiMap(zoneData: TaxiZones, selectable: number[], pick: (
     }
     map.events.on(MapEvent.CLICK, ({ layerId, selection }) => {
         if (layerId !== 'choices') return;
-        const positions = map.getFeatureIndex('choices').positionsOf(selection);
-        const changed = positions.length ? positions.find(i => !active.includes(i)) ?? active.find(i => !positions.includes(i)) : undefined;
-        if (changed !== undefined && features[changed]) pick(features[changed].properties.id);
-        map.setSelection('choices', map.getFeatureIndex('choices').idsAt(active));
+        const changed = selection.find(id => !active.includes(id)) ?? active.find(id => !selection.includes(id));
+        const zone = changed === undefined ? undefined : byId.get(changed);
+        if (zone) pick(zone.properties.id);
+        map.setSelection('choices', active);
     });
     return {
         show(pickups: number[], destination: number, routeColors?: {
             labels: readonly string[]; colorMap: import('@urban-toolkit/autk-core').ColorMapOptions;
         }) {
-            active = features.flatMap(({ properties }, i) => pickups.includes(properties.id) || properties.id === destination ? [i] : []);
+            active = [...byId.values()].flatMap(({ properties, autkId }) => pickups.includes(properties.id) || properties.id === destination ? [autkId] : []);
             if (hasLinks) map.removeLayer('links');
             const links: FeatureCollection<LineString> = { type: 'FeatureCollection', features: pickups.map((id, i) => ({
                 type: 'Feature', geometry: { type: 'LineString', coordinates: [zones.get(id)!.center, zones.get(destination)!.center] },
@@ -104,7 +105,7 @@ export async function taxiMap(zoneData: TaxiZones, selectable: number[], pick: (
                 map.updateRenderInfo('links', { color: { r: 173, g: 0, b: 92, alpha: 1 }, opacity: 1, polylinesWidth: compact ? 45 : 100 });
             }
             hasLinks = true;
-            map.setSelection('choices', map.getFeatureIndex('choices').idsAt(active));
+            map.setSelection('choices', active);
         },
         destroy: () => map.destroy(),
     };

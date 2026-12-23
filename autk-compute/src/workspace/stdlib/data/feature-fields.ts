@@ -1,5 +1,5 @@
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
-import { valueAtPath } from '@urban-toolkit/autk-core';
+import { type IdentifiedCollection, valueAtPath } from '@urban-toolkit/autk-core';
 import type { GpuMatrix, GpuWorkspace, MatrixData } from '../../workspace';
 import { packGeometry, unpackGeometry } from './geometry-encoding';
 
@@ -344,11 +344,11 @@ export async function readFields(gpu: GpuWorkspace, fields: GpuFields): Promise<
 
 /** A one-off feature transformation using the same GPU fields as registered algorithms. */
 export function attachFields<G extends Geometry | null>(
-    collection: FeatureCollection<G>,
+    collection: IdentifiedCollection<FeatureCollection<G>>,
     outputs?: HostFields,
     columns: readonly string[] = [],
     values?: MatrixData,
-): FeatureCollection<G> {
+): IdentifiedCollection<FeatureCollection<G>> {
     const entries = Object.entries(outputs ?? {});
     if (values && entries.some(([key]) => columns.includes(key))) throw new Error('Duplicate algorithm output name.');
     if (!values && !outputs) return collection;

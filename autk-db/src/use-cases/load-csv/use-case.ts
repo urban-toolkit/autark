@@ -82,7 +82,6 @@ export class LoadCsvUseCase {
       : this.buildCsvString(csvObject!, delimiter);
 
     const csvPath = `temp_csv_${Date.now()}_${Math.random().toString(36).slice(2, 11)}.csv`;
-    await this.db.registerFileText(csvPath, csvString);
 
     const qualifiedTableName = qualifySqlTable(workspace, outputTableName);
     let tableCreated = false;
@@ -145,6 +144,7 @@ export class LoadCsvUseCase {
       loadCsvQuery = LOAD_CSV_ON_TABLE_QUERY(csvPath, outputTableName, delimiter, workspace);
     }
 
+    await this.db.registerFileText(csvPath, csvString);
     try {
       const describeTableResponse = await this.conn.query(loadCsvQuery);
       tableCreated = true;

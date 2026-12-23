@@ -1,3 +1,4 @@
+import type { IdentifiedCollection } from '@urban-toolkit/autk-core';
 import type { FeatureCollection, Geometry } from 'geojson';
 import type { GpuMatrix, GpuWorkspace, MatrixData } from '../../workspace';
 
@@ -39,6 +40,6 @@ export type GpuFieldProgram<S extends FieldSchema = FieldSchema> = Pick<FieldPro
 };
 
 export interface GpuFieldResult<G extends Geometry | null = Geometry | null> {
-    collection: FeatureCollection<G>;
+    collection: IdentifiedCollection<FeatureCollection<G>>;
     outputs: GpuFields;
 }

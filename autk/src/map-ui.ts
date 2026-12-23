@@ -77,8 +77,18 @@ export function layerPanel(model: MapControls['layers']) {
         const group = rows.get(item.id) ?? makeRow(item.id);
         rows.set(item.id, group);
         group.update(item);
-        if (element.children[index] !== group.element)
-          element.insertBefore(group.element, element.children[index] ?? null);
+        const next = element.children.item(index);
+        if (next === group.element) return;
+        // Moving an existing row with insertBefore blurs its active control.
+        if (group.element.parentElement === element && element.moveBefore) {
+          element.moveBefore(group.element, next);
+        } else {
+          const doc = element.ownerDocument;
+          const active = doc.activeElement;
+          element.insertBefore(group.element, next);
+          if (active instanceof HTMLElement && group.element.contains(active) && doc.activeElement === doc.body)
+            active.focus({ preventScroll: true });
+        }
       });
     },
     () => rows.forEach((group) => group.dispose()),

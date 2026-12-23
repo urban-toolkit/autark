@@ -1,14 +1,14 @@
 import type { FeatureCollection, Geometry } from 'geojson';
-import { FeatureIndex, type AutkId } from '@urban-toolkit/autk-core';
+import { ensureAutkIds, type AutkId } from '@urban-toolkit/autk-core';
 import type { GpuWorkspace, GpuMatrix } from '../../workspace';
 
 /** @inline */
 type Collection = FeatureCollection<Geometry | null>;
-export type SpatialNeighbor = number | { id: number; weight: number };
+export type SpatialNeighbor = AutkId | { id: AutkId; weight: number };
 export type SpatialWeightsOptions = {
     /** Divide each nonempty row by its total by default. */
     normalization?: 'row' | 'none';
-} & ({ k: number; neighbors?: never } | { neighbors: ReadonlyMap<number, readonly SpatialNeighbor[]>; k?: never });
+} & ({ k: number; neighbors?: never } | { neighbors: ReadonlyMap<AutkId, readonly SpatialNeighbor[]>; k?: never });
 export type SpatialWeightsInput =
     | (SpatialWeightsOptions & { collection: Collection })
     | { points: GpuMatrix; k: number; normalization?: 'row' | 'none' };
@@ -29,17 +29,18 @@ export function weightHandles(weights?: GpuSpatialWeights) {
 // Resolve identity before uploading adjacency. Collection order can change between requests.
 export function packWeights(
     collection: Collection,
-    neighbors: ReadonlyMap<number, readonly SpatialNeighbor[]>,
+    neighbors: ReadonlyMap<AutkId, readonly SpatialNeighbor[]>,
     normalize: boolean,
 ) {
-    const index = new FeatureIndex(collection);
+    const { features } = ensureAutkIds(collection);
+    const index = new Map(features.map((f, i) => [f.autkId, i]));
     const n = collection.features.length;
     if (neighbors.size !== n) throw new Error('Expected a neighbor list for each autkId.');
     const offsets = new Uint32Array(n + 1);
     const indices: number[] = [];
     const values: number[] = [];
     for (let i = 0; i < n; i++) {
-        const id = index.idAt(i)!;
+        const id = features[i].autkId;
         const links = neighbors.get(id);
         if (!Array.isArray(links)) throw new Error('Missing neighbors for autkId ' + id);
         const seen = new Set<number>();
@@ -47,7 +48,7 @@ export function packWeights(
         for (const link of links) {
             const destination = typeof link === 'number' ? link : link?.id;
             const weight = typeof link === 'number' ? 1 : link?.weight;
-            const j = index.indexOf(destination as AutkId);
+            const j = index.get(destination);
             if (j === undefined || j === i || seen.has(j))
                 throw new Error('Expected distinct, known neighbors excluding self for autkId ' + id);
             if (!Number.isFinite(weight) || weight <= 0) throw new Error('Expected positive finite spatial weights.');

@@ -10,7 +10,7 @@ The gallery groups examples by the first module in each [catalog entry](../../ca
 
 Twelve examples use New York City data. The clinic network is synthetic. Change one control, inspect the result, then open **API in focus** and **Complete runnable example**. Search the index for an operation such as `k-means`, `raycasting` or `matrix`.
 
-For a single API operation with small inputs and an expected output, see the [Compute example guide](../../../.doc/archive/compute/EXAMPLES.md).
+For a single API operation with small inputs and an expected output, see the [Compute example guide](../../../.doc/COMPUTE-EXAMPLES.md).
 
 ## Choose an example
 
@@ -41,9 +41,9 @@ For a single API operation with small inputs and an expected output, see the [Co
 
 [Study controls](study.ts) handle loading, updates and cleanup. [Lesson source](lessons.ts) assembles the displayed TypeScript from the live modules. To run a copied program in Vite, install its imported packages, copy the referenced files from [the gallery data directory](../../public/data) into `public/data`, and load the module on an empty page. For OSM examples, register `autarkDbAssets()` from `@urban-toolkit/autk-db/vite` as a Vite plugin.
 
-Run the [browser test](../../test/compute.webgpu.ts) from the repository root to check the index, controls, outputs and displayed source.
+Run the [browser test](../../test/playwright/e2e/compute.spec.ts) from the repository root to check the index, controls, outputs and displayed source.
 
 ```sh
 make build
-node autk-compute/test/run-webgpu.mjs /gallery/test/compute.webgpu.ts
+npm run test:e2e -- compute.spec.ts
 ```

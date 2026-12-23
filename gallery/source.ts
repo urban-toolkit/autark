@@ -121,8 +121,7 @@ map.fitBounds();
 
 map.events.on(MapEvent.CLICK, ({ selection, layerId }) => {
   if (layerId !== 'table_osm_buildings') return;
-  const positions = map.getFeatureIndex(layerId).positionsOf(selection);
-  const picked = positions.map(i => buildings.features[i]);
+  const picked = getFeatures(buildings, selection);
   const heights = picked.map(feature => Number(feature.properties?.height) || 0);
   console.log(picked.length, 'selected; tallest', Math.max(0, ...heights));
 });
@@ -456,13 +455,7 @@ await db.loadCsv({
   sourceCrs: 'EPSG:4326',
 });
 
-const target = ${variant === 'buildings' ? "'table_osm_buildings'" : "'table_osm_roads'"};
-await db.spatialQuery({
-  tableRootName: target,
-  tableJoinName: 'noise',
-  near: { distance: 200 },
-  groupBy: [{ column: 'key', aggregateFn: 'count' }],
-});
+${exampleCode(id, state)}
 
 const nearby = await db.getLayer(target);
 map.loadCollection(target, { collection: nearby, type: ${variant === 'buildings' ? "'buildings'" : "'roads'"} });
@@ -485,20 +478,9 @@ await db.loadCsv({
   sourceCrs: 'EPSG:4326',
 });
 
-await db.buildHeatmap({
-  tableJoinName: 'noise',
-  near: { distance: 200 },
-  outputTableName: 'heatmap',
-  grid: { rows: ${variant === 'fine' ? 120 : 60}, columns: ${variant === 'fine' ? 120 : 60} },
-  smoothingSigma: ${variant === 'fine' ? 3 : 1.5},
-  groupBy: [{ column: 'key', aggregateFn: 'count' }],
-});
 map.loadCollection('noise', { collection: await db.getLayer('noise'), type: 'points' });
 map.updateRenderInfo('noise', { pointSize: 12, color: { r: 46, g: 65, b: 116, alpha: 1 } });
-map.loadCollection('heatmap', {
-  collection: await db.getRaster('heatmap'), type: 'raster', property: 'band_1',
-});
-map.updateRenderInfo('heatmap', { opacity: 0.5, isColorMap: true });
+${exampleCode(id, state)}
 map.fitBounds();
 map.draw();`;
         case 'A05': return `${DB_MAP.replace("import { AutkMap }", "import { ComputeGpgpu } from '@urban-toolkit/autk-compute';\nimport { AutkMap }")}

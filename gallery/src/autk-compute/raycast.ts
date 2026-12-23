@@ -26,12 +26,14 @@ study(async (signal) => {
                     : { type: mode === 'Closest building' ? 'closest' : 'any' },
             signal,
         });
-        if (result.truncated[0]) throw new Error('Increase the hit limit to inspect the full route.');
-        const hits = Array.from({ length: result.counts[0] }, (_, rank) => result.hit(0, rank)!);
+        const [origin] = result.collection!.features;
+        const { count, truncated } = origin.properties!.compute.raycast;
+        if (truncated) throw new Error('Increase the hit limit to inspect the full route.');
+        const hits = Array.from({ length: count }, (_, rank) => result.hitById(origin.autkId, { rank })!);
         // Display
         // An any-hit query can return an arbitrary obstruction. Only use its Boolean result.
         const detailed = mode !== 'Blocked or clear';
-        city.highlight(detailed ? hits.map((h) => h.featureIndex) : []);
+        city.highlight(detailed ? hits.map((h) => h.autkId!) : []);
         if (hasRoute) city.map.removeLayer('route');
         city.map.loadCollection('route', {
             type: 'polylines',
@@ -53,7 +55,7 @@ study(async (signal) => {
         report(
             hits.length ? 'Blocked' : 'Clear',
             'Pier 11 to ' + choice('route'),
-            detailed ? hits.slice(0, 6).map((h) => [city.name(h.featureIndex), Math.round(h.distance) + ' m']) : [],
+            detailed ? hits.slice(0, 6).map((h) => [city.name(h.autkId!), Math.round(h.distance) + ' m']) : [],
             mode === 'All buildings' ? hits.length + ' distinct buildings · First six listed' : mode,
         );
     };

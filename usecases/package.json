@@ -8,10 +8,11 @@
     "build": "tsc && vite build",
     "fetch:taxivis": "node scripts/fetch-taxivis-data.mjs",
     "preview": "vite preview",
-    "test:browser": "node ../autk-plot/test/run-browser.mjs --directory usecases/test/browser",
+    "test:browser": "node ../test/run.mjs browser usecases/",
     "format": "prettier --write ."
   },
   "devDependencies": {
+    "@duckdb/duckdb-wasm": "1.33.1-dev57.0",
     "@types/geojson": "^7946.0.16",
     "prettier": "^3.9.10",
     "typescript": "^6.0.3",

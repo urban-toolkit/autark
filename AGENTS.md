@@ -1,74 +1,114 @@
-# AGENTS.md
+# Autark
 
-## Language
-- Write all authored material in US English (en-US), regardless of the conversation language. This includes documentation, code comments, commit messages, PR titles/descriptions/comments, release notes, and other written artifacts.
-- Never post PR messages in Brazilian Portuguese (pt-BR).
+Autark is a modular, serverless TypeScript toolkit for urban visual analytics. Researchers should be able to use each library independently and combine public APIs to reproduce an analysis.
 
-## Project Overview
-**Autark** is a modular and serverless toolkit for urban visual analytics, built in TypeScript with WebGPU acceleration.
-
-## Package Structure
-- `@urban-toolkit/autk-core`: Shared core package used by the other Autark modules. It is developed in this monorepo as a normal workspace package and published to npm.
-- `@urban-toolkit/autk-db`: Spatial database for urban datasets.
-- `@urban-toolkit/autk-compute`: WebGPU-based computation engine.
-- `@urban-toolkit/autk-map`: 2D/3D map visualization library.
-- `@urban-toolkit/autk-plot`: D3.js based plot library.
-- `@urban-toolkit/autk-ui`: View state, shareable URLs, linked views, async guards, and opt-in DOM controls.
-- `@urban-toolkit/autk`: Aggregated convenience package that re-exports the published modules.
+Write all authored material in US English, including documentation, code comments, commits and pull requests.
 
 ## Module interoperability
-- Keep Core independent of all other Autark packages. DB, Map, Plot, Compute and UI may depend on Core only among Autark packages. The umbrella package re-exports modules. Applications compose them.
-- Define shared data formats, identity, selection and change protocols in Core. Use compatible FeatureCollections and top-level session `autkId` values for feature interactions. Resolve durable domain keys explicitly when loading or restoring data.
-- Keep execution inside the responsible module. UI provides optional, generic state and interaction helpers. Preserve independent use of every module without a required database, UI, global registry or automatic cross-module subscriptions.
-- Applications own authoritative data, propagation, synchronization, persistence, ordering, invalidation and analytical scope. Expose explicit operations and results so applications can apply those policies.
-- See [Module interoperability](.doc/archive/analytical-workflows/MODULE-INTEROPERABILITY.md) for protocol boundaries and [data flow](.doc/archive/analytical-workflows/DATA-FLOW-AND-SYNCHRONIZATION.md) for examples. Proposed APIs require implementation and verification before use.
 
-## Compute API design
-- Make GPU computation and analytics accessible in a WebGPU-enabled browser. Express public operations in terms of data, mathematical operations and results. Keep device setup, buffer allocation, bindings, dispatch configuration and numerical precision strategies internal.
-- Implement built-in algorithms with the same public primitives available to external authors. Let authors compose operations in TypeScript and add WGSL for custom logic without setting up WebGPU. Keep low-level controls optional.
-- Keep intermediate results on the GPU when practical. Demonstrate new primitives with a minimal example that needs no manual WebGPU setup.
+- **All interoperability must use shared data contracts and public APIs.** Import packages by their published names, including during workspace development.
+- Core has no Autark dependencies. It is the only Autark package that DB, Compute, Map, Plot and UI may depend on. UI has zero runtime dependencies.
+- Each module owns its execution and exposes explicit operations and results. Keep modules independent of global application state.
 
-## Key Package Conventions
-- Import shared core APIs from `@urban-toolkit/autk-core`, not from local symlinks or copied sources.
-- Treat `@urban-toolkit/autk-core` as a first-class workspace dependency during development and as a published dependency for npm consumers.
-- When changing shared core APIs, check the dependent packages (`autk-map`, `autk-db`, `autk-compute`, `autk-plot`) for type, build, and packaging impact.
-- Prefer built-in `autk-map` controls for map interactions when they support the required behavior.
-- Use `autk-ui` for workspace composition and application-specific controls.
-- Document any custom map control and the interaction it supports.
+## Shared data model
 
-## Development Commands
+- Exchange vector data as GeoJSON `FeatureCollection` objects. Each feature represents one entity.
+- Exchange rasters as georeferenced grids. Preserve spatial alignment and missing-value semantics.
+- Make coordinate systems and measurement units explicit. Use a workspace projection appropriate for the analysis.
 
-### Setup & Build
-- `make install`: Install all dependencies.
-- `make build`: Build all core libraries, including `@urban-toolkit/autk-core` first.
-- `make build-all`: Build all core libraries (same as `make build`).
-- `make map`: Build `autk-map`.
-- `make db`: Build `autint-db`.
-- `make plot`: Build `autk-plot`.
-- `make compute`: Build `autk-compute`.
-- `make clean`: Remove `node_modules` and build artifacts.
+### Feature identity
 
-### Running Development Server
-- `make dev`: Start dev server for the `gallery` app and watch all workspace packages, including `@urban-toolkit/autk-core`.
-- `make dev APP=<app_name> OPEN=<path>`: Start dev server for a specific app and file (e.g., `make dev APP=usecases OPEN=/src/urbane/main.html`).
+**Feature identity belongs to the data. The top-level `feature.autkId` is the sole authoritative reference to a vector feature within an Autark session.**
 
-### Verification & Documentation
-- `make lint`: Run linting.
-- `make typecheck`: Run type checking across all modules.
-- `make verify`: Run the CI verification suite (lint, typecheck, build).
-- `make package-validate`: Build packages and validate the publishable npm artifacts.
-- `make docs`: Generate TypeDoc documentation.
+- Use Core's `AutkId` for inputs, results, events, callbacks, provenance and extension APIs. IDs are nonnegative safe integers, unique within a collection. Zero is valid. Preserve the full value, including IDs above 32 bits.
+- Make identity automatic in standard workflows. Establish it on the shared source before deriving views. Preserve IDs and source attributes through sorting, filtering, reprojection and enrichment. Assign fresh IDs to new entities and retain their provenance.
+- Forward IDs unchanged between views of the same identified data. A building and its parts share one ID. Resolve hits to the building and deduplicate them. Grouped marks retain the IDs of all contributing features.
+- Match independent sources and restore saved analyses using stable domain keys. Resolve those keys to current session IDs. Never substitute a source key, nested property or row number for an `autkId`.
+- Centralize allocation, validation and common lookups in Core. Each module privately resolves IDs against its own representation. UI can forward selections without a runtime dependency. Keep SQL storage, mesh ownership and GPU packing in their owning modules.
+- **Never expose positional feature identification, even to custom algorithm authors.** Never require callers to align rows, decode storage keys or manage translations. Numeric offsets are valid within raw arrays, rasters and meshes only as local addresses. If a feature workflow requires a translation, fix the owning public API.
+- Validate once per operation whenever safe. Reuse the validated snapshot internally. Rebuild dependent lookups when membership, order, references or IDs change. A mutable collection's object identity alone cannot establish cache validity.
+- Keep IDs, attributes, geometry, relationships and results consistent across asynchronous work. Capture the inputs an operation needs before yielding. Never combine data from different snapshots.
+- Test feature workflows by ID with reordered and filtered inputs, ID zero, sparse and large IDs, and changes while work is pending. See the [identity implementation plan](.doc/next/14-FEATURE-IDENTITY.md) for open gaps.
 
-## Key Conventions
-- **Tech Stack**: TypeScript, WebGPU, D3.js.
-- **Environment**: Requires WebGPU enabled in the browser (Chrome/Edge default; Firefox Nightly requires configuration).
-- **Data Formats**: OpenStreetMap, GeoJSON, GeoTIFF.
+## Package responsibilities and design principles
 
-## Releases
-- Every coordinated npm publication must also have a GitHub Release using the umbrella package tag, with migration notes and marked Latest.
-- Create it only after all seven npm packages and their matching Git tags are verified. See `.doc/NPM-RELEASE.md`.
+All packages use the `@urban-toolkit` npm scope.
 
-## GIT
-- Commit each completed, verified PR integration or release fix without asking again. For other work, commit only when explicitly requested.
-- Never push unless explicitly requested.
-- Always commit the code using git best practices (https://www.conventionalcommits.org/en/v1.0.0/)
+### `autk-core`
+
+- Own shared data contracts, feature identity, spatial primitives and interaction protocols.
+- Centralize geometry and coordinate transformations that must behave consistently across modules.
+- Keep Core independent of rendering, database execution, user interfaces and application policy.
+
+### `autk-db`
+
+- Provide high-level operations for data ingestion, spatial queries and updates, with direct SQL access for advanced use.
+- Encapsulate DuckDB-Wasm initialization, storage and query execution.
+- Preserve feature identity and provenance across queries and apply workspace units and precision consistently.
+
+### `autk-compute`
+
+- Make GPU analytics, model training, rendering and raycasting accessible without manual WebGPU setup.
+- Implement built-in algorithms with the same public workspace primitives available to external developers.
+- Put reusable numerical, geometric and spatial operations in the workspace standard library.
+- Keep intermediate results on the GPU when feasible. Transfer only requested results to the CPU.
+- Keep domain-specific algorithms and research assumptions in applications.
+
+### `autk-map`
+
+- Provide standalone interactive 2D and 3D maps with built-in controls.
+- Separate rendering, interaction and control presentation. Expose public operations and events so applications can supply alternative interfaces.
+- Keep picking and highlighting consistent with visible geometry and feature identity.
+
+### `autk-plot`
+
+- Build composable charts and transformations through the public extension APIs.
+- Preserve each source feature's contribution through grouping, aggregation and sampling.
+- Follow D3 conventions. The domain describes data space and the range describes visual space.
+- Expose visual state and interactions through public methods and typed events.
+
+### `autk-ui`
+
+- Own Autark's visual language, accessible controls, responsive layouts and interaction behavior.
+- Build standard components from public primitives for state, interaction, layout and styling.
+- Preserve component instances, focus and application state when adapting to available space.
+- Make standard interfaces usable with default styles and minimal application CSS.
+
+### `autk`
+
+- Provide a single installation and re-export the six standalone packages.
+- Never implement features, wrappers or integration adapters in the umbrella package.
+
+## Applications and examples
+
+- Applications compose public APIs and own authoritative data, analytical scope, domain logic, research assumptions, synchronization and persistence.
+- Use Autark UI for standard controls and styling. Reserve application CSS for specialized visualizations and intentional customization.
+- Keep gallery examples minimal, runnable and organized by the package that provides the main capability.
+- Use research applications to demonstrate complete analytical workflows. Distinguish approximations from verified reproductions.
+
+## Development workflow
+
+Use npm workspaces with the repository's supported Node.js and npm versions. For a fresh checkout, run `npm ci` and `make build` from the repository root.
+
+1. Inspect the owning package's public exports, tests and a real consumer. Confirm that the APIs you plan to use exist.
+2. **Evaluate each new feature from an external developer's perspective.** Compose existing public APIs first. Extend the owning package's primitives when a concrete use case reveals a gap.
+3. Keep changes focused. Follow existing TypeScript and formatting conventions, prefer explicit types and avoid unnecessary dependencies.
+4. Keep modules cohesive and route equivalent entry points through one implementation. Remove code the change makes obsolete.
+5. Update examples and documentation alongside API changes. Justify breaking changes and explain migration steps and effects on saved data.
+
+## Testing and verification
+
+- Add automated tests for every new feature or behavior change and a regression test for every bug fix.
+- Follow the existing test structure, frameworks and naming conventions. Test public contracts in the owning package and integrations where modules are combined.
+- **Validate analytical results against independent references.** Assess numerical accuracy, reproducibility and performance separately.
+- Rebuild changed packages before testing consumers of compiled exports. Exercise browser and WebGPU behavior in the corresponding runtime.
+- During development use `npm run test:plan` and `npm run test:affected`. Before opening or updating a PR, verify its committed revision against the latest target with `npm run check:pr` from a clean checkout.
+- **No code should be pushed without successfully completing the locally reproducible verification required by its destination.** Run `npm run hooks:install` once per clone. Preserve existing hooks and integrate the [pre-push hook](test/check/pre-push) when necessary. Never bypass a failed check or use `--no-verify`.
+- Use the [shared verification profiles](test/README.md#verify-before-pushing) for feature branches (`check:pr`), main (`check:main`) and release candidates or tags (`check:release`). Verify the proposed merge with main before a remote merge. A failed, missing or interrupted check blocks the push. Fix the cause and rerun. Local verification never authorizes a push or publication.
+- Report results, checks you could not run and remaining limitations.
+
+## Git and pull requests
+
+- Develop each new feature on a dedicated `feat/<description>` branch from `main`. Integrate it through a pull request into `main`.
+- Describe the motivation, changes and test results in the pull request. Flag breaking changes and migration steps.
+- Use Conventional Commits. Commit verified PR integrations and release fixes when complete. Otherwise commit only on explicit request. Push and open pull requests only when explicitly authorized.

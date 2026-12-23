@@ -1,3 +1,4 @@
+import type { AutkId } from '@urban-toolkit/autk-core';
 /**
  * @module AutkComputeRender
  * Types for GPU draw payloads used by the compute-backed render pipeline.
@@ -61,12 +62,13 @@ export interface RenderMetadata {
 
     /** Ordered object keys used by object aggregation. */
     objectKeys: string[];
+    objects: RenderObject[];
 
     /** Layer-type bucket index for each input layer. */
     layerTypeIndexByLayer: number[];
 
     /** Per-layer feature metadata used during object aggregation. */
-    featureMetaByLayer: LayerFeatureMeta[][];
+    featureMetaByLayer: Map<AutkId, LayerFeatureMeta>[];
 
     /** Indicates whether class aggregation is enabled. */
     includeClasses: boolean;
@@ -96,8 +98,16 @@ export interface CountBuffers {
     totalsSize: number;
 }
 
+/** The feature behind an object column, independent of the encoded column key. */
+export interface RenderObject {
+    layerId: string;
+    autkId: AutkId;
+    /** String form of the requested objectIdProperty, falling back to the session ID. */
+    objectId: string;
+}
+
 /** Per-object visibility metric written into aggregated render results. */
-export interface RenderObjectMetric {
+export interface RenderObjectMetric extends RenderObject {
     /** Indicates whether the object was visible in at least one sample. */
     visible: boolean;
 

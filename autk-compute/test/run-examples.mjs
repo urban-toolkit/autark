@@ -5,38 +5,27 @@ import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const readGuide = (name) => readFileSync(resolve(root, '.doc/archive/compute', name), 'utf8').replaceAll('\r\n', '\n');
-const guide = readGuide('EXAMPLES.md');
+const guide = readFileSync(resolve(root, '.doc/COMPUTE-EXAMPLES.md'), 'utf8').replaceAll('\r\n', '\n');
 const code = (text) => text.match(/^```ts\n([\s\S]*?)^```/m)?.[1] ?? '';
 const shared = code(guide.split(/^## Shared setup$/m)[1] ?? '');
 if (!shared) throw new Error('Missing shared example setup.');
 
-// The index links to the runnable chapters. Numbers stay stable when examples move between topics.
-const links = [...guide.matchAll(/^- \[(\d+\. [^\]]+)\]\(([A-Z-]+\.md)#([\w-]+)\)$/gm)];
-const chapters = new Set(links.map((link) => link[2]));
+// The guide groups examples by topic. Keep the CLI numbers stable across sections.
 const examples = [];
-for (const chapter of chapters) {
-    for (const section of readGuide(chapter).split(/^## /m).slice(1)) {
-        const [intro, ...parts] = section.split(/^### (?=\d+\. )/m);
-        for (const part of parts) {
-            const title = part.split('\n')[0];
-            const number = Number(title.split('.')[0]);
-            const anchor = title
-                .toLowerCase()
-                .replace(/[^a-z0-9 -]/g, '')
-                .replaceAll(' ', '-');
-            if (!links.some(([, label, file, id]) => label === title && file === chapter && id === anchor))
-                throw new Error('Check index link for ' + title);
-            const body = code(part);
-            const expected = JSON.parse(body.match(/\/\/ => (.+)$/m)?.[1] ?? 'null');
-            if (!body || expected === null) throw new Error('Missing snippet or expected output at ' + title);
-            examples.push({ title, number, setup: code(intro), body, expected });
-        }
+for (const section of guide.split(/^#{2,3} /m).slice(1)) {
+    const [intro, ...parts] = section.split(/^#### (?=\d+\. )/m);
+    for (const part of parts) {
+        const title = part.split('\n')[0];
+        const number = Number(title.split('.')[0]);
+        const body = code(part);
+        const expected = JSON.parse(body.match(/\/\/ => (.+)$/m)?.[1] ?? 'null');
+        if (!body || expected === null) throw new Error('Missing snippet or expected output at ' + title);
+        examples.push({ title, number, setup: code(intro), body, expected });
     }
 }
 examples.sort((a, b) => a.number - b.number);
-if (!examples.length || examples.length !== links.length || examples.some((e, i) => e.number !== i + 1))
-    throw new Error('Check example numbers and links in EXAMPLES.md.');
+if (examples.length < 104 || examples.some((e, i) => e.number !== i + 1))
+    throw new Error('Check example numbers in COMPUTE-EXAMPLES.md.');
 
 const [command, number] = process.argv.slice(2);
 if (command === '--list') {
@@ -109,11 +98,15 @@ try {
         ],
         options,
     );
-    execFileSync(
-        process.execPath,
-        ['autk-compute/test/run-webgpu.mjs', '/' + relative(root, file).replaceAll('\\', '/')],
-        options,
-    );
+    writeFileSync(file, program + `
+import { test } from 'vitest';
+import { gpuCase } from '../../test/fixtures/webgpu';
+test('Compute documentation examples', gpuCase(runWebGpuCases));
+`);
+    execFileSync(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', '--config', 'vitest.browser.config.mjs'], {
+        ...options,
+        env: { ...process.env, AUTK_EXAMPLE_FILE: relative(root, file).replaceAll('\\', '/') },
+    });
 } finally {
     rmSync(dir, { recursive: true, force: true });
 }

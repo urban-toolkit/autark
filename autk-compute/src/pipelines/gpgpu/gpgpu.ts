@@ -9,7 +9,7 @@
 
 import { Feature, FeatureCollection, Geometry, GeoJsonProperties } from 'geojson';
 
-import { ensureAutkIds, valueAtPath, TypedArray } from '@urban-toolkit/autk-core';
+import { ensureAutkIds, type IdentifiedCollection, type IdentifiedFeature, valueAtPath, TypedArray } from '@urban-toolkit/autk-core';
 
 import { GpuPipeline } from '../../workspace/runtime/gpu-pipeline';
 import {
@@ -38,7 +38,7 @@ type FeatureProgram = GpgpuPipelineParams<Geometry | null> | AggregateParams;
 export interface GpuFeatureResult {
     output: GpuMatrix;
     /** Row identities at submission, including group membership for aggregates. */
-    collection: FeatureCollection<Geometry | null>;
+    collection: IdentifiedCollection;
     columns: readonly string[];
 }
 
@@ -206,12 +206,12 @@ export class ComputeGpgpu extends GpuPipeline {
      */
     run<const S extends FieldSchema, G extends Geometry | null>(
         params: FieldProgram<S, G>,
-    ): Promise<FeatureCollection<G>>;
-    run<G extends Geometry | null>(params: AggregateParams<G>): Promise<FeatureCollection<null>>;
-    run<G extends Geometry | null>(params: GpgpuPipelineParams<G>): Promise<FeatureCollection<G>>;
+    ): Promise<IdentifiedCollection<FeatureCollection<G>>>;
+    run<G extends Geometry | null>(params: AggregateParams<G>): Promise<IdentifiedCollection<FeatureCollection<null>>>;
+    run<G extends Geometry | null>(params: GpgpuPipelineParams<G>): Promise<IdentifiedCollection<FeatureCollection<G>>>;
     async run<G extends Geometry | null>(
         params: GpgpuPipelineParams<G> | AggregateParams<G> | FieldProgram<FieldSchema, G>,
-    ): Promise<FeatureCollection<Geometry | null>> {
+    ): Promise<IdentifiedCollection> {
         if ('execute' in params) {
             return GpuWorkspace.run(async (gpu) => {
                 const { collection, outputs } = await this.runGpu(gpu, params);
@@ -233,11 +233,10 @@ export class ComputeGpgpu extends GpuPipeline {
         const borrowed = existing ? fieldHandles(existing) : [];
         return gpu[internal]().scope(borrowed, async (child, keep) => {
             if ('execute' in params) {
-                const collection = params.collection && {
+                const collection = params.collection && ensureAutkIds({
                     ...params.collection,
                     features: [...params.collection.features],
-                };
-                if (collection) ensureAutkIds(collection);
+                });
                 const inputs =
                     existing ??
                     (await uploadPacked(child, prepareFields(collection!, params.inputs, params.attributes)));
@@ -253,12 +252,12 @@ export class ComputeGpgpu extends GpuPipeline {
         });
     }
 
-    private execute(params: FeatureProgram): Promise<FeatureCollection<Geometry | null>>;
+    private execute(params: FeatureProgram): Promise<IdentifiedCollection>;
     private execute(params: FeatureProgram, gpu: GpuWorkspace): Promise<GpuFeatureResult>;
     private async execute(
         params: FeatureProgram,
         gpu?: GpuWorkspace,
-    ): Promise<GpuFeatureResult | FeatureCollection<Geometry | null>> {
+    ): Promise<GpuFeatureResult | IdentifiedCollection> {
         const scope = params.scope;
         if (scope && !['feature', 'group', 'collection', 'feature-set'].includes(scope.type))
             throw new Error('Unsupported execution scope.');
@@ -285,9 +284,9 @@ export class ComputeGpgpu extends GpuPipeline {
             throw new Error('resultField or outputColumns must be provided');
         }
 
-        ensureAutkIds(collection);
-        const output = aggregate?.output ?? collection;
-        const features = [...(reduction ? collection : output).features];
+        const source = aggregate?.source ?? ensureAutkIds(collection);
+        const output = aggregate?.output ?? source;
+        const features = [...(reduction ? source : output).features];
         const featureCount = features.length;
         if (members) this.validateShaderConfiguration(primary, members.symbols);
         if (featureCount === 0) {
@@ -903,10 +902,10 @@ export class ComputeGpgpu extends GpuPipeline {
      */
     private applyResultsToFeatures<G extends Geometry | null>(
         geojson: FeatureCollection<G>,
-        features: Feature<G>[],
+        features: IdentifiedFeature<FeatureCollection<G>>[],
         result: TypedArray,
         outputColumns: string[],
-    ): FeatureCollection<G> {
+    ): IdentifiedCollection<FeatureCollection<G>> {
         const newFeatures = features.map((feature, i) => {
             const properties = feature.properties ? { ...feature.properties } : {};
             const computeProps = properties.compute ? { ...properties.compute } : {};

@@ -1,5 +1,5 @@
 import { onExampleDispose, runExample } from '../example';
-import type { LonLat, NamedSelection, Ring } from '@urban-toolkit/autk-core';
+import { ensureAutkIds, type AutkId, type LonLat, type NamedSelection, type Ring } from '@urban-toolkit/autk-core';
 import { AutkDb, selectionSql } from '@urban-toolkit/autk-db';
 import { duckdbBundles } from 'virtual:autark-db-assets';
 import type { TableLayout } from '@urban-toolkit/autk-db';
@@ -74,37 +74,23 @@ function countByDurationBin(trips: readonly TripSummaryRow[]): number[] {
     return counts;
 }
 
-function buildHourlyCollection(counts: readonly number[]): FeatureCollection<null> {
-    return {
+function tripBins(axis: 'hour' | 'bin', labels: readonly string[], counts: readonly number[]) {
+    return ensureAutkIds({
         type: 'FeatureCollection',
-        features: HOURS.map((label, hour) => ({
-            type: 'Feature',
+        features: labels.map((label, bucket) => ({
+            type: 'Feature' as const,
             geometry: null,
-            properties: { hour: label, trips: counts[hour] },
+            properties: { [axis]: label, bucket, trips: counts[bucket] },
         })),
-    };
+    });
 }
 
-function buildDurationCollection(counts: readonly number[]): FeatureCollection<null> {
-    return {
-        type: 'FeatureCollection',
-        features: DURATION_BINS.map((bin, i) => ({
-            type: 'Feature',
-            geometry: null,
-            properties: { bin, trips: counts[i] },
-        })),
-    };
-}
-
-type BinCoverage = Map<number, FeatureShare>;
+type BinCoverage = Map<AutkId, FeatureShare>;
 
 function applySubsetSelection(plot: AutkPlot, coverage: BinCoverage): void {
-    const index = plot.getFeatureIndex();
     const shares: SelectionShares = {};
     const selection = [];
-    for (const [position, feature] of coverage) {
-        const id = index.idAt(position);
-        if (id === undefined) continue;
+    for (const [id, feature] of coverage) {
         selection.push(id);
         shares[id] = { feature };
     }
@@ -113,12 +99,12 @@ function applySubsetSelection(plot: AutkPlot, coverage: BinCoverage): void {
 
 function buildSubsetSelection(
     selectedCounts: readonly number[],
-    totalCounts: readonly number[],
+    bins: readonly { autkId: AutkId; properties: { trips: number; bucket: number } }[],
 ): BinCoverage {
     const coverage: BinCoverage = new Map();
-    totalCounts.forEach((totalUnits, position) => {
-        const selectedUnits = selectedCounts[position] ?? 0;
-        if (totalUnits > 0 && selectedUnits > 0) coverage.set(position, { selectedUnits, totalUnits });
+    bins.forEach(({ autkId, properties: { trips: totalUnits, bucket } }) => {
+        const selectedUnits = selectedCounts[bucket] ?? 0;
+        if (totalUnits > 0 && selectedUnits > 0) coverage.set(autkId, { selectedUnits, totalUnits });
     });
     return coverage;
 }
@@ -156,13 +142,13 @@ async function main(): Promise<void> {
         fare_usd: Number(r.fare_usd),
     }));
     const totalTrips = allTrips.length;
-    const totalByHour = countByHour(allTrips);
-    const totalByBin = countByDurationBin(allTrips);
+    const hourly = tripBins('hour', HOURS, countByHour(allTrips));
+    const durations = tripBins('bin', DURATION_BINS, countByDurationBin(allTrips));
 
     // Mount both plots once with the full dataset so selections highlight subsets against the overall bars.
     hourlyPlot = new AutkPlot(document.getElementById('hourly-plot')!, {
         type: 'barchart',
-        collection: buildHourlyCollection(totalByHour),
+        collection: hourly,
         width: 'auto',
         height: 295,
         attributes: { axis: ['hour', 'trips'] },
@@ -175,7 +161,7 @@ async function main(): Promise<void> {
 
     durationPlot = new AutkPlot(document.getElementById('duration-plot')!, {
         type: 'barchart',
-        collection: buildDurationCollection(totalByBin),
+        collection: durations,
         width: 'auto',
         height: 295,
         attributes: { axis: ['bin', 'trips'] },
@@ -220,7 +206,7 @@ async function main(): Promise<void> {
             : activeTrips;
 
         if (currentSelectedTrips !== null || brushedHours !== null) {
-            const coverage = buildSubsetSelection(countByDurationBin(subset), totalByBin);
+            const coverage = buildSubsetSelection(countByDurationBin(subset), durations.features);
             if (durationPlot) applySubsetSelection(durationPlot, coverage);
         } else {
             durationPlot?.setSelection([]);
@@ -340,7 +326,7 @@ async function main(): Promise<void> {
         }));
         brushedHours = null;
 
-        selectedHourSelection = buildSubsetSelection(countByHour(currentSelectedTrips), totalByHour);
+        selectedHourSelection = buildSubsetSelection(countByHour(currentSelectedTrips), hourly.features);
         const pct = totalTrips > 0 ? ((currentSelectedTrips.length / totalTrips) * 100).toFixed(1) : '0.0';
         const scopeLabel = mode === 'flow'
             ? `${flowCount} flow${flowCount === 1 ? '' : 's'}`

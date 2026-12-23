@@ -1,4 +1,4 @@
-import { computeOrigin, reprojectFeatureCollection, TriangulatorBuildings } from '@urban-toolkit/autk-core';
+import { computeOrigin, indexFeatures, reprojectFeatureCollection, TriangulatorBuildings } from '@urban-toolkit/autk-core';
 import type { FeatureCollection } from 'geojson';
 
 /** Projected CRS used for ground distances in the Chicago shadow study. */
@@ -34,10 +34,11 @@ export function prepareShadowScene(
     if (projected.features.some((feature) => feature.geometry === null)) throw new Error('Buildings require geometry.');
     const vectorBuildings = projected as FeatureCollection;
     const origin = computeOrigin(vectorBuildings);
+    const byId = indexFeatures(vectorBuildings);
     const [meshes, components] = TriangulatorBuildings.buildMesh(vectorBuildings, origin);
     const triangles: ShadowTriangle[] = [];
     for (const mesh of meshes) {
-        const feature = vectorBuildings.features[mesh.featureIndex!];
+        const feature = byId.get(mesh.autkId!)!;
         const sourceId = String(feature.properties?.building_id ?? feature.id);
         const indices = mesh.indices;
         if (!indices || indices.length % 3 !== 0) throw new Error(`Building ${sourceId}: invalid triangle indices.`);
