@@ -267,7 +267,8 @@ export class PipelineTriangleRaster extends Pipeline {
     }
 
     /**
-     * Uploads RGBA raster data into the raster texture.
+     * Uploads RGBA raster data into the raster texture, with its colors
+     * multiplied by alpha, as the raster shader reads them.
      *
      * Calls with a missing or empty raster payload are ignored. The upload uses
      * the layer's current raster resolution to define texture copy dimensions.
@@ -280,11 +281,17 @@ export class PipelineTriangleRaster extends Pipeline {
         if (!raster.rasterData || raster.rasterData.length === 0) { return; }
         this.updateRasterSampler(raster);
 
-        this._rasterTextureData = this._syncU8Data(this._rasterTextureData, raster.rasterData);
+        const texels = this._syncU8Data(this._rasterTextureData, raster.rasterData);
+        for (let i = 0; i < texels.length; i += 4) {
+            const alpha = texels[i + 3];
+            if (alpha === 255) continue;
+            for (let channel = i; channel < i + 3; channel++) texels[channel] = Math.round(texels[channel] * alpha / 255);
+        }
+        this._rasterTextureData = texels;
 
         this._renderer.device.queue.writeTexture(
             { texture: this._rasterBuffer },
-            this._rasterTextureData,
+            texels,
             {
                 bytesPerRow: raster.rasterResX * 4,
                 rowsPerImage: raster.rasterResY,
