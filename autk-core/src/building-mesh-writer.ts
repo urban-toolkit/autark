@@ -1,3 +1,4 @@
+import type { AutkId } from './feature-identity';
 import type { Footprint } from './building-facades';
 import earcut from 'earcut';
 import type { LayerGeometry } from './types-mesh';
@@ -39,25 +40,25 @@ export class BuildingMeshWriter {
         }
     }
 
-    private finish(featureIndex: number) {
+    private finish(autkId: AutkId) {
         if (!this.legacy) return;
-        this.legacy.push({ position: this.xyz.slice(0, this.p), indices: this.ids.slice(0, this.i), featureIndex });
+        this.legacy.push({ position: this.xyz.slice(0, this.p), indices: this.ids.slice(0, this.i), autkId });
         this.emittedPoints += this.p / 3;
         this.emittedTriangles += this.i / 3;
         this.p = this.i = 0;
     }
 
-    append(featureIndex: number, coords: number[], indices: number[]) {
+    append(autkId: AutkId, coords: number[], indices: number[]) {
         const start = this.p;
         this.reserve(coords.length, indices.length);
         this.xyz.set(coords, start);
         this.p += coords.length;
         for (const index of indices) this.ids[this.i++] = start / 3 + index;
-        this.finish(featureIndex);
+        this.finish(autkId);
     }
 
     /** Reuse double-precision XY scratch space for flat roofs and optional floors. */
-    writePart(featureIndex: number, part: Footprint, origin: number[], flat: boolean) {
+    writePart(autkId: AutkId, part: Footprint, origin: number[], flat: boolean) {
         const { rings, base, height: top, exposed } = part;
         const { xy, holes, floor } = this;
         xy.length = holes.length = floor.length = 0;
@@ -105,10 +106,10 @@ export class BuildingMeshWriter {
                 }
             }
         }
-        if (this.i) this.finish(featureIndex);
+        if (this.i) this.finish(autkId);
         if (!flat) return;
-        if (base > 0) this.cap(featureIndex, floor, base);
-        this.cap(featureIndex, xy, top);
+        if (base > 0) this.cap(autkId, floor, base);
+        this.cap(autkId, xy, top);
     }
 
     private wall(x0: number, y0: number, x1: number, y1: number, base: number, top: number) {
@@ -125,13 +126,13 @@ export class BuildingMeshWriter {
         this.ids[this.i++] = v + 3;
     }
 
-    private cap(featureIndex: number, xy: number[], height: number) {
+    private cap(autkId: AutkId, xy: number[], height: number) {
         const start = this.p / 3;
         const triangles = earcut(xy, this.holes.length ? this.holes : undefined);
         this.reserve(xy.length / 2 * 3, triangles.length);
         for (let j = 0; j < xy.length; j += 2) this.vertex(xy[j], xy[j + 1], height);
         for (const index of triangles) this.ids[this.i++] = start + index;
-        this.finish(featureIndex);
+        this.finish(autkId);
     }
 
     private vertex(x: number, y: number, z: number) {

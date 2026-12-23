@@ -7,9 +7,10 @@
  * checks and geometry-to-layer inference consistent across packages that share
  * the same taxonomy.
  */
+import type { AutkId } from './feature-identity';
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
 
-import type { LayerType } from './types-layer';
+import { LAYER_TYPE_VALUES, type LayerType } from './types-layer';
 
 /**
  * Type guard checking whether a string is a supported shared layer type.
@@ -23,16 +24,7 @@ import type { LayerType } from './types-layer';
  * }
  */
 export function isLayerType(value: string): value is LayerType {
-    return value === 'surface'
-        || value === 'water'
-        || value === 'parks'
-        || value === 'roads'
-        || value === 'buildings'
-        || value === 'points'
-        || value === 'polygons'
-        || value === 'polylines'
-        || value === 'raster'
-        || value === 'tiles';
+    return LAYER_TYPE_VALUES.some(type => type === value);
 }
 
 /**
@@ -155,34 +147,34 @@ export function acceptsGeometry(role: VectorLayerType, geometry: Geometry): bool
 
 /** Count skipped rows or parts without retaining all source indices. */
 export class GeometryDiagnostics {
-    private readonly skips = new Map<string, { count: number; first: number }>();
+    private readonly skips = new Map<string, { count: number; first: AutkId | undefined }>();
 
     constructor(private readonly layer: string) {}
 
-    accepts(feature: Feature<Geometry | null>, index: number, role: VectorLayerType): feature is Feature {
+    accepts(feature: Feature<Geometry | null>, autkId: AutkId | undefined, role: VectorLayerType): feature is Feature {
         if (feature.geometry && acceptsGeometry(role, feature.geometry)) return true;
-        this.skip(index, feature.geometry?.type ?? 'null geometry');
+        this.skip(autkId, feature.geometry?.type ?? 'null geometry');
         return false;
     }
 
-    *leaves(geometry: Geometry | null, index: number, role: VectorLayerType) {
-        if (!geometry) this.skip(index, 'null geometry');
+    *leaves(geometry: Geometry | null, autkId: AutkId | undefined, role: VectorLayerType) {
+        if (!geometry) this.skip(autkId, 'null geometry');
         for (const leaf of geometryLeaves(geometry)) {
             if (acceptsGeometry(role, leaf)) yield leaf;
-            else this.skip(index, leaf.type);
+            else this.skip(autkId, leaf.type);
         }
     }
 
-    skip(index: number, reason: string): void {
+    skip(autkId: AutkId | undefined, reason: string): void {
         const entry = this.skips.get(reason);
         if (entry) entry.count++;
-        else this.skips.set(reason, { count: 1, first: index });
+        else this.skips.set(reason, { count: 1, first: autkId });
     }
 
     report(): void {
         if (!this.skips.size) return;
         const summary = Array.from(this.skips, ([reason, { count, first }]) =>
-            `${count} skipped (first at feature ${first}): ${reason}`);
+            `${count} skipped${first === undefined ? '' : ` (first autkId ${first})`}: ${reason}`);
         console.warn(`Layer "${this.layer}": ${summary.join(', ')}.`);
     }
 }

@@ -8,8 +8,8 @@ header.innerHTML = `
   <a class="skip-link" href="#${main ? 'main-content' : 'app'}">Skip to content</a>
   <div class="site-header-inner">
     <a class="site-brand" href="index.html" aria-label="Autark tutorial overview">
-      <img class="logo-light" src="assets/logo.svg" width="26" height="32" alt="">
-      <img class="logo-dark" src="assets/logo-dark.svg" width="26" height="32" alt="">
+      <img class="logo-light" src="${new URL('./assets/logo.svg', import.meta.url)}" width="26" height="32" alt="">
+      <img class="logo-dark" src="${new URL('./assets/logo-dark.svg', import.meta.url)}" width="26" height="32" alt="">
       <span>Autark</span>
     </a>
     <a class="site-section" href="index.html">Tutorial</a>

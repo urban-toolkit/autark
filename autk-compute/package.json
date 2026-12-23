@@ -42,7 +42,7 @@
     "dev-build": "node ../.github/scripts/build-package.mjs --watch",
     "build": "node ../.github/scripts/build-package.mjs",
     "preview": "vite preview",
-    "test:webgpu": "node test/run-webgpu.mjs",
+    "test:webgpu": "node ../test/run.mjs webgpu autk-compute/",
     "format": "prettier --write .",
     "doc": "typedoc --options typedoc.json"
   },

@@ -32,29 +32,40 @@ async function main(): Promise<void> {
     const joined = new Map<string, Awaited<ReturnType<AutkDb['getLayer']>>>();
     let activeLayer: string | null = null;
 
-    const applyTarget = async (target: string) => {
+    const applyJoin = async () => {
         const layer = target === 'buildings' ? 'table_osm_buildings' : 'table_osm_roads';
-        if (activeLayer && activeLayer !== layer) {
-            map.updateRenderInfo(activeLayer, { isColorMap: false });
-        }
-        let collection = joined.get(layer);
+        const key = `${layer}:${measure}`;
+        let collection = joined.get(key);
         if (!collection) {
             await db.spatialQuery({
                 tableRootName: layer,
                 tableJoinName: 'noise',
-                near: { distance: 200 },
+                near: { distance: 200, useCentroid: measure === 'centroid' },
                 groupBy: [{ column: 'key', aggregateFn: 'count' }],
             });
             collection = await db.getLayer(layer);
-            joined.set(layer, collection);
+            joined.set(key, collection);
+        }
+        if (activeLayer && activeLayer !== layer) {
+            map.updateRenderInfo(activeLayer, { isColorMap: false });
         }
         map.updateThematic(layer, { collection, property: 'properties.sjoin.count.noise' });
         map.updateRenderInfo(layer, { isColorMap: true });
         activeLayer = layer;
     };
 
-    const initialTarget = exampleVariant('Join near', { roads: 'Roads', buildings: 'Buildings' }, 'variant', applyTarget);
-    await applyTarget(initialTarget);
+    let target = exampleVariant('Join near', { roads: 'Roads', buildings: 'Buildings' }, 'variant', value => {
+        target = value;
+        return applyJoin();
+    });
+    let measure = exampleVariant('Measure', {
+        centroid: 'Distance to centroid',
+        geometry: 'Distance to geometry',
+    }, 'measure', value => {
+        measure = value;
+        return applyJoin();
+    });
+    await applyJoin();
     map.fitBounds();
     map.draw();
 }

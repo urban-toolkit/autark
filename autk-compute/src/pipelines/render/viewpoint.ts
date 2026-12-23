@@ -11,6 +11,9 @@ import { FeatureCollection } from 'geojson';
 import {
     BuildingWindowLayoutEntry,
     Camera,
+    ensureAutkIds,
+    type IdentifiedCollection,
+    type AutkId,
     computeGeometryCentroid,
     TriangulatorBuildingWithWindows,
 } from '@urban-toolkit/autk-core';
@@ -21,8 +24,8 @@ const BUILDING_WINDOW_DIRECTION_OFFSETS = [-30, 0, 30] as const;
 
 /** View origin derived from a source feature. */
 export interface ViewOrigin {
-    /** Source feature index in the viewpoints collection. */
-    collectionIndex: number;
+    /** Session ID of the viewpoint feature. */
+    autkId: AutkId;
 
     /** World-space origin used as the camera eye position. */
     origin: [number, number, number];
@@ -30,8 +33,8 @@ export interface ViewOrigin {
 
 /** Concrete camera sample resolved from a view origin. */
 export interface CameraSample {
-    /** Index used to align sampled results back to the resolved collection or window layout. */
-    collectionIndex: number;
+    /** Session ID of the resolved viewpoint or generated window. */
+    autkId: AutkId;
 
     /** Camera eye position in world space. */
     eye: [number, number, number];
@@ -43,7 +46,7 @@ export interface CameraSample {
 /** Resolved viewpoints and any strategy-specific auxiliary data. */
 export interface ResolvedRenderViewpoints {
     /** Viewpoints collection used as the basis for sampling and result alignment. */
-    collection: FeatureCollection;
+    collection: IdentifiedCollection<FeatureCollection>;
 
     /** Camera samples generated from the resolved viewpoint strategy. */
     samples: CameraSample[];
@@ -60,18 +63,22 @@ export interface ResolvedRenderViewpoints {
  * @throws Never throws. Features without geometry are silently skipped.
  * @example
  * const origins = generateViewOrigins(buildingsFC);
- * // origins → [{ collectionIndex: 0, origin: [151.2, -33.8, 0] }, ...]
+ * // origins → [{ autkId: 87, origin: [151.2, -33.8, 0] }, ...]
  */
 export function generateViewOrigins(collection: FeatureCollection): ViewOrigin[] {
+    return viewOrigins(ensureAutkIds(collection));
+}
+
+function viewOrigins(collection: IdentifiedCollection<FeatureCollection>): ViewOrigin[] {
     const origins: ViewOrigin[] = [];
 
-    collection.features.forEach((feature, collectionIndex) => {
+    collection.features.forEach(feature => {
         if (!feature.geometry) return;
 
         const origin = computeGeometryCentroid(feature.geometry);
         if (!origin) return;
 
-        origins.push({ collectionIndex, origin });
+        origins.push({ autkId: feature.autkId, origin });
     });
 
     return origins;
@@ -104,7 +111,7 @@ export function expandCameraSamples(origins: ViewOrigin[], viewSampling: RenderV
             const dirZ = Math.sin(pitchRad);
 
             samples.push({
-                collectionIndex: viewOrigin.collectionIndex,
+                autkId: viewOrigin.autkId,
                 eye: [...viewOrigin.origin],
                 lookAt: [viewOrigin.origin[0] + dirX, viewOrigin.origin[1] + dirY, viewOrigin.origin[2] + dirZ],
             });
@@ -136,14 +143,15 @@ export function resolveRenderViewpoints(viewpoints: RenderViewpoints): ResolvedR
         const layout = TriangulatorBuildingWithWindows.buildWindowLayout(collection, strategy.floors);
         return {
             collection: layout.collection,
-            samples: buildBuildingWindowCameraSamples(layout.windows),
+            samples: buildBuildingWindowCameraSamples(layout),
             windows: layout.windows,
         };
     }
 
-    const origins = generateViewOrigins(collection);
+    const identified = ensureAutkIds(collection);
+    const origins = viewOrigins(identified);
     return {
-        collection,
+        collection: identified,
         samples: expandCameraSamples(origins, sampling),
     };
 }
@@ -202,17 +210,16 @@ export function buildCameraMatrices(
  * Builds camera samples for a building-window layout.
  *
  * Each window produces three samples, rotating the window normal by the fixed
- * direction offsets. The returned `collectionIndex` is the window index within
- * the layout output.
+ * direction offsets. Each sample references its window by session ID.
  */
-function buildBuildingWindowCameraSamples(windows: BuildingWindowLayoutEntry[]): CameraSample[] {
+function buildBuildingWindowCameraSamples({ windows, collection }: ReturnType<typeof TriangulatorBuildingWithWindows.buildWindowLayout>): CameraSample[] {
     const samples: CameraSample[] = [];
 
     windows.forEach((window, collectionIndex) => {
         for (const angleOffset of BUILDING_WINDOW_DIRECTION_OFFSETS) {
             const dir = rotateXY(window.normal, angleOffset);
             samples.push({
-                collectionIndex,
+                autkId: collection.features[collectionIndex].autkId,
                 eye: [...window.center],
                 lookAt: [window.center[0] + dir[0], window.center[1] + dir[1], window.center[2] + dir[2]],
             });

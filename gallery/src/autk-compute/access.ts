@@ -1,3 +1,4 @@
+import { ensureAutkIds, indexFeatures, type AutkId } from '@urban-toolkit/autk-core';
 import { AutkComputeEngine } from '@urban-toolkit/autk-compute';
 import { choice, host, report, study } from './study';
 
@@ -10,18 +11,18 @@ study(async (signal) => {
         const two = choice('sources') === 'Both clinics';
         const closed = choice('bridge') === 'Closed';
         const sources = two ? [37, 81] : [37];
-        const collection = {
+        const collection = ensureAutkIds({
             type: 'FeatureCollection' as const,
             features: Array.from({ length: width * height }, (_, i) => ({
                 type: 'Feature' as const,
-                autkId: i + 1,
                 geometry: null,
-                properties: { clinic: Number(sources.includes(i)) },
+                properties: { node: i, clinic: Number(sources.includes(i)) },
             })),
-        };
-        const neighbors = new Map<number, { id: number; weight: number }[]>();
+        });
+        const ids = new Map(collection.features.map(f => [f.properties.node, f.autkId]));
+        const neighbors = new Map<AutkId, { id: AutkId; weight: number }[]>();
         const edges: [number, number][] = [];
-        for (let i = 0; i < width * height; i++) neighbors.set(i + 1, []);
+        for (const id of ids.values()) neighbors.set(id, []);
         for (let i = 0; i < width * height; i++) {
             const row = Math.floor(i / width);
             for (const j of [i + 1, i + width]) {
@@ -29,8 +30,8 @@ study(async (signal) => {
                 const crossing = j === i + 1 && i % width === 5;
                 if (crossing && row !== 6 && (row !== 3 || closed)) continue;
                 const weight = crossing ? 4 : 1;
-                neighbors.get(i + 1)!.push({ id: j + 1, weight });
-                neighbors.get(j + 1)!.push({ id: i + 1, weight });
+                neighbors.get(ids.get(i)!)!.push({ id: ids.get(j)!, weight });
+                neighbors.get(ids.get(j)!)!.push({ id: ids.get(i)!, weight });
                 edges.push([i, j]);
             }
         }
@@ -42,13 +43,14 @@ study(async (signal) => {
             weights: { neighbors },
             signal,
         });
-        const minutes = result.collection.features.map((f) => Number(f.properties!.compute.distance));
-        const previous = result.matrices!.predecessor.data;
+        const nodes = indexFeatures(result.collection);
+        const minutes = Array.from(ids.values(), id => Number(nodes.get(id)!.properties!.compute.distance));
         const route = [target];
         while (!sources.includes(route[route.length - 1])) {
-            const next = previous[route[route.length - 1]];
-            if (next >= minutes.length || route.length >= minutes.length) throw new Error('No route to a clinic.');
-            route.push(next);
+            const current = nodes.get(ids.get(route[route.length - 1])!)!;
+            const next = nodes.get(current.properties!.compute.predecessor);
+            if (!next || route.length >= nodes.size) throw new Error('No route to a clinic.');
+            route.push(next.properties!.node);
         }
         // Display
         const canvas = document.createElement('canvas');

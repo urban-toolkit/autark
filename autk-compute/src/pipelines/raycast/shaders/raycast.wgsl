@@ -1,7 +1,7 @@
 struct Triangle { a:vec3f, owner:u32, b:vec3f, original:u32, c:vec3f, part:u32 }
 struct Hit {
     found:bool, distance:f32, position:vec3f, normal:vec3f,
-    featureIndex:u32, triangleIndex:u32, partIndex:u32,
+    ownerIndex:u32, triangleIndex:u32, partIndex:u32,
 }
 struct Params {
     rows:u32, samples:u32, limit:u32, stride:u32,

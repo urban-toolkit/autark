@@ -1,4 +1,4 @@
-import { ColorMapDomainStrategy } from '@urban-toolkit/autk-core';
+import { ColorMapDomainStrategy, indexFeatures } from '@urban-toolkit/autk-core';
 import type { ColorMapOptions } from '@urban-toolkit/autk-core';
 import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
 import { onExampleDispose, runExample } from '../example';
@@ -88,12 +88,13 @@ async function main(): Promise<() => void> {
         const selected = x?.kind === 'categorical' ? new Set(x.keys.map(key => hourBuckets.indexOf(key)).filter(hour => hour >= 0)) : null;
         showHours(selected && new Map(groups.map(id => [id, selected])));
     });
+    const byId = indexFeatures(points);
     timeline.events.on(PlotEvent.CLICK, ({ selection, shares }) => {
         const selected = new Map<string, Set<number>>();
         for (const id of selection) {
-            const position = timeline.getFeatureIndex().indexOf(id);
-            if (position === undefined) continue;
-            const { hour } = points.features[position].properties;
+            const point = byId.get(id);
+            if (!point) continue;
+            const { hour } = point.properties;
             for (const { id: airport } of shares?.[id]?.series ?? []) {
                 const set = selected.get(airport) ?? new Set<number>();
                 set.add(hours.indexOf(hour));
@@ -103,7 +104,7 @@ async function main(): Promise<() => void> {
         showHours(selection.length ? selected : null);
     });
     timeline.events.on(PlotEvent.HOVER, ({ selection }) => {
-        const point = points.features[timeline.getFeatureIndex().positionsOf(selection)[0]]?.properties;
+        const point = byId.get(selection[0])?.properties;
         if (!point) { updateLabels(); return; }
         pointStatus.textContent = `${point.airport} · ${point.hour} · ${point.value.toFixed(1)} min median · ${point.count.toLocaleString('en-US')} trips`;
     });

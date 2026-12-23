@@ -4,6 +4,7 @@
  */
 
 import type { FieldProgram, FieldSchema } from './workspace/stdlib/data/feature-fields';
+import type { IdentifiedCollection } from '@urban-toolkit/autk-core';
 import { FeatureCollection, Geometry } from 'geojson';
 
 import { ComputePipeline } from './algorithms/pipeline';
@@ -98,9 +99,9 @@ export class AutkComputeEngine {
      */
     gpgpuPipeline<const S extends FieldSchema, G extends Geometry | null>(
         params: FieldProgram<S, G>,
-    ): Promise<FeatureCollection<G>>;
-    gpgpuPipeline<G extends Geometry | null>(params: AggregateParams<G>): Promise<FeatureCollection<null>>;
-    gpgpuPipeline<G extends Geometry | null>(params: GpgpuPipelineParams<G>): Promise<FeatureCollection<G>>;
+    ): Promise<IdentifiedCollection<FeatureCollection<G>>>;
+    gpgpuPipeline<G extends Geometry | null>(params: AggregateParams<G>): Promise<IdentifiedCollection<FeatureCollection<null>>>;
+    gpgpuPipeline<G extends Geometry | null>(params: GpgpuPipelineParams<G>): Promise<IdentifiedCollection<FeatureCollection<G>>>;
     async gpgpuPipeline<G extends Geometry | null>(
         params: GpgpuPipelineParams<G> | AggregateParams<G> | FieldProgram<FieldSchema, G>,
     ) {
@@ -126,7 +127,7 @@ export class AutkComputeEngine {
      *   aggregation: { type: 'classes' },
      * });
      */
-    renderPipeline(params: RenderPipelineParams): Promise<FeatureCollection>;
+    renderPipeline(params: RenderPipelineParams): Promise<IdentifiedCollection<FeatureCollection>>;
     async renderPipeline(params: PixelRenderParams | RenderPipelineParams) {
         if (!('aggregation' in params)) return this._render.run(params);
         return this._render.run(params);

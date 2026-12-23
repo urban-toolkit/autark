@@ -1,3 +1,4 @@
+import { ensureAutkIds } from '@urban-toolkit/autk-core';
 import { csvParse } from 'd3-dsv';
 
 // Anchor a regular grid at 74.02° W, 40.70° N. Use integer units of 0.00001°
@@ -18,17 +19,18 @@ export function taxiCells(csv: string) {
     const features = [...cells]
         .filter(([, cell]) => cell.trips >= 10)
         .sort(([a], [b]) => a - b)
-        .map(([autkId, { trips, fare, minutes }]) => ({
+        .map(([cell,  { trips, fare, minutes }]) => ({
             type: 'Feature' as const,
             geometry: null,
-            autkId,
-            properties: { trips, fare: fare / trips, minutes: minutes / trips },
+            properties: { cell, trips, fare: fare / trips, minutes: minutes / trips },
         }));
-    return { type: 'FeatureCollection' as const, features };
+    return ensureAutkIds({ type: 'FeatureCollection', features });
 }
 
 export function adjacentCells(collection: ReturnType<typeof taxiCells>, diagonals: boolean) {
     const offsets = diagonals ? [-101, -100, -99, -1, 1, 99, 100, 101] : [-100, -1, 1, 100];
-    const ids = new Set(collection.features.map((f) => f.autkId));
-    return new Map([...ids].map((id) => [id, offsets.map((delta) => id + delta).filter((other) => ids.has(other))]));
+    const ids = new Map(collection.features.map(f => [f.properties.cell, f.autkId]));
+    return new Map([...ids].map(([cell, id]) => [
+        id, offsets.map(delta => ids.get(cell + delta)).filter(other => other !== undefined),
+    ]));
 }

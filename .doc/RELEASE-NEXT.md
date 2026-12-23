@@ -1,30 +1,308 @@
-# Next release
+# Autark · Next release
 
-## Breaking change in AutkPlot
+**Unreleased · Changes since [Autark 5.0.0](https://github.com/urban-toolkit/autark/tree/27750076fdacf02151cc8eb27947717d54d32c59)**
 
-Numeric brush axes now use `domain` for data bounds. Update event handlers and saved brush extents on both axes before replaying them with `setBrushExtent`. For example, change `{ kind: 'numeric', range: [2, 8] }` to `{ kind: 'numeric', domain: [2, 8] }`. The values stay in data units. Pixel coordinates, normalized bounds, and categorical keys are unchanged.
+A selection can now follow the same building through a database query, a sorted chart, a map and a GPU analysis. The new `autk-ui` package brings responsive workspaces and shareable view state to the toolkit. Compute adds 16 built-in algorithms, raycasting and a workspace for composing GPU operations.
 
-## AutkCompute analytics
+The main upgrade work for 5.0.0 applications is updating feature references and numeric brush bounds. The examples below use the new APIs.
 
-Compute now provides [16 built-ins](archive/compute/ML-AND-EXTENSIBILITY.md). The latest additions are min-max scaling, a correlation matrix, Gaussian KDE, ridge regression, binary logistic regression and shortest paths from one or multiple sources. Existing calls keep their defaults. `GpuWorkspace.memory` reports live and peak matrix bytes. The [validation report](archive/compute/ALGORITHM-VALIDATION.md) includes independent references, reproducible benchmarks and known limits.
+[Migration](#migration) · [Core](#autk-core) · [DB](#autk-db) · [Map](#autk-map) · [Plot](#autk-plot) · [Compute](#autk-compute) · [UI](#autk-ui) · [Umbrella](#autk)
 
-- Dense collection algorithms can preserve local differences in large coordinates and timestamps. Statistics, scalers and independent predictions support bounded batches. The workspace adds grouped iterations and exact indexes for wider vectors. See [examples and measurements](archive/compute/SCALING.md).
-- Prepare a `ComputeRaycast` scene and trace directional or target rays. Query any, closest or multiple intersections, process hits with custom WGSL and reuse render or ray outputs in a GPU workspace.
-- Run standardization, descriptive statistics, K-means and linear regression on WebGPU. Register custom algorithms through the same extension interface and reuse fitted models across collections.
-- Use grouped, collection and related-feature scopes with optional parallel reductions. Existing per-feature calls keep their defaults.
-- Request per-object image coverage alongside visibility frequency. Prepare a directional scene for repeated occlusion queries and ordered depth batches.
+## Migration
 
-The [Compute reference](archive/compute/REFERENCE.md#gpu-algorithms) documents the numeric, identity and resource contracts. Shadows uses prepared directional rendering, temporal reductions and ray-based attribution. Its explicit forward and inverse methods remain experimental.
+Upgrade the Autark packages you use together. The table compares the public APIs shipped in 5.0.0 with the upcoming release.
 
-## Selecting tiles in AutkMap
+| In 5.0.0 | Upgrading your application |
+| --- | --- |
+| Map picks and highlights used component numbers. Plot selections and mark `autkIds` used source row positions. | Pass top-level `feature.autkId` values for selection, hover, tooltips and hidden features. Call `ensureAutkIds` before deriving views. Use `getFeatures(collection, selection)` to read selected records. |
+| `map.updateThematic` matched by GeoJSON `feature.id` when available on both sides and otherwise used row order. | Preserve `autkId` on every input row. Every rendered feature needs a matching value. Join independent sources explicitly by a stable key first. |
+| Geometry and components used `featureIndex`. Window layouts used `sourceFeatureIndex`. | Read `autkId` on geometry and components and `sourceAutkId` on windows. Regenerate window IDs built from parent positions. Drop the parent row argument from geometry collection triangulators. Polyline width callbacks now receive the owning ID as their second argument. |
+| Raw Map meshes could expose component numbers through picking. | Supply an `autkId` on every component for feature interactions. For unassociated meshes, use `setComponentSelection` and `setSkippedComponents`. |
+| Compute viewpoints and camera samples used `collectionIndex`. Render aggregation used the row position when no object key was supplied. | Read `autkId` on viewpoints and samples. Default render object keys now use the session ID within the layer. Keep `objectIdProperty` for explicit domain keys. |
+| Plot provenance shares were keyed by source position. `checkProvenance` and `checkProvenanceReport` took a feature count. | Read `shares?.[id]` using the session ID. Pass `getFeatureIds(collection)` as the first argument to either validator. Custom transforms should preserve all contributing IDs. |
+| Tile layers took no clicks or hover. The layer menu had no interaction button for a basemap and `updateRenderInfo` ignored `isClick` and `isHover`. | Check `layerId` in listeners that expect features. Once someone gives Click or Hover to a basemap, `MapEvent.CLICK` and `MapEvent.HOVER` carry its `layerId` and tile numbers. `updateRenderInfo` and `map.ui.changeActiveLayer()` can turn them on too. |
+| The layer menu cleared selections without an event. Giving Click to a layer also cleared the highlights of all the others. | Expect `MapEvent.CLICK` with an empty `selection` for the layer that lost Click, also from `map.controls.layers.setInteraction()`. With `pickOn: 'both'` this event has no `gesture`. Highlights that code sets on layers without Click now stay. |
+| Numeric brush axes stored data bounds in `range`. | Rename `range` to `domain` in X and Y event handlers and saved brush data. Keep the values unchanged. Pixel coordinates and categorical `keys` keep their meanings. |
 
-Tiles of a tile layer can now be selected and hovered on a flat map, like the features of other layers. See [Selecting tiles](../autk-map/REFERENCE.md#selecting-tiles). An existing map with a basemap notices two changes:
+**Saved selections.** A 5.0.0 row number can be recovered only with the original collection order. A component number also requires the original mapping from geometry to feature. Recover the stable domain key from that source, then resolve it against the newly loaded data. Clear the selection if the mapping is unavailable. Never interpret an old position as a session ID.
 
-- The layer menu shows the interaction button for the basemap too. Once someone turns it on, `MapEvent.CLICK` and `MapEvent.HOVER` carry the basemap's `layerId` and tile numbers instead of feature IDs. Check `layerId` in listeners that expect features.
-- `updateRenderInfo` used to ignore `isClick` and `isHover` for a tile layer. Both now take effect, and `map.ui.changeActiveLayer()` can give Click to one.
+**Brush coordinates follow D3 conventions.** The `domain` describes **data space**, such as lot areas in square feet. The `range` describes **visualization space**, such as pixel positions along an axis. A brush selecting lots from 2,000 to 5,000 square feet now stores `domain: [2000, 5000]`. Those bounds stay the same when the chart resizes, even as their pixel positions change.
 
-## Selections that the layer menu clears in AutkMap
+## autk-core
 
-When the layer menu takes Click away from a layer that has a selection, it clears that selection. The map now sends `MapEvent.CLICK` with an empty `selection` for that layer, and so it does for `map.controls.layers.setInteraction()`. With `pickOn: 'both'`, this event has no `gesture`.
+### Carry identity across views
 
-Giving Click to a layer, in the menu or with `map.ui.changeActiveLayer()`, also cleared the highlights of every other layer. Now only the layer that had Click loses its selection. Highlights that code sets on layers without Click stay.
+A map and a chart can show different subsets of the same source. Core assigns missing IDs in place and validates existing IDs. A session ID is a nonnegative safe integer, including zero. Selecting B and C on the map highlights C in a chart containing only C and A.
+
+```ts
+import { ensureAutkIds, getFeatures } from '@urban-toolkit/autk-core'
+import type { FeatureCollection } from 'geojson'
+
+const lots: FeatureCollection<null> = {
+  type: 'FeatureCollection',
+  features: ['A', 'B', 'C'].map(key => ({
+    type: 'Feature', geometry: null, properties: { key },
+  })),
+}
+const source = ensureAutkIds(lots)
+const selected = source.features.filter(f => f.properties?.key !== 'A').map(f => f.autkId)
+const chart = { ...source, features: source.features.filter(f => f.properties?.key !== 'B').reverse() }
+console.log(getFeatures(chart, selected).map(f => f.properties?.key)) // ['C']
+```
+
+With TypeScript, `IdentifiedCollection` exposes `feature.autkId` directly. The ID stays typed through property edits, reprojection of identified data and Compute results. For DB output, narrow `await db.getLayer(name)` with `isVectorFeatureCollection` first because compact raster cells have no feature IDs.
+
+For repeated lookups use `indexFeatures(lots).get(id)` and keep the index while the source features and their IDs remain unchanged. A building and all its rendered parts share one ID. Selecting any part selects the building once.
+
+Assign IDs before cloning a source. When Map and Plot share the same identified data, a click can go straight to the receiving view even if its records were sorted or filtered.
+
+```ts
+import { MapEvent } from '@urban-toolkit/autk-map'
+
+map.events.on(MapEvent.CLICK, ({ layerId, selection }) => {
+  if (layerId === 'lots') plot.setSelection(selection)
+})
+```
+
+Two independent loads of an unidentified file require explicit matching by a stable domain key. For a bookmark, save the parcel key `C` and resolve it after loading. The neighborhood gallery examples use NTA 2020 codes in links. The Urbane tutorial caches sky exposure by OSM way ID.
+
+### Preview edits and share geometry rules
+
+`applyCollectionChanges` takes a batch of property edits and returns a preview with a change summary. The application can discard the preview or persist the same edits through DB. A path such as `['compute', 'score']` addresses a nested value. Setting a value to `null` keeps the key. Unsetting it removes the key.
+
+Map, Compute and Urbane share building part and wall elevation rules. A part with four levels can override the building's 30 m height. At 3.4 m per level its wall top is 13.6 m. Applications still choose how to handle missing heights. [Core guide](../autk-core/README.md)
+
+## autk-db
+
+### Preserve identity across queries
+
+Vector tables now store session IDs in the reserved `__autk_feature_id` column. Existing tables acquire IDs on first access. Repeated exports, projections and spatial joins preserve the IDs of retained entities. A matched `updateTable` patch may omit the ID. A replacement must carry the IDs you want to preserve.
+
+When deriving a table of the same roads, include the reserved column in your SQL projection.
+
+```sql
+SELECT __autk_feature_id, properties, geometry FROM autk.roads
+```
+
+Omit that column when creating new entities, such as road segments. Keep a separate parent road key for provenance.
+
+### Ask the same question of a sample and the full table
+
+Urban Chronicles can draw 4,000 lots while the only qualifying lot lies outside that sample. Parse a typed filter once. Evaluate it against the visible records and send it to `getLayer` for the full population.
+
+```ts
+import { parseFilter, evaluateFilter } from '@urban-toolkit/autk-core'
+import type { AutkDb } from '@urban-toolkit/autk-db'
+import type { FeatureCollection, Geometry } from 'geojson'
+
+export async function findLots(db: AutkDb, sample: FeatureCollection<Geometry | null>) {
+  const filter = parseFilter(
+    { op: 'range', field: 'area', min: 2000, max: 5000 },
+    { area: 'number' }, { nulls: 'sql' },
+  )
+  const visible = sample.features.filter(f =>
+    evaluateFilter(filter, { read: key => f.properties?.[key] }) === true
+  )
+  const all = await db.getLayer('lots', { filter })
+  return { visible, all }
+}
+```
+
+Both endpoints count. Under SQL null semantics only an explicit match passes. An empty ID filter selects nothing. Omitting the filter selects the whole layer. For custom queries, `filterSql` binds field names to trusted columns. Use `patchProperties` to commit edits to identified vector rows in one transaction.
+
+### Deploy workers and WebAssembly under a URL prefix
+
+Vite can emit DuckDB assets from the installed package and resolve their URLs under the configured base. The gallery, tutorial and demo apps use this setup. Applications still control when to open the database.
+
+```ts
+// vite.config.ts
+import { defineConfig } from 'vite'
+import { autarkDbAssets } from '@urban-toolkit/autk-db/vite'
+
+export default defineConfig({ base: '/city/', plugins: [autarkDbAssets()] })
+```
+
+```ts
+// Browser entry
+/// <reference types="@urban-toolkit/autk-db/vite/client" />
+import { AutkDb } from '@urban-toolkit/autk-db'
+import { duckdbBundles } from 'virtual:autark-db-assets'
+
+const db = new AutkDb()
+await db.init({ duckdbBundles })
+```
+
+Existing `assetBaseUrl`, custom bundles and CDN configurations continue to work. [DB guide](../autk-db/README.md)
+
+## autk-map
+
+### Use one projected workspace
+
+Map and DB already supported a configurable workspace CRS in 5.0.0. This release aligns building heights and terrain with the horizontal units of that workspace. Choose the projection and precision before loading data and pass the same CRS to Map and Compute building layers. A proximity radius of 300 in this Manhattan study means 300 UTM grid meters. A workspace in feet uses feet and square feet for horizontal distances and areas.
+
+```ts
+import type { AutkDb } from '@urban-toolkit/autk-db'
+import { AutkMap } from '@urban-toolkit/autk-map'
+
+export async function openMap(db: AutkDb, canvas: HTMLCanvasElement) {
+  await db.setWorkspace('manhattan', { crs: 'EPSG:32618', precisionGrid: 0.01 })
+  const { crs } = db.getWorkspaceConfiguration()
+  const map = new AutkMap(canvas, { crs, pickOn: 'click' })
+  await map.init()
+  return map
+}
+```
+
+EPSG:3395 remains the default. Map converts building elevations from meters to projected units to align with terrain. A 30 m building rises about 98.425 US survey feet. Horizontal reprojection preserves existing Z values. Choose the CRS and vertical datum appropriate for the study.
+
+### Control the map from another view
+
+Double-click remains the default for picking. Use `pickOn: 'click'` for a single click or tap. A pick on any part of a multipart building now identifies the whole building.
+
+`map.controls.layers`, `legend` and `selection` expose state, commands and subscriptions even with `showUi: false`. Native controls and custom panels can share a model. `RegionDrawer.setBoundary` keeps a completed area visible while drawing its replacement. On flat maps, `boundaryPlacement: 'ground'` puts its dashed outline and vertices below buildings. [Map guide](../autk-map/README.md)
+
+### Select the tiles of a basemap
+
+On a flat map, the tiles of a tile layer can now be selected and hovered like the features of other layers. People can pick the aerial images that an analysis should read.
+
+```ts
+import { MapEvent, TILE_SOURCES, numberToTile } from '@urban-toolkit/autk-map'
+import type { AutkMap } from '@urban-toolkit/autk-map'
+
+export function pickImages(map: AutkMap) {
+  map.loadTiles('imagery', { source: TILE_SOURCES.esriWorldImagery, pickZoom: 17 })
+  map.updateRenderInfo('imagery', { isClick: true })
+  map.events.on(MapEvent.CLICK, ({ layerId, selection }) => {
+    if (layerId === 'imagery') console.log(selection.map(number => numberToTile(number, 17)))
+  })
+}
+```
+
+A selection holds tiles of one zoom, `pickZoom`. A pick from farther out takes every tile of that zoom inside the tile under the pointer. Tile numbers do not depend on the session, so a selection can be saved and put back. [Selecting tiles](../autk-map/README.md#selecting-tiles)
+
+## autk-plot
+
+### Restore the meaning of a brush
+
+The new `setBrushExtent()` method restores a brush from data, pixel or normalized coordinates. Brush events expose the interaction phase so an application can wait for `end` before running an expensive query.
+
+When an axis doubles from 10,000 to 20,000, an area filter of 2,000–5,000 should move from 20–50% to 10–25% of the chart. Save the numeric domain and pass only `data` to project it onto the current scales. Enable the corresponding brush event on the chart.
+
+```ts
+import type { AutkPlot } from '@urban-toolkit/autk-plot'
+
+export function restoreArea(plot: AutkPlot) {
+  const result = plot.setBrushExtent({
+    data: { x: { kind: 'numeric', domain: [2000, 5000] } },
+  })
+  if (!result.applied) console.warn(result.reason)
+}
+```
+
+Replay is silent. A partially visible range clips to the chart. Keep the original bounds for the query. If the range misses the domain entirely, the previous brush stays in place. Categorical brushes accept ordered keys. Supply `selection` separately when only some features in a category qualify.
+
+Urbane now reuses its plots for score changes and links axis colors to Map through public style events. Pulse keeps normalized bounds when the intended selection is a fraction of the ranking. [Plot guide](../autk-plot/README.md#restoring-a-brush)
+
+## autk-compute
+
+### Analyze a collection or compose your own GPU passes
+
+The 5.0.0 entry points `gpgpuPipeline()` and `renderPipeline()` remain available. The engine now includes **16 built-in algorithms** for statistics, scaling, PCA, clustering, neighborhood analysis, density, regression, classification and shortest paths. Use `listAlgorithms()` to discover them, `run()` for a result and `fit()` for a reusable model. A fitted `pipeline()` carries learned preprocessing into prediction.
+
+Four buildings have a mean height of 7 m. How much height exceeds an 8 m limit? The first pass calculates the excess per building. The second adds those values on the GPU. Only the total returns to JavaScript.
+
+```ts
+import { AutkComputeEngine } from '@urban-toolkit/autk-compute'
+import type { FeatureCollection } from 'geojson'
+
+const buildings: FeatureCollection<null> = {
+  type: 'FeatureCollection',
+  features: [2, 4, 10, 12].map(height => ({
+    type: 'Feature', geometry: null, properties: { height },
+  })),
+}
+const engine = new AutkComputeEngine()
+const excess = await engine.workspace(async gpu => {
+  const pass = await gpu.gpgpuPipeline({
+    collection: buildings, variableMapping: { h: 'height' },
+    wgslBody: 'return max(h - 8.0, 0.0);',
+  })
+  const total = await gpu.reduce(pass.output, 'sum')
+  return (await gpu.read(total))[0]
+})
+console.log(excess) // 6
+```
+
+- Register one algorithm definition for JavaScript results and GPU composition. External authors can use the same public workspace operations as the built-ins. Structured fields accept geometry, time series, images and tensors.
+- Bound memory with batches for supported statistics, scalers and independent predictions. Inspect live and peak matrix bytes through `gpu.memory`. Reuse spatial indexes for neighborhood queries.
+- Choose `renderPipeline()` for image coverage or visibility and `raycastPipeline()` for intersections. Prepare repeated queries with `prepareRender()` or `prepareRaycast()`. Rebuild after geometry edits and dispose of finished scenes. Supply the building layer's `crs` when heights require conversion to scene units.
+
+### Identify blockers and trace routes
+
+Object visibility metrics expose `layerId`, `autkId` and the string `objectId` directly. This lets a map select a building even when the analysis uses a custom object key. [Skyline example](../gallery/src/autk-compute/skyline.ts)
+
+For point observers, call `result.hitById(observer.autkId)` to find a blocker. Use `{ direction: 1, rank: 2 }` as the second argument for the third hit along the second direction. The new raycasting pipeline returns `layerId` and `autkId` for a hit on a feature layer. The observer keeps its own ID. For repeated queries, allocate `scene.featureCount` counters and call `scene.featureValues(counts)` to pair GPU totals with features. For a raw triangle mesh, `ownerIndices` and `hit.ownerIndex` describe local mesh ownership. [Building attribution example](../gallery/src/autk-compute/casters.ts)
+
+Spatial weights and feature sets use session IDs for both keys and members. The shortest-path algorithms report `properties.compute.predecessor` as an ID. A source points to itself and an unreachable destination has a null predecessor. [Clinic route example](../gallery/src/autk-compute/access.ts)
+
+Shadows combines ordered observations with `reduceRuns()` for continuous shade and uses ray hits for attribution. Depth estimates depend on sampling and resolution. Its forward and inverse paper adapters remain experimental. [Compute guide](../autk-compute/README.md) · [104 runnable examples](COMPUTE-EXAMPLES.md) · [Reference checks](../test/README.md#compute-numerical-references)
+
+## autk-ui
+
+### New standalone package
+
+`@urban-toolkit/autk-ui` has no runtime dependencies. Use `choices` and `bindUrl` to share view state, `linked` to coordinate views, and `Latest` to prevent a slow request from replacing newer results. Import controls and layout primitives from `@urban-toolkit/autk-ui/dom` and opt into the shared stylesheet.
+
+### Keep the same views across screen sizes
+
+Use `workspaceLayout` for a new workspace or `bindWorkspace` for existing elements. This layout keeps the map in the background, pins a legend above the mobile inspector and moves the same chart from a desktop side panel into the inspector.
+
+```ts
+import '@urban-toolkit/autk-ui/styles.css'
+import { workspaceLayout } from '@urban-toolkit/autk-ui/dom'
+
+const layout = workspaceLayout({
+  title: 'Districts',
+  panels: {
+    map: { content: document.querySelector<HTMLElement>('#map')!, desktop: 'background' },
+    key: { content: document.querySelector<HTMLElement>('#key')!, desktop: 'bottom', mobile: 'pinned' },
+    chart: { content: document.querySelector<HTMLElement>('#chart')!, desktop: 'right', mobile: 'inspector' },
+  },
+  desktop: { right: { width: 400, resizable: true } },
+  mobile: { below: 800 },
+})
+layout.element.style.height = '80dvh'
+document.body.append(layout.element)
+```
+
+The mobile inspector opens over the map by default. Content fits the available height until the user resizes it. Explicit height preferences follow the current content. A width adjustment preserves automatic height. Use `layout.getState()` and `layout.restore(snapshot)` to persist a layout in application storage.
+
+Urbane, Pulse and Shadows use shared controls, styles and interaction behavior. Tabs keep plots mounted. Camera and region codecs support restoring view state from links. The root entry works without a DOM. [UI guide](../autk-ui/README.md) · [Component contracts](../autk-ui/README.md#component-contracts)
+
+## autk
+
+### Add controls without duplicating map state
+
+The umbrella adds `ui` alongside the five namespaces shipped in 5.0.0. Import the UI state APIs from `@urban-toolkit/autk/ui` and optional map controls from `@urban-toolkit/autk/map-ui`. The following panel follows layer visibility and ordering, including changes made by the native map UI. Reordering preserves keyboard focus.
+
+```ts
+import '@urban-toolkit/autk-ui/styles.css'
+import type { AutkMap } from '@urban-toolkit/autk/map'
+import { layerPanel } from '@urban-toolkit/autk/map-ui'
+
+export function mountLayers(map: AutkMap, host: HTMLElement) {
+  const panel = layerPanel(map.controls.layers)
+  host.append(panel.element)
+  return () => panel.dispose()
+}
+```
+
+Install `@urban-toolkit/autk-ui` directly when importing its stylesheet. Use `legendPanel` and `selectionToolbar` for the other two models. Standalone Map works independently. [Umbrella guide](../autk/README.md)
+
+## Verification for contributors
+
+The seven packages now have independent checks for public behavior. Vitest runs Node, DOM and WebGPU cases. Playwright covers complete pages, accessibility and cross-browser behavior. Focused commands such as `npm run test:browser -- autk-ui/` select a group explicitly. Package checks also compare runtime exports and object identity in ESM and CommonJS. [Testing guide](../test/README.md)
+
+Run `npm run hooks:install` once for each clone. The pre-push hook verifies outgoing commits using the same PR, main and release checks as GitHub Actions. See [local verification](../test/README.md#verify-before-pushing).
+
+Use `npm run test:plan` to explain the Git selection and `npm run test:affected` to build and run it. Pull requests check affected consumers, including applicable browser and WebGPU behavior. Main pushes keep the Node, UI and package baseline. Weekly, manual and release checks include full correctness and coverage. Release staging and finalization verify the exact CI attempt that produced the tested packages. [Execution policy](next/13-TEST-EXECUTION.md)

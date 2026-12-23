@@ -28,7 +28,8 @@ import {
     computeOrigin,
     resolveRenderLayerType,
     ensureAutkIds,
-    FeatureIndex,
+    type IdentifiedCollection,
+    type AutkId,
 } from '@urban-toolkit/autk-core';
 
 import type { RenderAggregation, RenderLayer, RenderPipelineParams } from '../types';
@@ -44,6 +45,7 @@ import type {
     LayerFeatureMeta,
     LayerMeshData,
     RenderMetadata,
+    RenderObject,
     RenderObjectMetric,
 } from './types';
 
@@ -64,8 +66,10 @@ import { prepareScene, type DirectionalInput, type PreparedScene } from './direc
 export interface GpuRenderResult {
     /** Class pixel shares or object visibility ratios in resolved viewpoint order. */
     output: GpuMatrix;
-    collection: FeatureCollection;
+    collection: IdentifiedCollection<FeatureCollection>;
     columns: readonly string[];
+    /** One feature reference per output column for object aggregation. */
+    objects?: readonly RenderObject[];
     sampleCounts: Uint32Array;
     /** Exact per-object counts for tile-pixels aggregation. */
     visiblePixels?: GpuMatrix;
@@ -122,7 +126,7 @@ export class ComputeRender extends GpuPipeline {
      *   aggregation: { type: 'classes' },
      * });
      */
-    run(params: RenderPipelineParams): Promise<FeatureCollection>;
+    run(params: RenderPipelineParams): Promise<IdentifiedCollection<FeatureCollection>>;
     async run(params: RenderPipelineParams | PixelRenderParams) {
         if (!('aggregation' in params)) return renderPixels(params);
         return this.execute(params);
@@ -142,12 +146,12 @@ export class ComputeRender extends GpuPipeline {
         });
     }
 
-    private execute(params: RenderPipelineParams): Promise<FeatureCollection>;
+    private execute(params: RenderPipelineParams): Promise<IdentifiedCollection<FeatureCollection>>;
     private execute(params: RenderPipelineParams, gpu: GpuWorkspace): Promise<GpuRenderResult>;
     private async execute(
         params: RenderPipelineParams,
         gpu?: GpuWorkspace,
-    ): Promise<FeatureCollection | GpuRenderResult> {
+    ): Promise<IdentifiedCollection<FeatureCollection> | GpuRenderResult> {
         if (params.output && (params.output.length !== 1 || params.output[0] !== 'featureId'))
             throw new Error('Viewpoint aggregation only supports featureId output.');
         const { layers, viewpoints, aggregation, camera, tileSize = 64 } = params;
@@ -168,12 +172,12 @@ export class ComputeRender extends GpuPipeline {
             throw new Error('ComputeRender: tileSize must be a positive integer multiple of 8.');
         }
 
-        if (viewpoints.strategy?.type !== 'building-windows') ensureAutkIds(viewpoints.collection);
         const resolvedViewpoints = resolveRenderViewpoints({
             ...viewpoints,
             collection: { ...viewpoints.collection, features: [...viewpoints.collection.features] },
         });
         const resolvedCollection = resolvedViewpoints.collection;
+        const sampleRows = new Map(resolvedCollection.features.map((f, i) => [f.autkId, i]));
         const samples = resolvedViewpoints.samples;
         const sampleCount = samples.length;
 
@@ -190,7 +194,7 @@ export class ComputeRender extends GpuPipeline {
         const columns = metadata.includeObjects ? metadata.objectKeys : metadata.layerTypes;
         const cols = columns.length;
         const sampleCounts = new Uint32Array(rows);
-        for (const sample of samples) sampleCounts[sample.collectionIndex]++;
+        for (const sample of samples) sampleCounts[sampleRows.get(sample.autkId)!]++;
         const coverage = Boolean(metadata.flags & 8);
         const stride = coverage ? 2 : 1;
         if (!gpu && !sampleCount) {
@@ -270,7 +274,7 @@ export class ComputeRender extends GpuPipeline {
 
                 const batchResources: (GPUBuffer | GPUTexture)[] = [];
                 try {
-                    const indices = batchSamples.map((sample) => sample.collectionIndex);
+                    const indices = batchSamples.map((sample) => sampleRows.get(sample.autkId)!);
                     gpu?.[internal]().signal?.throwIfAborted();
                     const sources = destination ? [] : [...new Set(indices)];
                     const local = new Map(sources.map((row, i) => [row, i]));
@@ -361,6 +365,7 @@ export class ComputeRender extends GpuPipeline {
                 const result: GpuRenderResult = {
                     collection: resolvedCollection,
                     columns,
+                    objects: metadata.includeObjects ? metadata.objects : undefined,
                     sampleCounts,
                     output: await fraction(0, metadata.includeClasses ? tileSize ** 2 : 1),
                 };
@@ -470,7 +475,8 @@ export class ComputeRender extends GpuPipeline {
         const layerTypeIndexById = new Map<string, number>();
         const layerTypeIndexByLayer: number[] = [];
         const objectKeys: string[] = [];
-        const featureMetaByLayer: LayerFeatureMeta[][] = [];
+        const objects: RenderObject[] = [];
+        const featureMetaByLayer: Map<AutkId, LayerFeatureMeta>[] = [];
 
         const includeClasses = aggregation.type === 'classes';
         const includeObjects = aggregation.type === 'objects';
@@ -497,14 +503,13 @@ export class ComputeRender extends GpuPipeline {
                 }
                 seenLayerIds?.add(layer.id);
 
-                const identities = new FeatureIndex(layer.collection);
+                const identities = ensureAutkIds(layer.collection);
                 const seenObjectKeys = layer.objectIdProperty ? new Set<string>() : null;
-                const featureMeta = layer.collection.features.map((feature, featureIndex) => {
+                const featureMeta = new Map<AutkId, LayerFeatureMeta>();
+                for (const feature of identities.features) {
                     const rawId = layer.objectIdProperty ? feature.properties?.[layer.objectIdProperty] : undefined;
-                    const objectKey =
-                        rawId === undefined || rawId === null
-                            ? this.buildObjectKey(layer.id, identities.idAt(featureIndex)!)
-                            : this.buildObjectKey(layer.id, rawId);
+                    const objectId = String(rawId ?? feature.autkId);
+                    const objectKey = this.buildObjectKey(layer.id, objectId);
 
                     if (seenObjectKeys?.has(objectKey)) {
                         throw new Error(
@@ -515,12 +520,13 @@ export class ComputeRender extends GpuPipeline {
 
                     const objectIndex = objectKeys.length;
                     objectKeys.push(objectKey);
-                    return { layerTypeIndex, objectIndex };
-                });
+                    objects.push({ layerId: layer.id, autkId: feature.autkId, objectId });
+                    featureMeta.set(feature.autkId, { layerTypeIndex, objectIndex });
+                }
                 featureMetaByLayer.push(featureMeta);
             } else {
                 ensureAutkIds(layer.collection);
-                featureMetaByLayer.push([]);
+                featureMetaByLayer.push(new Map());
             }
         });
 
@@ -555,6 +561,7 @@ export class ComputeRender extends GpuPipeline {
         return {
             layerTypes,
             objectKeys,
+            objects,
             layerTypeIndexByLayer,
             featureMetaByLayer,
             includeClasses,
@@ -696,7 +703,7 @@ export class ComputeRender extends GpuPipeline {
         return output;
     }
 
-    private uploadLayerToGpu(device: GPUDevice, mesh: LayerMeshData, meta: LayerFeatureMeta[], created: GPUBuffer[]) {
+    private uploadLayerToGpu(device: GPUDevice, mesh: LayerMeshData, meta: Map<AutkId, LayerFeatureMeta>, created: GPUBuffer[]) {
         return this.uploadGeometry(device, mesh, created, meta);
     }
 
@@ -709,22 +716,22 @@ export class ComputeRender extends GpuPipeline {
         device: GPUDevice,
         mesh: LayerMeshData,
         created: GPUBuffer[],
-        meta?: LayerFeatureMeta[],
+        meta?: Map<AutkId, LayerFeatureMeta>,
         layerType = 0,
     ): GpuFeatureDraw[] {
-        const ranges: { featureIndex: number; firstIndex: number; indexCount: number }[] = [];
+        const ranges: { autkId: AutkId | undefined; firstIndex: number; indexCount: number }[] = [];
         let total = 0;
-        const append = (featureIndex: number | undefined, count: number, chunk: number) => {
+        const append = (autkId: AutkId | undefined, count: number, chunk: number) => {
             if (!count) return;
-            if (meta && (featureIndex === undefined || !Number.isInteger(featureIndex) || !meta[featureIndex])) {
+            if (meta && (autkId === undefined || !meta.has(autkId))) {
                 throw new Error(
-                    `ComputeRender: invalid mesh feature index in layer "${mesh.layer.id}", chunk ${chunk}.`,
+                    `ComputeRender: invalid mesh autkId in layer "${mesh.layer.id}", chunk ${chunk}.`,
                 );
             }
-            const owner = meta ? featureIndex! : 0;
+            const owner = meta ? autkId : undefined;
             const last = ranges[ranges.length - 1];
-            if (last?.featureIndex === owner) last.indexCount += count;
-            else ranges.push({ featureIndex: owner, firstIndex: total, indexCount: count });
+            if (last && last.autkId === owner) last.indexCount += count;
+            else ranges.push({ autkId: owner, firstIndex: total, indexCount: count });
             total += count;
         };
         let positions: Float32Array | undefined;
@@ -740,7 +747,7 @@ export class ComputeRender extends GpuPipeline {
                 }
             }
             indices = mesh.geometries[0].indices!;
-            mesh.components.forEach((c, i) => append(c.featureIndex, c.nTriangles * 3, i));
+            mesh.components.forEach((c, i) => append(c.autkId, c.nTriangles * 3, i));
             if (total !== indices.length) throw new Error(`Invalid component ranges for layer "${mesh.layer.id}".`);
         } else {
             const dimension = mesh.layer.type === 'buildings' ? 3 : 2;
@@ -752,7 +759,7 @@ export class ComputeRender extends GpuPipeline {
                         `ComputeRender: layer '${mesh.layer.id}' has invalid position data for ${dimension}D geometry.`,
                     );
                 }
-                append(g.featureIndex, g.indices.length, chunk);
+                append(g.autkId, g.indices.length, chunk);
                 vertices += g.position.length / dimension;
             }
             if (!mesh.lines) positions = new Float32Array(vertices * 3);
@@ -780,8 +787,8 @@ export class ComputeRender extends GpuPipeline {
         };
         const vBuf = positions ? upload(positions, GPUBufferUsage.VERTEX) : this.expandLines(device, mesh, created);
         const iBuf = upload(indices, GPUBufferUsage.INDEX);
-        return ranges.map(({ featureIndex, firstIndex, indexCount }) => {
-            const ids = meta?.[featureIndex];
+        return ranges.map(({ autkId, firstIndex, indexCount }) => {
+            const ids = autkId === undefined ? undefined : meta?.get(autkId);
             const idBuf = upload(
                 this.encodeIds(
                     ids?.layerTypeIndex ?? layerType,
@@ -1140,13 +1147,13 @@ export class ComputeRender extends GpuPipeline {
      * sample.
      */
     private applyAggregation(
-        collection: FeatureCollection,
+        collection: IdentifiedCollection<FeatureCollection>,
         sampleCounts: Uint32Array,
         metadata: RenderMetadata,
         totals: Uint32Array | Float64Array,
         tileSize: number,
         objectPixels?: Float64Array,
-    ): FeatureCollection {
+    ): IdentifiedCollection<FeatureCollection> {
         const totalPixels = tileSize * tileSize;
         return {
             ...collection,
@@ -1173,6 +1180,7 @@ export class ComputeRender extends GpuPipeline {
 
                         if (visibleSamples > 0) {
                             const metric: RenderObjectMetric = {
+                                ...metadata.objects[objectIndex],
                                 visible: true,
                                 sampleRatio: sampleCount > 0 ? visibleSamples / sampleCount : 0,
                             };
@@ -1206,6 +1214,6 @@ export class ComputeRender extends GpuPipeline {
                     },
                 };
             }),
-        } as FeatureCollection;
+        };
     }
 }

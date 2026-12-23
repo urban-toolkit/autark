@@ -1,4 +1,4 @@
-import type { Feature, FeatureCollection, Geometry } from 'geojson';
+import type { Feature, FeatureCollection } from 'geojson';
 
 import { AutkDb, isVectorFeatureCollection } from '@urban-toolkit/autk-db';
 import { initializeUseCaseDb } from '../../shared/duckdb';
@@ -126,13 +126,13 @@ export class UrbaneData {
     datasets: string[],
     neighborhoodNames: string[],
     distance: number,
-  ): Promise<FeatureCollection> {
+  ) {
     // A boundary building can match several neighborhoods. EXISTS keeps it once.
     const inList = neighborhoodNames.map((name) => `'${name.replace(/'/g, "''")}'`).join(', ') || 'NULL';
 
     await this.db.rawQuery({
       query: `
-                SELECT geometry, properties, building_id, building_id AS id
+                SELECT __autk_feature_id, geometry, properties, building_id, building_id AS id
                 FROM   table_osm_buildings
                 WHERE EXISTS (
                     SELECT 1
@@ -246,11 +246,11 @@ export class UrbaneData {
     }
   }
 
-  public async getLayer(name: string): Promise<FeatureCollection<Geometry | null>> {
+  public async getLayer(name: string) {
     return this.db.getLayer(name);
   }
 
-  public async getVectorLayer(name: string): Promise<FeatureCollection> {
+  public async getVectorLayer(name: string) {
     const layer = await this.db.getLayer(name);
     if (!isVectorFeatureCollection(layer)) throw new Error(`Expected vector layer ${name}.`);
     return layer;

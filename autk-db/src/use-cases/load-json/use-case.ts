@@ -59,7 +59,6 @@ export class LoadJsonUseCase {
       : JSON.stringify(jsonObject);
 
     const jsonPath = `temp_json_${Date.now()}_${Math.random().toString(36).slice(2, 11)}.json`;
-    await this.db.registerFileText(jsonPath, jsonString);
 
     const qualifiedTableName = qualifySqlTable(workspace, outputTableName);
     let tableCreated = false;
@@ -120,6 +119,7 @@ export class LoadJsonUseCase {
       loadJsonQuery = LOAD_JSON_ON_TABLE_QUERY(jsonPath, outputTableName, workspace);
     }
 
+    await this.db.registerFileText(jsonPath, jsonString);
     try {
       const describeTableResponse = await this.conn.query(loadJsonQuery);
       tableCreated = true;

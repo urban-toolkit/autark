@@ -46,7 +46,7 @@ function onExampleDispose(cleanup: () => void) {
         .replace('export { cameraParam, type CameraPose };', '');
     const selection = selectionModule
         .replace('import { custom }', 'import { custom as selectionCodec }')
-        .replace('= custom<', '= selectionCodec<');
+        .replace(/= custom</g, '= selectionCodec<');
     return [
         '// Run as a TypeScript module with Vite. Put mnt_neighs_proj.geojson in public/data.',
         program.slice(0, program.indexOf('const BASE_URL'))

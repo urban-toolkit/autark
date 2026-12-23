@@ -23,6 +23,15 @@ import type { MapClickEventData, MapEventRecord, MapPickGesture } from './types-
 /** Layer families that can toggle highlighted feature ids after picking. */
 export type PickableLayer = VectorLayer | SpriteLayer;
 
+export function featureIdsForComponents(layer: PickableLayer, components: readonly number[]): AutkId[] {
+    const ids = new Set<AutkId>();
+    for (const component of components) {
+        const id = layer.components[component]?.autkId;
+        if (id !== undefined) ids.add(id);
+    }
+    return [...ids];
+}
+
 /**
  * Pending picking request captured from the active layer.
  *
@@ -135,8 +144,6 @@ export class MapPickingController {
         /** Event emitter notified when picking resolves a selection. */
         private readonly mapEvents: EventEmitter<MapEventRecord>,
         private readonly requestRender: () => void = () => {},
-        private readonly resolveIds: (layer: PickableLayer, components: readonly number[]) => AutkId[] =
-            (_layer, components) => [...components] as AutkId[],
         private readonly resolveHitGroup: (layer: PickableLayer, component: number) => number[] =
             (_layer, component) => [component],
     ) {}
@@ -234,12 +241,14 @@ export class MapPickingController {
                 return;
             }
 
+            // A raw mesh without a feature mapping only supports component operations.
+            if (pickableLayer.components[0]?.autkId === undefined) return;
             if (id >= 0) pickableLayer.toggleHighlightedIds(this.resolveHitGroup(pickableLayer, id));
             else layer.setSelection([]);
-            const payload: MapClickEventData = { selection: this.resolveIds(pickableLayer, pickableLayer.highlightedIds), layerId: layer.layerInfo.id };
+            const payload: MapClickEventData = { selection: featureIdsForComponents(pickableLayer, pickableLayer.highlightedIds), layerId: layer.layerInfo.id };
             if (pendingPick.gesture) {
                 payload.gesture = pendingPick.gesture;
-                payload.hit = id >= 0 ? this.resolveIds(pickableLayer, [id])[0] ?? null : null;
+                payload.hit = id >= 0 ? featureIdsForComponents(pickableLayer, [id])[0] ?? null : null;
             }
             this.mapEvents.emit(MapEvent.CLICK, payload);
         }).catch(() => {

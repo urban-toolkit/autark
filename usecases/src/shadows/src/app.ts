@@ -1,5 +1,5 @@
 import type { FeatureCollection } from 'geojson';
-import { createCoordinateTransform, resolveBuildingParts } from '@urban-toolkit/autk-core';
+import { createCoordinateTransform, getFeature, resolveBuildingParts } from '@urban-toolkit/autk-core';
 import type { DrawTool } from '@urban-toolkit/autk-map';
 import { ShadowsData } from './db';
 import { ShadowsMap } from './map';
@@ -123,8 +123,8 @@ export class ShadowsApp {
         );
         this.map.enableRoiDrawing(ring => this.finishDrawing(ring));
         this.map.onCameraEnd((cam) => this.callbacks.onCameraEnd?.(cam));
-        this.map.onBuildingSelection(index => {
-            const feature = index === null ? undefined : this.buildings.features[index];
+        this.map.onBuildingSelection(id => {
+            const feature = id === null ? undefined : getFeature(this.buildings, id);
             this.selectBuilding(feature ? String(feature.properties?.building_id ?? feature.id ?? '') || null : null);
         });
     }

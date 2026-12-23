@@ -1,0 +1,4 @@
+#!/bin/sh
+# Autark verification hook
+set -eu
+exec node --input-type=module -e 'import { prePush } from "./test/check/push.mjs"; prePush(process.argv[1])' -- "$2"

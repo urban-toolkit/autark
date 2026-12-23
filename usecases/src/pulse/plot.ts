@@ -1,5 +1,5 @@
 import { AutkPlot, PlotEvent, type BrushExtent } from '@urban-toolkit/autk-plot';
-import { ColorMapDomainStrategy } from '@urban-toolkit/autk-core';
+import { ColorMapDomainStrategy, ensureAutkIds } from '@urban-toolkit/autk-core';
 import { DATASET_ACCENT_HEX, RESOLUTION_ORDER } from './config';
 import type { PulseResolution } from './config';
 import type { PulseRecord } from './data';
@@ -9,7 +9,7 @@ import {
     ensureBeatPlotRegistered,
     URBAN_PULSE_BEAT_PLOT_TYPE,
 } from './beat-plot';
-import type { BeatRowMeta, BeatType } from './beat-plot';
+import type { BeatType } from './beat-plot';
 import { ensureSimilarityPlotRegistered, SIMILARITY_PLOT_TYPE } from './similarity-plot';
 import { buildRankCollection, type PulseIndex } from './selection';
 import { buildSimilarityCollection } from './similarity';
@@ -70,7 +70,6 @@ export class UrbanPulsePlots {
     private readonly rankDataKeys = new Map<PulseResolution, string>();
 
     private beatPlot?: AutkPlot;
-    private beatRowsMeta: BeatRowMeta[] = [];
     private beatHoverCleanup?: () => void;
     private hoveredBeatPulseId?: string;
 
@@ -180,7 +179,6 @@ export class UrbanPulsePlots {
         this.beatPlot?.destroy();
         this.beatPlot = undefined;
         host.replaceChildren();
-        this.beatRowsMeta = [];
 
         if (pulses.length === 0) {
             return { hasRawValues: false };
@@ -192,7 +190,7 @@ export class UrbanPulsePlots {
             activeBin,
             options,
         );
-        this.beatRowsMeta = rowsMeta;
+        const byId = new Map(ensureAutkIds(collection).features.map((f, i) => [f.autkId, rowsMeta[i]]));
 
         const height = Math.max(166, 26 + pulses.length * 118);
 
@@ -209,9 +207,7 @@ export class UrbanPulsePlots {
         });
 
         this.beatPlot.events.on(PlotEvent.CLICK, ({ selection }) => {
-            const firstIdx = this.beatPlot?.getFeatureIndex().positionsOf(selection)[0];
-            if (firstIdx === undefined) return;
-            const meta = this.beatRowsMeta[firstIdx];
+            const meta = byId.get(selection[0]);
             if (meta) {
                 this.callbacks.onBeatClick(meta.pulseId, resolution, meta.bin);
             }
@@ -351,8 +347,7 @@ export class UrbanPulsePlots {
             if (source === rankSource(resolution)) continue;
             const plot = this.rankPlots.get(resolution);
             if (plot) {
-                const index = plot.getFeatureIndex();
-                const selection = ids.filter(id => index.indexOf(id) !== undefined);
+                const selection = ids.filter(id => plot.hasFeature(id));
                 const current = new Set(plot.selection);
                 if (clearBrushes || current.size !== selection.length || selection.some(id => !current.has(id))) {
                     plot.setSelection(selection);

@@ -8,7 +8,7 @@ Explore Manhattan neighborhoods and buildings with linked indicators. Choose a d
 
 Urbane mounts only the integrated legend. Its workflow and display controls determine layer visibility. On desktop the inspector floats over the map. At widths up to 960 pixels the map display controls sit below the map and above the inspector. Open **Map legend** in its own row between the display controls and the inspector. The legend remains accessible when the inspector is collapsed. Tap **Inspector** at the bottom to access the chart and tabs. Drag the handle or use the arrow keys to switch between partial and expanded heights. The chevron collapses the panel. An explicit open or closed state in the URL overrides the initial layout.
 
-On desktop, the active legend floats at the lower right of the map. The layout reserves space below the inspector for the legend, which stays visible when you close the inspector. In both layouts, Impact mode shows the site and change categories together. The [browser test](../../test/browser/urbane-scenario-cards.browser.ts) checks that the controls stay in their own regions and the existing editor survives resizing.
+On desktop, the active legend floats at the lower right of the map. The layout reserves space below the inspector for the legend, which stays visible when you close the inspector. In both layouts, Impact mode shows the site and change categories together. The [browser test](../../test/vitest/browser/integration/urbane-scenario-cards.browser.ts) checks that the controls stay in their own regions and the existing editor survives resizing.
 
 [The inspector](src/ui/workspace.ts) attaches shared drawer and tab behavior to existing elements. This keeps plot hosts mounted during navigation. When drawing a footprint, Escape is reserved for canceling the drawing. [The indicator editor](src/ui/indicators.ts) combines `controlRow` and `bindRange` with Urbane's own weight budget and scoring policy.
 
@@ -34,7 +34,7 @@ In the **Proposed** view, unchanged buildings and buildings outside the analysis
 Follow one interaction at a time.
 
 - **Load the map.** In [app.ts](src/app.ts), follow `init` from top to bottom. [db.ts](src/db.ts) loads and joins collections with AutkDb. [data.ts](src/data.ts) splits roads into segments before [compute-sky.ts](src/compute-sky.ts) measures sky exposure. Look for the write back to the database before the neighborhood join. This makes the join use the same segments as the map.
-- **Select a neighborhood.** Follow `connectMap` and `updateSelection` in [app.ts](src/app.ts). [map.ts](src/map.ts) and [plot.ts](src/plot.ts) receive the same scored collection. Map and Plot exchange `AutkId[]`. The app resolves positions with `FeatureIndex` only when it needs to read a feature.
+- **Select a neighborhood.** Follow `connectMap` and `updateSelection` in [app.ts](src/app.ts). [map.ts](src/map.ts) and [plot.ts](src/plot.ts) receive the same scored collection. Map and Plot exchange `AutkId[]`. The app uses `getFeature` and `getFeatures` to read selected features by ID.
 - **Change the color.** Click a parallel coordinates axis or choose a field in the **Color by** dropdown. Follow `connectColors` in [app.ts](src/app.ts). The app links the field through `linked`, forwards the active layer's palette and domain to Plot, and ignores other layers. `PlotEvent.STYLE_CHANGE` and `MapEvent.STYLE_CHANGE` use Core's `StyleChange`. Plot applies incoming changes silently with `updateStyle`, keeping the brush and selection intact.
 - **Import observations.** [ui.ts](src/ui.ts) connects the controls, [ui/workspace.ts](src/ui/workspace.ts) manages shareable display settings and switches tabs. [ui/csv.ts](src/ui/csv.ts) handles the file preview. [data.ts](src/data.ts) parses observations and attaches the joined values to the current features.
 - **Test a design.** Start at [ui/proposal.ts](src/ui/proposal.ts), then open [app-scenario.ts](src/app-scenario.ts). Each `ProposalSession` tracks a single visit to the editor. Compare how [compute-impact.ts](src/compute-impact.ts) measures visibility from a building and [compute-sky.ts](src/compute-sky.ts) measures changes along roads. The two `Latest` guards handle different lifetimes. Changing the design invalidates a measurement. The [road search](src/db.ts) stays valid until the user changes analysis or closes the site.
@@ -146,10 +146,10 @@ This point-data pipeline does not implement PLUTO tax-lot joins or FAR derivatio
 Run these checks from the repository root. The browser and rendering checks require Chrome with WebGPU.
 
 ```sh
-node_modules/.bin/vitest run usecases/test/urbane usecases/test/logic.test.ts usecases/test/interactions.test.ts
+node_modules/.bin/vitest run usecases/test/vitest/node/unit/urbane usecases/test/vitest/node/large/urbane usecases/test/vitest/node/unit/logic.test.ts usecases/test/vitest/node/unit/interactions.test.ts
 npm run test:browser --workspace=usecases -- urbane-
-node autk-compute/test/run-webgpu.mjs /usecases/test/urbane/urbane-sky-impact.webgpu.ts
-node autk-compute/test/run-webgpu.mjs /usecases/test/urbane/urbane-road-highlight.webgpu.ts
+npm run test:webgpu -- urbane-sky-impact.webgpu.ts
+npm run test:webgpu -- urbane-road-highlight.webgpu.ts
 ```
 
 The road-highlight regression reads rendered pixels to verify that list-driven selection is visible for roads and the development site (even on a non-pickable layer), keeps the camera unchanged, and restores building picking when returning to view impact. The sky regression checks lower/taller buildings from both sides, identical scenes, segment-local changes along a subdivided long road, and baseline immutability. Reload the app to regenerate the baseline after changing the road network or sampling configuration; old and new sampling results must not be mixed. The road metric retains startup sampling limitations; it is not a hemispherical exposure or solar-access simulation. The 300 m sample-selection radius is a local reporting scope, not a claim that more distant roads cannot physically be affected.

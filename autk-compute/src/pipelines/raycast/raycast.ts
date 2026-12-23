@@ -86,6 +86,12 @@ export class ComputeRaycast {
             }
         }
         return {
+            featureCount: tree.features.length,
+            featureValues(values) {
+                if (!tree.features.length) throw new Error('Raw meshes have no feature identities.');
+                if (values.length !== tree.features.length) throw new RangeError('Expected one value per scene feature.');
+                return tree.features.map((feature, slot) => ({ ...feature, value: values[slot] }));
+            },
             run: (options) =>
                 submit(() =>
                     execute(options, async (out, rays) => {
@@ -112,7 +118,7 @@ export class ComputeRaycast {
                         let truncated=${data}[base+1u]!=0u;
                         for(var rank=0u;rank<hitCount;rank++){
                             let slot=base+2u+rank*4u;
-                            let featureIndex=${data}[slot];
+                            let ownerIndex=${data}[slot];
                             let hitDistance=bitcast<f32>(${data}[slot+2u]);
                             let hitValue=bitcast<f32>(${data}[slot+3u]);
                             ${body}

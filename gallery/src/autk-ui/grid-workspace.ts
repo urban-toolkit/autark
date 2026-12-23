@@ -3,21 +3,17 @@ import '@urban-toolkit/autk-ui/styles.css';
 import type { FeatureCollection } from 'geojson';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
 import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
-import { bindUrl, choices, custom, linked, numbers } from '@urban-toolkit/autk-ui';
+import { bindUrl, choices, linked, numbers } from '@urban-toolkit/autk-ui';
 import { gridLayout, panel } from '@urban-toolkit/autk-ui/dom';
 import { onExampleDispose, runExample } from '../example';
 import { applyCameraPose, cameraParam, readCameraPose } from './camera-param';
-import { brushFeatureIds, savedBrushExtent } from './brush-state';
+import { neighborhoodSelection, savedBrushExtent } from './brush-state';
 
 const BASE_URL = (import.meta as unknown as { env: { BASE_URL: string } }).env.BASE_URL;
 
-const indexList = custom<readonly number[]>(
-    (raw) => (raw ? Object.freeze(raw.split(',').map(Number).filter((n) => Number.isInteger(n) && n >= 0)) : []),
-    (ids) => (ids.length ? ids.join(',') : null),
-);
-
 async function main(): Promise<void> {
     const collection = (await fetch(`${BASE_URL}data/mnt_neighs_proj.geojson`).then((r) => r.json())) as FeatureCollection;
+    const saved = neighborhoodSelection(collection);
 
     const host = document.querySelector<HTMLElement>('#grid-host')!;
     host.replaceChildren();
@@ -51,12 +47,12 @@ async function main(): Promise<void> {
     // 2. Mount AutkMap and two AutkPlot instances sized to their respective grid slots
     const view = choices({
         cam: cameraParam(),
-        brushed: brushFeatureIds,
+        brushed: saved.brushed,
         scatterBox: numbers(4, { digits: 8 }),
         histogramBox: numbers(2, { digits: 8 }),
         sBrush: numbers(4, { digits: 0 }),
         hBrush: numbers(2, { digits: 0 }),
-        sel: indexList,
+        sel: saved.selected,
     });
     const unbindUrl = bindUrl(view, { part: 'hash' });
 
@@ -107,7 +103,7 @@ async function main(): Promise<void> {
     const restoreSelection = () => {
         const { sBrush, hBrush, brushed, sel, scatterBox, histogramBox } = view.value;
         if (brushed !== null) {
-            const ids = scatter.getFeatureIndex().idsAt(brushed);
+            const ids = [...brushed];
             if (scatterBox) {
                 scatter.setBrushExtent(savedBrushExtent(scatterBox), { selection: ids });
                 selection.publish(ids, 'scatter');
@@ -126,7 +122,7 @@ async function main(): Promise<void> {
         } else {
             scatter.setBrushExtent(null);
             histogram.setBrushExtent(null);
-            selection.publish(scatter.getFeatureIndex().idsAt(sel));
+            selection.publish([...sel]);
         }
     };
     restoreSelection();
@@ -137,14 +133,14 @@ async function main(): Promise<void> {
     });
     map.events.on(MapEvent.CLICK, ({ selection: ids }) => {
         selection.publish(ids, 'map');
-        view.update({ sel: map.getFeatureIndex('neighborhoods').positionsOf(ids), sBrush: null, hBrush: null, brushed: null, scatterBox: null, histogramBox: null }, { history: 'push', source: 'view' });
+        view.update({ sel: ids, sBrush: null, hBrush: null, brushed: null, scatterBox: null, histogramBox: null }, { history: 'push', source: 'view' });
     });
     scatter.events.on(PlotEvent.BRUSH, (e) => {
         if (e.phase !== 'end') return;
         selection.publish(e.selection, 'scatter');
         const { x, y } = e.extent?.normalized ?? {};
         view.update(
-            { sBrush: null, hBrush: null, scatterBox: x && y ? [x[0], y[0], x[1], y[1]] : null, histogramBox: null, brushed: e.extent ? scatter.getFeatureIndex().positionsOf(e.selection) : null, sel: [] },
+            { sBrush: null, hBrush: null, scatterBox: x && y ? [x[0], y[0], x[1], y[1]] : null, histogramBox: null, brushed: e.extent ? e.selection : null, sel: [] },
             { history: 'push', source: 'view' },
         );
     });
@@ -153,7 +149,7 @@ async function main(): Promise<void> {
         selection.publish(e.selection, 'histogram');
         const x = e.extent?.normalized?.x;
         view.update(
-            { sBrush: null, hBrush: null, scatterBox: null, histogramBox: x ?? null, brushed: e.extent ? scatter.getFeatureIndex().positionsOf(e.selection) : null, sel: [] },
+            { sBrush: null, hBrush: null, scatterBox: null, histogramBox: x ?? null, brushed: e.extent ? e.selection : null, sel: [] },
             { history: 'push', source: 'view' },
         );
     });

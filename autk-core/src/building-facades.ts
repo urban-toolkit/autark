@@ -1,3 +1,4 @@
+import type { AutkId } from './feature-identity';
 import type { Feature, Geometry, GeoJsonProperties } from 'geojson';
 import { buildingPolygons, resolveBuildingParts } from './building-feature';
 import type { GeometryDiagnostics } from './utils-layer';
@@ -104,15 +105,15 @@ function matchEdges(parts: Footprint[]) {
 }
 
 /** Resolve each feature in isolation, before translation or float32 conversion. */
-export function buildingFootprints(feature: Feature<Geometry | null>, estimateMissing = false,
-    diagnostics?: GeometryDiagnostics, featureIndex = 0, unitsPerMeter = 1): Footprint[] {
+export function buildingFootprints(feature: Feature<Geometry | null> & { autkId: AutkId }, estimateMissing = false,
+    diagnostics?: GeometryDiagnostics, unitsPerMeter = 1): Footprint[] {
     const result: Footprint[] = [];
     for (const part of resolveBuildingParts(feature)) {
         const { wall, baseMeters: base, geometryIndex, properties } = part;
         const height = wall.status === 'valid' ? wall.topMeters
             : wall.status === 'missing' && estimateMissing ? (3 + 4 * Math.random()) * 3.4 : undefined;
         if (height === undefined || height <= base) {
-            diagnostics?.skip(featureIndex, wall.status === 'missing' ? 'missing building height' : 'invalid building height');
+            diagnostics?.skip(feature.autkId, wall.status === 'missing' ? 'missing building height' : 'invalid building height');
             continue;
         }
         const polygons = buildingPolygons(part.geometry);
@@ -125,9 +126,9 @@ export function buildingFootprints(feature: Feature<Geometry | null>, estimateMi
 }
 
 /** Single polygons need no edge index. */
-export function buildingFacades(feature: Feature<Geometry | null>, estimateMissing = false,
-    diagnostics?: GeometryDiagnostics, featureIndex = 0, unitsPerMeter = 1) {
-    const result = buildingFootprints(feature, estimateMissing, diagnostics, featureIndex, unitsPerMeter);
+export function buildingFacades(feature: Feature<Geometry | null> & { autkId: AutkId }, estimateMissing = false,
+    diagnostics?: GeometryDiagnostics, unitsPerMeter = 1) {
+    const result = buildingFootprints(feature, estimateMissing, diagnostics, unitsPerMeter);
     if (result.length > 1) matchEdges(result);
     return result;
 }

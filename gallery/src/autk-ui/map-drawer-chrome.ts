@@ -1,21 +1,18 @@
+import { neighborhoodSelection } from './brush-state';
 import '@urban-toolkit/autk-ui/styles.css';
 import type { FeatureCollection } from 'geojson';
-import { ColorMapInterpolator } from '@urban-toolkit/autk-core';
+import { ColorMapInterpolator, getFeatures, type AutkId } from '@urban-toolkit/autk-core';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
-import { bindUrl, choices, custom } from '@urban-toolkit/autk-ui';
+import { bindUrl, choices } from '@urban-toolkit/autk-ui';
 import { bar, drawer, floatingLayout, guideBar, kpiGrid } from '@urban-toolkit/autk-ui/dom';
 import { onExampleDispose, runExample } from '../example';
 import { applyCameraPose, cameraParam, readCameraPose, type CameraPose } from './camera-param';
 
 const BASE_URL = (import.meta as unknown as { env: { BASE_URL: string } }).env.BASE_URL;
 
-const indexList = custom<readonly number[]>(
-    (raw) => (raw ? Object.freeze(raw.split(',').map(Number).filter((n) => Number.isInteger(n) && n >= 0)) : []),
-    (ids) => (ids.length ? ids.join(',') : null),
-);
-
 async function main(): Promise<void> {
     const collection = (await fetch(`${BASE_URL}data/mnt_neighs_proj.geojson`).then((r) => r.json())) as FeatureCollection;
+    const saved = neighborhoodSelection(collection);
 
     const host = document.querySelector<HTMLElement>('#chrome-host')!;
     host.replaceChildren();
@@ -53,7 +50,7 @@ async function main(): Promise<void> {
     // 3. Initialize AutkMap inside the layout stage and bind camera + selection to URL hash
     const view = choices({
         cam: cameraParam(),
-        sel: indexList,
+        sel: saved.selected,
     });
     const unbindUrl = bindUrl(view, { part: 'hash' });
 
@@ -63,14 +60,14 @@ async function main(): Promise<void> {
     map.updateColorMap('neighborhoods', { colorMap: { interpolator: ColorMapInterpolator.SEQ_BLUES } });
     map.updateRenderInfo('neighborhoods', { isClick: true, isColorMap: true });
 
-    const applySelection = (selection: readonly number[]) => {
-        map.setSelection('neighborhoods', map.getFeatureIndex('neighborhoods').idsAt(selection));
+    const applySelection = (selection: readonly AutkId[]) => {
+        map.setSelection('neighborhoods', selection);
         if (!selection.length) {
             inspector.setOpen(false);
             guide.reset();
             return;
         }
-        const features = selection.map((i) => collection.features[i]).filter(Boolean);
+        const features = getFeatures(collection, selection);
         const totalArea = features.reduce((sum, f) => sum + Number(f.properties?.shape_area ?? 0), 0);
         const totalLeng = features.reduce((sum, f) => sum + Number(f.properties?.shape_leng ?? 0), 0);
         kpis.render([
@@ -97,7 +94,7 @@ async function main(): Promise<void> {
     });
 
     map.events.on(MapEvent.CLICK, ({ selection }) => {
-        view.set('sel', map.getFeatureIndex('neighborhoods').positionsOf(selection), { history: 'push', source: 'map' });
+        view.set('sel', selection, { history: 'push', source: 'map' });
     });
 
     const offView = view.onChange((next, prev, opts) => {

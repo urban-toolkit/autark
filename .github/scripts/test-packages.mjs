@@ -107,7 +107,8 @@ try {
         import { strict as assert } from 'node:assert';
         import { createRequire } from 'node:module';
         const require = createRequire(import.meta.url);
-        for (const name of ${JSON.stringify(specifiers)}) {
+        // The shared export fixture covers the standalone modules and umbrella subpaths.
+        for (const name of ['@urban-toolkit/autk', '@urban-toolkit/autk-ui/dom']) {
             const imported = await import(name);
             const required = require(name);
             for (const key of Object.keys(imported)) assert.equal(imported[key], required[key], name + ': ' + key);
@@ -116,17 +117,12 @@ try {
         import { AutkDb } from '@urban-toolkit/autk-db';
         import { ComputeGpgpu } from '@urban-toolkit/autk-compute';
         import * as core from '@urban-toolkit/autk/core';
-        import * as db from '@urban-toolkit/autk/db';
-        import * as compute from '@urban-toolkit/autk/compute';
         assert.equal(typeof ColorMap, 'function');
         assert.equal(typeof AutkDb, 'function');
         assert.equal(typeof ComputeGpgpu, 'function');
-        assert.equal(core.ColorMap, ColorMap);
         const firstId = core.allocateFeatureId();
         const secondId = require('@urban-toolkit/autk-core').allocateFeatureId();
         assert.equal(secondId, firstId + 1);
-        assert.equal(db.AutkDb, AutkDb);
-        assert.equal(compute.ComputeGpgpu, ComputeGpgpu);
         core.registerCrs('AUTARK:CONSUMER', '+proj=utm +zone=18 +datum=WGS84 +units=m +no_defs');
         assert.equal(require('@urban-toolkit/autk-core').isSupportedCrs('AUTARK:CONSUMER'), true);
         assert(core.reprojectPosition([-74, 40.7], 'EPSG:4326', 'AUTARK:CONSUMER').every(Number.isFinite));
@@ -144,6 +140,9 @@ try {
         }
     `);
     const testNode = process.env.AUTK_TEST_NODE ?? process.execPath;
+    const exportsFixture = resolve(consumer, 'umbrella-exports.mjs');
+    copyFileSync(resolve(root, 'autk/test/fixtures/exports.mjs'), exportsFixture);
+    execFileSync(testNode, [exportsFixture], { cwd: consumer, stdio: 'inherit' });
     const identityFixture = resolve(consumer, 'feature-identity-consumer.mjs');
     copyFileSync(resolve(root, '.github/scripts/feature-identity-consumer.mjs'), identityFixture);
     execFileSync(testNode, ['--expose-gc', identityFixture], { cwd: consumer, stdio: 'inherit' });
