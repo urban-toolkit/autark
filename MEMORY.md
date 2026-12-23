@@ -1,0 +1,236 @@
+# Autark project memory
+
+This file records decisions that are easy to lose between tasks and branches.
+Use the links to check the implementation in the revision you are working on.
+
+- [Architecture](#architecture)
+- [Feature identity](#feature-identity)
+- [Analytical correctness](#analytical-correctness)
+- [Gallery](#gallery)
+- [Testing](#testing)
+- [Collaboration](#collaboration)
+
+## Architecture
+
+### Start with an external consumer
+
+A researcher should be able to reproduce an analysis using installed packages.
+A workspace example can accidentally depend on a private import, an unpublished
+type or a helper that exists only in the repository. Try the public call from a
+consumer first. A missing operation belongs in the module that owns the data
+or execution. Check the [public consumer test](test/vitest/node/integration/feature-identity-types.test.ts).
+
+### Share contracts while keeping execution independent
+
+Core is the common home for identity, geometry and coordinate conventions.
+DB owns SQL storage, Compute owns GPU packing, and Map owns picking.
+Putting their translations in the umbrella package would leave standalone
+users with the same problem. The umbrella re-exports standalone packages.
+See [module responsibilities](AGENTS.md#package-responsibilities-and-design-principles).
+
+### Give each piece of state one owner
+
+A built-in Map control and an external UI control can change the same value.
+Use Map's public operations and events to keep both views synchronized.
+Duplicating the value in a second store makes one control stale after the
+other changes. Applications own choices that span independent modules.
+See [controls and map state](.doc/RELEASE-NEXT.md#add-controls-without-duplicating-map-state).
+
+### Keep responsive layouts continuous
+
+Moving a chart or a control when space runs out should preserve its instance,
+focus, selection and pending work. Recreating it can lose an interaction or
+register the same event twice. Check keyboard focus after resizing and after
+returning to the original layout.
+See [responsive workspaces](.doc/RELEASE-NEXT.md#keep-the-same-views-across-screen-sizes).
+
+## Feature identity
+
+### A developer should never have to reconstruct a storage mapping
+
+A map can show all buildings while a chart shows a sorted subset.
+The same building must still be selectable in both directions. A developer
+who needs a lookup from a feature to a row, mesh slot or GPU offset has found
+a gap in the owning API. This applies to custom algorithm authors too.
+See the [identity contract](AGENTS.md#feature-identity).
+
+### Establish identity before views diverge
+
+Assign IDs on the shared source before cloning, filtering or projecting it.
+Two views that assign IDs independently can appear correct until one changes
+order. Forward the top-level `feature.autkId` unchanged for the same entity.
+Zero is valid. A conversion to a 32-bit integer can silently alias two IDs.
+See the [cross-module regression](test/vitest/browser/integration/db-compute-views.webgpu.ts).
+
+### Restore a saved analysis by meaning
+
+Session IDs connect views of the same identified source. A later independent
+load can assign different values. Persist a stable domain key such as a parcel
+code, then resolve it to the current session ID when restoring a bookmark.
+Keep a source key distinct from an ID even when both happen to be numeric.
+See [identity across views](.doc/RELEASE-NEXT.md#carry-identity-across-views).
+
+### Decide whether a query creates entities
+
+A sort, filter or projection can preserve identity. A split or aggregate
+creates entities that need fresh IDs and provenance. Use DB's `deriveLayer`
+modes to express that distinction. A join that repeats a retained entity
+needs an explicit decision about the output. Callers should never maintain
+the reserved storage column.
+See [derived layers](autk-db/README.md#feature-identity-in-duckdb).
+
+### Preserve the entity behind each visual mark
+
+Picking a wall or roof of a multipart building should identify the building
+once. A grouped chart mark can represent many contributing features. Keeping
+only its first contributor makes linked selections incomplete.
+Check the [Map](autk-map/README.md) and [Plot](autk-plot/README.md) contracts.
+
+### Keep asynchronous inputs consistent
+
+Compute once packed attributes before yielding and read geometry or neighbors
+again afterward. Reordering the collection mid-request could change shortest
+paths and even the sign of Moran's I. A shallow array copy still exposes nested
+mutations. Capture the data needed by the operation at submission and test
+mutations while work is pending. Compare outputs by ID.
+See the [WebGPU regression cases](autk-compute/test/vitest/browser/webgpu/algorithms/identity.webgpu.ts).
+
+### Keep GPU references opaque
+
+A custom algorithm can return predecessors through `featureReferences` and
+`references`. Operations such as `gpu.gatherFeatures` follow those references
+on the device. A missing predecessor has its own meaning and must remain
+distinct from a reference to feature zero.
+See the [custom algorithm example](autk-compute/README.md#return-feature-references-from-custom-algorithms).
+
+### Reuse validation within a stable operation
+
+One validated snapshot can serve several passes over the same data. A later
+operation may receive the same collection object with different membership,
+order, feature objects or IDs. Caching by object identity alone can return
+a valid-looking result for the wrong feature.
+See [Compute migration guidance](autk-compute/README.md#migrating-feature-workflows).
+
+## Analytical correctness
+
+### State what a measurement represents
+
+A projected road length, a distance between centroids and a geodesic distance
+answer different questions. Check the projection, units and geometry used by
+the calculation before writing a label. The visible explanation and runnable
+program should use the same definition.
+See [workspace coordinates](.doc/RELEASE-NEXT.md#use-one-projected-workspace).
+
+### Keep the analytical population explicit
+
+A sample can omit the only record that satisfies a predicate. When the user
+asks about the full population, run the predicate against the full layer.
+An empty ID filter matches nothing. Omitting the filter selects all records.
+See [DB filtering](autk-db/README.md#filter-stored-vector-features).
+
+### Preserve the meaning of a brush
+
+A range of 2,000–5,000 should stay fixed when a numerical axis doubles.
+Store data bounds for that question. A fraction of a ranking instead calls
+for normalized bounds. Keep the original query bounds when the visible
+brush clips to the chart. Expensive work can wait for the end of the gesture.
+See [restoring a brush](autk-plot/README.md#restoring-a-brush).
+
+### Separate proposed APIs from available ones
+
+A proposal in [the planning directory](.doc/next/) can contain plausible
+TypeScript that has never shipped. Verify exports before using it in a lesson.
+The [scheduling proposal](.doc/next/06-ASYNC-UPDATES.md) and [style proposal](.doc/next/12-VISUALIZATION-STYLE-API.md)
+describe design options. The [benchmark plan](.doc/next/08-BENCHMARKS.md)
+separates analytical correctness, authoring effort and runtime cost.
+
+## Gallery
+
+### Teach one capability in a recognizable analysis
+
+Choose a visually interesting example that already works without Autark UI.
+Reuse its data, visualization, task and layout. Add one specific UI capability
+so readers can compare the two pages and see exactly what changed.
+A standalone widget demonstration loses this context. A complete new dashboard
+makes the individual capability hard to identify.
+
+### Preserve the original lesson
+
+D01 loads GeoJSON layers. U13 adds loading feedback and a retry action to
+that same task. Retrying must request the same geometry. D01 should still work
+without the addition. U02 similarly adds a way to clear a linked selection
+on the original scatterplot.
+The [Gallery implementation](https://github.com/urban-toolkit/autark/commit/38e213f894a5c17e2efb56168aaa0f4f9e86aec8)
+is a reference for these pairings. Check the local [catalog](gallery/catalog.ts)
+before assuming a revision contains them.
+
+### Keep the lesson layout stable
+
+Keep the visualization and controls in place. Below them, preserve this order.
+
+1. **API in focus** with a brief explanation and the essential calls.
+2. **Minimal runnable example** collapsed by default, with setup and cleanup.
+3. **Related examples** with the original example first for a UI addition.
+4. The shared footer.
+
+The UI lesson tests at `38e213f8` limit the focus excerpt to four lines.
+Keep long setup code in the runnable example. Avoid changing shared page
+layout to accommodate a single lesson.
+
+### Verify what readers copy
+
+A working page can rely on imports, helpers or cleanup missing from its
+displayed program. Run the copied example independently and exercise its
+main interaction. A09 exposed this risk when querying taxi flows in both
+directions. In A05, switch inputs and switch back to catch duplicate map
+legends and attribution. Check the [review](.doc/GALLERY-REVIEW.md) against
+the current code before treating an old finding as open.
+
+## Testing
+
+### Keep iteration feedback proportional to the edit
+
+Ten small edits to a Gallery lesson should not repeat a repository-wide run
+ten times. Use `test:dev` between batches and `test:task` at task completion.
+They keep separate successful checkpoints per worktree. A preview with
+`-- --plan` shows the selection without consuming pending changes.
+See [local development](test/README.md#local-development).
+
+### Know what a clean result means
+
+An empty local plan can mean that nothing changed since the last success.
+After a commit, the default comparison with HEAD may also be empty. Use
+`--base=main` on a feature branch to include committed changes. Use
+`--fresh` for changed external conditions. A dynamic import or indirect
+consumer can require a focused browser or WebGPU check beyond the plan.
+
+### Keep integration checks independent
+
+Local commits and merges do not invoke the repository's pre-push hook.
+A push validates the outgoing revision against its destination. Shared
+infrastructure can legitimately select the entire suite. A verification
+receipt can be reused only when the relevant inputs and profile match.
+See [execution policy](test/EXECUTION.md) and [push verification](test/README.md#verify-before-pushing).
+
+## Collaboration
+
+### Separate concurrent work
+
+Give independent agents separate branches and worktrees. A branch switch
+in a shared directory changes the checkout for everyone using that directory.
+Check `git worktree list` and local changes before integrating. A branch can
+point at the same commit as main while its worktree holds substantial edits.
+
+### Preserve decisions across branches
+
+Agents see the memory in their own checkout. A new decision becomes available
+to another branch when the change is shared through Git. Reconcile overlapping
+entries by checking the implementation and the reason for each decision.
+Keep a single current explanation and preserve unrelated edits.
+
+### Put new information where it will be used
+
+[AGENTS.md](AGENTS.md) defines working rules. This file explains lasting choices
+and lessons. Keep future proposals in [.doc/next](.doc/next/) and user-facing
+migration details in the [release notes](.doc/RELEASE-NEXT.md). Use Git history
+for completed audits, retired plans and past measurements.

@@ -17,7 +17,8 @@ function temporary() {
 const names = plan => plan.tests.map(t => t.file.split('/').at(-1));
 
 it('keeps reports out of both local modes and the local shortcut out of integration', () => {
-    const paths = ['.doc/handoff/notes.md', '.doc/GALLERY-REVIEW.md', '.doc/COMPUTE-EXAMPLES.md', 'AGENTS.md', 'README.md'];
+    const paths = ['.doc/next/notes.md', '.doc/archive/results.csv', '.doc/GALLERY-REVIEW.md', '.doc/COMPUTE-EXAMPLES.md',
+        'AGENTS.md', 'MEMORY.md', 'README.md', 'test/EXECUTION.md'];
     for (const mode of ['dev', 'task']) {
         expect(localPlan(mode, paths)).toMatchObject({ tests: [], types: [], build: [] });
     }

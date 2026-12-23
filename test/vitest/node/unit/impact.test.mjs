@@ -70,9 +70,18 @@ it('selects city data independently and includes tests that exercise two applica
 });
 
 it('distinguishes consumed documentation and ordinary reports', () => {
-    expect(plan('.doc/next/13-TEST-SUITE.md').tests).toEqual([]);
+    expect(plan('.doc/next/08-BENCHMARKS.md', 'test/EXECUTION.md').tests).toEqual([]);
     expect(files(plan('autk/README.md')).some(f => f.endsWith('/readme.test.ts'))).toBe(true);
     expect(files(plan('autk-ui/README.md')).some(f => f.endsWith('/component-contracts.test.ts'))).toBe(true);
+});
+
+it('treats root memory as documentation without hiding other changes or reducing required profiles', () => {
+    const paths = ['MEMORY.md'];
+    expect(plan(...paths)).toMatchObject({ docs: paths, tests: [], build: [], checkPackages: false });
+    const file = 'autk-map/test/vitest/node/unit/terrain-seams.test.ts';
+    expect(files(plan('MEMORY.md', file))).toEqual([file]);
+    expect(planChanges({ paths }, { broad: true }).tests).toEqual(planChanges({ paths: [] }, { broad: true }).tests);
+    expect(planChanges({ paths }, { full: true }).tests).toEqual(select('full'));
 });
 
 it('runs a changed test alone and deduplicates overlapping reasons', () => {

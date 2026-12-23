@@ -1,6 +1,6 @@
 # 8. Measure what changes for an application author
 
-[Implemented changes](../RELEASE-NEXT.md) · [Test plan](13-TEST-SUITE.md)
+[Implemented changes](../RELEASE-NEXT.md) · [Test execution policy](../../test/EXECUTION.md)
 
 **Decision.** Use five independent application tasks as a regression suite for proposed library features. For every trial, pair an analytical result with an engineering measure. First establish that the right objects, quantities and interactions survived. Then assess the work saved and the execution cost.
 

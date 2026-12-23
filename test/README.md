@@ -2,7 +2,7 @@
 
 Autark uses two test frameworks. **Vitest** exercises modules directly in Node or in a real browser. **Playwright Test** drives complete pages and verifies behavior across browsers. Vitest Browser Mode uses Playwright to launch Chrome. Vitest still registers, runs and reports those tests.
 
-Use `npm run test:dev` while editing and `npm run test:task` when finishing a task. Local commits do not trigger a hook. See the [CI and release policy](../.doc/next/13-TEST-EXECUTION.md) for the additional checks GitHub runs.
+Use `npm run test:dev` while editing and `npm run test:task` when finishing a task. Local commits do not trigger a hook. See the [CI and release policy](EXECUTION.md) for the additional checks GitHub runs.
 
 ## Local development
 
@@ -23,7 +23,7 @@ Both commands accept these options. The first run compares the working tree with
 | Iteration | Edited tests, direct source references and matching feature names, including browser and WebGPU tests. A single recognized Gallery lesson can select one Playwright title. |
 | Task | Accumulated changes, owning library tests, direct integration boundaries and consumers identified by imports and exported symbols. TypeScript changes also check the owning workspace when it has a project. Large tests run when selected directly or by a relevant data or fixture rule. |
 | Shared or unknown code | An unmapped library change widens to that library. A shared Gallery change selects Gallery tests. Unclassified infrastructure gets a warning and infrastructure checks. Review the plan and add focused checks where needed. |
-| Reports | AGENTS.md, the testing guide, Markdown and CSV notes in `.doc/next`, `.doc/archive` and `.doc/handoff`, and the Gallery and Compute review reports require no local tests. Package README contracts and release instructions remain eligible. |
+| Reports | AGENTS.md, [project memory](../MEMORY.md), the testing guide, the execution policy, Markdown and CSV notes in `.doc/next` and `.doc/archive`, and the Gallery and Compute review reports require no local tests. Package README contracts and release instructions remain eligible. |
 
 The [local selector](local-plan.mjs) uses file and source heuristics. Dynamic dependencies and indirect consumers can escape this selection. Use a focused command for a missing behavior and `test:plan` or `test:affected` for the broader impact. All integration profiles, including pre-push verification, use their own selection and ignore local checkpoints.
 
@@ -77,7 +77,7 @@ npm run test:affected -- --built               # reuse up-to-date builds
 
 The default comparison includes staged, unstaged and untracked files relative to HEAD. A base ref uses its common ancestor with HEAD. Renames affect both paths. `--staged` selects paths from the index, but tests still execute the working tree. Use `--broad` to add the main branch baseline or `--full` to force every correctness file.
 
-The [selector](impact.mjs) combines the owning module, relevant integration tests and consumers. An edit to a single test selects that file. A change to Core, shared infrastructure or an unknown path can select the entire suite. Missing Git history also triggers a full selection. No changes or only ordinary reports under `.doc/next/` require no checks. README contracts and release instructions have separate rules.
+The [selector](impact.mjs) combines the owning module, relevant integration tests and consumers. An edit to a single test selects that file. A change to Core, shared infrastructure or an unknown path can select the entire suite. Missing Git history also triggers a full selection. With a valid base, an edit to `MEMORY.md`, `AGENTS.md`, `test/EXECUTION.md` or ordinary reports under `.doc/next/` alone selects no tests by default. Main and release retain their required checks. README contracts and release instructions have separate rules.
 
 Review `.cache/tests/plan.json` for the comparison, reasons, build order and selected files. Reasons can overlap. Each selected file runs once per configured environment. The installed-package flag describes an additional CI step. Use the [package commands](../README.md#tests-and-verification) to exercise tarballs locally.
 

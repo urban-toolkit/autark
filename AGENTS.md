@@ -4,6 +4,12 @@ Autark is a modular, serverless TypeScript toolkit for urban visual analytics. R
 
 Write all authored material in US English, including documentation, code comments, commits and pull requests.
 
+## Project memory
+
+- Read [MEMORY.md](MEMORY.md) at the start of each task. Check the relevant decisions and their sources before changing an API, example or workflow. Treat memory as context. Current instructions and verified behavior take precedence.
+- When a task establishes a durable decision or a reusable lesson, update the relevant entry before finishing. Explain why it matters and link to the implementation, test or design document. Distinguish proposals from shipped behavior.
+- Keep one short entry per topic. Replace superseded guidance, preserve unrelated edits from other branches and consolidate duplicates. Aim for roughly 200–300 lines in the root file. Skip routine status updates, chat transcripts, personal information, credentials and secrets.
+
 ## Module interoperability
 
 - **All interoperability must use shared data contracts and public APIs.** Import packages by their published names, including during workspace development.

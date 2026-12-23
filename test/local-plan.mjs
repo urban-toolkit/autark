@@ -1,12 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import { select } from './catalog.mjs';
-import { libraries, planChanges } from './impact.mjs';
+import { isProjectDocument, libraries, planChanges } from './impact.mjs';
 
 const read = file => existsSync(file) ? readFileSync(file, 'utf8') : '';
 const stem = file => posix.basename(file).split('.')[0].toLowerCase();
-const isReport = path => ['AGENTS.md', 'README.md', 'test/README.md'].includes(path) ||
-    /^\.doc\/(?:(?:next|archive|handoff)\/.*\.(?:md|csv)|(?:GALLERY-REVIEW|COMPUTE-EXAMPLES)\.md)$/.test(path);
+const isReport = path => isProjectDocument(path) || ['README.md', 'test/README.md',
+    '.doc/GALLERY-REVIEW.md', '.doc/COMPUTE-EXAMPLES.md'].includes(path);
 
 function references(test, source, path) {
     const target = posix.relative(posix.dirname(test.file), path).replace(/\.tsx?$/, '');

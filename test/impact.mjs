@@ -9,6 +9,12 @@ const apps = ['chronicles', 'niteroi', 'provenance', 'pulse', 'shadows', 'taxivi
 const application = app => 'usecases/src/' + app;
 const normalize = path => path.replaceAll('\\', '/');
 
+// These files document decisions and do not supply executable test inputs.
+export function isProjectDocument(path) {
+    return ['AGENTS.md', 'MEMORY.md', 'test/EXECUTION.md'].includes(path) ||
+        /^\.doc\/(next|archive)\/.*\.(md|csv)$/.test(path);
+}
+
 // Compare committed, staged and unstaged work with a common ancestor. Disabling rename
 // detection gives both sides of moves, even when a file switches owners.
 export function changes({ base, staged = false, cwd = root } = {}) {
@@ -92,7 +98,7 @@ export function planChanges({ paths, fallback }, { broad = false, full = false }
         } else if (path.startsWith('.doc/RELEASE-') || path === '.doc/NPM-RELEASE.md') {
             checkPackages = true;
             add('Release procedure', t => t.file.endsWith('/release.test.ts'));
-        } else if (/^\.doc\/(next|archive)\/.*\.(md|csv)$/.test(path) || path === 'AGENTS.md') {
+        } else if (isProjectDocument(path)) {
             docs.push(path);
         } else if (packages.has(owner)) {
             if (folder === 'test') {
