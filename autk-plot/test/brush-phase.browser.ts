@@ -234,4 +234,49 @@ describe('Brush phase, source, and linked views', () => {
         plot.instance.setBrushExtent(null);
         expect(plot.instance.selection).toEqual([]);
     });
+
+    it.each([PlotEvent.BRUSH, PlotEvent.BRUSH_X, PlotEvent.BRUSH_Y] as const)('commits the previous %s state after a cancelled touch', (type) => {
+        // D3 installs touch listeners only where touch is available.
+        const prototype = SVGElement.prototype as unknown as Record<string, unknown>;
+        const added = !('ontouchstart' in prototype);
+        if (added) prototype.ontouchstart = null;
+        try {
+            const { overlay, plot } = createScatter([type]);
+            const all: PlotEventData[] = [];
+            plot.instance.events.on(type, data => { all.push(data); });
+            const width = Number(overlay.getAttribute('width'));
+            const height = Number(overlay.getAttribute('height'));
+            const touchDrag = (from: [number, number], to: [number, number], last: 'touchend' | 'touchcancel') => {
+                const rect = overlay.getBoundingClientRect();
+                for (const [name, x, y] of [
+                    ['touchstart', ...from], ['touchmove', ...to], [last, ...to],
+                ] as const) {
+                    const touch = new Touch({ identifier: 1, target: overlay, clientX: rect.left + x, clientY: rect.top + y });
+                    const active = name === last ? [] : [touch];
+                    overlay.dispatchEvent(new TouchEvent(name, {
+                        bubbles: true, cancelable: true, view: window, touches: active, targetTouches: active, changedTouches: [touch],
+                    }));
+                }
+            };
+
+            touchDrag([2, 2], [width - 2, height - 2], 'touchcancel');
+            expect(all.some(event => event.phase === 'brush' && event.selection.length > 0)).toBe(true);
+            expect(all[all.length - 1].phase).toBe('end');
+            expect(all[all.length - 1].selection).toEqual([]);
+            expect(all[all.length - 1].extent).toBe(null);
+
+            touchDrag([0, height / 2 + 5], [width / 2 - 30, height], 'touchend');
+            const before = all[all.length - 1];
+            expect(before.selection).toEqual([0]);
+            all.length = 0;
+            touchDrag([2, 2], [width - 2, height - 2], 'touchcancel');
+            expect(all.filter(event => event.phase === 'end')).toHaveLength(1);
+            expect(all[all.length - 1].selection).toEqual(before.selection);
+            expect(all[all.length - 1].extent?.data).toEqual(before.extent?.data);
+            expect(plot.instance.selection).toEqual(before.selection);
+            plot.destroy();
+        } finally {
+            if (added) delete prototype.ontouchstart;
+        }
+    });
 });
