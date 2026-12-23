@@ -71,6 +71,10 @@ export class PipelineTrianglePicking extends Pipeline {
         this.heights.updateScale(this._renderer.device.queue, this._terrainUniformBuffer, scale);
     }
 
+    /** Writes depth but no IDs, for layers that hide the picked layer. Created on first use. */
+    private _occluderPipeline?: GPURenderPipeline;
+    private _pipelineDesc!: GPURenderPipelineDescriptor;
+
     /** Reused CPU-side upload buffer for encoded component-id colors. */
     private _objectIdsData: Float32Array<ArrayBuffer> | null = null;
 
@@ -401,6 +405,7 @@ export class PipelineTrianglePicking extends Pipeline {
             depthStencil,
             label: 'Pipeline triangle picking',
         };
+        this._pipelineDesc = pipelineDesc;
         this._pipeline = this._renderer.device.createRenderPipeline(pipelineDesc);
     }
 
@@ -418,6 +423,20 @@ export class PipelineTrianglePicking extends Pipeline {
      * @returns Records a picking render pass on the renderer's current command encoder.
      */
     renderPass(camera: Camera, passEncoder?: GPURenderPassEncoder): void {
+        this.encode(camera, this._pipeline, passEncoder);
+    }
+
+    /** Draws only this layer's depth, so that it hides what stands behind it in the same picking pass. */
+    renderOccluder(camera: Camera, passEncoder: GPURenderPassEncoder): void {
+        this._occluderPipeline ??= this._renderer.device.createRenderPipeline({
+            ...this._pipelineDesc,
+            fragment: { ...this._pipelineDesc.fragment!, targets: [{ format: 'rgba8unorm', writeMask: 0 }] },
+            label: 'Pipeline triangle picking occluder',
+        });
+        this.encode(camera, this._occluderPipeline, passEncoder);
+    }
+
+    private encode(camera: Camera, pipeline: GPURenderPipeline, passEncoder?: GPURenderPassEncoder): void {
         if (!this._renderer) {
             return;
         }
@@ -429,7 +448,7 @@ export class PipelineTrianglePicking extends Pipeline {
         });
 
         // sets the current pipeline
-        passEncoder.setPipeline(this._pipeline);
+        passEncoder.setPipeline(pipeline);
 
         // updates camera
         this.updateCameraUniforms(camera);

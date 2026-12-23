@@ -2,6 +2,8 @@ import type { CsvIndicator } from './data';
 
 // Data sources, distance units and initial weights for Manhattan.
 export type UrbaneLevel = 'neighborhoods' | 'active_buildings';
+/** Touch-first devices select with one tap. Elsewhere a double-click selects, so a stray click changes nothing. */
+export const TOUCH_FIRST = globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
 export const DATASETS = ['arrest', 'new_building', 'noise', 'restaurants', 'school', 'subway', 'tree'];
 export const DEFAULT_SKY_WEIGHT = 1 / (DATASETS.length + 1);
 export const DEFAULT_WEIGHTS = DATASETS.map(() => DEFAULT_SKY_WEIGHT);

@@ -10,7 +10,7 @@ import {
   type ImpactView,
   type VisibilityChange,
 } from '../compute-impact';
-import { ROAD_IMPACT_ID, ROAD_IMPACT_RADIUS_METERS } from '../config';
+import { ROAD_IMPACT_ID, ROAD_IMPACT_RADIUS_METERS, TOUCH_FIRST } from '../config';
 import { createBuildingEditor } from '../../../shared/building-editor';
 import { totalMassingHeight } from '../../../shared/building-massing';
 
@@ -153,7 +153,7 @@ export function setupProposal(app: UrbaneApp, view: View, act: RunAction) {
     } else {
       target.textContent = scenario.targetId
         ? `Target: ${buildingTitle(scenario, scenario.targetId)}`
-        : 'Double-click a target building';
+        : `${TOUCH_FIRST ? 'Tap' : 'Double-click'} a target building`;
     }
     computeImpact.disabled = scenario.running || (sky ? !scenario.roads.features.length : !scenario.targetId);
     for (const button of viewButtons) {

@@ -543,6 +543,10 @@ export class TerrainMapRenderPath {
 
             const buildingPickingPass = this.renderer.beginPickingRenderPass('load');
             pendingPick.layer.setTerrainHeightSource(activeTerrain.heightSource, activeTerrain.terrainHeightTextureView);
+            for (const layer of this.picking.occludersOf(pendingPick.layer)) {
+                layer.setTerrainHeightSource(activeTerrain.heightSource, activeTerrain.terrainHeightTextureView);
+                layer.renderPickingOccluder(this.camera, buildingPickingPass);
+            }
             pendingPick.layer.renderPickingPass(this.camera, buildingPickingPass);
             buildingPickingPass.end();
             return;

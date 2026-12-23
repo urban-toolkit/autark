@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>Autark · Touch charts</title>
+        <style>
+            body {
+                font: 16px/1.5 system-ui;
+                color: #173340;
+                background: #f5f8f8;
+                margin: auto;
+                max-width: 56rem;
+                padding: 12px;
+            }
+            nav {
+                position: sticky;
+                top: 0;
+                padding: 10px 0;
+                background: #f5f8f8;
+                z-index: 3;
+            }
+            button {
+                font: inherit;
+                min-height: 44px;
+                padding: 8px 15px;
+                border: 1px solid #779699;
+                border-radius: 8px;
+                background: white;
+            }
+            button[aria-pressed='true'] {
+                color: white;
+                background: #00665c;
+            }
+            article {
+                background: white;
+                margin: 16px 0;
+                padding: 10px;
+                border-radius: 14px;
+            }
+            output {
+                display: block;
+                overflow-wrap: anywhere;
+            }
+            h2 {
+                font-size: 18px;
+            }
+            a {
+                color: #00665c;
+            }
+        </style>
+    </head>
+    <body>
+        <a href="../../index.html">← All examples</a>
+        <h1>Touch charts</h1>
+        <p>
+            Scroll to explore. Switch to Brush to select streets. Drag across the scatterplot or histogram, or
+            vertically on a parallel axis. Selections are linked.
+        </p>
+        <nav>
+            <button id="scroll" aria-pressed="true">Scroll</button>
+            <button id="brush" aria-pressed="false">Brush</button> <button id="clear">Clear</button
+            ><output aria-live="polite" id="selected">No streets selected</output>
+        </nav>
+        <main></main>
+        <script type="module" src="./touch-charts.ts"></script>
+    </body>
+</html>

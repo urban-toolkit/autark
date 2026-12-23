@@ -17,7 +17,7 @@ import {
   computeBoundingBox,
   valueAtPath,
 } from '@urban-toolkit/autk-core';
-import { ROAD_SKY_VIEW_FIELD, SKY_EXPOSURE_FIELD, type UrbaneLevel } from './config';
+import { ROAD_SKY_VIEW_FIELD, SKY_EXPOSURE_FIELD, TOUCH_FIRST, type UrbaneLevel } from './config';
 import { buildingId, impactClass, type ImpactView, type VisibilityChange } from './compute-impact';
 import { ROAD_IMPACT_ID } from './compute-sky';
 import { applyCameraPose, readCameraPose, type CameraPose } from '../../shared/camera-param';
@@ -50,7 +50,12 @@ export class UrbaneMap {
 
   public constructor(canvas: HTMLCanvasElement, legendContainer?: HTMLElement, crs?: string) {
     this.canvas = canvas;
-    this.map = new AutkMap(canvas, { crs, showUi: false });
+    this.map = new AutkMap(canvas, {
+      crs,
+      showUi: false,
+      pickOn: TOUCH_FIRST ? 'click' : 'double-click',
+      touchOrbit: 'twist',
+    });
     if (legendContainer) {
       const legend = legendPanel(this.map.controls.legend);
       legendContainer.append(legend.element);

@@ -16,7 +16,7 @@ import {
   DEFAULT_WEIGHTS,
   type UrbaneLevel,
 } from './config';
-import { UrbaneData } from './db';
+import { OSM_LOAD_STEPS, UrbaneData } from './db';
 import {
   applyCsvIndicators,
   prepareCsvPoints,
@@ -78,20 +78,24 @@ export class UrbaneApp {
     return this.session?.drawingFootprint ?? false;
   }
 
+  /** Number of onProgress calls during init: five here, the rest while loading base data. */
+  public get loadSteps(): number {
+    return 5 + OSM_LOAD_STEPS.length + 2 + this.datasets.length;
+  }
+
   public async init(args: {
     canvas: HTMLCanvasElement;
     legendContainer?: HTMLElement;
     plotDivParallel: HTMLElement;
     plotDivTable: HTMLElement;
-    onProgress: (message: string, note?: string) => void;
+    onProgress: (message: string) => void;
   }): Promise<void> {
     args.onProgress('Initializing spatial database…');
     await this.data.init();
-    args.onProgress('Loading Manhattan data…', 'Buildings, neighborhoods, and urban indicators.');
-    await this.data.loadBaseData(this.datasets);
+    await this.data.loadBaseData(this.datasets, args.onProgress);
 
     // Segmentation changes the population. Replace the roads before DB computes neighborhood averages.
-    args.onProgress('Computing road sky exposure…', 'Sampling sky visibility along 125 m road segments.');
+    args.onProgress('Computing road sky exposure…');
     this.allBuildings = await this.data.getVectorLayer('table_osm_buildings');
     const { crs } = this.data.db.getWorkspaceConfiguration();
     const roadNetwork = segmentRoadNetwork(await this.data.getVectorLayer('table_osm_roads'), crs);

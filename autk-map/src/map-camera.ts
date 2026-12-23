@@ -94,6 +94,19 @@ export class MapCamera extends Camera {
         this.notify();
     }
 
+    /** Turns the view around the ground under a normalized screen point (y up), then reports the change. */
+    turnAt(delta: number, x: number, y: number): void {
+        this.update();
+        // Near the horizon the ground is arbitrarily far away. Bound the anchor so the eye cannot be flung across the map.
+        const [ax, ay] = this.getGroundPoint(x, y, 10 * Math.max(Math.abs(this.wEye[2]), 1));
+        const dx = this.wEye[0] - ax, dy = this.wEye[1] - ay;
+        const cos = Math.cos(delta), sin = Math.sin(delta);
+        this.wEye[0] = ax + dx * cos - dy * sin;
+        this.wEye[1] = ay + dx * sin + dy * cos;
+        super.yaw(delta);
+        this.notify();
+    }
+
     /** Tilts, then reports the change. */
     override pitch(delta: number): void {
         super.pitch(delta);

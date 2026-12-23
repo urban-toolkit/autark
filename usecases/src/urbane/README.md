@@ -52,7 +52,7 @@ Try predicting the score before running the shader. Suppose a neighborhood has n
 
 ### 1. Explore neighborhoods
 
-Double-click a neighborhood on the map, select table rows, or brush the parallel coordinates. The map occupies the left column and hides buildings at this level. The charts and table are on the right.
+Double-click a neighborhood on the map (on a touchscreen device, tap it once), select table rows, or brush the parallel coordinates. The map occupies the left column and hides buildings at this level. The charts and table are on the right.
 
 - In the **Data** card, switch between **Indicators** and **Import CSV**. Keep at least two indicators active. Active indicators appear as chart axes and map-color options. Changing an active checkbox, weight, or direction recomputes the score automatically.
 - Enable **Invert** when smaller values are preferable. Arrest and noise start inverted.
@@ -69,7 +69,7 @@ Select one building and open **Impact analysis**. The design, analysis, and resu
 
 1. To keep the footprint, edit **Height (m)** and select **Apply height**. To build on a new footprint, select **Demolish**, set each block’s height, width, and depth under **Geometry**, then select **Draw footprint**. Tap the first vertex or press Enter to finish. Use **Apply changes** to revise the blocks afterward. **Reset** restores the initial proposal on the original footprint.
 2. Choose an analysis and select **Compute impact**.
-   - **View impact** requires a second building. Double-click it to set the view target. The analysis measures its outward view using nearby Manhattan buildings across neighborhood boundaries. The site stays gold and is excluded from the displayed counts and results.
+   - **View impact** requires a second building. Double-click it, or tap it on a touchscreen device, to set the view target. The analysis measures its outward view using nearby Manhattan buildings across neighborhood boundaries. The site stays gold and is excluded from the displayed counts and results.
    - **Sky exposure** reuses the startup road measurements and repeats the sampling with the proposed building. It needs no target. The map shows impact roads regardless of the **Roads** toggle and restores that setting when leaving road analysis.
 3. **Proposed** previews the design before you run the analysis. Once the calculation finishes, it shows losses in rust, gains in blue, unchanged roads in light gray, and uncomputed roads in dark gray. **Existing** keeps the original site and neutral colors. Counts include unchanged elements. The scrollable list shows all changed elements in descending order of absolute change. Click a result to highlight it without moving the camera.
 4. Return to **Buildings** to discard the proposal and restore the site selection. Editing the proposal invalidates both analyses. Switching analyses keeps completed results and discards pending work. The baseline roads and exploration scores stay intact.

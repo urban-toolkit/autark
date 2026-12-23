@@ -271,3 +271,67 @@ describe('RegionDrawer', () => {
         drawn.destroy();
     });
 });
+
+it('finishes exactly once with the same WGS84 ring as closing by hand and discards cancelled vertices', () => {
+    const { map } = mapAt(-0.4);
+    const { drawn, click } = drawer(map);
+    const rings: [number, number][][] = [];
+    drawn.events.on('region', ({ring}) => rings.push(ring));
+    drawn.setTool('polygon');
+    click([200, 250]);
+    expect(drawn.finishPolygon()).toBe(false);
+    expect(drawn.cancel()).toBe(true);
+    const vertices: [number, number][] = [[260, 230], [440, 250], [460, 400]];
+    vertices.forEach(click);
+    expect(drawn.finishPolygon()).toBe(true);
+    expect(drawn.finishPolygon()).toBe(false);
+    vertices.forEach(click);
+    click(vertices[0]);
+    expect(rings).toHaveLength(2);
+    expect(rings[0]).toEqual(rings[1]);
+    expect(rings[0]).toEqual([...vertices, vertices[0]].map(p => map.screenToLonLat(...p)));
+});
+
+it('drops a second touch on polygons and keeps the first drag owner for flow endpoints', () => {
+    const { map } = mapAt(-0.25);
+    const { drawn, svg, click } = drawer(map);
+    const touch = (type: string, pointerId: number, clientX: number, clientY: number) =>
+        svg.listeners[type]({ pointerId, pointerType: 'touch', isPrimary: pointerId === 1, clientX, clientY, button: 0 });
+    const ring = vi.fn();
+    const flow = vi.fn();
+    drawn.events.on('region', ring);
+    drawn.events.on('arrow', flow);
+    drawn.setTool('polygon');
+    touch('pointerdown', 1, 150, 250);
+    touch('pointerdown', 2, 550, 250);
+    touch('pointerup', 2, 550, 250);
+    touch('pointerup', 1, 150, 250);
+    click([200, 210]);
+    click([550, 250]);
+    expect(drawn.finishPolygon()).toBe(false);
+    click([550, 480]);
+    touch('pointerdown', 1, 217, 210);
+    touch('pointerup', 1, 217, 210);
+    expect(ring).toHaveBeenCalledTimes(1);
+    expect(ring.mock.calls[0][0].ring).toHaveLength(4);
+    drawn.setTool('arrow');
+    touch('pointerdown', 1, 200, 250);
+    touch('pointerdown', 2, 480, 310);
+    touch('pointerup', 2, 480, 310);
+    touch('pointerup', 1, 500, 400);
+    expect(flow).toHaveBeenCalledTimes(1);
+    expect(flow.mock.calls[0][0]).toEqual({from: map.screenToLonLat(200,250),to: map.screenToLonLat(500,400)});
+    drawn.destroy();
+});
+
+it.each(['perspective','orthographic'] as const)('keeps the ground anchor during an off-center %s pinch',projection=>{
+    const {map,camera}=mapAt();
+    camera.setProjection(projection);
+    camera.update();
+    const before=map.screenToLonLat(500,360)!;
+    camera.zoom(5*(1/1.2-1),500/WIDTH,1-360/HEIGHT);
+    camera.update();
+    const after=map.lonLatToScreen(...before)!;
+    expect(after[0]).toBeCloseTo(500,2);
+    expect(after[1]).toBeCloseTo(360,2);
+});

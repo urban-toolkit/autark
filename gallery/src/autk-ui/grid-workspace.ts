@@ -60,7 +60,7 @@ async function main(): Promise<void> {
     });
     const unbindUrl = bindUrl(view, { part: 'hash' });
 
-    const map = new AutkMap(canvas);
+    const map = new AutkMap(canvas, { touchOrbit: 'twist' });
     await map.init();
     map.loadCollection('neighborhoods', { collection });
     map.updateRenderInfo('neighborhoods', { isClick: true });

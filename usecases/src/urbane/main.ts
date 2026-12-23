@@ -6,6 +6,8 @@ async function main(): Promise<void> {
   const loading = loadingOverlay({ title: 'Preparing Manhattan', fullViewport: true });
   document.getElementById('loading-overlay')!.replaceWith(loading.element);
   const app = new UrbaneApp();
+  let step = 'Starting…';
+  let started = 0;
   try {
     const canvas = document.querySelector('canvas');
     const plotTable = document.querySelector('#plotBodyTable') as HTMLElement;
@@ -20,7 +22,11 @@ async function main(): Promise<void> {
       legendContainer: document.getElementById('legendSlot')!,
       plotDivParallel: plotPcoords,
       plotDivTable: plotTable,
-      onProgress: loading.setState,
+      onProgress: (message) => {
+        step = message;
+        // Steps differ in length, so show a count and leave out any time estimate.
+        loading.setState(message, `Step ${++started} of ${app.loadSteps}`);
+      },
     });
 
     const disposeUi = initUi(app);
@@ -34,7 +40,9 @@ async function main(): Promise<void> {
   } catch (error) {
     app.destroy();
     console.error(error);
-    loading.showError('Failed to load the Urbane case study.', 'Please verify the dataset paths and reload the page.');
+    // Phones and tablets have no visible console, so name the failed step and its cause on the page.
+    const detail = error instanceof Error ? error.message : String(error);
+    loading.showError('Failed to load the Urbane case study.', `${step} ${detail}`);
   }
 }
 

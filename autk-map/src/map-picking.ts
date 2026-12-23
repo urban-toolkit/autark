@@ -12,6 +12,7 @@ import { EventEmitter, type Camera, type AutkId } from '@urban-toolkit/autk-core
 import { Layer } from './layer';
 import { LayerManager } from './layer-manager';
 import { SpriteLayer } from './layer-sprite';
+import { Triangles3DLayer } from './layer-triangles3D';
 import { VectorLayer } from './layer-vector';
 import { Renderer } from './renderer';
 import { MapEvent } from './types-events';
@@ -58,6 +59,7 @@ export class MapPickingController {
         defaultWidths: Layer['layerRenderInfo']['polylinesWidthByComponent'];
         terrain: object | undefined;
         view: number[];
+        occluders: (Layer | number)[];
     };
 
     /** Marks the controller destroyed and releases any cached picking state. */
@@ -77,6 +79,13 @@ export class MapPickingController {
     /** Releases the cached layer or terrain after removal or reconfiguration. */
     invalidatePickCache(): void { this.cachedPick = undefined; }
 
+    /** Other visible 3D layers. They can stand in front of a picked 3D layer, but are not picked themselves. */
+    occludersOf(picked: object): Triangles3DLayer[] {
+        if (!(picked instanceof Triangles3DLayer)) return [];
+        return this.layerManager.layers.filter((layer): layer is Triangles3DLayer =>
+            layer instanceof Triangles3DLayer && layer !== picked && !layer.layerRenderInfo.isSkip);
+    }
+
     /** Reuses the single picking target while its layer, projection, and visibility are unchanged. */
     renderPickIfNeeded(pick: PendingPick, camera: Camera, draw: () => void, terrain?: object, terrainView: readonly number[] = []): void {
         const { layer } = pick;
@@ -84,13 +93,15 @@ export class MapPickingController {
         const geometryRevision = layer.pickingRevision;
         const { pointSize, polylinesWidth, polylinesWidthByComponent: defaultWidths } = layer.layerRenderInfo;
         const view = [...camera.getModelViewMatrix(), ...camera.getProjectionMatrix(), pointSize ?? 0, polylinesWidth ?? 0, ...terrainView];
+        const occluders = this.occludersOf(layer).flatMap(item => [item, item.pickingRevision]);
         const cached = this.cachedPick;
         if (cached && cached.layer === layer && cached.texture === texture && cached.passVersion === this.renderer.pickingPassVersion
             && cached.geometryRevision === geometryRevision && cached.defaultWidths === defaultWidths && cached.terrain === terrain
+            && cached.occluders.length === occluders.length && occluders.every((value, index) => cached.occluders[index] === value)
             && cached.view.length === view.length && view.every((value, index) => cached.view[index] === value)) return;
 
         draw();
-        this.cachedPick = { layer, texture, passVersion: this.renderer.pickingPassVersion, geometryRevision, defaultWidths, terrain, view };
+        this.cachedPick = { layer, texture, passVersion: this.renderer.pickingPassVersion, geometryRevision, defaultWidths, terrain, view, occluders };
     }
     /**
      * Creates a picking controller bound to a renderer and event bus.

@@ -54,7 +54,8 @@ export async function runWebGpuCases() {
         camera.resetCamera([0, 1, 0], [0, 0, 0], [0, 0, 13.036753]);
         camera.resize(128, 128);
 
-        async function pixels(layers: Layer[], pick?: Layer, buildings: Triangles3DLayer[] = [], view = camera) {
+        async function pixels(layers: Layer[], pick?: Layer, buildings: Triangles3DLayer[] = [], view = camera,
+            occluders: Triangles3DLayer[] = []) {
             renderer.start();
             if (buildings.length) {
                 const geometryPass = PipelineBuildingSSAO.beginSharedGeometryPass(renderer);
@@ -71,6 +72,7 @@ export async function runWebGpuCases() {
             pass.end();
             if (pick) {
                 const pickPass = renderer.beginPickingRenderPass();
+                for (const occluder of occluders) occluder.renderPickingOccluder(view, pickPass);
                 pick.renderPickingPass(view, pickPass);
                 pickPass.end();
             }
@@ -286,6 +288,17 @@ export async function runWebGpuCases() {
         // The nearer roof is submitted first; real depth must keep the farther roof from replacing its ID.
         const roofs = await pixels([], building, [building]);
         assert(roofs[(64 * 128 + 64) * 4] === 1, '3D picking no longer keeps the nearest roof');
+        for (const [z, expected] of [[4, 0], [-1, 1]]) {
+            map.loadMesh('blocker', {
+                geometry: [{ position: new Float32Array([-3, -3, z, 3, -3, z, 0, 3, z]), indices: new Uint32Array([0, 1, 2]) }],
+                components: [{ nPoints: 3, nTriangles: 1, featureIndex: 0 }],
+            });
+            const blocker = layer('blocker') as Triangles3DLayer;
+            const blocked = await pixels([], building, [building], camera, [blocker]);
+            assert(blocked[(64 * 128 + 64) * 4] === expected, `A blocker at height ${z} gave the wrong picking result`);
+            map.removeLayer('blocker');
+        }
+        checks.push('buildings in front block picking, buildings behind do not');
         const composite = await pixels([layer('upper')], undefined, [building]);
         const center = rgba(composite, 64, 64);
         assert(center[1] > 80 && center[2] < 5, 'Building composite did not cover the 2D stack');

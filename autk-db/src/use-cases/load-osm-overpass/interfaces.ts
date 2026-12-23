@@ -20,9 +20,12 @@ export type LoadingPhase =
   | 'querying-osm-server'
   | 'downloading-osm-data'
   | 'processing-osm-data'
-  | 'processing-boundaries';
+  | 'processing-boundaries'
+  | 'loading-layer'
+  | 'clipping-layers';
 
-export type OnLoadingProgress = (phase: LoadingPhase) => void;
+/** Called before each phase starts. `layer` is set for `loading-layer`, which is reported once per extracted layer. */
+export type OnLoadingProgress = (phase: LoadingPhase, layer?: LayerType) => void;
 
 export interface LayerLoadTimings {
   layerName: string;
