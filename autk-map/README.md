@@ -110,6 +110,10 @@ await map.init();
 
 `showUi` still controls whether the legend is enabled. Destroying the map removes its legend and leaves the container in place.
 
+## Picking 3D layers
+
+Visible 3D layers hide what stands behind them. A click on a building in another 3D layer counts as a miss for the pickable layer.
+
 ## Touch navigation and drawing
 
 A touch on the map can select a feature when `pickOn` includes clicks. A second contact disqualifies the tap. Pinch recognition accumulates approximately 5% relative scale change. A recognized gesture stays active until the contact pair changes. The remaining finger can continue panning without jumping.

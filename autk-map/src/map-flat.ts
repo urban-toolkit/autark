@@ -133,6 +133,7 @@ export class FlatMapRenderPath {
         if (pendingPick) {
             this.picking.renderPickIfNeeded(pendingPick, this.camera, () => {
                 const pass = this.renderer.beginPickingRenderPass();
+                for (const layer of this.picking.occludersOf(pendingPick.layer)) layer.renderPickingOccluder(this.camera, pass);
                 pendingPick.layer.renderPickingPass(this.camera, pass);
                 pass.end();
             });

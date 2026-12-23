@@ -188,6 +188,12 @@ export class Triangles3DLayer extends VectorLayer {
         (this._pipeline as PipelineBuildingSSAO).renderGeometryPass(camera, passEncoder);
     }
 
+    /** Draws this layer's depth into another layer's picking pass, so features behind it cannot be picked. */
+    renderPickingOccluder(camera: Camera, passEncoder: GPURenderPassEncoder): void {
+        this.syncPicking();
+        this._pipelinePicking.renderOccluder(camera, passEncoder);
+    }
+
     /**
      * Binds a height source to the 3D render and picking pipelines.
      *
