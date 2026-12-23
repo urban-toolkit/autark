@@ -63,3 +63,12 @@
   --autk-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06);
   --autk-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
+
+/* Finger-sized controls where touch is the primary input. Laptops with a touchscreen keep the compact sizes. */
+@media (pointer: coarse) {
+  :root {
+    --autk-control-sm: 44px;
+    --autk-control-md: 44px;
+    --autk-control-lg: 48px;
+  }
+}
