@@ -300,10 +300,11 @@ export class AutkMapUi {
      * Activates a layer for picking without overriding an explicit legend selection.
      *
      * The provided layer is first validated against the current layer manager.
-     * When a valid layer is found, this method makes picking exclusive by
-     * disabling `isClick` on every other registered layer before enabling it on
-     * the selected one. Unless the user explicitly chose a legend, the legend
-     * follows the picking layer.
+     * When a valid layer is found, this method enables `isClick` on it. The
+     * layer that had Click before, if any, gives it up along with its selection.
+     * Highlights that code set on other layers stay. Unless the user explicitly
+     * chose a legend, the legend follows the picking layer when that layer can
+     * have one, which a tile layer cannot.
      *
      * Calls with `null` or with a layer object that is no longer the currently
      * registered instance are ignored.

@@ -1,5 +1,6 @@
 import { EventEmitter, lonLatToCrs } from '@urban-toolkit/autk-core';
-import type { Ring } from '@urban-toolkit/autk-core';
+import type { AutkId, Ring } from '@urban-toolkit/autk-core';
+import type { Polygon } from 'geojson';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { MapSelectionDrawingOptions } from '../../../../src/api';
@@ -16,7 +17,6 @@ class FakeNode {
     id = '';
     className = '';
     textContent = '';
-    innerHTML = '';
     type = '';
     title = '';
     disabled = false;
@@ -31,8 +31,19 @@ class FakeNode {
     offsetHeight = 64;
     clientWidth = 800;
     clientHeight = 600;
+    private _html = '';
 
     constructor(readonly tag: string) {}
+
+    get innerHTML(): string {
+        return this._html;
+    }
+
+    /** Drops the children, as a browser does. It keeps the markup as text, without parsing it. */
+    set innerHTML(html: string) {
+        this.replaceChildren();
+        this._html = html;
+    }
 
     setAttribute(name: string, value: string): void {
         this.attributes[name] = value;
@@ -208,6 +219,129 @@ describe('MapUiConfig and AutkMap.updateUi', () => {
         expect(subMenu.style.visibility).toBe('visible');
         const layerListSection = subMenu.children.find((child) => child.id.startsWith('layerListSection-'))!;
         expect(layerListSection.children).toHaveLength(1);
+    });
+});
+
+describe('selections and the layer menu', () => {
+    const modes = ['Interaction only', 'Hover', 'Click', 'Hover + Click'];
+    /** The first polygon, or the first tile, as its layer counts them. */
+    const first = [0] as AutkId[];
+
+    /** A map with its menu open over a polygon layer and two tile layers, and the CLICK events it sends. */
+    function openMenu() {
+        const { map, parent } = createFakeMap({ menu: true });
+        map.ui.applyConfig(map.uiConfig);
+        const { layerManager } = map;
+        // The map creates the layer without its GPU pipeline.
+        (map as unknown as { createLayer: typeof layerManager.addLayer }).createLayer = (...layer) => layerManager.addLayer(...layer);
+        const [x, y] = layerManager.origin;
+        const geometry: Polygon = { type: 'Polygon', coordinates: [[[x, y], [x + 90, y], [x, y + 90], [x, y]]] };
+        map.loadCollection('parks', { collection: { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry }] }, type: 'polygons' });
+        for (const id of ['photo', 'streets']) {
+            layerManager.addTileLayer({ id, typeLayer: 'tiles' }, { opacity: 1, colormap: {} as never },
+                { source: { urlTemplate: 'https://tiles.example/{z}/{x}/{y}', attribution: '© Example' } });
+        }
+        parent.children.find(({ id }) => id.startsWith('autkMapUi'))!.dispatch('click', { stopPropagation: vi.fn() });
+        const events: unknown[] = [];
+        map.events.on(MapEvent.CLICK, event => events.push(event));
+        const find = (node: FakeNode, label: string): FakeNode | undefined => node.attributes['aria-label']?.startsWith(label)
+            ? node : node.children.map(child => find(child, label)).find(Boolean);
+        return {
+            map, events,
+            /** Selects the first feature of a layer by its session ID, or its first tile. */
+            selectFirst: (id: string) => map.setSelection(id, id === 'parks' ? map.getFeatureIds(id) : first),
+            selectionOf: (id: string) => layerManager.searchByLayerId(id)!.highlightedIds,
+            /** Clicks a layer's button until the menu shows a mode for it. */
+            switchTo(id: string, mode: string): void {
+                for (let clicks = 0; !find(parent, `${id}: ${mode}. `); clicks++) {
+                    if (clicks === modes.length) throw new Error(`The menu does not offer ${mode} for ${id}.`);
+                    find(parent, `${id}: `)!.dispatch('click');
+                }
+            },
+        };
+    }
+
+    it.each(['parks', 'photo'])('says that the selection of %s is empty when the menu takes Click away', (id) => {
+        const { events, selectFirst, selectionOf, switchTo } = openMenu();
+        switchTo(id, 'Click');
+        selectFirst(id);
+        switchTo(id, 'Hover + Click');
+        expect(selectionOf(id)).toEqual(first);
+        expect(events).toEqual([]);
+
+        switchTo(id, 'Interaction only');
+        expect(selectionOf(id)).toEqual([]);
+        expect(events).toEqual([{ layerId: id, selection: [] }]);
+    });
+
+    it('says so too when a control of the application takes Click away', () => {
+        const { map, events, selectFirst, selectionOf } = openMenu();
+        map.controls.layers.setInteraction('photo', false, true);
+        selectFirst('photo');
+        expect(events).toEqual([]);
+        map.controls.layers.setInteraction('photo', true, false);
+        expect(selectionOf('photo')).toEqual([]);
+        expect(events).toEqual([{ layerId: 'photo', selection: [] }]);
+    });
+
+    it('says so for the layer that gives up Click to another one', () => {
+        const { map, events, selectFirst, selectionOf, switchTo } = openMenu();
+        switchTo('parks', 'Click');
+        selectFirst('parks');
+        switchTo('photo', 'Click');
+        expect(map.activeClickLayer?.layerInfo.id).toBe('photo');
+        expect(selectionOf('parks')).toEqual([]);
+        expect(events).toEqual([{ layerId: 'parks', selection: [] }]);
+    });
+
+    it('leaves alone what code selected on layers without Click', () => {
+        const { events, selectFirst, selectionOf, switchTo } = openMenu();
+        selectFirst('parks');
+        switchTo('photo', 'Click');
+        switchTo('photo', 'Interaction only');
+        expect(selectionOf('parks')).toEqual(first);
+        expect(events).toEqual([]);
+    });
+
+    it('sends one event, whatever else a listener clears when it comes', () => {
+        const { map, events, selectFirst, selectionOf, switchTo } = openMenu();
+        switchTo('parks', 'Click');
+        selectFirst('parks');
+        selectFirst('streets');
+        map.events.on(MapEvent.CLICK, () => map.setSelection('streets', []));
+        switchTo('photo', 'Click');
+        expect(selectionOf('streets')).toEqual([]);
+        expect(events).toEqual([{ layerId: 'parks', selection: [] }]);
+    });
+
+    it('keeps the legend of the data when a basemap gets Click', () => {
+        const { map, switchTo } = openMenu();
+        switchTo('parks', 'Click');
+        expect(map.ui.activeLayer?.layerInfo.id).toBe('parks');
+        switchTo('photo', 'Click');
+        expect(map.activeClickLayer?.layerInfo.id).toBe('photo');
+        expect(map.ui.activeLayer?.layerInfo.id).toBe('parks');
+    });
+
+    it('sends nothing for layers that had no selection', () => {
+        const { events, switchTo } = openMenu();
+        switchTo('photo', 'Click');
+        switchTo('streets', 'Click');
+        switchTo('streets', 'Interaction only');
+        expect(events).toEqual([]);
+    });
+
+    it('sends nothing when code clears a selection', () => {
+        const { map, events, selectFirst, selectionOf, switchTo } = openMenu();
+        switchTo('photo', 'Click');
+        selectFirst('photo');
+        map.updateRenderInfo('photo', { isClick: false });
+        expect(selectionOf('photo')).toEqual([]);
+        map.updateRenderInfo('photo', { isClick: true });
+        selectFirst('photo');
+        map.updateRenderInfo('parks', { isClick: true });
+        expect(selectionOf('photo')).toEqual([]);
+        expect(events).toEqual([]);
     });
 });
 

@@ -3,6 +3,7 @@ import type { AutkMap } from './map';
 import type { Layer } from './layer';
 import type { SelectionTool } from './selection-overlay';
 import { legendLabelPlacements } from './legend-labels';
+import { MapEvent } from './types-events';
 
 function changes() {
     const observers = new Set<() => void>();
@@ -45,7 +46,9 @@ export class MapControlState {
 
     activate(layer: Layer | null) {
         if (!layer || this.resolve(layer.layerInfo.id) !== layer) return;
-        if (!this.explicit) this.active = layer;
+        // A tile layer has no legend, so the legend stays with the data.
+        if (!this.explicit && layer.supportsColorMap) this.active = layer;
+        // This also takes Click, and the selection, from the layer that had it.
         this.map.updateRenderInfo(layer.layerInfo.id, { renderInfo: { isClick: true } });
         this.legendChanges.emit();
     }
@@ -59,10 +62,15 @@ export class MapControlState {
         setInteraction: (id: string, hover: boolean, click: boolean) => {
             const layer = this.resolve(id);
             if (!layer?.supportsHighlight) return;
+            // Only the layer that has Click can lose its selection here: this one, or the one that gives Click up to it.
+            const clicked = this.map.activeClickLayer;
+            const hadSelection = clicked !== null && clicked.highlightedIds.length > 0;
             this.map.updateRenderInfo(id, { renderInfo: { isHover: hover } });
             if (click && !layer.layerRenderInfo.isClick) this.activate(layer);
             else if (!click && layer.layerRenderInfo.isClick)
                 this.map.updateRenderInfo(id, { renderInfo: { isClick: false } });
+            if (hadSelection && clicked.highlightedIds.length === 0)
+                this.map.events.emit(MapEvent.CLICK, { layerId: clicked.layerInfo.id, selection: [] });
         },
         toggleLegend: (id: string) => {
             const layer = this.resolve(id);

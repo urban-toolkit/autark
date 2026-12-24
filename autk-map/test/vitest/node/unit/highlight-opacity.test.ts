@@ -20,3 +20,9 @@ describe.each(shaders)('%s', (file) => {
         expect(source).not.toMatch(/\*\s*opacity,\s*opacity\)/);
     });
 });
+
+// Selected tiles have marks with an opacity of their own. `tile-selection.webgpu.ts` checks them on a GPU.
+it.each(['tile-mark-fill.vert.wgsl', 'tile-mark-outline.vert.wgsl', 'tile-mark.frag.wgsl'])('%s does not fade the marks with the layer', (file) => {
+    const source = readFileSync(new URL(`../../../../src/shaders/${file}`, import.meta.url), 'utf8');
+    expect(source).not.toMatch(/var<uniform>\s+opacity/);
+});

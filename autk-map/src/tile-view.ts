@@ -1,6 +1,7 @@
 import type { SetViewParams } from './api';
 import { crsScaleAt } from '@urban-toolkit/autk-core';
-import { EARTH_RADIUS, WEB_MERCATOR_MAX_LAT, lonLatToCrs } from '@urban-toolkit/autk-core';
+import type { Camera } from '@urban-toolkit/autk-core';
+import { EARTH_RADIUS, WEB_MERCATOR_MAX_LAT, crsToLonLat, lonLatToCrs } from '@urban-toolkit/autk-core';
 import { MAX_TILE_ZOOM } from './tile-index';
 
 /** Convert a named geographic center and Web Mercator zoom into a projected perspective view. */
@@ -22,4 +23,36 @@ export function initialTileView(
     const unitsPerPixel = worldWidth / (tileSize * 2 ** zoom);
     const distance = unitsPerPixel * cssHeight / (2 * Math.tan(fovy / 2));
     return { point, distance, near: Math.min(1, distance / 1000), far: Math.max(500000, distance * 2) };
+}
+
+/**
+ * The longitude and latitude where the view ray through a point of the canvas meets the ground plane (elevation 0).
+ *
+ * @param camera - Camera of the view.
+ * @param x - Normalized screen X, from 0 at the left to 1 at the right.
+ * @param y - Normalized screen Y, from 0 at the bottom to 1 at the top.
+ * @param origin - Map origin, in the units of `crs`.
+ * @param crs - Map coordinate system.
+ * @returns `[longitude, latitude]` in degrees, or `null` where the ray misses the ground: above the horizon of a tilted
+ *   view, past the far plane, or outside the projection's domain.
+ */
+export function groundLonLat(
+    camera: Camera, x: number, y: number, origin: readonly number[], crs: string,
+): [number, number] | null {
+    const direction = camera.getWorldRayDirection(x, y);
+    // A ray that does not point down never meets the ground; getGroundPoint would return a capped point instead.
+    if (!(direction[2] < -1e-6)) return null;
+    if (camera.getProjection() === 'perspective') {
+        // The far plane is a depth along the view direction, and a ray toward a corner is longer than the depth it reaches.
+        const forward = camera.getWorldRayDirection(0.5, 0.5);
+        const depthPerUnit = direction[0] * forward[0] + direction[1] * forward[1] + direction[2] * forward[2];
+        if (-camera.getEye()[2] / direction[2] * depthPerUnit > camera.getFar()) return null;
+    }
+    const [gx, gy] = camera.getGroundPoint(x, y, Number.MAX_VALUE);
+    try {
+        const lonLat = crsToLonLat(crs, gx + origin[0]!, gy + origin[1]!);
+        return lonLat.every(Number.isFinite) ? lonLat : null;
+    } catch {
+        return null;
+    }
 }

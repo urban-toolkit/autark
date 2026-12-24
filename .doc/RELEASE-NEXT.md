@@ -20,6 +20,8 @@ Upgrade the Autark packages you use together. The table compares the public APIs
 | Raw Map meshes could expose component numbers through picking. | Supply an `autkId` on every component for feature interactions. For unassociated meshes, use `setComponentSelection` and `setSkippedComponents`. |
 | Compute viewpoints and camera samples used `collectionIndex`. Render aggregation used the row position when no object key was supplied. | Read `autkId` on viewpoints and samples. Default render object keys now use the session ID within the layer. Keep `objectIdProperty` for explicit domain keys. |
 | Plot provenance shares were keyed by source position. `checkProvenance` and `checkProvenanceReport` took a feature count. | Read `shares?.[id]` using the session ID. Pass `getFeatureIds(collection)` as the first argument to either validator. Custom transforms should preserve all contributing IDs. |
+| Tile layers took no clicks or hover. The layer menu had no interaction button for a basemap and `updateRenderInfo` ignored `isClick` and `isHover`. | Check `layerId` in listeners that expect features. Once someone gives Click or Hover to a basemap, `MapEvent.CLICK` and `MapEvent.HOVER` carry its `layerId` and tile numbers. `updateRenderInfo` and `map.ui.changeActiveLayer()` can turn them on too. |
+| The layer menu cleared selections without an event. Giving Click to a layer also cleared the highlights of all the others. | Expect `MapEvent.CLICK` with an empty `selection` for the layer that lost Click, also from `map.controls.layers.setInteraction()`. With `pickOn: 'both'` this event has no `gesture`. Highlights that code sets on layers without Click now stay. |
 | Numeric brush axes stored data bounds in `range`. | Rename `range` to `domain` in X and Y event handlers and saved brush data. Keep the values unchanged. Pixel coordinates and categorical `keys` keep their meanings. |
 
 **Saved selections.** A 5.0.0 row number can be recovered only with the original collection order. A component number also requires the original mapping from geometry to feature. Recover the stable domain key from that source, then resolve it against the newly loaded data. Clear the selection if the mapping is unavailable. Never interpret an old position as a session ID.
@@ -159,6 +161,25 @@ EPSG:3395 remains the default. Map converts building elevations from meters to p
 Double-click remains the default for picking. Use `pickOn: 'click'` for a single click or tap. A pick on any part of a multipart building now identifies the whole building.
 
 `map.controls.layers`, `legend` and `selection` expose state, commands and subscriptions even with `showUi: false`. Native controls and custom panels can share a model. `RegionDrawer.setBoundary` keeps a completed area visible while drawing its replacement. On flat maps, `boundaryPlacement: 'ground'` puts its dashed outline and vertices below buildings. [Map guide](../autk-map/README.md)
+
+### Select the tiles of a basemap
+
+On a flat map, the tiles of a tile layer can now be selected and hovered like the features of other layers. People can pick the aerial images that an analysis should read.
+
+```ts
+import { MapEvent, TILE_SOURCES, numberToTile } from '@urban-toolkit/autk-map'
+import type { AutkMap } from '@urban-toolkit/autk-map'
+
+export function pickImages(map: AutkMap) {
+  map.loadTiles('imagery', { source: TILE_SOURCES.esriWorldImagery, pickZoom: 17 })
+  map.updateRenderInfo('imagery', { isClick: true })
+  map.events.on(MapEvent.CLICK, ({ layerId, selection }) => {
+    if (layerId === 'imagery') console.log(selection.map(number => numberToTile(number, 17)))
+  })
+}
+```
+
+A selection holds tiles of one zoom, `pickZoom`. A pick from farther out takes every tile of that zoom inside the tile under the pointer. Tile numbers do not depend on the session, so a selection can be saved and put back. [Selecting tiles](../autk-map/README.md#selecting-tiles)
 
 ## autk-plot
 

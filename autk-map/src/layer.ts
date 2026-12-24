@@ -81,6 +81,9 @@ export abstract class Layer {
      */
     get supportsHighlight(): boolean { return false; }
 
+    /** Component ids of the current selection. Empty for a layer that cannot highlight any. */
+    get highlightedIds(): number[] { return []; }
+
     /** Whether scalar/thematic coloring and its legend apply to the current payload. */
     get supportsColorMap(): boolean { return true; }
 

@@ -8,12 +8,12 @@ import { RegionDrawer, RegionDrawerEvent } from '../../../../src/region-drawer';
 const WIDTH = 800, HEIGHT = 600;
 
 /** The parts of an AutkMap that screenToLonLat and lonLatToScreen read, over a real camera centered on Midtown. */
-function mapAt(tilt = 0, options: { hasOrigin?: boolean; width?: number; height?: number } = {}): { map: AutkMap; camera: MapCamera } {
+function mapAt(tilt = 0, options: { hasOrigin?: boolean; width?: number; height?: number; distance?: number } = {}): { map: AutkMap; camera: MapCamera } {
     const width = options.width ?? WIDTH;
     const height = options.height ?? HEIGHT;
     const camera = new MapCamera(vi.fn());
     camera.resize(width || WIDTH, height || HEIGHT);
-    camera.resetCamera([0, 1, 0], [0, 0, 0], [0, 0, 5000]);
+    camera.resetCamera([0, 1, 0], [0, 0, 0], [0, 0, options.distance ?? 5000]);
     if (tilt) camera.pitch(tilt);
     camera.update();
     const canvas = { getBoundingClientRect: () => ({ left: 0, top: 0, width, height }), dispatchEvent: vi.fn() };
@@ -79,6 +79,24 @@ describe('screenToLonLat and lonLatToScreen', () => {
         expect(ground).not.toBeNull();
         expect(ground!.every(Number.isFinite)).toBe(true);
         expect(map.screenToLonLat(400, 5)).toBeNull();
+    });
+
+    it('give the ground in every corner of a tilted view of a region', () => {
+        const { map } = mapAt(-1, { distance: 220_000 });
+        for (const [px, py] of [[4, 3], [796, 3], [4, 597], [796, 597]] as [number, number][]) {
+            const lonLat = map.screenToLonLat(px, py);
+            expect(lonLat).not.toBeNull();
+            const [x, y] = map.lonLatToScreen(...lonLat!)!;
+            expect(x).toBeCloseTo(px, 3);
+            expect(y).toBeCloseTo(py, 3);
+        }
+    });
+
+    it('give no ground point past the far plane, where the view draws nothing', () => {
+        const { map, camera } = mapAt(-1.3);
+        expect(camera.getWorldRayDirection(0.5, 1 - 100 / HEIGHT)[2]).toBeLessThan(0);   // still under the horizon
+        expect(map.screenToLonLat(400, 100)).toBeNull();
+        expect(map.screenToLonLat(400, 110)).not.toBeNull();
     });
 });
 

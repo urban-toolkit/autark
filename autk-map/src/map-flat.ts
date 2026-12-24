@@ -141,6 +141,7 @@ export class FlatMapRenderPath {
 
         this.renderer.finish();
         this.picking.resolvePickingReadback(pendingPick, pickReadbackSlot);
+        this.picking.resolveTilePick(this.camera);
     }
 
     /** Renders the visible scene, independently of the offscreen picking image. */

@@ -77,8 +77,11 @@ export type { TileCredit, TileAttribution } from './attribution';
 
 /** Statistics types returned by `AutkMap.getTileStats` and `AutkMap.renderStats`. */
 export { TileLayer } from './layer-tiles';
-export type { TileLayerOptions, TileLayerStats } from './layer-tiles';
+export type { TileLayerOptions, TileLayerStats, TilePick } from './layer-tiles';
 export type { TileSelectionOptions, TerrainImageryDetail } from './tile-selection';
+/** Tiles are selected by number; these read and write the numbers. */
+export { numberToTile, tileToNumber } from './tile-set';
+export type { TileIndex } from './tile-index';
 export type { TileStoreStats } from './tile-store';
 export type { FrameStatsSnapshot } from './frame-stats';
 /** A drawing tool over the map: polygons, rectangles and arrows, reported as longitude and latitude. */
