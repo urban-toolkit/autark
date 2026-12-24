@@ -183,6 +183,13 @@ describe('TileLoader failures', () => {
     expect(h.events[0]).toMatch(/^failed a transient Tile request timed out: A/);
   });
 
+  it('excludes tile query parameters from the report of a timeout', async () => {
+    const h = harness({ timeoutMs: 1000, maxRetries: 0 });
+    h.loader.request('a', 'https://e.org/1/2/3.png?token=test-key');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.events).toEqual(['failed a transient Tile request timed out: https://e.org/1/2/3.png']);
+  });
+
   it('lets other tiles run while one waits to retry', async () => {
     const h = harness({ maxConcurrent: 1, maxRetries: 1, retryDelayMs: 500 });
     h.loader.request('a', 'A');
