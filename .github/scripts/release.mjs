@@ -79,10 +79,10 @@ export function resolvePreviousVersions(packages, { commit, remoteTags, fallback
     return previous;
 }
 
-/** Only successful main-branch pushes in this repository can supply release artifacts. */
-export function isTrustedCiRun(run, repository) {
-    return run.name === 'CI' && run.path === '.github/workflows/ci.yml' &&
-        run.event === 'push' && run.head_branch === 'main' &&
+/** Only a successful manual release verification on main can supply archives. */
+export function isTrustedReleaseRun(run, repository) {
+    return run.name === 'Verify npm release' && run.path === '.github/workflows/verify-release.yml' &&
+        run.event === 'workflow_dispatch' && run.head_branch === 'main' &&
         run.head_repository?.full_name === repository &&
         run.status === 'completed' && run.conclusion === 'success' &&
         /^[a-f0-9]{40}$/.test(run.head_sha);
@@ -98,7 +98,7 @@ export const releaseChecks = [
 export function requireReleaseChecks(run, jobs) {
     const job = jobs.find(job => job.run_id === run.id && job.run_attempt === run.run_attempt &&
         job.head_sha === run.head_sha && job.status === 'completed' && job.conclusion === 'success' &&
-        job.name === 'Lint, test, typecheck, build, and validate packages');
+        job.name === 'Verify release candidate and package archives');
     for (const name of releaseChecks) {
         const steps = job?.steps?.filter(step => step.name === name);
         if (steps?.length !== 1 || steps[0].status !== 'completed' || steps[0].conclusion !== 'success')

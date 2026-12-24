@@ -13,19 +13,6 @@ export function githubRepository(url) {
     return /^(?:https:\/\/github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(url)?.[1];
 }
 
-export function releaseEnabled(repository) {
-    if (repository) {
-        try {
-            const flag = execFileSync('gh', ['api', 'repos/' + repository + '/actions/variables/NPM_RELEASE_ENABLED',
-                '--jq', '.value'], { encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-            if (flag.toLowerCase() === 'false') return false;
-            if (flag.toLowerCase() === 'true') return true;
-        } catch { /* A missing permission must never narrow verification. */ }
-    }
-    console.log('Release setting unavailable. Running release checks.');
-    return true;
-}
-
 // The temporary clone owns all index writes and merge objects. Neither the
 // user's staging area nor the filesystem of the active checkout is switched.
 function snapshot(dir, root, target) {
@@ -83,7 +70,6 @@ export function localCheck(profile, { target, url, base: explicitBase, fresh = f
     const dir = mkdtempSync(join(tmpdir(), 'autark-check-'));
     try {
         const tip = snapshot(dir, root, target);
-        const repository = githubRepository(url ?? '');
         let base;
         if (profile === 'pr') {
             if (explicitBase) {
@@ -101,7 +87,7 @@ export function localCheck(profile, { target, url, base: explicitBase, fresh = f
             mergeBase(dir, base);
         } else if (profile === 'main') {
             base = explicitBase ? git(root, 'rev-parse', '--verify', '--end-of-options', explicitBase + '^{commit}')
-                : mainBase(repository ?? githubRepository(git(root, 'remote', 'get-url', 'origin')), dir);
+                : mainBase(githubRepository(url ?? git(root, 'remote', 'get-url', 'origin')), dir);
         }
         const tree = git(dir, 'rev-parse', 'HEAD^{tree}');
         const env = environment();

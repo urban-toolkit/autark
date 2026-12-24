@@ -2,7 +2,7 @@
 
 [Testing guide](README.md) · [Release checklist](../.doc/NPM-RELEASE.md)
 
-**During development, check the smallest area that can reveal a regression.** Use the [local development profiles](README.md#local-development) for incremental feedback. Each worktree tracks iteration and task checks separately. The integration selector and push checks remain independent of both checkpoints.
+**During development, check the smallest area that can reveal a regression.** Use the [local development profiles](README.md#local-development) for incremental feedback. Each worktree tracks iteration and task checks separately. The same selector runs during development and CI. Push checks ignore both local checkpoints.
 
 ```sh
 npm run test:dev -- --plan
@@ -11,7 +11,7 @@ npm run test:task
 npm run test:plan -- --base=origin/main
 ```
 
-For broader impact, preview with `npm run test:plan` and run with `npm run test:affected`. The default compares the working tree with HEAD, including untracked files. Use `--base=origin/main` to include committed branch work since the common ancestor. The broader commands also accept `--staged` to select paths from the index. The selected tests always run against the working tree. No local commit hook is installed.
+To check the entire diff, preview with `npm run test:plan` and run with `npm run test:affected`. The default compares the working tree with HEAD, including untracked files. Use `--base=origin/main` to include committed branch work since the common ancestor. These commands also accept `--staged` to select paths from the index. The selected tests always run against the working tree. No local commit hook is installed.
 
 ## Before a push
 
@@ -20,25 +20,28 @@ Install the [Git hook](check/pre-push) once with `npm run hooks:install`. It run
 ## Who decides?
 
 1. Test authors choose a directory and suffix. The [catalog](catalog.mjs) maps the path to one group and environment.
-2. The [selector](impact.mjs) reads the diff, accounts for both sides of moves and combines owners, consumers and integration boundaries. It checks application imports, test paths and explicit rules for assets, shared infrastructure and large datasets.
-3. The [planner](affected.mjs) records the changed paths, reasons, build order, package-check decision and test files in `.cache/tests/plan.json`. Overlapping reasons select a file once. A missing base, shared infrastructure or an unclassified change can trigger the entire suite.
+2. The [selector](impact.mjs) reads the diff, accounts for both sides of moves and combines owners, consumers and integration boundaries. The [ownership registry](owners.mjs) connects modules to integration tests and maps application imports, fixtures and datasets to their consumers.
+3. The [planner](affected.mjs) records the changed paths, reasons, build order, package-check decision and test files in `.cache/tests/plan.json`. Overlapping reasons select a file once. Unknown root inputs select the libraries, root tests and Gallery. Unknown inputs under usecases select that workspace.
 4. The [runner](run.mjs) sends the selected files to Vitest Node, Vitest Browser and Playwright. CI rechecks the planned SHA and file selection before an affected run. The [report checks](results.mjs) reject missing files, empty required runs, failed, skipped or unfinished cases and flaky Playwright results.
 
-### Example selections at `87d3668f`
+### Example selections
 
-| Single change | Correctness files | What matters |
-| --- | ---: | --- |
-| One existing unit test | 1 | Direct feedback on that test |
-| Urbane application logic outside the city import | 27 | Urbane and shared workflows, including controls shared with Shadows |
-| Plot implementation | 162 | Plot, consumers, linked selections, Gallery and Tutorial |
-| Core CRS implementation | 381 | Shared coordinates across the toolkit |
-| Ordinary Markdown report in `.doc/next/` | 0 | Documentation only. Package READMEs have executable contracts and separate rules. |
+| Change | Selection in development, PR and ordinary main runs |
+| --- | --- |
+| One existing library test | Only that file |
+| Urbane application logic | Urbane tests, including Manhattan import and shared control checks |
+| Shared building massing helper | Urbane and Shadows |
+| Tutorial page | Tutorial tests |
+| Plot implementation | Plot, its integration tests and Gallery |
+| Core implementation | Core, its integration tests and Gallery |
+| Map implementation and a TaxiVis edit | Map, its integration tests, Gallery and TaxiVis |
+| Ordinary Markdown report in `.doc/next/` | No tests |
 
-The selection is conservative and file-based. New consumers, dynamic imports and data dependencies may need a new rule and a [selector test](vitest/node/unit/impact.test.mjs). An earlier replay of the paths of 50 first-parent commits ending at `ca1ccba4` selected all files 36 times, a subset 11 times and no files three times. Historical paths can trigger the unknown-path fallback. This exercise measured selection size only.
+The selection is file-based. New consumers, dynamic imports and data dependencies may need an explicit rule and a [selector test](vitest/node/unit/impact.test.mjs). The [CLI regression test](vitest/node/unit/local.test.mjs) exercises independent local and CI plans in a temporary Git repository.
 
 ### Did the smaller run catch a real change in behavior?
 
-In a disposable copy, the [Urbane impact rule](../usecases/src/urbane/src/compute-impact.ts) was changed from `>` to `>=`. That change incorrectly classified a gain of exactly one percentage point as significant. Both runs used the same modified source and built packages.
+In a historical experiment with an earlier selector and a disposable copy, the [Urbane impact rule](../usecases/src/urbane/src/compute-impact.ts) was changed from `>` to `>=`. That change incorrectly classified a gain of exactly one percentage point as significant. Both runs used the same modified source and built packages.
 
 | Scope | Files | Cases | Failures | Local runner time |
 | --- | ---: | ---: | ---: | ---: |
@@ -49,21 +52,20 @@ The same three assertions failed in both runs. They cover classification, map co
 
 ## What starts CI?
 
-The [CI workflow](../.github/workflows/ci.yml) selects a verification profile based on the event and release settings.
+The [CI workflow](../.github/workflows/ci.yml) handles PRs, main pushes and manual CI runs. It has no scheduled trigger or release setting. The [release verification workflow](../.github/workflows/verify-release.yml) requires a separate manual dispatch.
 
 | Event | Checks |
 | --- | --- |
 | Feature branch push without a PR to main | The local hook runs the PR profile. GitHub Actions waits for a PR to main. |
-| PR opened, reopened or updated against main | Compare with the PR base. Run selected tests and package checks when indicated. Superseded PR runs can be canceled. |
-| Ordinary push to main | Compare with a successful main ancestor among the last 20 successful pushes. Add every Node and UI test plus installed-package checks. Use all correctness files if no baseline is available. |
-| Monday at 04:17 UTC or manual dispatch | Run full correctness with coverage, the Compute release benchmark and all installed-package checks. |
-| Main push with `NPM_RELEASE_ENABLED=true` | Run the same complete verification. Only this path can upload release archives after the complete profile reports success. |
+| PR opened, reopened or updated against main | Apply the shared selection to the diff from the PR base. Superseded runs can be canceled. |
+| Push to main or manual CI dispatch | Apply the shared selection since the latest successful main ancestor among the last 20 successful pushes. If none is available, check the latest commit plus libraries, root tests and Gallery. An unreadable comparison blocks verification. |
+| Dispatch **Verify npm release** on main with `NPM_RELEASE_ENABLED=true` | Run full correctness with coverage, the Compute release benchmark and all installed-package checks. Only this path can upload release archives after successful verification. |
 
-CI installs dependencies before planning. Code checks include repository-wide lint, build and type checking. A documentation-only PR with an empty plan stops after planning and report upload. The package path validates and packs seven archives, checks npm consumers and Vite deployment, then checks isolated pnpm installs on Node 22.14.0. Full verification also runs the packed browser tests. CI retains selection and test reports for seven days.
+CI installs dependencies before planning. Code checks include repository-wide lint, required builds and type checking for selected workspaces. A documentation-only PR with an empty plan stops after planning and report upload. The package path validates and packs seven archives, checks npm consumers and Vite deployment, then checks isolated pnpm installs on Node 22.14.0. Full verification also runs the packed browser tests. CI retains selection and test reports for seven days.
 
 ### Release protection
 
-The [resolver](../.github/scripts/resolve-release-run.mjs) checks an eligible main push, version changes and the [required job steps](../.github/scripts/release.mjs) for the exact SHA, workflow run and attempt. Staging and finalization use those verified archives and check their integrity. A green selective run, a scheduled run or a rerun missing any required step cannot supply a release. The CI workflow itself never publishes.
+The [resolver](../.github/scripts/resolve-release-run.mjs) checks the workflow name and path, manual trigger, repository, main history, version changes and the [required job steps](../.github/scripts/release.mjs) for the exact SHA, workflow run and attempt. Staging and finalization use those verified archives and check their integrity. A green selective run or a rerun missing any required step cannot supply a release. The CI workflow itself never publishes.
 
 ## What does a full run cover?
 

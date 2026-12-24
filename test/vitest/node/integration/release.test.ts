@@ -5,29 +5,30 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-    ensureGitHubRelease, finalizeRelease, getReleaseChannel, isTrustedCiRun, packageDirs,
+    ensureGitHubRelease, finalizeRelease, getReleaseChannel, isTrustedReleaseRun, packageDirs,
     parseRemoteReleaseTags, preflightRelease, readRegistryPackage, readReleaseArtifacts,
     readReleaseNotes, resolvePreviousVersions, selectReleasePackages, stageRelease,
 } from '../../../../.github/scripts/release.mjs';
 
 const commit = 'a'.repeat(40);
 const pkg = { dir: 'autk-core', name: '@urban-toolkit/autk-core', version: '4.0.0', filename: 'core.tgz', integrity: 'sha512-test' };
-const trusted = { name: 'CI', path: '.github/workflows/ci.yml', event: 'push', head_branch: 'main',
+const trusted = { name: 'Verify npm release', path: '.github/workflows/verify-release.yml', event: 'workflow_dispatch', head_branch: 'main',
     head_repository: { full_name: 'urban-toolkit/autark' }, status: 'completed', conclusion: 'success', head_sha: commit };
 const registry = { versions: {}, 'dist-tags': { latest: '3.0.1' } };
 const roots: string[] = [];
 afterEach(() => { vi.restoreAllMocks(); for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
 describe('release authorization', () => {
-    it('accepts only the successful main push CI', () => {
-        expect(isTrustedCiRun(trusted, 'urban-toolkit/autark')).toBe(true);
+    it('accepts only successful manual release verification on main', () => {
+        expect(isTrustedReleaseRun(trusted, 'urban-toolkit/autark')).toBe(true);
     });
     it.each([
+        { event: 'push' }, { event: 'schedule' }, { name: 'CI', path: '.github/workflows/ci.yml' },
         { event: 'pull_request' }, { head_branch: 'feature' }, { conclusion: 'failure' },
         { status: 'in_progress' }, { head_repository: { full_name: 'fork/autark' } },
         { path: '.github/workflows/other.yml' }, { name: 'Other' }, { head_sha: 'invalid' },
     ])('rejects untrusted context %j', change => {
-        expect(isTrustedCiRun({ ...trusted, ...change }, 'urban-toolkit/autark')).toBe(false);
+        expect(isTrustedReleaseRun({ ...trusted, ...change }, 'urban-toolkit/autark')).toBe(false);
     });
     it('does not stage or tag from a local invocation', () => {
         expect(() => execFileSync(process.execPath, [resolve('.github/scripts/release.mjs'), 'stage', '/tmp/no-artifact'], {
@@ -420,17 +421,18 @@ describe('prerelease channel and release hardening (R2)', () => {
 it('keeps publication opt-in and never grants CI npm credentials', () => {
     const stage = readFileSync('.github/workflows/publish.yml', 'utf8');
     expect(stage).toContain("vars.NPM_RELEASE_ENABLED == 'true'");
-    expect(stage).toContain("github.event.workflow_run.event == 'push'");
+    expect(stage).toContain("github.event.workflow_run.event == 'workflow_dispatch'");
     expect(stage).toContain('github.event.workflow_run.head_repository.full_name == github.repository');
     expect(stage).toContain('environment: npm-release');
     expect(stage).toContain('id-token: write');
     expect(stage).not.toContain('contents: write');
     expect(stage).not.toContain('NPM_TOKEN');
     expect(stage).not.toContain('npm publish');
-    const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
-    expect(ci).toContain('npm run check:release -- --ci');
-    expect(ci).not.toContain('id-token: write');
-    expect(ci).not.toContain('NPM_TOKEN');
+    for (const file of ['ci', 'verify-release']) {
+        const checks = readFileSync('.github/workflows/' + file + '.yml', 'utf8');
+        expect(checks).not.toContain('id-token: write');
+        expect(checks).not.toContain('NPM_TOKEN');
+    }
     const finalize = readFileSync('.github/workflows/finalize-release.yml', 'utf8');
     expect(finalize).toContain('GH_TOKEN: ${{ github.token }}');
     expect(finalize).toContain('contents: write');

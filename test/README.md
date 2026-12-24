@@ -18,14 +18,20 @@ npm run test:dev -- --fresh      # recheck the current diff and rebuild prerequi
 
 Both commands accept these options. The first run compares the working tree with HEAD, including staged, unstaged and untracked files. Each subsequent run checks changes since that command last succeeded against the same base. Run the task check before committing or specify a base that includes the work. A successful iteration leaves all pending task checks intact. For example, edit U01, run `test:dev`, edit U13, then run `test:dev` again. The second iteration sees U13. The first task check sees both edits.
 
-| Scope | Selection |
-| --- | --- |
-| Iteration | Edited tests, direct source references and matching feature names, including browser and WebGPU tests. A single recognized Gallery lesson can select one Playwright title. |
-| Task | Accumulated changes, owning library tests, direct integration boundaries and consumers identified by imports and exported symbols. TypeScript changes also check the owning workspace when it has a project. Large tests run when selected directly or by a relevant data or fixture rule. |
-| Shared or unknown code | An unmapped library change widens to that library. A shared Gallery change selects Gallery tests. Unclassified infrastructure gets a warning and infrastructure checks. Review the plan and add focused checks where needed. |
-| Reports | AGENTS.md, [project memory](../MEMORY.md), the testing guide, the execution policy, Markdown and CSV notes in `.doc/next` and `.doc/archive`, and the Gallery and Compute review reports require no local tests. Package README contracts and release instructions remain eligible. |
+The [selector](impact.mjs) and [ownership rules](owners.mjs) are shared by development, task, affected, PR and ordinary main checks. Given the same changed paths and revision, they select the same correctness files. Only the local iteration and task commands subtract previously verified work.
 
-The [local selector](local-plan.mjs) uses file and source heuristics. Dynamic dependencies and indirect consumers can escape this selection. Use a focused command for a missing behavior and `test:plan` or `test:affected` for the broader impact. All integration profiles, including pre-push verification, use their own selection and ignore local checkpoints.
+| Change | Selected tests |
+| --- | --- |
+| Library implementation, including Core or the umbrella | That library, the cross-module tests involving it and all Gallery tests |
+| One use case | That application, including any large data tests and contracts shared with another app |
+| Shared application helper or asset | The applications that consume it. Public data edits also check the dataset inventory. Unknown shared application files select the usecases workspace. |
+| Tutorial or Gallery | That workspace alone |
+| One existing test | That file |
+| Test tooling or workflow | Verification infrastructure tests |
+| Shared build input or unknown root path | All libraries, root checks and Gallery |
+| Project guidance and ordinary reports | No tests. Package READMEs and release instructions have executable contracts. |
+
+For changes in several areas, the runner combines selections and executes each file once. Code checks include lint, the necessary builds and type checks for selected workspaces with TypeScript projects. A build can include additional libraries required by a consumer such as Gallery. The use cases share one TypeScript project. Add explicit ownership for dynamic dependencies and a [regression test](vitest/node/unit/impact.test.mjs) when adding a new boundary or application.
 
 Each worktree stores separate checkpoints in `.cache/tests/dev/` and `.cache/tests/task/`. The [cache](local-cache.mjs) checks file contents, configuration, lockfiles, runtime settings and previous build outputs. Changes during execution, failed tests and interruptions leave work pending. Shared build records under `.cache/tests/builds/` require matching source, dependency and artifact fingerprints. The first run can rebuild prerequisites even after a manual build. Use `--fresh` after external changes such as a browser upgrade. Reports include runner timings, and the local completion line includes preparation time.
 
@@ -35,14 +41,14 @@ Run `npm run hooks:install` once per clone. Git invokes the [hook](check/pre-pus
 
 | Local command | When to use it | Checks beyond the clean install |
 | --- | --- | --- |
-| `npm run check:pr` | Before opening a PR or pushing a feature branch | Merge with the current destination main. Lint, build, type-check and run affected tests. Include installed consumers when selected. Documentation-only plans can be empty. |
-| `npm run check:main` | Before integrating into main | Affected tests plus all Node and UI tests and both package installation checks |
-| `npm run check:release` | Before an authorized release or tag | Full correctness and coverage, Compute release benchmark, installed npm and pnpm consumers, Vite deployment and packed browser tests |
+| `npm run check:pr` | Before opening a PR or pushing a feature branch | Merge with current main and verify the affected files. Check installed consumers when selected. |
+| `npm run check:main` | Before integrating into main | Apply the same rules since the last successful main ancestor, including intervening failed pushes. |
+| `npm run check:release` | Before an authorized release or tag | Full correctness (including `usecases/` and `tutorial/`) and coverage, Compute release benchmark, installed npm and pnpm consumers, Vite deployment and packed browser tests |
 
-The [shared runner](check/verify.mjs) performs the same checks locally and in [Actions](../.github/workflows/ci.yml). Weekly and manual runs use the release profile without staging or publishing. Artifact upload, remote permissions and publishing remain GitHub responsibilities.
+The [shared runner](check/verify.mjs) performs the same checks locally and in [Actions](../.github/workflows/ci.yml). Manual CI runs and pushes to main always use the main profile. Start [Verify npm release](../.github/workflows/verify-release.yml) explicitly on main for an authorized release. See the [release procedure](../.doc/NPM-RELEASE.md). Artifact upload, remote permissions and publishing remain GitHub responsibilities.
 
 - **Manual commands** include current tracked edits and non-ignored new files. The PR command fetches main from origin. Use `npm run check:pr -- --base=origin/main` to test a specific local base. The main command looks for the last successful main ancestor. Missing history expands the test selection.
-- **Git pushes** use each outgoing object ID and destination from Git. The hook checks feature branches even without an open PR. Deletions have no code to check. For main, it queries `NPM_RELEASE_ENABLED` with GitHub CLI. An enabled or unreadable setting selects the release profile. Other refs, including tags, also use the release profile. A merge conflict, missing runner, unavailable PR base or failed check blocks the push.
+- **Git pushes** use each outgoing object ID and destination from Git. The hook checks feature branches even without an open PR. Deletions have no code to check. For main, the hook looks up the previous verified revision through GitHub CLI. It never queries publication settings. If the history is unavailable, the shared selector expands coverage. Other refs, including tags, also use the release profile. A merge conflict, missing runner, unavailable PR base or failed check blocks the push.
 - **Isolation** keeps your working tree, index, installed dependencies and build output intact. The temporary clone uses the pinned Node and npm versions. Allow network access for the initial tool downloads, dependencies, browser engines and remote comparison. The local runner uses Git, Make, curl, tar and a WebGPU-capable Chrome installation. macOS matches the CI visual reference environment. Other platforms cannot reproduce all platform-specific checks.
 - **Reuse** applies only to successful local checks for the same profile, source revision, base, resulting tree and environment fingerprint within 30 minutes. The tree covers the lockfile and test definitions. Use `--fresh` to rerun after an external change. Reports are under `.cache/verification/reports/<profile>/`. GitHub runs independently.
 - A local hook applies only to pushes from that checkout. Server-side merges, other clones and Git clients that skip hooks require independent CI enforcement.
@@ -75,9 +81,20 @@ npm run test:affected -- --base=origin/main    # include committed branch change
 npm run test:affected -- --built               # reuse up-to-date builds
 ```
 
-The default comparison includes staged, unstaged and untracked files relative to HEAD. A base ref uses its common ancestor with HEAD. Renames affect both paths. `--staged` selects paths from the index, but tests still execute the working tree. Use `--broad` to add the main branch baseline or `--full` to force every correctness file.
+The default comparison includes staged, unstaged and untracked files relative to HEAD. A base ref uses its common ancestor with HEAD. Renames affect both paths. `--staged` selects paths from the index, but tests still execute the working tree. Use `--full` for an explicit full diagnostic. The legacy `--broad` option has no effect.
 
-The [selector](impact.mjs) combines the owning module, relevant integration tests and consumers. An edit to a single test selects that file. A change to Core, shared infrastructure or an unknown path can select the entire suite. Missing Git history also triggers a full selection. With a valid base, an edit to `MEMORY.md`, `AGENTS.md`, `test/EXECUTION.md` or ordinary reports under `.doc/next/` alone selects no tests by default. Main and release retain their required checks. README contracts and release instructions have separate rules.
+### Run an individual suite
+
+Use `--suite` instead of a Git comparison to select the named suite alone. These commands use the same catalog and build prerequisites as affected checks.
+
+```sh
+npm run test:plan -- --suite=urbane --list
+npm run test:affected -- --suite=urbane
+npm run test:affected -- --suite=autk-map
+npm run test:affected -- --suite=integrations
+```
+
+Available suites are `autk`, `autk-core`, `autk-compute`, `autk-plot`, `autk-map`, `autk-db`, `autk-ui`, `integrations`, `gallery`, `tutorial`, `chronicles`, `niteroi`, `provenance`, `pulse`, `shadows`, `taxivis` and `urbane`.
 
 Review `.cache/tests/plan.json` for the comparison, reasons, build order and selected files. Reasons can overlap. Each selected file runs once per configured environment. The installed-package flag describes an additional CI step. Use the [package commands](../README.md#tests-and-verification) to exercise tarballs locally.
 

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, onTestFinished } from 'vitest';
 import { pushes } from '../../../check/push.mjs';
-import { cacheKey, githubRepository, releaseEnabled } from '../../../check/local.mjs';
+import { cacheKey, githubRepository } from '../../../check/local.mjs';
 
 const zero = '0'.repeat(40);
 const tip = '1'.repeat(40);
@@ -15,13 +15,11 @@ it('checks destination refs and each distinct revision, including new branches, 
     const input = update(tip, 'heads/a') + update(tip, 'heads/b') +
         update(second, 'heads/b').replace(zero, tip) + update(tip, 'heads/main') +
         update(second, 'tags/v1') + update(zero, 'heads/removed');
-    expect(pushes(input, () => 'main')).toEqual([
+    expect(pushes(input)).toEqual([
         { profile: 'pr', target: tip }, { profile: 'pr', target: second },
         { profile: 'main', target: tip }, { profile: 'release', target: second },
     ]);
-    expect(pushes(update(tip, 'heads/main'), () => 'release')[0].profile).toBe('release');
-    expect(() => pushes('malformed input', () => 'pr')).toThrow();
-    expect(releaseEnabled(undefined)).toBe(true);
+    expect(() => pushes('malformed input')).toThrow();
     expect(githubRepository('git@github.com:urban-toolkit/autark.git')).toBe('urban-toolkit/autark');
     expect(githubRepository('https://github.com/urban-toolkit/autark')).toBe('urban-toolkit/autark');
     expect(githubRepository('file:///tmp/local')).toBeUndefined();
@@ -76,7 +74,7 @@ function repository() {
     return { cwd, options, git, write, commit, install, invoke };
 }
 
-it('uses the last verified main ancestor and requires full checks when release status is enabled or unknown', () => {
+it('checks main against its last verified ancestor without reading publication settings', () => {
     const { cwd, options, git, write, commit, install, invoke } = repository();
     install();
     const base = git('rev-parse', 'HEAD');
@@ -84,23 +82,25 @@ it('uses the last verified main ancestor and requires full checks when release s
     commit();
     write('value', 'ready');
     const head = commit();
-    // Answer only repository-variable and CI-history queries. No GitHub access.
+    // Record every query so even a caught variable lookup fails the test.
     write('gh', `#!/bin/sh
+echo "$2" >> "${cwd}/queries"
 case "$2" in
-  repos/owner/project/actions/variables/NPM_RELEASE_ENABLED) echo "$FLAG" ;;
   repos/owner/project/actions/workflows/ci.yml/runs*) echo "${head}"; echo "${tip}"; echo "${base}" ;;
   *) exit 1 ;;
 esac
 `);
     chmodSync(join(cwd, 'gh'), 0o755);
     options.env.PATH = cwd + ':' + options.env.PATH;
-    for (const flag of ['false', 'true', '']) {
-        options.env.FLAG = flag;
-        const result = invoke(update(head, 'heads/main'), 'https://github.com/owner/project.git');
-        expect(result.status, result.stderr).toBe(0);
-        expect(result.stdout).toContain(flag === 'false'
-            ? 'Checking main at ' + head + ' against ' + base : 'Checking release at ' + head);
-    }
+    const result = invoke(update(head, 'heads/main'), 'https://github.com/owner/project.git');
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain('Checking main at ' + head + ' against ' + base);
+    expect(readFileSync(join(cwd, 'queries'), 'utf8').trim().split('\n')).toEqual([
+        expect.stringContaining('workflows/ci.yml/runs?branch=main&event=push&status=success'),
+    ]);
+    const offline = invoke(update(head, 'heads/main'));
+    expect(offline.status, offline.stderr).toBe(0);
+    expect(offline.stdout).toContain('Checking main at ' + head);
 }, 15000);
 
 it('checks the outgoing commit merged with current main and blocks failed or incomplete runs', () => {

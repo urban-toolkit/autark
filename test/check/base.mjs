@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 
-// Include intervening failed pushes. Missing history triggers complete file selection.
+// Include intervening failed pushes. With no baseline the planner also checks the latest commit.
 export function mainBase(repository, cwd) {
     if (!repository) return;
     try {
@@ -17,7 +17,7 @@ export function mainBase(repository, cwd) {
                 return sha;
             } catch { /* Try an earlier successful ancestor. */ }
         }
-    } catch { /* The planner will select all correctness files. */ }
+    } catch { /* The planner will use the shared-input fallback. */ }
 }
 
 if (import.meta.main) {

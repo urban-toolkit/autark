@@ -6,17 +6,16 @@ import { pnpm, toolchain } from './tools.mjs';
 export function checks(profile, plan) {
     const full = profile === 'release';
     if (!['pr', 'main', 'release'].includes(profile)) throw new Error('Unknown verification profile');
-    if (profile !== 'pr' && (!plan.tests.length || !plan.checkPackages))
-        throw new Error('Missing main branch checks');
-    if (full && (!plan.total || plan.tests.length !== plan.total || !plan.full || !plan.browsers))
+    if (!full && plan.full) throw new Error('Unexpected release selection');
+    if (full && (!plan.checkPackages || !plan.total || plan.tests.length !== plan.total || !plan.full || !plan.browsers))
         throw new Error('Incomplete release selection');
     const steps = [];
     if (plan.tests.length) {
-        steps.push(['make', 'lint'], ['make', 'typecheck']);
+        if (full) steps.push(['make', 'lint'], ['make', 'typecheck']);
         if (plan.browsers) steps.push(['npm', 'exec', '--', 'playwright', 'install', 'chromium', '--only-shell', 'firefox', 'webkit']);
         if (full) {
             steps.push(['npm', 'run', 'test:coverage'], ['npm', 'run', 'test:benchmark', '--', 'release-benchmark.webgpu.ts']);
-        } else steps.push(['npm', 'run', 'test:affected', '--', '--ci-plan', '--built']);
+        } else steps.push(['npm', 'run', 'test:affected', '--', '--ci-plan']);
     }
     if (plan.checkPackages) {
         steps.push(['npm', 'run', 'validate:packages'], ['npm', 'run', 'pack:packages'],

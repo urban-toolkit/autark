@@ -37,7 +37,8 @@ async function visibleGeometry(canvas: Locator) {
 
 for (const chapter of ['index', 'formats', 'db', 'plot', 'compute', 'map', 'urbane']) {
     test(chapter + '.html', async ({ page }) => {
-        test.setTimeout(300000);
+        // Full-city Manhattan load and GPU sky-view rendering in urbane.html take ~3.5-4 min on macOS CI runners.
+        test.setTimeout(chapter === 'urbane' ? 600_000 : 300_000);
         const preview = async (name: string) => {
             if (process.env.TUTORIAL_PREVIEW) {
                 await page.screenshot({ path: join(tmpdir(), `autark-${chapter}.html-${name}.png`) });
@@ -102,7 +103,7 @@ for (const chapter of ['index', 'formats', 'db', 'plot', 'compute', 'map', 'urba
             await expect(first.locator('.out')).toContainText('FeatureCollection');
         }
         if (chapter === 'urbane') {
-            await page.waitForFunction(() => 'urbane' in window || document.querySelector('#loading-overlay.error'), undefined, { timeout: 180000 });
+            await page.waitForFunction(() => 'urbane' in window || document.querySelector('#loading-overlay.error'), undefined, { timeout: 480_000 });
             await expect(page.locator('#loading-overlay.error')).toHaveCount(0);
             expect(await page.evaluate(() => window.urbane.neighs.features.length)).toBeGreaterThan(0);
             const keyed = await page.evaluate(() => {
@@ -115,7 +116,7 @@ for (const chapter of ['index', 'formats', 'db', 'plot', 'compute', 'map', 'urba
             for (const level of ['active_buildings', 'neighborhoods']) {
                 await page.evaluate(() => { window.urbane.state.selected = [window.urbane.neighs.features[0].autkId]; });
                 await page.locator('#levelBtn').click();
-                await expect(page.locator('#levelBtn')).toBeEnabled({ timeout: 30000 });
+                await expect(page.locator('#levelBtn')).toBeEnabled({ timeout: 60_000 });
                 expect(await page.evaluate(() => window.urbane.state.level)).toBe(level);
                 if (level === 'active_buildings') {
                     expect(await page.evaluate(async () => (await window.urbane.db.getLayer('active_buildings')).features.length)).toBeGreaterThan(0);

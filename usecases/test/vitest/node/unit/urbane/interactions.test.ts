@@ -2,8 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FeatureCollection } from 'geojson';
 
 const mocks = vi.hoisted(() => ({
-    niteroiMap: { init: vi.fn(), onSelection: vi.fn(), highlight: vi.fn(), updateThematic: vi.fn() },
-    niteroiPlot: { onSelection: vi.fn(), setSelection: vi.fn(), updateTimeseries: vi.fn() },
     urbaneData: { db: { getWorkspaceConfiguration: () => ({ crs: 'EPSG:32618' }) }, nearbyBuildings: vi.fn(async buildings => buildings), nearbyRoads: vi.fn(), init: vi.fn(), loadBaseData: vi.fn(), getLayer: vi.fn(), getVectorLayer: vi.fn(), updateLayer: vi.fn(),
         joinNeighborhoodSkyExposure: vi.fn(), joinCsvIndicator: vi.fn(), getLayersMetadata: vi.fn(() => []), loadActiveBuildings: vi.fn(), removeLayer: vi.fn() },
     score: vi.fn(), impact: vi.fn(), skyImpact: vi.fn(),
@@ -13,25 +11,16 @@ const mocks = vi.hoisted(() => ({
     urbanePlots: { show: vi.fn(), updateScores: vi.fn(), setSelection: vi.fn(), setColor: vi.fn(), setColorMap: vi.fn() },
 }));
 
-vi.mock('../../../../src/niteroi/data', () => ({ NiteroiData: class {
-    load = vi.fn();
-    db = { getLayer: async () => ({ type: 'FeatureCollection', features: [] }),
-        getRaster: async () => ({ type: 'FeatureCollection', features: [] }), getLayersMetadata: () => [] };
-} }));
-vi.mock('../../../../src/niteroi/compute', () => ({ computeLstRegression: async (data: FeatureCollection) => data }));
-vi.mock('../../../../src/niteroi/map', () => ({ NiteroiMap: class { constructor() { return mocks.niteroiMap; } } }));
-vi.mock('../../../../src/niteroi/plot', () => ({ NiteroiPlots: class { constructor() { return mocks.niteroiPlot; } } }));
-vi.mock('../../../../src/urbane/src/db', () => ({ UrbaneData: class { constructor() { return mocks.urbaneData; } } }));
-vi.mock('../../../../src/urbane/src/compute-score', () => ({ computeScore: mocks.score, SCORE_FIELD: 'compute.score',
+vi.mock('../../../../../src/urbane/src/db', () => ({ UrbaneData: class { constructor() { return mocks.urbaneData; } } }));
+vi.mock('../../../../../src/urbane/src/compute-score', () => ({ computeScore: mocks.score, SCORE_FIELD: 'compute.score',
     SKY_EXPOSURE_FIELD: 'sjoin.avg.skyExposure', DEFAULT_INVERTED_FIELDS: new Set(['sjoin.count.arrest', 'sjoin.count.noise']) }));
-vi.mock('../../../../src/urbane/src/map', () => ({ IMPACT_CONTEXT: 'impact_context', UrbaneMap: class { constructor() { return mocks.urbaneMap; } } }));
-vi.mock('../../../../src/urbane/src/compute-impact', async importOriginal => ({ ...await importOriginal<typeof import('../../../../src/urbane/src/compute-impact')>(), computeImpact: mocks.impact }));
-vi.mock('../../../../src/urbane/src/compute-sky', async importOriginal => ({ ...await importOriginal<typeof import('../../../../src/urbane/src/compute-sky')>(), computeRoadSkyView: async (_buildings: FeatureCollection, roads: FeatureCollection) => roads, computeSkyImpact: mocks.skyImpact }));
-vi.mock('../../../../src/urbane/src/plot', () => ({ UrbanePlots: class { constructor() { return mocks.urbanePlots; } } }));
+vi.mock('../../../../../src/urbane/src/map', () => ({ IMPACT_CONTEXT: 'impact_context', UrbaneMap: class { constructor() { return mocks.urbaneMap; } } }));
+vi.mock('../../../../../src/urbane/src/compute-impact', async importOriginal => ({ ...await importOriginal<typeof import('../../../../../src/urbane/src/compute-impact')>(), computeImpact: mocks.impact }));
+vi.mock('../../../../../src/urbane/src/compute-sky', async importOriginal => ({ ...await importOriginal<typeof import('../../../../../src/urbane/src/compute-sky')>(), computeRoadSkyView: async (_buildings: FeatureCollection, roads: FeatureCollection) => roads, computeSkyImpact: mocks.skyImpact }));
+vi.mock('../../../../../src/urbane/src/plot', () => ({ UrbanePlots: class { constructor() { return mocks.urbanePlots; } } }));
 
-import { NiteroiApp } from '../../../../src/niteroi/app';
-import { UrbaneApp } from '../../../../src/urbane/src/app';
-import { parseIndicatorCsv } from '../../../../src/urbane/src/data';
+import { UrbaneApp } from '../../../../../src/urbane/src/app';
+import { parseIndicatorCsv } from '../../../../../src/urbane/src/data';
 
 const canvas = {} as HTMLCanvasElement;
 const host = {} as HTMLElement;
@@ -46,21 +35,6 @@ const buildings = (): FeatureCollection => ({ type: 'FeatureCollection', feature
 
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.useRealTimers());
-
-describe('Niterói linked selection', () => {
-    it('picking cancels an older pending brush update', async () => {
-        vi.useFakeTimers();
-        const app = new NiteroiApp();
-        await app.init({ canvas, scatterHost: host, lineHost: host, onProgress });
-        const brush = mocks.niteroiPlot.onSelection.mock.calls[0][0];
-        const pick = mocks.niteroiMap.onSelection.mock.calls[0][0];
-        brush([1]);
-        pick([2]);
-        vi.runAllTimers();
-        expect(mocks.niteroiPlot.updateTimeseries.mock.calls).toEqual([[[2]]]);
-        expect(mocks.niteroiPlot.setSelection).toHaveBeenCalledWith([2]);
-    });
-});
 
 describe('Urbane operation state', () => {
     async function init(city = buildings()) {

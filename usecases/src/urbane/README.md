@@ -146,7 +146,7 @@ This point-data pipeline does not implement PLUTO tax-lot joins or FAR derivatio
 Run these checks from the repository root. The browser and rendering checks require Chrome with WebGPU.
 
 ```sh
-node_modules/.bin/vitest run usecases/test/vitest/node/unit/urbane usecases/test/vitest/node/large/urbane usecases/test/vitest/node/unit/logic.test.ts usecases/test/vitest/node/unit/interactions.test.ts
+node_modules/.bin/vitest run usecases/test/vitest/node/unit/urbane usecases/test/vitest/node/large/urbane
 npm run test:browser --workspace=usecases -- urbane-
 npm run test:webgpu -- urbane-sky-impact.webgpu.ts
 npm run test:webgpu -- urbane-road-highlight.webgpu.ts
