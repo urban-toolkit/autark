@@ -1,0 +1,60 @@
+name: Verify npm release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-npm-release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify release candidate and package archives
+    if: github.ref == 'refs/heads/main' && vars.NPM_RELEASE_ENABLED == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Run complete release verification
+        id: complete
+        run: npm run check:release -- --ci
+
+      - name: Preserve verification reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: test-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .cache/tests/plan.json
+            .cache/tests/verified.json
+            .cache/tests/*/summary.json
+            .cache/tests/*/inventory.json
+            .cache/tests/coverage/lines.json
+            .cache/tests/benchmark/vitest-browser.json
+            .cache/ui-browser
+            .cache/e2e
+          include-hidden-files: true
+          retention-days: 7
+
+      - name: Upload fully verified release archives
+        if: success() && steps.complete.outputs.verified == 'release'
+        uses: actions/upload-artifact@v6
+        with:
+          name: npm-packages-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .cache/npm-release/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 90

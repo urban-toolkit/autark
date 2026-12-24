@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       ci_run_id:
-        description: Successful main-push CI run ID whose staged packages were approved on npm
+        description: Verify npm release run ID for the packages approved on npm
         required: true
         type: string
 
@@ -32,13 +32,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 26.11.1
       - run: npm install --global npm@12.2.0
       - run: npm ci --ignore-scripts
-      - name: Verify original CI execution
+      - name: Verify original release execution
         id: ci
         env:
           GH_TOKEN: ${{ github.token }}

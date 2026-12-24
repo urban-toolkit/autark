@@ -3,7 +3,7 @@ import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { catalog, root, select } from './catalog.mjs';
 import { inspectResults } from './results.mjs';
-import { affected, buildFor } from './affected.mjs';
+import { affected, buildFor, checkCode } from './affected.mjs';
 
 const [mode, ...filters] = process.argv.slice(2);
 const all = mode === 'full' || mode === 'coverage';
@@ -26,6 +26,7 @@ if (mode === 'dev' || mode === 'task') {
     const plan = affected(filters.filter(arg => arg !== '--built'));
     if (mode === 'plan' || !plan.tests.length) process.exit(0);
     if (!built) buildFor(plan);
+    checkCode(plan);
     selected = plan.tests;
 } else {
     selected = select(mode).filter(({ file }) => filters.every(filter => file.includes(filter)));
@@ -90,11 +91,10 @@ for (const [environment, config] of [['node', 'vitest.config.mjs'], ['browser', 
 for (const [name, cwd, config] of [['ui', fromRoot('autk-ui'), 'playwright.config.ts'], ['e2e', root, 'test/playwright.config.ts']]) {
     const paths = files('playwright').filter(file => file.startsWith('autk-ui/') === (name === 'ui'));
     if (!paths.length) continue;
-    const grep = local?.grep ? ['--grep', local.grep] : [];
     const projects = new Set(paths.map(file => file.split('/')[0]));
-    const env = { AUTK_LOCAL_E2E: local && name === 'e2e' && projects.size === 1 ? [...projects][0] : '' };
+    const env = { AUTK_E2E_PROJECT: name === 'e2e' && projects.size === 1 ? [...projects][0] : '' };
     await run(name, [fromRoot('node_modules/@playwright/test/cli.js'), 'test', '--config', config,
-        '--reporter=list,json', ...grep, ...paths], 'playwright', paths, cwd, env);
+        '--reporter=list,json', ...paths], 'playwright', paths, cwd, env);
 }
 for (const file of files('benchmark')) {
     const args = ['--expose-gc', file];

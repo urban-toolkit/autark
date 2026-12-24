@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, globSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { changes, libraries } from './impact.mjs';
+import { changes } from './impact.mjs';
+import { libraries } from './owners.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const key = value => hash(JSON.stringify(value));

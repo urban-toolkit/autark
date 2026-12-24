@@ -2,7 +2,7 @@ name: Publish to npm
 
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [Verify npm release]
     types: [completed]
     branches: [main]
 
@@ -20,7 +20,7 @@ jobs:
     if: >-
       ${{ vars.NPM_RELEASE_ENABLED == 'true' &&
           github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.event == 'workflow_dispatch' &&
           github.event.workflow_run.head_branch == 'main' &&
           github.event.workflow_run.head_repository.full_name == github.repository }}
     runs-on: macos-latest
@@ -37,17 +37,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 26.11.1
       - run: npm install --global npm@12.2.0
       - run: npm ci --ignore-scripts
-      - name: Inspect the successful CI run and version changes
+      - name: Inspect the release verification and version changes
         id: ci
         env:
           GH_TOKEN: ${{ github.token }}
           CI_RUN_ID: ${{ github.event.workflow_run.id }}
+          CI_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          CI_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: node .github/scripts/resolve-release-run.mjs
 
   stage:

@@ -1,18 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { globSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { root, select } from './catalog.mjs';
+import { applicationInputs, applicationTests, apps, integrations, libraries } from './owners.mjs';
 
-export const libraries = ['autk-core', 'autk-db', 'autk-map', 'autk-compute', 'autk-plot', 'autk-ui', 'autk'];
-const packages = new Set(libraries);
-const apps = ['chronicles', 'niteroi', 'provenance', 'pulse', 'shadows', 'taxivis', 'urbane'];
-const application = app => 'usecases/src/' + app;
-const normalize = path => path.replaceAll('\\', '/');
-
-// These files document decisions and do not supply executable test inputs.
-export function isProjectDocument(path) {
-    return ['AGENTS.md', 'MEMORY.md', 'test/EXECUTION.md'].includes(path) ||
-        /^\.doc\/(next|archive)\/.*\.(md|csv)$/.test(path);
+function isProjectDocument(path) {
+    return ['AGENTS.md', 'MEMORY.md', 'README.md', 'test/README.md', 'test/EXECUTION.md'].includes(path) ||
+        /^\.doc\/.*\.(md|csv)$/.test(path);
 }
 
 // Compare committed, staged and unstaged work with a common ancestor. Disabling rename
@@ -32,154 +24,105 @@ export function changes({ base, staged = false, cwd = root } = {}) {
     }
 }
 
-// Applications also consume CSS, HTML and files read through URLs. Keep all tests
-// for an affected application together, including tests that span several apps.
-function consumers() {
-    const graph = new Map(libraries.map(name => [name, new Set()]));
-    for (const path of globSync('usecases/src/**/*.{ts,js,html,css,wgsl}', { cwd: root })) {
-        const owner = normalize(path).split('/')[2];
-        const source = readFileSync(join(root, path), 'utf8');
-        for (const [, name] of source.matchAll(/@urban-toolkit\/(autk(?:-[a-z]+)?)\b/g)) {
-            const targets = graph.get(name);
-            if (!targets) continue;
-            if (apps.includes(owner)) targets.add(application(owner));
-            else targets.add('usecases');
-        }
-    }
-    return graph;
-}
-
-function memberships(test) {
-    const owner = test.file.split('/')[0];
-    const areas = new Set([owner]);
-    if (owner !== 'usecases') return areas;
-    const source = readFileSync(join(root, test.file), 'utf8');
-    for (const app of apps) {
-        if (test.file.includes(app) || source.includes('src/' + app + '/')) areas.add(application(app));
-    }
-    if (test.file.includes('chicago-pbf')) areas.add(application('shadows'));
-    if (test.file.includes('niteroi-pbf')) areas.add(application('niteroi'));
-    return areas;
-}
-
-export function planChanges({ paths, fallback }, { broad = false, full = false } = {}) {
+// All ordinary entry points pass the same set of paths to this selector.
+// A checkpoint changes which paths are pending, never what a path selects.
+export function planChanges({ paths, fallback }, { full = false } = {}) {
     const suite = select('full');
-    const byPath = new Set(suite.map(test => test.file));
-    const reasons = new Map();
+    const inventory = new Set(suite.map(test => test.file));
     const selected = new Set();
-    const dependencies = consumers();
-    const cityImports = new Set();
-    let niteroiGpu = false;
-    const edited = new Set(paths.filter(path => byPath.has(path)));
-    const areas = new Map(suite.map(test => [test.file, memberships(test)]));
-    const add = (reason, match) => {
-        const files = suite.filter(match).map(test => test.file);
-        if (!files.length) return;
-        reasons.set(reason, files.length);
-        for (const file of files) selected.add(file);
-    };
-    let checkPackages = broad || full;
-    const everything = reason => {
-        checkPackages = true;
-        add(reason, () => true);
-    };
-    if (full || fallback) everything(fallback || 'Full verification requested');
-    if (broad) add('Main branch baseline', t => t.environment === 'vitest/node' || t.file.startsWith('autk-ui/'));
-    if (edited.size) add('Edited tests', t => edited.has(t.file));
-    const affected = new Set();
-    const crossChecks = new Set();
-    const cityInputs = /\/(?:public|test|scripts)\/|\/(?:config|data|db|geometry|compute-score)\.ts$/;
+    const reasons = new Map();
     const docs = [];
+    const applications = new Set();
+    let checkPackages = full;
+    const add = (reason, match) => {
+        if (reasons.has(reason)) return;
+        const matches = suite.filter(test => match(test.file));
+        reasons.set(reason, matches.length);
+        for (const { file } of matches) selected.add(file);
+    };
+    const workspace = name => add(name, file => file.startsWith(name + '/'));
+    const shared = reason => {
+        checkPackages = true;
+        add(reason, file => !file.startsWith('usecases/') && !file.startsWith('tutorial/'));
+    };
+
+    if (full) add('Release verification', () => true);
+    if (fallback) shared(fallback);
     for (const path of paths) {
-        const [owner, folder, name] = path.split('/');
-        if (edited.has(path)) continue;
-        if (path.endsWith('/package.json') || path.endsWith('/tsconfig.json') || path.includes('/vite.config.')) {
-            everything('Workspace configuration');
-        } else if (path.startsWith('.doc/RELEASE-') || path === '.doc/NPM-RELEASE.md') {
+        const [owner, folder] = path.split('/');
+        if (path.startsWith('.doc/RELEASE-') || path === '.doc/NPM-RELEASE.md') {
             checkPackages = true;
-            add('Release procedure', t => t.file.endsWith('/release.test.ts'));
+            add('Release procedure', file => file.endsWith('/release.test.ts'));
         } else if (isProjectDocument(path)) {
             docs.push(path);
-        } else if (packages.has(owner)) {
-            if (folder === 'test') {
-                // Fixtures and deleted tests may also be imported by other modules.
-                everything('Shared fixture or changed test inventory');
-            } else if (owner === 'autk-core' || folder !== 'src' && folder !== 'README.md') {
-                everything('Shared API, build or package metadata');
-            } else {
-                affected.add(owner);
-                affected.add('autk');
-                if (folder === 'README.md' || /\/(index|dom)\.ts$/.test(path) || owner === 'autk' || owner === 'autk-db') checkPackages = true;
-                if (folder === 'README.md') continue;
-                crossChecks.add(owner);
-                if (owner === 'autk-ui' || owner === 'autk-map') crossChecks.add('autk/map-ui');
-                if (owner === 'autk-db') cityImports.add('usecases');
-                // This journey checks the picked road's plotted time series after
-                // a DB join and GPU regression. Follow its imports as it evolves.
-                if (dependencies.get(owner).has(application('niteroi'))) niteroiGpu = true;
-                affected.add('gallery');
-                affected.add('tutorial');
-                for (const consumer of dependencies.get(owner)) affected.add(consumer);
-                if (owner === 'autk-ui' || owner === 'autk') affected.add('usecases');
-                if (owner === 'autk-db' && /\/src\/(?:internal|use-cases)\//.test(path)) affected.add('usecases');
-            }
-        } else if (owner === 'usecases') {
-            if (folder === 'src' && apps.includes(name)) {
-                affected.add(application(name));
-                if (cityInputs.test(path) || name === 'niteroi') cityImports.add(application(name));
-            } else if (folder === 'public' && /^usecases\/public\/data\/(?:niteroi|shadows[-_])/.test(path))
-                affected.add(application(path.includes('niteroi') ? 'niteroi' : 'shadows'));
-            else if (folder === 'public' && /^usecases\/public\/data\/(?:chronicles|pulse|taxivis)\//.test(path))
-                affected.add(application(path.split('/')[3]));
-            else affected.add('usecases');
-            if (folder !== 'src' || !apps.includes(name)) cityImports.add('usecases');
-            if (folder === 'public' || folder === 'scripts') affected.add('gallery');
-            if (folder === 'public' || folder === 'src' && name === 'shared') affected.add('tutorial');
+        } else if (inventory.has(path)) {
+            add(path, file => file === path);
+        } else if (libraries.includes(owner)) {
+            workspace(owner);
+            add(owner + ' integrations', file => integrations.get(file)?.includes(owner));
+            workspace('gallery');
+            if (owner === 'autk' || folder === 'README.md' || folder === 'package.json' ||
+                /\/(index|dom)\.ts$/.test(path) || path.includes('/vite.config.')) checkPackages = true;
         } else if (owner === 'gallery' || owner === 'tutorial') {
-            affected.add(owner);
-            if (owner === 'gallery') {
-                // Examples and datasets also supply numerical and visual references.
-                if (folder === 'public') everything('Shared gallery data');
-                if (folder === 'src') {
-                    if (packages.has(name)) affected.add(name);
-                    else everything('Shared gallery source');
-                }
+            workspace(owner);
+        } else if (owner === 'usecases') {
+            if (folder === 'public' || path.endsWith('/config.ts') || path.endsWith('/shadows/src/data.ts')) {
+                add('Public dataset inventory', file => file.endsWith('/public-assets.test.ts'));
             }
+            const targets = applicationInputs(path);
+            if (targets.length) targets.forEach(app => applications.add(app));
+            else workspace('usecases');
+        } else if ((owner === 'test' && folder !== 'fixtures') || path.startsWith('.github/workflows/')) {
+            add('Verification infrastructure', file => file.startsWith('test/vitest/node/') &&
+                !integrations.has(file) && !file.includes('/large/'));
         } else {
-            everything('Shared infrastructure or unclassified path');
+            shared('Shared build, fixture or unclassified input');
         }
     }
-    for (const area of affected) {
-        add(area, t => {
-            const members = areas.get(t.file);
-            if (members.has('usecases') && t.group === 'large' && !(niteroiGpu && t.environment === 'vitest/browser') &&
-                !cityImports.has('usecases') &&
-                ![...members].some(app => cityImports.has(app))) return false;
-            return members.has(area) || (area.startsWith('usecases/') && members.has('usecases') && members.size === 1);
-        });
+
+    if (applications.size) {
+        const memberships = new Map(suite.filter(t => t.file.startsWith('usecases/'))
+            .map(({ file }) => [file, applicationTests(file)]));
+        for (const app of applications) add('usecases/' + app, file => memberships.get(file)?.includes(app));
     }
-    if (crossChecks.size) add('Public integration boundaries', t => {
-        if (!t.file.startsWith('test/vitest/') || !t.file.includes('/integration/')) return false;
-        const text = readFileSync(join(root, t.file), 'utf8');
-        return [...crossChecks].some(name => text.includes('@urban-toolkit/' + name) || text.includes('/' + name + '/test/'));
-    });
-    if (!selected.size && paths.length > docs.length) everything('No known owner');
-    if (checkPackages) add('Package contracts', t => t.file.startsWith('test/vitest/node/integration/') ||
-        t.file.includes('/package-validation.test.') || t.file.startsWith('autk/'));
-    const tests = suite.filter(t => selected.has(t.file));
+    const tests = suite.filter(test => selected.has(test.file));
+    const code = paths.some(path => !docs.includes(path));
+    if (code && !tests.length) throw new Error('No checks selected for changed code.');
+    return executionPlan(tests, suite.length, checkPackages, reasons, docs);
+}
+
+// Explicit suite runs use the same ownership rules without adding downstream consumers.
+export function planSuite(name) {
+    const suite = select('full');
+    let tests;
+    if ([...libraries, 'gallery', 'tutorial'].includes(name)) tests = suite.filter(t => t.file.startsWith(name + '/'));
+    else if (name === 'integrations') tests = suite.filter(t => integrations.has(t.file));
+    else if (apps.includes(name)) tests = suite.filter(t => t.file.startsWith('usecases/') && applicationTests(t.file).includes(name));
+    if (!tests?.length) throw new Error('Unknown or empty test suite: ' + name);
+    return executionPlan(tests, suite.length, false, new Map([[name, tests.length]]), []);
+}
+
+function executionPlan(tests, total, checkPackages, reasons, docs) {
+    const types = new Set();
+    const workspaces = [...libraries, 'gallery', 'usecases'];
     const build = new Set();
     for (const { file } of tests) {
         const owner = file.split('/')[0];
-        if (!packages.has(owner) || owner === 'autk') {
+        if (workspaces.includes(owner)) types.add(owner);
+        if (!libraries.includes(owner) || owner === 'autk' || checkPackages) {
             for (const lib of libraries) build.add(lib);
         } else {
             if (owner !== 'autk-ui') build.add('autk-core');
             build.add(owner);
         }
     }
+    if (tests.some(t => t.file.startsWith('test/') && !integrations.has(t.file))) {
+        for (const owner of workspaces) types.add(owner);
+    }
     return {
         tests, build: libraries.filter(name => build.has(name)), checkPackages,
+        types: workspaces.filter(name => types.has(name)),
         browsers: tests.some(t => t.environment === 'playwright'),
-        reasons: Object.fromEntries(reasons), docs, total: suite.length,
+        reasons: Object.fromEntries(reasons), docs, total,
     };
 }

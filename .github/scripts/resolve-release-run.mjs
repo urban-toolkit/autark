@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import {
-    isTrustedCiRun, listRemoteReleaseTags, packageDirs, requireReleaseChecks, resolvePreviousVersions, selectReleasePackages,
+    isTrustedReleaseRun, listRemoteReleaseTags, packageDirs, requireReleaseChecks, resolvePreviousVersions, selectReleasePackages,
 } from './release.mjs';
 
 const id = process.env.CI_RUN_ID;
@@ -16,8 +16,17 @@ async function inspect(path = '') {
     return response.json();
 }
 const run = await inspect();
-if (!isTrustedCiRun(run, repository)) throw new Error('Only successful CI runs from main-branch pushes in this repository are eligible');
-execFileSync('git', ['fetch', '--no-tags', 'origin', run.head_sha, '--depth=2'], { stdio: 'inherit' });
+if (String(run.id) !== id || !isTrustedReleaseRun(run, repository)) {
+    throw new Error('Expected a successful Verify npm release dispatch on main in this repository');
+}
+if (process.env.GITHUB_EVENT_NAME === 'workflow_run' &&
+    (process.env.CI_RUN_ATTEMPT !== String(run.run_attempt) || process.env.CI_HEAD_SHA !== run.head_sha)) {
+    throw new Error('Release verification changed after the staging trigger');
+}
+// Both callers check out trusted main history before inspecting a candidate.
+execFileSync('git', ['merge-base', '--is-ancestor', run.head_sha, 'HEAD']);
+const { jobs } = await inspect(`/attempts/${run.run_attempt}/jobs`);
+requireReleaseChecks(run, jobs);
 const packages = packageDirs.map(dir => {
     const manifest = JSON.parse(execFileSync('git', ['show', `${run.head_sha}:${dir}/package.json`], { encoding: 'utf8' }));
     return { dir, name: manifest.name, version: manifest.version };
@@ -28,9 +37,5 @@ const previous = resolvePreviousVersions(packages, {
     fallbackPrevious: dir => JSON.parse(execFileSync('git', ['show', `${run.head_sha}^:${dir}/package.json`], { encoding: 'utf8' })).version,
 });
 const hasRelease = selectReleasePackages(packages, previous).length > 0;
-if (hasRelease) {
-    const { jobs } = await inspect(`/attempts/${run.run_attempt}/jobs`);
-    requireReleaseChecks(run, jobs);
-}
 const output = `sha=${run.head_sha}\nrun_id=${run.id}\nrun_attempt=${run.run_attempt}\nartifact=npm-packages-${run.id}-${run.run_attempt}\nhas_release=${hasRelease}\n`;
 appendFileSync(process.env.GITHUB_OUTPUT, output);

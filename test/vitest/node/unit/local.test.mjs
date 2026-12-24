@@ -1,12 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { expect, it, onTestFinished } from 'vitest';
-import { classify, select } from '../../../catalog.mjs';
-import { planChanges } from '../../../impact.mjs';
 import { checkpoint } from '../../../local-cache.mjs';
-import { localPlan } from '../../../local-plan.mjs';
 
 function temporary() {
     const dir = mkdtempSync(join(tmpdir(), 'autark-local-'));
@@ -14,72 +11,53 @@ function temporary() {
     return dir;
 }
 
-const names = plan => plan.tests.map(t => t.file.split('/').at(-1));
-
-it('keeps reports out of both local modes and the local shortcut out of integration', () => {
-    const paths = ['.doc/next/notes.md', '.doc/archive/results.csv', '.doc/GALLERY-REVIEW.md', '.doc/COMPUTE-EXAMPLES.md',
-        'AGENTS.md', 'MEMORY.md', 'README.md', 'test/EXECUTION.md'];
-    for (const mode of ['dev', 'task']) {
-        expect(localPlan(mode, paths)).toMatchObject({ tests: [], types: [], build: [] });
-    }
-    expect(planChanges({ paths }).tests).toEqual(select('full'));
-    expect(names(localPlan('task', ['.doc/NPM-RELEASE.md']))).toContain('release.test.ts');
-    expect(names(localPlan('dev', ['autk/README.md']))).toContain('readme.test.ts');
-    expect(localPlan('dev', ['unclassified/new']).notes.join()).toContain('Unknown owner');
-});
-
-it('selects directly imported units and real rendering or WebGPU checks', () => {
-    const raycast = localPlan('dev', ['autk-compute/src/pipelines/raycast/raycast.ts']);
-    expect(names(raycast).sort()).toEqual(['raycast.test.ts', 'raycast.webgpu.ts']);
-    expect(raycast.build).toEqual(['autk-core', 'autk-compute']);
-    const picking = names(localPlan('dev', ['autk-map/src/map-picking.ts']));
-    expect(picking).toContain('picking-overlap.webgpu.ts');
-    expect(picking).toContain('picking-skipped.test.ts');
-    const shader = names(localPlan('dev', ['autk-map/src/shaders/terrain.vert.wgsl']));
-    expect(shader).toContain('terrain-seams.test.ts');
-    expect(shader).toContain('terrain-shader.webgpu.ts');
-});
-
-it('widens task coverage to owner, direct public consumers and types without running every app', () => {
-    const paths = ['autk-core/src/feature-identity.ts'];
-    expect(localPlan('dev', paths).build).toEqual([]);
-    const plan = localPlan('task', paths);
-    expect(plan.types).toEqual(['autk-core']);
-    expect(names(plan)).toContain('feature-identity-types.test.ts');
-    expect(names(plan)).toContain('feature-identity.test.ts');
-    expect(plan.tests.length).toBeGreaterThan(localPlan('dev', paths).tests.length);
-    expect(plan.tests.length).toBeLessThan(planChanges({ paths }).tests.length);
-    expect(names(plan)).not.toContain('chicago-pbf.test.ts');
-});
-
-it('limits a compute example to its Playwright case and preserves edited tests', () => {
-    const example = 'gallery/src/autk-compute/raycast.ts';
-    const plan = localPlan('dev', [example]);
-    expect(names(plan)).toEqual(['compute.spec.ts']);
-    expect(plan.grep).toBe('\\bA10\\b');
-    const edited = 'autk-map/test/vitest/node/unit/terrain-seams.test.ts';
-    expect(names(localPlan('dev', [edited]))).toEqual(['terrain-seams.test.ts']);
-    const mixed = localPlan('dev', [example, edited]);
-    expect(mixed.grep).toBeUndefined();
-    expect(names(mixed)).toContain('terrain-seams.test.ts');
-    expect(localPlan('task', [example]).grep).toBeUndefined();
-    expect(localPlan('dev', ['gallery/src/example.ts']).tests.every(t => t.file.startsWith('gallery/'))).toBe(true);
-});
-
-it('connects a UI addition to the original page and keeps other lessons out of its title filter', () => {
-    const fixture = {
-        'gallery/catalog.ts': "{ id: 'D01', path: 'src/autk-map/page.html' }\nwithUi('U13', 'D01', 'Load')",
-        'gallery/test/playwright/e2e/additions.spec.ts': "test('U13 retries loading', run); test('U02 brushes', run);",
-        'gallery/test/playwright/e2e/other.spec.ts': "test('U07 toggles', run);",
-        'gallery/test/vitest/node/integration/ui-examples.test.ts': 'checkContracts();',
+it('plans identical files in dev, task, affected, PR and main for the same diff', () => {
+    const cwd = temporary();
+    const env = { ...process.env, BASE_SHA: 'HEAD', GITHUB_STEP_SUMMARY: '', GIT_CONFIG_GLOBAL: '/dev/null' };
+    const options = { cwd, env, encoding: 'utf8', stdio: 'pipe' };
+    const git = (...args) => execFileSync('git', args, options).trim();
+    const node = (...args) => execFileSync(process.execPath, args, options);
+    const write = (path, content = '') => {
+        mkdirSync(dirname(join(cwd, path)), { recursive: true });
+        writeFileSync(join(cwd, path), content);
     };
-    const suite = Object.keys(fixture).slice(1).map(classify);
-    const plan = path => localPlan('dev', [path], suite, file => fixture[file]);
-    const ui = plan('gallery/src/autk-ui/additions/U13.ts');
-    expect(names(ui)).toEqual(['additions.spec.ts', 'ui-examples.test.ts']);
-    expect(ui.grep).toBe('\\bU13\\b');
-    expect(names(plan('gallery/src/autk-map/page.ts'))).toEqual(['additions.spec.ts']);
-});
+    git('init', '-q');
+    write('.gitignore', '.cache/\n');
+    for (const name of ['catalog', 'owners', 'impact', 'local-cache', 'local', 'affected', 'run', 'results']) {
+        const file = 'test/' + name + '.mjs';
+        cpSync(file, join(cwd, file));
+    }
+    const map = 'autk-map/test/vitest/node/unit/map.test.ts';
+    const boundary = 'test/vitest/browser/integration/map-plot.webgpu.ts';
+    const gallery = 'gallery/test/playwright/e2e/pages.spec.ts';
+    const tutorial = 'tutorial/test/playwright/e2e/pages.spec.ts';
+    const urbane = 'usecases/test/vitest/node/unit/urbane/roads.test.ts';
+    const cases = [
+        ['autk-map/src/map.ts', [map, gallery, boundary]],
+        ['usecases/src/urbane/main.ts', [urbane]],
+        ['gallery/index.html', [gallery]],
+        ['tutorial/index.html', [tutorial]],
+    ];
+    for (const file of [map, boundary, gallery, tutorial, urbane, 'usecases/test/vitest/node/unit/shadows/scene.test.ts']) write(file);
+    git('add', '.');
+    git('-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'fixture');
+    env.GITHUB_SHA = git('rev-parse', 'HEAD');
+    const preview = (...args) => node('test/run.mjs', ...args).split('\n').filter(line => line.endsWith('.ts'));
+    const replay = () => node('--input-type=module', '-e', "import {affected} from './test/affected.mjs'; affected(['--ci-plan'])");
+    for (const [path, expected] of cases) {
+        write(path);
+        for (const mode of ['dev', 'task']) expect(preview(mode, '--plan')).toEqual(expected);
+        expect(preview('plan', '--list')).toEqual(expected);
+        for (const profile of ['pr', 'main']) {
+            env.VERIFICATION_PROFILE = profile;
+            expect(preview('plan', '--verification', '--list')).toEqual(expected);
+            replay();
+        }
+        rmSync(join(cwd, path));
+    }
+    env.GITHUB_SHA = 'stale';
+    expect(replay).toThrow(/CI selection changed/);
+}, 20000);
 
 it('keeps task and iteration work independent and detects edits, deletions and reversions', () => {
     const dir = temporary();
@@ -119,7 +97,7 @@ it('reuses builds only with matching dependencies, inputs and output content', (
     const module = new URL('../../../local-cache.mjs', import.meta.url).href;
     const script = [
         'import { localBuilds } from ' + JSON.stringify(module),
-        "import { mkdirSync, appendFileSync, writeFileSync } from 'node:fs'",
+        "import { cpSync, mkdirSync, appendFileSync, writeFileSync } from 'node:fs'",
         "localBuilds(['autk-core', 'autk-map'], false, lib => {",
         "  mkdirSync(lib + '/dist', { recursive: true })",
         "  writeFileSync(lib + '/dist/index.js', 'ok')",

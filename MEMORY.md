@@ -204,13 +204,17 @@ After a commit, the default comparison with HEAD may also be empty. Use
 `--fresh` for changed external conditions. A dynamic import or indirect
 consumer can require a focused browser or WebGPU check beyond the plan.
 
-### Keep integration checks independent
+### Use one test selection policy
 
-Local commits and merges do not invoke the repository's pre-push hook.
-A push validates the outgoing revision against its destination. Shared
-infrastructure can legitimately select the entire suite. A verification
-receipt can be reused only when the relevant inputs and profile match.
-See [execution policy](test/EXECUTION.md) and [push verification](test/README.md#verify-before-pushing).
+Development, task, PR and ordinary main checks share the [selector](test/impact.mjs)
+and [ownership rules](test/owners.mjs). A library change checks that package,
+its integration boundaries and Gallery. Keep each application and the tutorial
+independent so an unrelated edit never triggers a city import. Combine owners
+for shared inputs and mixed edits. Push checks ignore development checkpoints.
+Keep main pushes and manual CI selective regardless of publication settings.
+Start [release verification](.github/workflows/verify-release.yml) explicitly on main
+so only an authorized candidate can supply archives to staging and finalization.
+See the [release procedure](.doc/NPM-RELEASE.md) and [policy tests](test/vitest/node/integration/ci-policy.test.mjs).
 
 ## Collaboration
 
