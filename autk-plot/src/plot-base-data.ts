@@ -173,7 +173,7 @@ export abstract class PlotBaseData {
 
         this._sourceColorAttribute = config.attributes?.color;
 
-        this._title = config.labels?.title || 'Autk Plot';
+        this._title = config.labels?.title ?? 'Autk Plot';
 
         this._autoWidth = config.width === 'auto';
         this._width = (config.width === 'auto' ? undefined : config.width) || DEFAULT_WIDTH;
@@ -493,7 +493,10 @@ export abstract class PlotBaseData {
      */
     protected resolveTransformResult(result: ExecutedPlotTransform): ResolvedPlotTransform {
         // The shape of the transform's rows says which fields the plot reads, for every transform alike.
-        const { axis, color } = shapeBinding(transformOf(result).shape);
+        const { axis, color: shapeColor } = shapeBinding(transformOf(result).shape);
+        // Coloring by an axis input follows it to its transformed field: a binned bar's category is its `label`.
+        const input = this._sourceColorAttribute ? this._sourceAxisAttributes.indexOf(this._sourceColorAttribute) : -1;
+        const color = shapeColor ?? (this._sourceColorAttribute === '@transform' ? undefined : axis?.[input]);
         return {
             rows: result.rows as AutkDatum[],
             ...(axis ? { axisAttributes: axis } : {}),

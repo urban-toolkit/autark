@@ -37,6 +37,29 @@ it('shows a hovered feature as a part of its aggregated mark', () => {
     expect(div.querySelector('rect.autkHoverPart')).toBeNull();
 });
 
+it('lights the whole aggregated mark when asked, and its part otherwise', () => {
+    const div = document.body.appendChild(document.createElement('div'));
+    const plot = new AutkPlot(div, {
+        type: 'barchart', collection,
+        attributes: { axis: ['v', '@transform'] },
+        transform: { preset: 'binning-1d', options: { bins: 2 } },
+    });
+    const bar = div.querySelector<SVGElement>('rect.autkMark')!;
+    const base = hex(bar.style.fill);
+
+    plot.setHover([plot.getFeatureIds()[0]], { whole: true });
+    expect(div.querySelector('rect.autkHoverPart')).toBeNull();
+    expect(hex(bar.style.fill)).toBe(hex(PlotStyle.hover));
+
+    plot.setHover([plot.getFeatureIds()[0]]);
+    expect(div.querySelector('rect.autkHoverPart')).not.toBeNull();
+    expect(hex(bar.style.fill)).toBe(base);
+
+    plot.setHover([], { whole: true });
+    expect(hex(bar.style.fill)).toBe(base);
+    expect(div.querySelector('rect.autkHoverPart')).toBeNull();
+});
+
 it('replaces and clears box plot hover dots without removing selected dots', () => {
     const div = document.createElement('div');
     document.body.appendChild(div);
