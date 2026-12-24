@@ -21,6 +21,7 @@ import {
     LayerGeometry,
     LayerComponent,
     ColorMap,
+    ColorMapDomainStrategy,
     DEFAULT_TRANSFER_FUNCTION,
     buildTransferContext,
     computeAlphaByte,
@@ -41,6 +42,30 @@ import { Pipeline } from "./pipeline";
 
 import { PipelineTriangleRaster } from "./pipeline-triangle-raster";
 import { decodeRgbCategories, type RasterRgbValues } from './raster-rgb';
+
+/** The most distinct values a raster is colored by: every value a 16-bit band can hold. */
+const MAX_DISTINCT_VALUES = 2 ** 16;
+
+/**
+ * Collects the values of a raster, each once, in first-seen order and without NoData.
+ *
+ * A raster of bytes has at most 256 of them, however many cells it has.
+ *
+ * @param raster Flattened scalar raster values.
+ * @returns The distinct values, or `null` when there are more than a 16-bit band can hold.
+ */
+function distinctValues(raster: Float32Array): number[] | null {
+    const values = new Set<number>();
+    let previous = NaN;
+    for (let i = 0; i < raster.length; i++) {
+        const value = raster[i];
+        if (value === previous || isNaN(value)) continue;
+        previous = value;
+        values.add(value);
+        if (values.size > MAX_DISTINCT_VALUES) return null;
+    }
+    return [...values];
+}
 
 /**
  * Raster layer implementation backed by triangulated geometry and texture data.
@@ -87,7 +112,9 @@ export class RasterLayer extends Layer {
     resolveColorDomain(values: Float32Array, config: ColorMapConfig): ResolvedDomain {
         const names = this._categoryNames;
         if (!names || !ColorMap.isCategorical(config.interpolator ?? config)) {
-            return ColorMap.resolveDomainFromData(values, config);
+            // Repeated values change percentiles only, and a user domain reads no values.
+            const distinct = config.domainSpec.type === ColorMapDomainStrategy.MIN_MAX ? distinctValues(values) : null;
+            return ColorMap.resolveDomainFromData(distinct ?? values, config);
         }
         const observed = new Set<string>();
         for (const code of values) {
@@ -375,9 +402,13 @@ export class RasterLayer extends Layer {
             return;
         }
 
-        const validValues: number[] = [];
-        for (let i = 0; i < rasterValues.length; i++) {
-            if (!isNaN(rasterValues[i])) validValues.push(rasterValues[i]);
+        // The transfer context reads the extremes of the values, so each value counts once.
+        const distinct = distinctValues(rasterValues);
+        const validValues: number[] = distinct ?? [];
+        if (!distinct) {
+            for (let i = 0; i < rasterValues.length; i++) {
+                if (!isNaN(rasterValues[i])) validValues.push(rasterValues[i]);
+            }
         }
 
         const colorDomain = this._layerRenderInfo.colormap.computedDomain;
@@ -414,6 +445,12 @@ export class RasterLayer extends Layer {
             effectiveDomain,
         );
 
+        const rgbaOf = (value: number): [number, number, number, number] => {
+            const color = colorOf(value);
+            return [color.r, color.g, color.b, computeAlphaByte(value, transferContext)];
+        };
+        const rgbaByValue = distinct && new Map(distinct.map((value) => [value, rgbaOf(value)]));
+
         for (let i = 0; i < rasterValues.length; i++) {
             const d = rasterValues[i];
             const offset = i * 4;
@@ -425,13 +462,11 @@ export class RasterLayer extends Layer {
                 continue;
             }
 
-            const color = colorOf(d);
-            const alpha = computeAlphaByte(d, transferContext);
-
-            rasterData[offset] = color.r;
-            rasterData[offset + 1] = color.g;
-            rasterData[offset + 2] = color.b;
-            rasterData[offset + 3] = alpha;
+            const rgba = rgbaByValue?.get(d) ?? rgbaOf(d);
+            rasterData[offset] = rgba[0];
+            rasterData[offset + 1] = rgba[1];
+            rasterData[offset + 2] = rgba[2];
+            rasterData[offset + 3] = rgba[3];
         }
 
         this._rasterData = rasterData;
