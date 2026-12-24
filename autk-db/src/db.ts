@@ -99,6 +99,9 @@ export class AutkDb {
     /** In-flight initialization promise used to deduplicate concurrent `init()` calls. */
     private initPromise?: Promise<void>;
 
+    /** Aborts the in-flight initialization at once and terminates its engine/worker; set while `initialize()` runs. */
+    private abortInit?: () => void;
+
     /** Monotonic counter incremented by `destroy()` to cancel in-flight initialization. */
     private lifecycleEpoch = 0;
 
@@ -202,6 +205,9 @@ export class AutkDb {
     /**
      * Closes the active DuckDB connection, terminates the underlying engine/worker, and releases in-memory metadata and raster payloads.
      *
+     * An `init()` still in flight is ended at once: its engine/worker is terminated and that `init()` rejects.
+     * The worker is terminated without waiting for it to answer, so a worker that never answers is still ended.
+     *
      * Safe to call multiple times or before `init()`. After `destroy()`, `init()` may be called again to start a fresh instance.
      *
      * @returns Resolves when owned resources have been released.
@@ -209,11 +215,14 @@ export class AutkDb {
     async destroy(): Promise<void> {
         this.lifecycleEpoch += 1;
         const pendingInit = this.initPromise;
+        const abortInit = this.abortInit;
         const db = this.db;
         const conn = this.conn;
         this.initPromise = undefined;
+        this.abortInit = undefined;
         this.resetRuntimeState();
 
+        abortInit?.();
         if (pendingInit) {
             await pendingInit.catch(() => undefined);
         }
@@ -224,25 +233,50 @@ export class AutkDb {
         const epoch = this.lifecycleEpoch;
         let db: AsyncDuckDB | undefined;
         let conn: AsyncDuckDBConnection | undefined;
+        // The engine loadDb made, known before it is instantiated so an abort can terminate it.
+        let made: AsyncDuckDB | undefined;
+
+        // destroy() aborts this start at once: a worker that never answers would hold the step under way forever.
+        const aborted = new Promise<never>((_, reject) => {
+            this.abortInit = () => {
+                void this.closeResources(made);
+                reject(new Error('Database was destroyed during initialization.'));
+            };
+        });
+        aborted.catch(() => undefined);
+        // Once aborted, no step starts, so the terminated worker is asked nothing.
+        const step = <T>(request: () => Promise<T>): Promise<T> =>
+            epoch === this.lifecycleEpoch ? Promise.race([request(), aborted]) : aborted;
+        // loadDb hands over its engine before instantiating it, and again once it is ready.
+        // An engine it makes after an abort is terminated at once.
+        const own = (engine: AsyncDuckDB): AsyncDuckDB => {
+            if (epoch !== this.lifecycleEpoch) {
+                if (engine !== made) void this.closeResources(engine);
+                throw new Error('Database was destroyed during initialization.');
+            }
+            made = engine;
+            return engine;
+        };
 
         try {
-            db = await loadDb(options);
+            db = await step<AsyncDuckDB>(() => loadDb(options, own).then(own));
             if (epoch !== this.lifecycleEpoch) {
                 throw new Error('Database was destroyed during initialization.');
             }
 
-            conn = await db.connect();
+            conn = await step(() => db!.connect());
             if (epoch !== this.lifecycleEpoch) {
                 throw new Error('Database was destroyed during initialization.');
             }
 
-            await conn.query('INSTALL spatial; LOAD spatial;');
-            await conn.query(`CREATE SCHEMA IF NOT EXISTS ${DEFAULT_WORKSPACE_NAME}`);
-            await conn.query(`USE ${DEFAULT_WORKSPACE_NAME}`);
+            await step(() => conn!.query('INSTALL spatial; LOAD spatial;'));
+            await step(() => conn!.query(`CREATE SCHEMA IF NOT EXISTS ${DEFAULT_WORKSPACE_NAME}`));
+            await step(() => conn!.query(`USE ${DEFAULT_WORKSPACE_NAME}`));
             if (epoch !== this.lifecycleEpoch) {
                 throw new Error('Database was destroyed during initialization.');
             }
 
+            this.abortInit = undefined;
             this.db = db;
             this.conn = conn;
             this.currentWorkspace = DEFAULT_WORKSPACE_NAME;
@@ -282,6 +316,9 @@ export class AutkDb {
 
             this.rawQueryUseCase = new RawQueryUseCase(this.conn);
         } catch (error) {
+            // An aborted start's worker is already terminated, so its cleanup asks that worker nothing.
+            if (epoch !== this.lifecycleEpoch) throw error;
+            this.abortInit = undefined;
             await this.closeResources(db, conn);
             if (epoch === this.lifecycleEpoch) {
                 this.resetRuntimeState();
@@ -319,11 +356,8 @@ export class AutkDb {
     }
 
     private async closeResources(db?: AsyncDuckDB, conn?: AsyncDuckDBConnection): Promise<void> {
-        try {
-            await conn?.close();
-        } catch {
-            // Ignore connection close errors during cleanup.
-        }
+        // The close is sent but not awaited: a worker that never answers it must still be terminated.
+        void conn?.close().catch(() => undefined);
         try {
             await db?.terminate();
         } catch {

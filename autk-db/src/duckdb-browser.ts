@@ -91,10 +91,11 @@ export function resolveBrowserBundles(
  * Loads and instantiates a browser DuckDB-Wasm database.
  *
  * @param options - Optional DuckDB asset resolution overrides.
+ * @param onCreate - Optional callback given the database before it is instantiated, so the caller can terminate a start that never ends. If it throws, the worker is terminated and loading fails.
  * @returns An initialized `AsyncDuckDB` instance ready to open connections.
  * @throws If DuckDB assets cannot be resolved, the worker fails to start, or database instantiation fails.
  */
-export async function loadDb(options: AutkDbInitOptions = {}) {
+export async function loadDb(options: AutkDbInitOptions = {}, onCreate?: (db: duckdb.AsyncDuckDB) => void) {
   const bundle = await duckdb.selectBundle(resolveBrowserBundles(options));
   if (!bundle.mainModule || !bundle.mainWorker) {
     throw new Error(
@@ -110,6 +111,7 @@ export async function loadDb(options: AutkDbInitOptions = {}) {
   try {
     worker = new Worker(workerBlobUrl);
     const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker);
+    onCreate?.(db);
     await db.instantiate(bundle.mainModule);
     return db;
   } catch (error) {
