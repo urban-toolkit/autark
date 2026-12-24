@@ -2,7 +2,7 @@
 
 December 24, 2026 · DB review complete
 
-**65 examples remain for review.** The nine DB examples are complete. The [inventory](#example-inventory) retains all Compute, Map, Plot and UI examples, including those marked **Keep** in the December 23 assessment. The table summarizes those original recommendations for the four remaining modules.
+**9 of 74 examples reviewed.** The [inventory](#example-inventory) marks all nine DB examples as **Done**. The table below summarizes the December 23 recommendations for the 65 examples still awaiting review, including those marked **Keep**.
 
 The baseline is the [upcoming release](RELEASE-NEXT.md), the public workspace exports and their tests. The review separates the live page, the short **API in focus** excerpt and the longer **runnable example**. Short excerpts may assume local variables. A runnable program should work with its stated data, host elements and Vite setup. It can omit secondary features while still teaching the main operation.
 
@@ -14,7 +14,7 @@ The baseline is the [upcoming release](RELEASE-NEXT.md), the public workspace ex
 | UI | 15 | 5 | 1 | 21 |
 | **Total** | **40** | **9** | **16** | **65** |
 
-Each lesson has one decision, determined by its most important finding. **Keep** means its main operation fits the current contract. **Clarify** covers wording, units and teaching improvements. **Fix** covers a wrong result, a broken sample or a concrete mismatch with the advertised operation.
+Each remaining lesson has one recommendation based on its most important finding. **Keep** means its main operation fits the current contract. **Clarify** covers wording, units and teaching improvements. **Fix** covers a wrong result, a broken sample or a concrete mismatch with the advertised operation.
 
 ## First fixes
 
@@ -52,6 +52,20 @@ Other teaching mismatches are worth fixing alongside those programs.
 ## Example inventory
 
 Examples are grouped by the first module in the [catalog](../gallery/catalog.ts). The extra [timeseries page](../gallery/src/autk-plot/timeseries-click.html) redirects to P07.
+
+### autk-db · 9 of 9 done
+
+| Example | Code | Live example | Status | Review notes |
+| --- | --- | --- | --- | --- |
+| D03 · Import into database workspaces | [TypeScript](../gallery/src/autk-map/geojson-vis.ts) | [Open](http://localhost:5173/src/autk-map/geojson-vis.html) | ✅ Done | Each workspace keeps its own table when readers switch cities. |
+| D04 · Load CSV and JSON map layers | [TypeScript](../gallery/src/autk-map/csv-wkt-vis.ts) | [Open](http://localhost:5173/src/autk-map/csv-wkt-vis.html) | ✅ Done | The example loads coordinate columns and WKT from CSV and WKT from JSON. |
+| B03 · Load raster layers | [TypeScript](../gallery/src/autk-map/geotiff-vis.ts) | [Open](http://localhost:5173/src/autk-map/geotiff-vis.html) | ✅ Done | Nearest-neighbor sampling preserves land-cover class colors. |
+| D06 · Load OpenStreetMap from PBF | [TypeScript](../gallery/src/autk-map/osm-layers-pbf.ts) | [Open](http://localhost:5173/src/autk-map/osm-layers-pbf.html) | ✅ Done | The local PBF supports a bounding box, a named place and custom tags. |
+| A01 · Join points to areas | [TypeScript](../gallery/src/autk-map/spatial-join.ts) | [Open](http://localhost:5173/src/autk-map/spatial-join.html) | ✅ Done | The map shows the number of points in each polygon. |
+| A02 · Chain spatial joins | [TypeScript](../gallery/src/autk-map/spatial-join-multi.ts) | [Open](http://localhost:5173/src/autk-map/spatial-join-multi.html) | ✅ Done | Switching between the two counts reuses the joined collection. |
+| A03 · Find nearby features | [TypeScript](../gallery/src/autk-map/spatial-join-near.ts) | [Open](http://localhost:5173/src/autk-map/spatial-join-near.html) | ✅ Done | Readers can compare distances to centroids and to the nearest point on each geometry. |
+| A04 · Build a density heatmap | [TypeScript](../gallery/src/autk-map/heatmap-vis.ts) | [Open](http://localhost:5173/src/autk-map/heatmap-vis.html) | ✅ Done | Readers can vary grid resolution, search radius and Gaussian smoothing independently. |
+| A09 · Explore Manhattan taxi flows | [TypeScript](../gallery/src/autk-map/manhattan-taxi-flows.ts) | [Open](http://localhost:5173/src/autk-map/manhattan-taxi-flows.html) | ✅ Done | The runnable example uses named selections to query hourly trips in either direction. |
 
 ### autk-compute · 17
 
