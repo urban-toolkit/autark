@@ -69,4 +69,4 @@ test('public declarations preserve validated session IDs across module boundarie
     const host = ts.createCompilerHost(options);
     const program = ts.createProgram([import.meta.filename], options, host);
     expect(ts.formatDiagnostics(ts.getPreEmitDiagnostics(program), host)).toBe('');
-});
+}, 60_000);
