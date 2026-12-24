@@ -116,6 +116,19 @@ Use npm workspaces with the repository's supported Node.js and npm versions. For
 
 ## Git and pull requests
 
-- Develop each new feature on a dedicated `feat/<description>` branch from `main`. Integrate it through a pull request into `main`.
-- Describe the motivation, changes and test results in the pull request. Flag breaking changes and migration steps.
+- Keep the original `autark` checkout on `main`. Before starting independent work, check `git worktree list` and `git status`. Leave other agents’ checkouts intact.
+- Each agent creates a dedicated branch and sibling worktree from local `main` for each independent task. From the `autark` root, run `git worktree add -b feat/<topic> ../autark-branch-<topic> main` with the same topic in both names. Report the branch and absolute folder path so the user can add it to VS Code.
+- Edit files and run checks in that worktree. Reuse it when continuing the same task.
+- Target `main` in pull requests and describe the motivation, changes and test results. Flag breaking changes and migration steps.
 - Use Conventional Commits. Commit verified PR integrations and release fixes when complete. Otherwise commit only on explicit request. Push and open pull requests only when explicitly authorized.
+
+### Finish a task
+
+After the task checks pass, follow these steps from the original `autark` checkout. Preserve unrelated edits and obtain any required authorization before proceeding.
+
+1. Merge the task branch into local `main` with `git merge feat/<topic>`.
+2. Run `npm run check:main` to verify the integrated revision. Resolve any failures before pushing.
+3. With explicit authorization, push the verified revision to `origin/main` with `git push origin main`.
+4. Wait for the [GitHub CI workflow](.github/workflows/ci.yml) to pass for the exact commit pushed to `main`. Keep the branch and worktree until CI succeeds.
+5. Check `git -C ../autark-branch-<topic> status --short` and preserve any uncommitted or untracked work. Once the worktree is clean, run `git worktree remove ../autark-branch-<topic>`.
+6. Delete the merged local branch with `git branch -d feat/<topic>`.

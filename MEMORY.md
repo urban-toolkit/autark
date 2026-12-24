@@ -220,10 +220,15 @@ See the [release procedure](.doc/NPM-RELEASE.md) and [policy tests](test/vitest/
 
 ### Separate concurrent work
 
-Give independent agents separate branches and worktrees. A branch switch
-in a shared directory changes the checkout for everyone using that directory.
-Check `git worktree list` and local changes before integrating. A branch can
-point at the same commit as main while its worktree holds substantial edits.
+Keep `autark` on `main` so agents can work in parallel without switching
+branches under each other. Follow the [worktree convention](AGENTS.md#git-and-pull-requests)
+to pair each feature with its own folder, such as `feat/gallery` in
+`autark-branch-gallery`. New branches start at the local `main` commit.
+Uncommitted edits stay in their worktree. Check `git worktree list` and
+`git status` in each folder before integrating. Keep the branch and worktree
+available for fixes until [CI](.github/workflows/ci.yml) passes on the pushed
+commit. Follow the [cleanup order](AGENTS.md#finish-a-task) to protect untracked
+files and release the branch before deleting it.
 
 ### Preserve decisions across branches
 
