@@ -10,8 +10,10 @@ import {
 import type { ResolvedDomain, TransferFunction } from '@urban-toolkit/autk-core';
 import { RasterLayer } from '../../../../src/layer-raster';
 import { AutkMap } from '../../../../src/map';
+import { PipelineTriangleRaster } from '../../../../src/pipeline-triangle-raster';
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -160,6 +162,30 @@ describe('raster layer colors', () => {
   it('leaves a raster with no values transparent', () => {
     const layer = loadedLayer(new Float32Array(WIDTH * HEIGHT).fill(NaN), ColorMapInterpolator.SEQ_VIRIDIS, [0, 1]);
     expect(bytesOf(layer.rasterData)).toEqual(bytesOf(new Float32Array(WIDTH * HEIGHT * 4)));
+  });
+
+  it('uploads colors multiplied by alpha, as the raster shader reads them, and keeps its own', () => {
+    vi.stubGlobal('GPUTextureUsage', { TEXTURE_BINDING: 1, COPY_DST: 2 });
+    vi.stubGlobal('GPUShaderStage', { FRAGMENT: 1 });
+    const uploads: number[][] = [];
+    const device = {
+      createTexture: () => ({ createView: () => ({}) }),
+      createBindGroupLayout: () => ({}),
+      createSampler: () => ({}),
+      createBindGroup: () => ({}),
+      queue: { writeTexture: (_texture: unknown, data: Uint8Array) => uploads.push([...data]) },
+    };
+    const colors = [200, 100, 50, 255, 200, 100, 50, 128, 200, 100, 50, 0];
+    const layer = { rasterData: new Float32Array(colors), rasterResX: 3, rasterResY: 1, isCategoricalRaster: false } as unknown as RasterLayer;
+    const pipeline = new PipelineTriangleRaster({ device } as any);
+    pipeline.createRasterUniformBindGroup(layer);
+
+    pipeline.updateRasterUniforms(layer);
+    pipeline.updateRasterUniforms(layer);
+
+    const multiplied = [200, 100, 50, 255, 100, 50, 25, 128, 0, 0, 0, 0];
+    expect(uploads).toEqual([multiplied, multiplied]);
+    expect([...layer.rasterData]).toEqual(colors);
   });
 
   it('builds the color scale once per raster, not once per cell', () => {

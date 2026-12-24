@@ -86,7 +86,10 @@ async function runWebGpuCases() {
         const reflectance = await pixels();
         near(rgba(reflectance, 94, 94), [0, 255, 0, 255], 'Invisible outlier changed visible range');
         near(rgba(reflectance, 19, 108), [0, 0, 0, 0], 'No-data pixel should be transparent');
-        checks.push('normalized range, visible-pixel stretch, and no-data transparency');
+        const edge = Array.from({ length: 32 }, (_, i) => rgba(reflectance, 19 + i, 108)).filter(([, , , a]) => a > 0 && a < 255);
+        assert(edge.length > 0, 'Nothing is filtered between a no-data cell and its red neighbor');
+        for (const pixel of edge) near(pixel, [pixel[3], 0, 0, pixel[3]], 'A no-data cell darkens its red neighbor');
+        checks.push('normalized range, visible-pixel stretch, and no-data transparency and its edges');
 
         map.updateRaster('image', { collection: source, property: 'scalar', transferFunction: { mode: 'linear' } });
         map.updateRenderInfo('image', { isColorMap: true });

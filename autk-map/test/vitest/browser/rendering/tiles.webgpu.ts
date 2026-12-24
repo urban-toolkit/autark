@@ -140,7 +140,12 @@ async function runWebGpuCases() {
             near(ready, 96, 32, [0, 255, 0, 255], 'northeast');
             near(ready, 32, 96, [0, 0, 255, 255], 'southwest');
             near(ready, 96, 96, [0, 0, 0, 0], 'transparent southeast');
-            checks.push(`${crs}: native texture upload, orientation, parent UV crop, and transparency (3395 uses default CRS)`);
+            const edge = Array.from({ length: 16 }, (_, i) => rgba(ready, 56 + i, 96)).filter(([, , , a]) => a > 0 && a < 255);
+            assert(edge.length > 0, `${crs}: nothing is filtered between the blue and the transparent corner`);
+            for (const [r, g, b, a] of edge) {
+                assert(r <= 4 && g <= 4 && Math.abs(b - a) <= 4, `${crs}: a transparent edge darkens its color: ${[r, g, b, a]}`);
+            }
+            checks.push(`${crs}: native texture upload, orientation, parent UV crop, transparency and its edges (3395 uses default CRS)`);
             map.setLayerOrder(['overlay', 'tiles']);
             const reordered = await pixels();
             assert(ready.every((n, i) => n === reordered[i]), `${crs}: reordering moved tile geometry`);

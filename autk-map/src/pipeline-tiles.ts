@@ -103,7 +103,7 @@ export class PipelineTiles extends Pipeline {
         try {
             device.queue.copyExternalImageToTexture(
                 { source: bitmap },
-                { texture, premultipliedAlpha: false },
+                { texture, premultipliedAlpha: true },
                 { width: bitmap.width, height: bitmap.height },
             );
             const bindGroup = device.createBindGroup({

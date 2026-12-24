@@ -161,6 +161,17 @@ describe('TileLayer', () => {
     for (const c of calls) expect(c.indexCount).toBeGreaterThan(0);
   });
 
+  it('uploads tile images with their colors multiplied by alpha, as the raster shader reads them', async () => {
+    const { layer, renderer } = makeLayer();
+    const upload = vi.spyOn(renderer.device.queue, 'copyExternalImageToTexture');
+    layer.prepareRender(camera(2000));
+    await requests[0]!.settle();
+    await flush();
+
+    expect(upload).toHaveBeenCalled();
+    for (const [, destination] of upload.mock.calls) expect(destination.premultipliedAlpha).toBe(true);
+  });
+
   it('draws a loading tile with its parent image', async () => {
     const { layer, bindGroups: allBindGroups, writes } = makeLayer();
     const bindGroups = () => allBindGroups.filter((b) => b.label === 'Tile bind group');
