@@ -1,21 +1,20 @@
 # Autark gallery review
 
-December 23, 2026 · Working tree on `feat/testing-infrastructure` at `ca1ccba4`, including local changes
+December 24, 2026 · DB review complete
 
-**Keep the focused lessons.** All 74 catalog pages opened in Chrome. I would keep 46 as they are, clarify 10 and fix 18. The highest priorities are incorrect results after interaction, inconsistent analytical claims and programs that readers cannot reproduce. No example needs another module just to increase coverage.
+**65 examples remain for review.** The nine DB examples are complete. The [inventory](#example-inventory) retains all Compute, Map, Plot and UI examples, including those marked **Keep** in the December 23 assessment. The table summarizes those original recommendations for the four remaining modules.
 
 The baseline is the [upcoming release](RELEASE-NEXT.md), the public workspace exports and their tests. The review separates the live page, the short **API in focus** excerpt and the longer **runnable example**. Short excerpts may assume local variables. A runnable program should work with its stated data, host elements and Vite setup. It can omit secondary features while still teaching the main operation.
 
 | Primary module | Keep | Clarify | Fix | Total |
 | --- | ---: | ---: | ---: | ---: |
-| DB | 6 | 1 | 2 | 9 |
 | Compute | 12 | 1 | 4 | 17 |
 | Map | 6 | 2 | 7 | 15 |
 | Plot | 7 | 1 | 4 | 12 |
 | UI | 15 | 5 | 1 | 21 |
-| **Total** | **46** | **10** | **18** | **74** |
+| **Total** | **40** | **9** | **16** | **65** |
 
-Each lesson has one decision, determined by its most important finding. **Keep** means its main operation fits the current contract. **Clarify** covers wording, units and teaching improvements. **Fix** covers a wrong result, a broken sample or a concrete mismatch with the advertised operation. The [inventory](#example-inventory) links to every implementation.
+Each lesson has one decision, determined by its most important finding. **Keep** means its main operation fits the current contract. **Clarify** covers wording, units and teaching improvements. **Fix** covers a wrong result, a broken sample or a concrete mismatch with the advertised operation.
 
 ## First fixes
 
@@ -24,13 +23,13 @@ Each lesson has one decision, determined by its most important finding. **Keep**
 1. **P11 loses the current trips after changing destinations.** In [bubble-annotations.ts](../gallery/src/autk-plot/bubble-annotations.ts#L75), the chart receives a new profile while the hover and click handlers retain the original ID index. Click the JFK point at 10 a.m. for Midtown Center, switch to Midtown East and click again, then return to Midtown Center. The first click showed 71 JFK trips. Both later clicks showed zero and hover lost the median. An independent count in [the CSV](../gallery/public/data/taxi-gallery-trips.csv) gives 71, 57 and 71 trips for those choices. Rebuild the index whenever the collection changes, before event handlers can read it. Test both directions and a brush.
 2. **A07 publishes two formulas.** The [panel](../gallery/src/autk-map/compute-render-osm-view-score.html#L46) assigns 25%, 25% and 50% to water, parks and sky. The [calculation](../gallery/src/autk-map/compute-render-osm-view-score.ts#L172) uses 20%, 35% and 45%. The New York Stock Exchange showed 0.0% water, 0.0% parks and 18.3% sky, with a score of 0.082. The printed formula implies about 0.092. Decide which weights express the study, then derive the panel and score from one definition. The copy should show the same weighted sum and obstacles. It currently reports maximum sky exposure for three buildings with three floors, while the live example samples ten floors of one building with neighboring buildings present.
 3. **I01 teaches a different height policy and gesture from Map.** The [page](../gallery/src/autk-map/building-picking.ts#L18) uses 3 m per level and assumes a 20 m fallback. [Core](../autk-core/src/building-feature.ts#L95) uses 3.4 m per level with inherited part tags. The live layer skipped 158 missing-height and four invalid-height cases. Use `resolveBuildingParts` and distinguish tagged heights, estimates and skipped parts. A single click did nothing at the tested point, a double-click selected one building and Clear returned to zero. Set `pickOn: 'click'` or teach the default double-click. The header kept saying “Loading map…” after a successful pick. Connect its status element to the shared readiness state.
-4. **A03 and the roads view of P07 describe a different distance question.** [DB defaults to centroids](../autk-db/src/use-cases/spatial-join/use-case.ts#L55) and measures distance in workspace units. Both pages use 200 in the default EPSG:3395. At latitude 40.707°, the east-west segment from −74.011° to −74.00920337° measures 200.0 projected meters there and about 151.8 m in EPSG:32618. For a 200 m buffer around a road or footprint, set the local CRS in DB and Map and use `near: { distance: 200, useCentroid: false }`. If the centroid is the lesson, name it. A04 and the A05 road variant should also state what their projected measurements mean.
-5. **A05 accumulates maps.** Changing polygons → roads → polygons left three legend entries and repeated attribution in the map stage. [The initializer](../gallery/src/autk-map/compute-function.ts#L38) disposes of DB only. Register map destruction with the same lifecycle as A04, or keep one map and replace its layer. Verify one legend and one attribution after repeated changes.
+4. **P07 counts reports near road centroids.** The [roads view](../gallery/src/autk-plot/temporal-events-click.ts#L28) promises reports within 200 m of a road but uses the [default centroid distance](../autk-db/src/use-cases/spatial-join/use-case.ts#L55). Set `useCentroid: false` for distance to the road itself. At latitude 40.707°, the east-west segment from −74.011° to −74.00920337° measures 200.0 projected meters in EPSG:3395 and about 151.8 m in EPSG:32618. Label the radius as 200 projected meters or use the same local metric CRS in DB and Map for a ground-distance estimate.
+5. **A05 accumulates maps.** Changing polygons → roads → polygons left three legend entries and repeated attribution in the map stage. [The initializer](../gallery/src/autk-map/compute-function.ts#L38) disposes of DB only. The fix in `feat/gallery-review` also destroys the map. Verify one legend and one attribution after repeated changes.
 6. **A08 shows sampled visibility from a building.** The [live calculation](../gallery/src/autk-map/compute-render-osm-visibility.ts#L87) averages visibility over vertical viewpoints and directions. It does not ask for a target. Explain double-click and the sampled fraction. Use A10 for a single sight line. Remove the unused object-key override from the focus excerpt and keep the session IDs. The copy uses road viewpoints instead. An older calculation can also overwrite a later pick or clear because there is no version check after the await. This last risk comes from code inspection. Test it by delaying the first result.
 
 ### Reproducibility of the displayed programs
 
-**12 distinct lessons** failed strict TypeScript or browser startup for the default copy. Eight failed type checking and six failed startup, with P11 and P12 in both groups. The 18 alternate copies added one startup failure, P07 roads. Type checking alone missed four default failures. The shared generators are [source.ts](../gallery/source.ts) and [code.ts](../gallery/code.ts).
+In the December 23 review, **12 distinct lessons** failed strict TypeScript or browser startup for the default copy. Eight failed type checking and six failed startup, with P11 and P12 in both groups. The 18 alternate copies added one startup failure, P07 roads. Type checking alone missed four default failures. The shared generators are [source.ts](../gallery/source.ts) and [code.ts](../gallery/code.ts).
 
 | IDs | Strict TypeScript | Browser startup | Correction |
 | --- | --- | --- | --- |
@@ -47,27 +46,12 @@ Other teaching mismatches are worth fixing alongside those programs.
 
 - **S01** selects eight quantile classes in the live page. [The excerpt](../gallery/code.ts#L76) and [the program](../gallery/source.ts#L186) both fall back to a sequential area scale for `category-short`. Show the class calculation and categorical domain.
 - **P09** advertises cross-filtering. The live views propagate selection and hover over unchanged collections. Call it linked highlighting. The copied scatterplot subscribes to click while the main exercise uses brushing.
-- **A09** creates a separate [RegionDrawer](../autk-map/src/region-drawer.ts#L80) whose initial tool is `none`. No control activates it, so the SQL callback has no drawing path. Use the live named-selection events or wire both region and arrow tools. A minimal lesson can print the query result.
 - **U02** uses `linked<number[]>` in the short excerpt. The live and longer programs already use `linked<AutkId[]>`. **U01–U03** include a loading label in the generated markup but remove the shared runner that updates it. Finish the status update in the standalone wrapper.
 - **U08** already uses stable neighborhood codes and normalized brush dimensions. Show the actual codec in the short excerpt. Keep historical pixel links readable. A future data-domain lesson can teach how to restore a numerical interval after a scale change.
 
 ## Example inventory
 
 Examples are grouped by the first module in the [catalog](../gallery/catalog.ts). The extra [timeseries page](../gallery/src/autk-plot/timeseries-click.html) redirects to P07.
-
-### autk-db · 9
-
-| Example | Code | Live example | Decision | Assessment |
-| --- | --- | --- | --- | --- |
-| D03 · Import into database workspaces | [TypeScript](../gallery/src/autk-map/geojson-vis.ts) | [Open](http://localhost:5173/src/autk-map/geojson-vis.html) | Keep | Reuses a database and checks the selected workspace before importing. The short sample illustrates one workspace. |
-| D04 · Load CSV and JSON map layers | [TypeScript](../gallery/src/autk-map/csv-wkt-vis.ts) | [Open](http://localhost:5173/src/autk-map/csv-wkt-vis.html) | Keep | CSV coordinates and WKT across CSV and JSON demonstrate the loader contracts. Preserve the categorical layer switch. |
-| B03 · Load raster layers | [TypeScript](../gallery/src/autk-map/geotiff-vis.ts) | [Open](http://localhost:5173/src/autk-map/geotiff-vis.html) | Keep | Single-band counts and RGB classes are distinct. Nearest-neighbor sampling protects the class colors. |
-| D06 · Load OpenStreetMap from PBF | [TypeScript](../gallery/src/autk-map/osm-layers-pbf.ts) | [Open](http://localhost:5173/src/autk-map/osm-layers-pbf.html) | Keep | The three local PBF modes exercise a box, a named place and a custom tag set. Incomplete OSM relations produced warnings. |
-| A01 · Join points to areas | [TypeScript](../gallery/src/autk-map/spatial-join.ts) | [Open](http://localhost:5173/src/autk-map/spatial-join.html) | Keep | A point-in-polygon count and one thematic layer teach the intended join directly. |
-| A02 · Chain spatial joins | [TypeScript](../gallery/src/autk-map/spatial-join-multi.ts) | [Open](http://localhost:5173/src/autk-map/spatial-join-multi.html) | Keep | Both aggregates survive on one collection. Switching the displayed property avoids another join. |
-| A03 · Find nearby features | [TypeScript](../gallery/src/autk-map/spatial-join-near.ts) | [Open](http://localhost:5173/src/autk-map/spatial-join-near.html) | Fix | Specify centroid versus nearest geometry and choose a projection suitable for the promised 200 m radius. |
-| A04 · Build a density heatmap | [TypeScript](../gallery/src/autk-map/heatmap-vis.ts) | [Open](http://localhost:5173/src/autk-map/heatmap-vis.html) | Clarify | Each cell shows a smoothed count of nearby reports. Label the radius in workspace units and sigma in cells. Both grid sizes ran. |
-| A09 · Explore Manhattan taxi flows | [TypeScript](../gallery/src/autk-map/manhattan-taxi-flows.ts) | [Open](http://localhost:5173/src/autk-map/manhattan-taxi-flows.html) | Fix | The live SQL and linked shares work through named selections. The copied drawer stays inactive. |
 
 ### autk-compute · 17
 
@@ -174,14 +158,16 @@ There is no Core section in the [catalog](../gallery/catalog.ts). A Core-only id
 
 - **Use a single source for the live operation and its displayed code.** The manual [focus excerpts](../gallery/code.ts) and [programs](../gallery/source.ts) can drift independently. The generated Compute lessons demonstrate one way to share code. Keep the excerpts short, give the longer program its actual imports and host requirements, and avoid rewriting imports with exact string matches.
 - **Test what readers copy.** Extend the [UI source test](../gallery/test/vitest/node/integration/ui-examples.test.ts) to every default and variant. Type-check the final strings using published declaration entry points. Run them with the documented HTML and data, assert one visible output and exercise the main operation. Checking only imports misses callback errors, incorrect metrics and stale indexes.
-- **Test transitions.** Add a second destination for P11, repeated variant changes for A05, a known weighted input for A07, pick and clear for I01, a long road with a nearby endpoint for A03 and P07, and a late completion after clear for A08. Keep the independent references separate from the implementation.
+- **Test transitions.** Add a second destination for P11, repeated variant changes for A05, a known weighted input for A07, pick and clear for I01, a long road with a nearby endpoint for P07, and a late completion after clear for A08. Keep the independent references separate from the implementation.
 - **Make startup requirements visible.** The [index](../gallery/index.ts#L32) requested 74 preview images and none decoded in the local production build. Provide previews or avoid requesting absent assets. The five tile-service notices are useful. DuckDB also fetched extensions from `extensions.duckdb.org` during this review. Explain that local PBF data eliminates Overpass requests while first-run initialization can still need network access.
 - **Label inherited measurements.** P01–P06, P08–P09 and several UI panels reuse `shape_area` or `shape_leng`. Confirm the source units and add a shared data note. Projecting coordinates does not convert source attributes. The display-height fallback used for context in several maps should never be interpreted as a measured building height.
 - **Help readers find individual lessons.** Include IDs in search and add a few public API names to the searchable topics outside Compute. Keep filtering by the primary module. Stable IDs make a review, bug report or lesson plan easier to follow.
 
 ## Verification and limits
 
-The [gallery tests](../gallery/test) cover the index, 17 Compute lessons, U19 and U20 in Playwright, UI program types and two GPU integration cases. The [Compute page test](../gallery/test/playwright/e2e/compute.spec.ts#L85) checks map initialization for A05–A08. A successful run can therefore miss the A05 transition and the A07 formula. The broader checks below used temporary scripts against the local production build and Vite. They are review observations, outside the permanent test suite.
+**December 24 follow-up.** All 27 Gallery tests passed, including 23 Playwright tests, two Node tests and two WebGPU tests. The [A09 test](../gallery/test/playwright/e2e/manhattan-taxi-flows.spec.ts) runs the copied program independently and compares hourly SQL counts with a CSV tally for each direction and for both flows together. [A03](../gallery/test/playwright/e2e/spatial-join-near.spec.ts) switches between centroid and geometry distance for roads and buildings. [A04](../gallery/test/playwright/e2e/heatmap-vis.spec.ts) varies grid resolution, search radius and smoothing independently. The A03 and A04 tests check both code panels. A04 now explains projected meters and σ in grid cells, closing its finding.
+
+**December 23 baseline.** The original review used `feat/testing-infrastructure` at `ca1ccba4` with local changes. The [gallery tests](../gallery/test) covered the index, 17 Compute lessons, U19 and U20 in Playwright, UI program types and two GPU integration cases. The [Compute page test](../gallery/test/playwright/e2e/compute.spec.ts#L85) checks map initialization for A05–A08. A successful run can therefore miss the A05 transition and the A07 formula. The broader checks below used temporary scripts against the local production build and Vite. They are review observations, outside the permanent test suite.
 
 | Check | Outcome |
 | --- | --- |
@@ -189,6 +175,6 @@ The [gallery tests](../gallery/test) cover the index, 17 Compute lessons, U19 an
 | Copied programs | Extracted rendered TypeScript from the expanded source panel in each state. Strict TypeScript accepted 66 of 74 defaults and all 18 alternate programs. Vite and Chrome started 68 defaults and 17 alternates. For minimal programs, the test supplied the page’s host markup without its application script. UI and the full Compute programs supplied their own markup. |
 | Interaction checks | Selected and cleared a building, hid and restored another, started the camera tour, changed styles and imagery, changed A02 and A05 inputs, picked buildings in A07 and A08 and changed destination in P11. Brushes in U02, U03, U05, U06 and U08 restored their rectangles and neighborhood codes after reload. |
 | Independent checks | The P11 CSV counts above verify the stale selection. A separate CPU tally of parking reports reproduced A18’s 12,067 events, 97 ZIP codes and closest cosine similarity of 0.906117 for 11205 and 11373. The gallery WebGPU tests compare A19 with PySAL and check multipart road lengths. |
-| Build and lint | Node 26.13.0 and npm 12.2.2. Gallery lint, TypeScript and `npm run build -w gallery` passed. Root `make build` stopped at [a Plot test](../autk-plot/test/vitest/node/unit/builtin-transforms.test.ts#L89) that supplies a plain number as an AutkId. Rebuilt Plot ESM and declarations directly with Vite, then built the umbrella and gallery. The root failure remains. |
+| Build and lint | Node 26.13.0 and npm 12.2.2. Gallery lint, TypeScript and `npm run build -w gallery` passed. Root `make build` stopped at [a Plot test](../autk-plot/test/vitest/node/unit/builtin-transforms.test.ts#L89) that supplies a plain number as an AutkId. Rebuilt Plot ESM and declarations directly with Vite, then built the umbrella and gallery. The root build failed in that run. |
 | Gallery suites | `npm run test:integration -- gallery/` passed 2 tests. `npm run test:webgpu -- gallery/` passed 2 tests. The Playwright gallery project ran on alternate local ports because port 4180 was occupied. The first pass had two readiness timeouts in A05 and A06. Both passed on a focused retry. A second complete run passed all 20 tests. |
 | Limits | Chrome on this workstation only. Some map inputs produced warnings about missing heights, incomplete OSM relations or raster resampling. Startup checks do not establish all gesture paths, exact visual parity, offline availability, accessibility conformance, numerical validity of every study or performance across devices. No gallery implementation or package tests were edited. |

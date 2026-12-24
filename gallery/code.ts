@@ -297,22 +297,9 @@ map.updateThematic('table_osm_roads', {
 });
 // Each viewpoint reports every sampled building under compute.render.objects.
 const objects = result.features[0].properties?.compute?.render?.objects ?? {};`;
-        case 'A09': return `const selection = new NamedSelection('Manhattan flows', '#2563eb');
-const drawer = new RegionDrawer(map, canvas.parentElement!);
-const trips: TableLayout = {
-  pickup: { location: ['pickup_lon', 'pickup_lat'] },
-  dropoff: { location: ['dropoff_lon', 'dropoff_lat'] },
-};
-
-drawer.events.on(RegionDrawerEvent.ARROW, ({ from, to }) => {
-  const origin = regions.find(ring => pointInRing(from, ring));
-  const dest = regions.find(ring => pointInRing(to, ring));
-  if (origin && dest) selection.addFlow({ from: { kind: 'region', ring: origin }, to: { kind: 'region', ring: dest }, a: from, b: to });
-});
-selection.events.on(SelectionEvent.CHANGE, async () => {
-  const where = selectionSql(selection, trips, { flow: ['pickup', 'dropoff'] });
-  const hourly = await db.rawQuery({ query: \`SELECT hour, count(*) AS trips FROM trips WHERE \${where} GROUP BY hour\`, output: { type: 'RETURN_OBJECT' } });
-});`;
+        case 'A09': return `const clauses = selections
+    .filter(selection => selection.flows.length > 0)
+    .map(selection => selectionSql(selection, trips, { flow: ['pickup', 'dropoff'] }));`;
         case 'U01': return `const view = choices({
   style: omitDefault(choice(['light', 'dark', 'osm'], 'light')),
   palette: omitDefault(choice(['blues', 'reds'], 'blues')),
