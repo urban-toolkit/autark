@@ -86,7 +86,7 @@ function loadedLayer(
         computedDomain,
       },
     },
-    { geometry: [], components: [], rasterResX: WIDTH, rasterResY: HEIGHT },
+    { geometry: [], components: [], rasterResX: WIDTH, rasterResY: values.length / WIDTH },
   );
   if (transferFunction) layer.setTransferFunction(transferFunction);
   layer.loadRaster(values);
@@ -160,6 +160,53 @@ describe('raster layer colors', () => {
   it('leaves a raster with no values transparent', () => {
     const layer = loadedLayer(new Float32Array(WIDTH * HEIGHT).fill(NaN), ColorMapInterpolator.SEQ_VIRIDIS, [0, 1]);
     expect(bytesOf(layer.rasterData)).toEqual(bytesOf(new Float32Array(WIDTH * HEIGHT * 4)));
+  });
+
+  it('works out the color of a repeated value once', () => {
+    const values = Float32Array.from({ length: WIDTH * HEIGHT }, (_, i) => (i % 5 === 4 ? NaN : [40, 0, 200, 40][i % 5]));
+    const expected = perCellRgba(values, ColorMapInterpolator.SEQ_GREYS, [0, 200]);
+    const colored: number[] = [];
+    const build = ColorMap.getColorFunction.bind(ColorMap);
+    vi.spyOn(ColorMap, 'getColorFunction').mockImplementation((...args) => {
+      const colorOf = build(...args);
+      return (value) => {
+        colored.push(value);
+        return colorOf(value);
+      };
+    });
+
+    const layer = loadedLayer(values, ColorMapInterpolator.SEQ_GREYS, [0, 200]);
+
+    expect(bytesOf(layer.rasterData)).toEqual(bytesOf(expected));
+    expect(colored.sort((a, b) => a - b)).toEqual([0, 40, 200]);
+  });
+
+  it('colors a raster with more values than a 16-bit band can hold as one call per cell did', () => {
+    const values = Float32Array.from({ length: 2 ** 16 + WIDTH }, (_, i) => (i === 3 ? NaN : i / 8));
+    const domain = minMax(values, ColorMapInterpolator.SEQ_GREYS);
+
+    const expected = perCellRgba(values, ColorMapInterpolator.SEQ_GREYS, domain);
+
+    const { rasterData } = loadedLayer(values, ColorMapInterpolator.SEQ_GREYS, domain);
+
+    expect(rasterData).toHaveLength(expected.length);
+    expect(rasterData.findIndex((channel, i) => channel !== expected[i])).toBe(-1);
+  });
+
+  it('finds the range of a raster from each of its values once, and percentiles from every cell', () => {
+    const values = new Float32Array([5, 5, 5, 5, 5, 5, 5, 200, NaN, 1]);
+    const layer = loadedLayer(ramp(), ColorMapInterpolator.SEQ_GREYS);
+    const resolve = vi.spyOn(ColorMap, 'resolveDomainFromData');
+
+    expect(layer.resolveColorDomain(values, {
+      interpolator: ColorMapInterpolator.SEQ_GREYS, domainSpec: { type: ColorMapDomainStrategy.MIN_MAX },
+    })).toEqual([1, 200]);
+    expect(resolve.mock.lastCall?.[0]).toEqual([5, 200, 1]);
+
+    expect(layer.resolveColorDomain(values, {
+      interpolator: ColorMapInterpolator.SEQ_GREYS, domainSpec: { type: ColorMapDomainStrategy.PERCENTILE, params: [25, 50] },
+    })).toEqual([5, 5]);
+    expect(resolve.mock.lastCall?.[0]).toBe(values);
   });
 
   it('builds the color scale once per raster, not once per cell', () => {
