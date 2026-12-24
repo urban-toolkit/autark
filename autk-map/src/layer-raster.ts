@@ -21,6 +21,7 @@ import {
     LayerGeometry,
     LayerComponent,
     ColorMap,
+    ColorMapDomainStrategy,
     DEFAULT_TRANSFER_FUNCTION,
     buildTransferContext,
     computeAlphaByte,
@@ -42,15 +43,39 @@ import { Pipeline } from "./pipeline";
 import { PipelineTriangleRaster } from "./pipeline-triangle-raster";
 import { decodeRgbCategories, type RasterRgbValues } from './raster-rgb';
 
+/** The most distinct values a raster is colored by: every value a 16-bit band can hold. */
+const MAX_DISTINCT_VALUES = 2 ** 16;
+
+/**
+ * Collects the values of a raster, each once, in first-seen order and without NoData.
+ *
+ * A raster of bytes has at most 256 of them, however many cells it has.
+ *
+ * @param raster Flattened scalar raster values.
+ * @returns The distinct values, or `null` when there are more than a 16-bit band can hold.
+ */
+function distinctValues(raster: Float32Array): number[] | null {
+    const values = new Set<number>();
+    let previous = NaN;
+    for (let i = 0; i < raster.length; i++) {
+        const value = raster[i];
+        if (value === previous || isNaN(value)) continue;
+        previous = value;
+        values.add(value);
+        if (values.size > MAX_DISTINCT_VALUES) return null;
+    }
+    return [...values];
+}
+
 /**
  * Raster layer implementation backed by triangulated geometry and texture data.
  *
  * `RasterLayer` extends the generic layer lifecycle with raster-specific data
  * loading and rendering behavior. It stores flattened 2D triangle geometry,
  * cumulative component metadata, raster resolution, and both scalar and RGBA
- * raster payloads. Scalar rasters are colorized on load using the active
- * colormap configuration and transfer function before being uploaded through
- * the raster pipeline.
+ * raster payloads. Scalar rasters are colorized with the active colormap
+ * configuration and transfer function when their RGBA payload is first read
+ * after a load, which is when the raster pipeline uploads it.
  */
 export class RasterLayer extends Layer {
     /** Triangle vertex positions. */
@@ -74,6 +99,9 @@ export class RasterLayer extends Layer {
     /** RGBA raster payload consumed by the GPU pipeline. */
     protected _rasterData!: Float32Array;
 
+    /** Whether scalar values were loaded and `_rasterData` does not hold their colors yet. */
+    private _isUncolored = false;
+
     /** Canonical scalar raster payload used for domain recomputation. */
     protected _rasterValues: Float32Array = new Float32Array(0);
 
@@ -87,7 +115,9 @@ export class RasterLayer extends Layer {
     resolveColorDomain(values: Float32Array, config: ColorMapConfig): ResolvedDomain {
         const names = this._categoryNames;
         if (!names || !ColorMap.isCategorical(config.interpolator ?? config)) {
-            return ColorMap.resolveDomainFromData(values, config);
+            // Repeated values change percentiles only, and a user domain reads no values.
+            const distinct = config.domainSpec.type === ColorMapDomainStrategy.MIN_MAX ? distinctValues(values) : null;
+            return ColorMap.resolveDomainFromData(distinct ?? values, config);
         }
         const observed = new Set<string>();
         for (const code of values) {
@@ -172,8 +202,12 @@ export class RasterLayer extends Layer {
         return this._rasterResY;
     }
 
-    /** RGBA raster payload consumed by the GPU pipeline. */
+    /** RGBA raster payload consumed by the GPU pipeline. Loaded scalar values are colorized when it is first read. */
     get rasterData(): Float32Array {
+        if (this._isUncolored) {
+            this._rasterData = this.colorizeValues();
+            this._isUncolored = false;
+        }
         return this._rasterData;
     }
 
@@ -316,21 +350,16 @@ export class RasterLayer extends Layer {
     }
 
     /**
-     * Loads raster values and rebuilds the RGBA texture payload.
+     * Loads raster values.
      *
      * If the input length matches `rasterResX * rasterResY * 4`, the values are
      * treated as a precomputed RGBA raster and copied directly. Otherwise the
-     * input is treated as a scalar raster, colorized using the active colormap,
-     * and assigned per-pixel opacity using the current transfer function.
-     * Categorical cells use the palette in domain order and are opaque before layer opacity.
-     * NoData and cells outside a categorical domain are transparent.
-     *
-     * When a numeric computed colormap domain is available, transfer-function
-     * statistics are derived from values inside that domain. If no valid scalar
-     * values remain, the raster payload is cleared to transparent black.
+     * input is treated as a scalar raster. Its RGBA payload is rebuilt when
+     * `rasterData` is next read, so a raster that gets a new colormap before it
+     * is drawn is colorized once.
      *
      * @param rasterValues Flattened scalar or RGBA raster values.
-     * @returns Nothing. The stored scalar values and RGBA raster payload are updated when input is non-empty.
+     * @returns Nothing. The stored raster values are updated when input is non-empty.
      */
     loadRaster(rasterValues: Float32Array): void {
         if (!rasterValues || rasterValues.length === 0) {
@@ -346,6 +375,25 @@ export class RasterLayer extends Layer {
         this._rgbSource = undefined;
         if (wasRgb) this.updateLayerRenderInfo({ isColorMap: this._scalarColorMapEnabled });
         this._rasterValues = rasterValues;
+        this._isUncolored = true;
+    }
+
+    /**
+     * Colorizes the loaded scalar values.
+     *
+     * Each cell takes its color from the active colormap and its opacity from
+     * the current transfer function. Categorical cells use the palette in domain
+     * order and are opaque before layer opacity. NoData and cells outside a
+     * categorical domain are transparent.
+     *
+     * When a numeric computed colormap domain is available, transfer-function
+     * statistics are derived from values inside that domain. If no valid scalar
+     * values remain, every cell is transparent black.
+     *
+     * @returns The RGBA payload, four channels per cell.
+     */
+    private colorizeValues(): Float32Array {
+        const rasterValues = this._rasterValues;
         const rasterData = new Float32Array(this._rasterResX * this._rasterResY * 4);
 
         const { config, computedDomain } = this._layerRenderInfo.colormap;
@@ -371,13 +419,16 @@ export class RasterLayer extends Layer {
                 rasterData[offset + 2] = color.b;
                 rasterData[offset + 3] = 255;
             }
-            this._rasterData = rasterData;
-            return;
+            return rasterData;
         }
 
-        const validValues: number[] = [];
-        for (let i = 0; i < rasterValues.length; i++) {
-            if (!isNaN(rasterValues[i])) validValues.push(rasterValues[i]);
+        // The transfer context reads the extremes of the values, so each value counts once.
+        const distinct = distinctValues(rasterValues);
+        const validValues: number[] = distinct ?? [];
+        if (!distinct) {
+            for (let i = 0; i < rasterValues.length; i++) {
+                if (!isNaN(rasterValues[i])) validValues.push(rasterValues[i]);
+            }
         }
 
         const colorDomain = this._layerRenderInfo.colormap.computedDomain;
@@ -399,9 +450,7 @@ export class RasterLayer extends Layer {
         );
 
         if (transferContext.validCount === 0) {
-            rasterData.fill(0);
-            this._rasterData = rasterData;
-            return;
+            return rasterData;
         }
 
         const effectiveDomain = numericDomain ?? [transferContext.min, transferContext.max] as [number, number];
@@ -414,6 +463,12 @@ export class RasterLayer extends Layer {
             effectiveDomain,
         );
 
+        const rgbaOf = (value: number): [number, number, number, number] => {
+            const color = colorOf(value);
+            return [color.r, color.g, color.b, computeAlphaByte(value, transferContext)];
+        };
+        const rgbaByValue = distinct && new Map(distinct.map((value) => [value, rgbaOf(value)]));
+
         for (let i = 0; i < rasterValues.length; i++) {
             const d = rasterValues[i];
             const offset = i * 4;
@@ -425,16 +480,14 @@ export class RasterLayer extends Layer {
                 continue;
             }
 
-            const color = colorOf(d);
-            const alpha = computeAlphaByte(d, transferContext);
-
-            rasterData[offset] = color.r;
-            rasterData[offset + 1] = color.g;
-            rasterData[offset + 2] = color.b;
-            rasterData[offset + 3] = alpha;
+            const rgba = rgbaByValue?.get(d) ?? rgbaOf(d);
+            rasterData[offset] = rgba[0];
+            rasterData[offset + 1] = rgba[1];
+            rasterData[offset + 2] = rgba[2];
+            rasterData[offset + 3] = rgba[3];
         }
 
-        this._rasterData = rasterData;
+        return rasterData;
     }
 
     /** Loads a complete RGBA image explicitly, without interpreting its channels as scalar measurements. */
@@ -450,6 +503,7 @@ export class RasterLayer extends Layer {
         this._categoryNames = undefined;
         this._rasterValues = new Float32Array(0);
         this._rasterData = pixels;
+        this._isUncolored = false;
         this.updateLayerRenderInfo({
             isColorMap: false,
             colormap: { ...this._layerRenderInfo.colormap, computedDomain: undefined, computedLabels: undefined },
