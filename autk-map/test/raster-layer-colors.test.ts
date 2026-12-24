@@ -215,9 +215,32 @@ describe('raster layer colors', () => {
     const builds = vi.spyOn(ColorMap as any, 'buildInterpolator');
 
     const layer = loadedLayer(values, ColorMapInterpolator.SEQ_VIRIDIS, domain);
+    expect(layer.rasterData).toBe(layer.rasterData);
     expect(builds).toHaveBeenCalledTimes(1);
 
     layer.loadRaster(values);
+    expect(layer.rasterData).toBe(layer.rasterData);
     expect(builds).toHaveBeenCalledTimes(2);
+  });
+
+  it('colors a raster that gets its color map before it is drawn once, in those colors', () => {
+    const values = ramp();
+    const layer = loadedLayer(new Float32Array(WIDTH * HEIGHT), ColorMapInterpolator.SEQ_REDS);
+    const map = Object.assign(Object.create(AutkMap.prototype) as AutkMap, {
+      _layerManager: { searchByLayerId: () => layer },
+      _ui: { refreshLegend: vi.fn(), refreshLayerList: vi.fn() },
+    });
+    const builds = vi.spyOn(ColorMap as any, 'buildInterpolator');
+
+    map.updateRaster('raster', {
+      collection: { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: null, properties: { rain: values } }] },
+      property: 'rain',
+    });
+    map.updateColorMap('raster', { colorMap: { interpolator: ColorMapInterpolator.SEQ_VIRIDIS } });
+    expect(builds).not.toHaveBeenCalled();
+
+    const drawn = bytesOf(layer.rasterData);
+    expect(builds).toHaveBeenCalledTimes(1);
+    expect(drawn).toEqual(bytesOf(perCellRgba(values, ColorMapInterpolator.SEQ_VIRIDIS, minMax(values, ColorMapInterpolator.SEQ_VIRIDIS))));
   });
 });
