@@ -25,8 +25,8 @@ import { expandTileUrl, tileSourceId } from './tile-source';
 export interface TileStoreOptions<T> {
     /** Source the tiles come from. */
     source: ResolvedTileSource;
-    /** Loads one tile. Receives the URL and an abort signal. */
-    load: (url: string, signal: AbortSignal) => Promise<T>;
+    /** Loads one tile. Receives the URL, an abort signal and the tile address. */
+    load: (url: string, signal: AbortSignal, tile: TileIndex) => Promise<T>;
     /** Releases a value that leaves the store, such as by destroying a texture. */
     dispose?: (value: T) => void;
     /** Called when a tile becomes ready, so the map can draw a new frame. */
@@ -130,9 +130,9 @@ export class TileStore<T> {
         });
 
         this.loader = new TileLoader<T>({
-            load: (url, signal) => {
+            load: (url, signal, key) => {
                 this.requests++;
-                return options.load(url, signal);
+                return options.load(url, signal, this.cache.peek(key)!.tile);
             },
             maxConcurrent: options.maxConcurrent,
             maxRetries: options.maxRetries,

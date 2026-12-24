@@ -297,6 +297,28 @@ map.loadTiles('basemap', {
 
 The existing `TILE_SOURCES.esriWorldLightGray` preset uses the legacy World Light Gray Canvas service. Esri lists that service for retirement in December 2029. [Esri retirement schedule](https://www.esri.com/arcgis-blog/products/arcgis-living-atlas/announcements/sunsetting-legacy-basemaps#retiring-december-2029)
 
+### Numeric raster tiles
+
+`createCogTileSource` draws a Cloud Optimized GeoTIFF without a tile server. It reads the bands with HTTP range requests, taking the nearest pixel and reprojecting files that are not in Web Mercator, and the GPU colors one band at a time:
+
+```ts
+import { createCogTileSource } from '@urban-toolkit/autk-map';
+
+const source = await createCogTileSource({ url: '/data/flood-depth.tif', attribution: 'Flood model' });
+const stops = [
+    { value: 0, color: { r: 198, g: 227, b: 247, alpha: 1 } },
+    { value: 4, color: { r: 11, g: 37, b: 96, alpha: 1 } },
+];
+map.loadTiles('flood', { source, colorStyle: { band: 0, stops } });
+map.setRasterColorStyle('flood', { band: 1, stops }); // requests no tiles
+await source.identify(-73.9712, 40.7831); // one value per band, or null outside the file
+```
+
+* **Style.** `interpolation` is `'linear'` (default) or `'step'`. Missing data (NaN or the file's no-data value) is transparent.
+* **Bands.** Every tile holds all the source's bands, 256 KiB each at 256 pixels, so animation frames can be switched at once. Use `bands` to read fewer, and `maxCachedTiles` to bound memory.
+* **Files.** Grids must be north-up. Values are the stored ones, without GDAL scale and offset. Add overviews: without them, distant views read full-resolution pixels, a few tiles at a time.
+* **Other formats.** Any object with `attribution` and `loadBands(tile, signal)` is a `BandTileSource`.
+
 ### Render sizing verification
 
 - Interactive example: `gallery/src/autk-map/render-sizing.html` (point/line sliders and picking).
@@ -315,6 +337,7 @@ The new line path removes CPU polygon buffering/triangulation, but carries addit
 * `loadCollection(id, params)`: Loads a GeoJSON or raster-derived collection as a map layer.
 * `loadMesh(id, params)` loads prebuilt geometry. For feature interactions, give every component its owner's `autkId`. Components of a multipart feature share an ID. A mesh without IDs supports only component operations and emits no feature picks.
 * `loadTiles(id, params)`: Loads a tile basemap from a URL template or a preset (`TILE_SOURCES`).
+* `setRasterColorStyle(id, style)`: Changes the band or colors of numeric raster tiles without requesting them again.
 * `getTileStats(id)`, `renderStats`: Read-only statistics of a tile layer and of rendered frames; neither triggers rendering.
 * `updateThematic(id, params)`: Updates layer values from a GeoJSON property path.
 * `updateRaster(id, params)`: Updates raster values and optional opacity transfer functions, or the three bands of an RGB image.

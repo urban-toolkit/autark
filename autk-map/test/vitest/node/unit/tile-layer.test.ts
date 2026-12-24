@@ -6,6 +6,7 @@ import { lonLatToCrs } from '@urban-toolkit/autk-core';
 import type { LayerInfo, LayerRenderInfo } from '../../../../src/types-layers';
 import type { Renderer } from '../../../../src/renderer';
 import type { TileSource } from '../../../../src/tile-source';
+import type { BandTileSource, RasterColorStyle } from '../../../../src/raster-bands';
 
 // ── A device that records instead of drawing ─────────────────────────────────
 
@@ -658,5 +659,65 @@ describe('tile renderer integration', () => {
     expect(allocated.length).toBeGreaterThan(0);
     expect(allocated.every(texture => texture.destroyed)).toBe(true);
     layer.destroy();
+  });
+});
+
+describe('TileLayer of bands', () => {
+  const colorStyle = { band: 0, stops: [{ value: 0, color: { r: 255, g: 0, b: 0, alpha: 1 } }] };
+  const bandSource = (loadBands: BandTileSource['loadBands']): BandTileSource => ({ attribution: 'Model', loadBands });
+  const styleWrites = (writes: Array<{ label?: string; data: ArrayBufferView }>) => writes.filter(w => w.label === 'Raster color style');
+
+  it('loads tiles by address, counts every band, and recolors without loading', async () => {
+    const loadBands = vi.fn<BandTileSource['loadBands']>(async () => ({ width: 2, height: 2, bands: [1, 2, 3].map(v => new Float32Array(4).fill(v)) }));
+    const { layer, writes, changes, buffers } = makeLayer({ source: bandSource(loadBands), colorStyle });
+    layer.prepareRender(camera(2000));
+    await flush();
+    layer.prepareRender(camera(2000));
+    expect(requests).toHaveLength(0);
+    expect(loadBands.mock.calls[0]![0]).toEqual({ z: expect.any(Number), x: expect.any(Number), y: expect.any(Number) });
+    const { readyTiles, cachedTextures, textureBytes } = layer.stats;
+    expect(readyTiles).toBeGreaterThan(0);
+    expect(textureBytes).toBe(cachedTextures * 2 * 2 * 3 * 4);
+
+    const loads = loadBands.mock.calls.length;
+    changes.mockClear();
+    layer.setColorStyle({ ...colorStyle, band: 2 });
+    expect(changes).toHaveBeenCalled();
+    expect(styleWrites(writes)).toHaveLength(2);
+    layer.prepareRender(camera(2000));
+    await flush();
+    expect(loadBands).toHaveBeenCalledTimes(loads);
+    layer.destroy();
+    expect(buffers.find(b => b.label === 'Raster color style')!.destroyed).toBe(true);
+  });
+
+  it('keeps tiles without data, so they are not requested again', async () => {
+    const loadBands = vi.fn(async () => null);
+    const { layer } = makeLayer({ source: bandSource(loadBands), colorStyle });
+    layer.prepareRender(camera(2000));
+    await flush();
+    const loads = loadBands.mock.calls.length;
+    layer.prepareRender(camera(2000));
+    await flush();
+    expect(layer.stats.readyTiles).toBeGreaterThan(0);
+    expect(loadBands).toHaveBeenCalledTimes(loads);
+  });
+
+  it('needs a style exactly when the source has bands', () => {
+    const source = bandSource(async () => null);
+    expect(() => makeLayer({ source })).toThrow(/colorStyle/);
+    expect(() => makeLayer({ colorStyle })).toThrow(/colorStyle/);
+    expect(() => makeLayer().layer.setColorStyle(colorStyle)).toThrow(/not bands/);
+  });
+
+  it.each([
+    { band: -1 }, { band: 0.5 }, { stops: [] }, { interpolation: 'cubic' },
+    { stops: [1, 1].map(value => ({ ...colorStyle.stops[0]!, value })) },
+    { stops: [{ ...colorStyle.stops[0]!, value: NaN }] },
+    { stops: Array.from({ length: 33 }, (_, value) => ({ ...colorStyle.stops[0]!, value })) },
+  ])('rejects style %#', change => {
+    const { layer, writes } = makeLayer({ source: bandSource(async () => null), colorStyle });
+    expect(() => layer.setColorStyle({ ...colorStyle, ...change } as RasterColorStyle)).toThrow(/Raster color/);
+    expect(styleWrites(writes)).toHaveLength(1);
   });
 });

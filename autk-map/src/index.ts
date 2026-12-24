@@ -72,6 +72,12 @@ export type { TimingSummary } from './terrain-timing';
 
 /** Tile source and coordinate-system types used by `AutkMap.loadTiles`. */
 export type { TileSource, ResolvedTileSource } from './tile-source';
+export type { TileIndex } from './tile-index';
+
+/** Numeric raster tiles, colored on the GPU, and a reader for Cloud Optimized GeoTIFFs. */
+export { createCogTileSource } from './cog-tile-source';
+export type { CogTileSource, CogTileSourceOptions } from './cog-tile-source';
+export type { BandTileSource, RasterColorStyle, RasterTileBands } from './raster-bands';
 export type { TileTheme } from './tile-theme';
 export type { TileCredit, TileAttribution } from './attribution';
 

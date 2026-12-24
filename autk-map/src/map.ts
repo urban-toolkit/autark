@@ -98,6 +98,7 @@ import { initialTileView } from './tile-view';
 import { crsToLonLat, isSupportedCrs, lonLatToCrs } from '@urban-toolkit/autk-core';
 import { FrameStats } from './frame-stats';
 import type { FrameStatsSnapshot } from './frame-stats';
+import type { RasterColorStyle } from './raster-bands';
 import { TileLayer } from './layer-tiles';
 import type { TileLayerStats } from './layer-tiles';
 import { VectorLayer } from './layer-vector';
@@ -1046,7 +1047,7 @@ export class AutkMap {
      * map.setView({ center: { latitude: 40.7831, longitude: -73.9712 }, zoom: 12 });
      * map.loadTiles('imagery', { source: TILE_SOURCES.esriWorldImagery });
      */
-    loadTiles(id: string, { source, opacity = 1, maxCachedTiles, zoomBias, maxTiles }: LoadTilesParams): void {
+    loadTiles(id: string, { source, colorStyle, opacity = 1, maxCachedTiles, zoomBias, maxTiles }: LoadTilesParams): void {
         const layerInfo: LayerInfo = {
             id,
             typeLayer: 'tiles',
@@ -1065,7 +1066,7 @@ export class AutkMap {
             if (!this._layerManager.hasOrigin) {
                 throw new Error(`Layer "${id}": set the view before loading tiles on an empty map.`);
             }
-            layer = this._layerManager.addTileLayer(layerInfo, layerRenderInfo, { source, crs, maxCachedTiles, zoomBias, maxTiles });
+            layer = this._layerManager.addTileLayer(layerInfo, layerRenderInfo, { source, colorStyle, crs, maxCachedTiles, zoomBias, maxTiles });
             if (!layer) {
                 throw new Error(`Layer "${id}" already exists.`);
             }
@@ -1079,6 +1080,20 @@ export class AutkMap {
         this._ui.refreshLayerList();
         this.refreshAttribution();
         this.requestRender();
+    }
+
+    /**
+     * Changes the band or colors of a tile layer loaded with a `colorStyle`.
+     * Loaded tiles are recolored on the GPU; none are requested again.
+     *
+     * @param id Tile layer identifier.
+     * @param style New color style.
+     * @throws If there is no tile layer of bands with that id, or the style is invalid.
+     */
+    setRasterColorStyle(id: string, style: RasterColorStyle): void {
+        const layer = this._layerManager.searchByLayerId(id);
+        if (!(layer instanceof TileLayer)) throw new Error(`Layer "${id}" is not a tile layer.`);
+        layer.setColorStyle(style);
     }
 
     /**

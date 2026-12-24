@@ -28,12 +28,16 @@ import { tileKey, type TileIndex } from './tile-index';
 import type { TerrainImageryDetail, TileSelectionOptions } from './tile-selection';
 import { resolveTileSource } from './tile-source';
 import type { ResolvedTileSource, TileSource } from './tile-source';
+import { COLOR_STYLE_BYTES, packColorStyle } from './raster-bands';
+import type { BandTileSource, RasterColorStyle } from './raster-bands';
 import { TileStore } from './tile-store';
 
 /** Options for a {@link TileLayer}. */
 export interface TileLayerOptions extends TileSelectionOptions {
     /** Where the tiles come from. */
-    source: TileSource;
+    source: TileSource | BandTileSource;
+    /** How to color the bands of a {@link BandTileSource}; required for one, and only for one. */
+    colorStyle?: RasterColorStyle;
     /** Coordinate system of the map. Defaults to `'EPSG:3395'`. */
     crs?: string;
     /** Tiles kept in memory. Defaults to 256. */
@@ -106,6 +110,9 @@ const EMPTY_FRAME: TileFrame<TileTexture> = {
 /** Layer that draws tiles from a {@link TileSource}. */
 export class TileLayer extends Layer {
     private readonly _source: ResolvedTileSource;
+    private readonly _bandSource: BandTileSource | null;
+    private _colorStyle: ArrayBuffer | null;
+    private _colorStyleBuffer: GPUBuffer | undefined;
     private readonly _crs: string;
     private readonly _options: TileLayerOptions;
     private readonly _getOrigin: () => readonly number[] | undefined;
@@ -137,7 +144,12 @@ export class TileLayer extends Layer {
         getOrigin: () => readonly number[] | undefined,
     ) {
         super(layerInfo, layerRenderInfo);
-        this._source = resolveTileSource(options.source);
+        const { source, colorStyle } = options;
+        this._bandSource = 'loadBands' in source ? source : null;
+        if (!this._bandSource !== !colorStyle) throw new Error('A colorStyle is needed for a source of bands, and only for one.');
+        this._colorStyle = colorStyle ? packColorStyle(colorStyle) : null;
+        // Band tiles have no URL; the template only labels their requests.
+        this._source = resolveTileSource('loadBands' in source ? { ...source, urlTemplate: '/{z}/{x}/{y}' } : source);
         this._crs = options.crs ?? DEFAULT_CRS;
         if (!isSupportedCrs(this._crs)) throw new Error(`Unsupported tile CRS: ${this._crs}.`);
         for (const name of ['maxCachedTiles', 'maxTiles'] as const) {
@@ -203,16 +215,47 @@ export class TileLayer extends Layer {
 
     override get supportsColorMap(): boolean { return false; }
 
+    /**
+     * Recolors a layer of bands, without loading or uploading tiles.
+     *
+     * @param style - New style.
+     * @throws If the layer draws images or the style is invalid.
+     */
+    setColorStyle(style: RasterColorStyle): void {
+        if (!this._colorStyle) throw new Error(`Tile layer '${this._layerInfo.id}' draws images, not bands.`);
+        this._colorStyle = packColorStyle(style);
+        this.uploadColorStyle();
+        this.makeLayerDataDirty();
+    }
+
+    private uploadColorStyle(): void {
+        if (this._renderer && this._colorStyleBuffer) {
+            this._renderer.device.queue.writeBuffer(this._colorStyleBuffer, 0, this._colorStyle!);
+        }
+    }
+
     createPipeline(renderer: Renderer): void {
-        const pipeline = new PipelineTiles(renderer);
         this._renderer = renderer;
+        if (this._colorStyle) {
+            this._colorStyleBuffer = renderer.device.createBuffer({
+                label: 'Raster color style', size: COLOR_STYLE_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+            });
+            this.uploadColorStyle();
+        }
+        const pipeline = new PipelineTiles(renderer, this._colorStyleBuffer);
         this._pipeline = pipeline;
         pipeline.build(this);
 
         this._store = new TileStore<TileTexture>({
             source: this._source,
             maxCachedTiles: this._options.maxCachedTiles,
-            load: async (url, signal) => {
+            load: async (url, signal, tile) => {
+                if (this._bandSource) {
+                    const bands = await this._bandSource.loadBands(tile, signal);
+                    signal.throwIfAborted();
+                    // A tile without data is kept as one missing value, so it is not requested again.
+                    return pipeline.createBandTexture(bands ?? { width: 1, height: 1, bands: [new Float32Array([NaN])] });
+                }
                 let bitmap = await fetchTileImage(url, signal);
                 try {
                     // A tile cancelled while it downloaded must not cost a texture.
@@ -228,7 +271,7 @@ export class TileLayer extends Layer {
                 }
             },
             dispose: (value) => value.texture.destroy(),
-            sizeOf: (value) => value.width * value.height * TILE_TEXTURE_BYTES_PER_PIXEL,
+            sizeOf: (value) => value.width * value.height * (value.bands ?? 1) * TILE_TEXTURE_BYTES_PER_PIXEL,
             onChange: () => this.makeLayerDataDirty(),
             onError: (tile, error, permanent) => {
                 if (this._reportedErrors >= MAX_REPORTED_ERRORS) return;
@@ -338,7 +381,7 @@ export class TileLayer extends Layer {
     renderTerrainUnderlay(camera: Camera, passEncoder: GPURenderPassEncoder): void {
         if (!this._renderer || !this._underlayFrame.draws.length) return;
         if (!this._underlayPipeline) {
-            const pipeline = new PipelineTiles(this._renderer);
+            const pipeline = new PipelineTiles(this._renderer, this._colorStyleBuffer);
             try { pipeline.build(this); }
             catch (error) { pipeline.destroy(); throw error; }
             this._underlayPipeline = pipeline;
@@ -354,6 +397,8 @@ export class TileLayer extends Layer {
         this._underlayPipeline = null;
         this._pipeline?.destroy();
         this._pipeline = null;
+        this._colorStyleBuffer?.destroy();
+        this._colorStyleBuffer = undefined;
         this._renderer = null;
     }
 }
