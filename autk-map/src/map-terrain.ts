@@ -89,7 +89,7 @@ export class TerrainMapRenderPath {
         private readonly maximumOverlaySize = TERRAIN_OVERLAY_TEXTURE_SIZE,
         fitInitialView = true,
         /** Optional internal 2D overlay layers (such as native selection polygons) draped on top of terrain. */
-        private readonly getOverlayLayers?: (outlineWidthWorld: number) => readonly Layer[],
+        private readonly getOverlayLayers?: (outlineWidthWorld: number, unitsPerPx: number) => readonly Layer[],
     ) {
         this.heightSource = heightSource;
         const overlaySize = this.getTerrainOverlayTextureSize();
@@ -254,12 +254,16 @@ export class TerrainMapRenderPath {
                 (overlayBounds[2] - overlayBounds[0]) / Math.max(overlayPixelRect.width, 1),
                 (overlayBounds[3] - overlayBounds[1]) / Math.max(overlayPixelRect.height, 1),
             );
-            // Navigation stores a unit-distance look-at point; use the retained framing distance.
-            const viewDist = this.camera.saveState().framingDistance;
+            // In perspective the terrain at the center of the view sets the scale: the framing distance counts from sea level.
+            const { origin, direction, maxDistance } = this.camera.getWorldRay(0.5, 0.5);
+            const center = this.camera.getProjection() === 'perspective' ? this.raycast(origin, direction, maxDistance) : null;
+            const viewDist = center
+                ? Math.hypot(center[0] - origin[0], center[1] - origin[1], center[2] - origin[2])
+                : this.camera.saveState().framingDistance;
             const cssHeight = Math.max(1, this.renderer.pixelHeight / Math.max(1, this.renderer.devicePixelRatio));
             const unitsPerCssPx = (2 * Math.max(viewDist, 1) * Math.tan(this.camera.getFovyRadians() * 0.5)) / cssHeight;
             const overlayOutlineWidth = Math.max(2.5 * unitsPerCssPx, 2.5 * overlayUnitsPerTexel, 1);
-            extraOverlayLayers = this.getOverlayLayers(overlayOutlineWidth);
+            extraOverlayLayers = this.getOverlayLayers(overlayOutlineWidth, Math.max(unitsPerCssPx, overlayUnitsPerTexel));
         }
 
         this.layerManager.layers.forEach((layer) => {

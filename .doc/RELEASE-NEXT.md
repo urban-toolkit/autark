@@ -143,6 +143,10 @@ Existing `assetBaseUrl`, custom bundles and CDN configurations continue to work.
 
 A selected or hovered area now lets the ground show through as its layer does, at half strength at least. In 5.0.0 it was opaque, so choosing an area drawn faintly over an aerial photo covered the photo. Opaque layers look as before, and so do selected lines, points and buildings.
 
+### Capture selections with the map
+
+The canvas now holds the flow arrows of named selections, as it does their regions, so a picture of the map shows both. The arrows lie on terrain and pass behind buildings, and they keep their size in pixels as the map zooms. In 5.0.0 they were SVG elements over the canvas: code that looked for `.autk-selection-overlay` finds nothing now. [Map guide](../autk-map/README.md#picking-and-hover)
+
 ### Use one projected workspace
 
 Map and DB already supported a configurable workspace CRS in 5.0.0. This release aligns building heights and terrain with the horizontal units of that workspace. Choose the projection and precision before loading data and pass the same CRS to Map and Compute building layers. A proximity radius of 300 in this Manhattan study means 300 UTM grid meters. A workspace in feet uses feet and square feet for horizontal distances and areas.

@@ -269,10 +269,9 @@ describe('AutkMap multi-selection lifecycle and SelectionOverlay editing', () =>
             b: [-73.983, 40.748],
         });
 
-        // Committed polygons are rendered in WebGPU (not SVG), while arrows render in the SVG overlay.
-        const svg = parent.children.find((node) => node.className === 'autk-selection-overlay')!;
-        expect(svg.children.filter((node) => node.tag === 'polygon')).toHaveLength(0);
-        expect(svg.children.filter((node) => node.tag === 'g')).toHaveLength(1);
+        // Regions and arrows are rendered in WebGPU: no element over the canvas draws them.
+        const tags = (node: FakeNode): string[] => [node.tag, ...node.children.flatMap(tags)];
+        expect(tags(parent).filter(tag => ['g', 'polygon', 'polyline'].includes(tag))).toEqual([]);
 
         // Route events through MouseEvents (document capture phase), matching real browser delivery.
         const mouse = (map as unknown as {
@@ -335,6 +334,37 @@ describe('AutkMap multi-selection lifecycle and SelectionOverlay editing', () =>
         mouse.pointerDown(makePointerEvent({ clientX: deleteBPt[0], clientY: deleteBPt[1] }));
         expect(map.namedSelections).toEqual([]);
         expect(map.selectionTool).toBe('none');
+    });
+
+    it('deletes the flow arrow under the pointer, not the region below it, when the arrow starts behind the camera', () => {
+        const { map } = createFakeMap({ selection: true });
+        (map as unknown as { _isInitialized: boolean })._isInitialized = true;
+        const camera = map.camera as MapCamera;
+        camera.resetCamera([0, 0, 1], [0, 0, 0], [0, -2000, 900]);
+        camera.update();
+        // The arrow comes from below the picture up to its middle, and starts far behind the camera.
+        const tip = map.screenToLonLat(400, 300)!, below = map.screenToLonLat(400, 400)!;
+        const start: [number, number] = [tip[0] + (below[0] - tip[0]) * 40, tip[1] + (below[1] - tip[1]) * 40];
+        expect(map.lonLatToScreen(...start)).toBeNull();
+        const region = (points: [number, number][]) => ({
+            kind: 'region' as const, ring: [...points, points[0]].map(([x, y]) => map.screenToLonLat(x, y)!),
+        });
+        const to = region([[300, 250], [500, 250], [500, 450], [300, 450]]);
+        const area = map.createNamedSelection('Destination');
+        area.addPlace(to);
+        const trips = map.createNamedSelection('Trips');
+        trips.addFlow({ from: region([[300, 500], [400, 500], [400, 550]]), to, a: start, b: tip });
+        trips.addPlace(region([[10, 10], [40, 10], [40, 40]]));
+        map.setSelectionTool('delete');
+        for (const y of [350, 440]) {
+            const flow = { from: trips.flows[0].from, to, a: start, b: tip };
+            expect(map.handleSelectionPointerDown({
+                button: 0, clientX: 402, clientY: y, stopPropagation: vi.fn(), preventDefault: vi.fn(),
+            } as unknown as PointerEvent)).toBe(true);
+            expect(trips.flows).toHaveLength(0);
+            expect(area.places).toHaveLength(1);
+            trips.addFlow(flow);
+        }
     });
 
     it.each(['perspective', 'orthographic'] as const)('round trips elevated terrain in a tilted %s view', projection => {

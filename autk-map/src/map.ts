@@ -111,7 +111,7 @@ import type { RasterRgbBands, RasterRgbRange } from './raster-rgb';
 import { SpriteLayer } from './layer-sprite';
 import { MapControlState, type MapControls } from './controls';
 import { AutkMapUi, resolveMapUiConfig } from './map-ui';
-import { SelectionOverlay } from './selection-overlay';
+import { ARROW_STYLE, SelectionOverlay, arrowPaths } from './selection-overlay';
 import type { SelectionTool } from './selection-overlay';
 import { MapStyle, parseCssColorToRgb } from './map-style';
 import { GroundBoundaries, type GroundBoundary } from './ground-boundaries';
@@ -194,6 +194,8 @@ export class AutkMap {
     private _namedSelectionUnsubs = new Map<NamedSelection, () => void>();
     private _selectionOverlay: SelectionOverlay | null = null;
     private _selectionLayers: Layer[] = [];
+    /** Flow arrows among the selection layers, by color: their ends in workspace units and the zoom they are sized for. */
+    private _selectionArrows: { layer: PolylineLayer; ends: [from: [number, number], to: [number, number]][]; unitsPerPx: number }[] = [];
     private readonly _groundBoundaries = new GroundBoundaries();
     private _selectionLayersDirty = false;
     private _selectionTool: SelectionTool = 'none';
@@ -270,7 +272,7 @@ export class AutkMap {
             this._camera,
             this._layerManager,
             this._picking,
-            (outlineWidth) => this.getSelectionOverlayLayers(outlineWidth),
+            (outlineWidth, unitsPerPx) => this.getSelectionOverlayLayers(outlineWidth, unitsPerPx),
             pass => this._groundBoundaries.render(this, pass),
         );
 
@@ -641,9 +643,104 @@ export class AutkMap {
             layer.destroy();
         }
         this._selectionLayers = [];
+        this._selectionArrows = [];
     }
 
-    private getSelectionOverlayLayers(outlineWidthWorld: number): readonly Layer[] {
+    /** Points of a selection in workspace units, moved by a drag in progress, or `null` outside the workspace CRS. */
+    private projectSelection(points: readonly LonLat[], [dLon, dLat]: LonLat): [number, number][] | null {
+        try {
+            const projected = points.map(([lon, lat]) => lonLatToCrs(this._workspaceCrs, lon + dLon, lat + dLat));
+            return projected.every(point => point.every(Number.isFinite)) ? projected : null;
+        } catch {
+            return null;
+        }
+    }
+
+    /** Lines in workspace units as the data of a line layer, or `null` when none of them has a length. */
+    private selectionLines(coordinates: [number, number][][]): LayerData | null {
+        const lines = PolylineBuilder.build({
+            type: 'FeatureCollection',
+            features: [{ type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates } }],
+        }, this._layerManager.origin, 'polylines', 'polylines', true);
+        if (lines.geometry.length === 0 || lines.components.length === 0) return null;
+        return {
+            packed: true,
+            geometry: lines.geometry,
+            components: lines.components,
+            polylineAttributes: lines.attributes,
+            thematic: lines.components.map(() => ({ value: 0, valid: 1 })),
+        };
+    }
+
+    private addSelectionLines(id: string, data: LayerData, color: string, opacity: number, width: number): PolylineLayer {
+        const layer = new PolylineLayer({ id, typeLayer: 'polylines' }, {
+            color: parseCssColorToRgb(color),
+            opacity,
+            polylinesWidth: width,
+            colormap: { config: this.defaultColorMap() },
+            isColorMap: false,
+            isClick: false,
+            isSkip: false,
+        }, data);
+        layer.createPipeline(this._renderer);
+        this._selectionLayers.push(layer);
+        return layer;
+    }
+
+    /** Shafts and heads of the arrows between these ends, where a CSS pixel covers `unitsPerPx`. */
+    private selectionArrowLines(ends: readonly [from: [number, number], to: [number, number]][], unitsPerPx: number): LayerData | null {
+        return this.selectionLines(ends.flatMap(([from, to]) => arrowPaths(from, to, unitsPerPx)));
+    }
+
+    /** Adds the flow arrows, over every region. */
+    private addSelectionArrows(unitsPerPx: number): void {
+        const colors = new Map<string, [from: [number, number], to: [number, number]][]>();
+        for (const selection of this._namedSelections) {
+            for (const flow of selection.flows) {
+                const visual = this._selectionOverlay?.getFlowVisualState(selection, flow);
+                const from = this.projectSelection([flow.a], visual?.fromDelta ?? [0, 0])?.[0];
+                const to = this.projectSelection([flow.b], visual?.toDelta ?? [0, 0])?.[0];
+                if (!from || !to) continue;
+                const color = visual?.isHoveredDelete ? '#dc2626' : selection.color || '#0f172a';
+                const ends = colors.get(color) ?? [];
+                ends.push([from, to]);
+                colors.set(color, ends);
+            }
+        }
+        for (const [color, ends] of colors) {
+            const data = this.selectionArrowLines(ends, unitsPerPx);
+            if (!data) continue;
+            const layer = this.addSelectionLines(`__autk_selection_arrows_${this._selectionArrows.length}`, data, color,
+                ARROW_STYLE.opacity * parseCssColorToRgb(color).alpha, ARROW_STYLE.widthPx * unitsPerPx);
+            this._selectionArrows.push({ layer, ends, unitsPerPx });
+        }
+    }
+
+    /** Arrows lie on the ground, so each zoom gives them the length and width there that keep their size in pixels. */
+    private sizeSelectionArrows(unitsPerPx: number): void {
+        for (const arrows of this._selectionArrows) {
+            if (Math.abs(arrows.unitsPerPx - unitsPerPx) <= 1e-3 * unitsPerPx) continue;
+            const data = this.selectionArrowLines(arrows.ends, unitsPerPx);
+            const points = data?.geometry.reduce((sum, { position }) => sum + position.length, 0);
+            if (!data || points !== arrows.layer.position.length) {
+                // The layer's buffers hold as many points as it was made with, so other points need another layer.
+                this.invalidateSelectionLayers();
+                return;
+            }
+            arrows.unitsPerPx = unitsPerPx;
+            arrows.layer.loadLayerData(data);
+            arrows.layer.makeLayerDataDirty();
+            arrows.layer.updateLayerRenderInfo({ polylinesWidth: ARROW_STYLE.widthPx * unitsPerPx });
+        }
+    }
+
+    /**
+     * Regions and flow arrows as layers on the ground.
+     *
+     * @param outlineWidthWorld Width of a region's outline in workspace units.
+     * @param unitsPerPx Workspace units that a CSS pixel covers at the center of the view.
+     */
+    private getSelectionOverlayLayers(outlineWidthWorld: number, unitsPerPx: number): readonly Layer[] {
         if (this._selectionLayersDirty) {
             this.destroySelectionLayers();
             if (!this._isInitialized || !this._renderer.device || !this._layerManager.hasOrigin) {
@@ -661,25 +758,11 @@ export class AutkMap {
                         isDragged: false,
                         isHoveredDelete: false,
                     };
-                    const [dLon, dLat] = visual.delta;
-                    const projected: [number, number][] = [];
-                    let valid = true;
-                    for (const [lon, lat] of place.ring) {
-                        try {
-                            const pt = lonLatToCrs(this._workspaceCrs, lon + dLon, lat + dLat);
-                            if (!Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) {
-                                valid = false;
-                                break;
-                            }
-                            projected.push(pt);
-                        } catch {
-                            valid = false;
-                            break;
-                        }
-                    }
-                    if (!valid || projected.length < 4) continue;
+                    const projected = this.projectSelection(place.ring, visual.delta);
+                    if (!projected || projected.length < 4) continue;
 
-                    const colorRgb = parseCssColorToRgb(visual.isHoveredDelete ? '#dc2626' : (selection.color || '#126a82'));
+                    const color = visual.isHoveredDelete ? '#dc2626' : (selection.color || '#126a82');
+                    const colorRgb = parseCssColorToRgb(color);
                     const fillOpacity = visual.isHoveredDelete || visual.isDragged ? 0.34 : 0.24;
                     const polygonGeoJson: FeatureCollection = {
                         type: 'FeatureCollection',
@@ -715,45 +798,17 @@ export class AutkMap {
                         this._selectionLayers.push(fillLayer);
                     }
 
-                    const lineGeoJson: FeatureCollection = {
-                        type: 'FeatureCollection',
-                        features: [{
-                            type: 'Feature',
-                            properties: {},
-                            geometry: { type: 'LineString', coordinates: projected },
-                        }],
-                    };
-                    const lines = PolylineBuilder.build(lineGeoJson, origin, 'polylines', 'polylines', true);
-                    if (lines.geometry.length > 0 && lines.components.length > 0) {
-                        const outlineLayer = new PolylineLayer(
-                            { id: `__autk_selection_outline_${regionIndex}`, typeLayer: 'polylines' },
-                            {
-                                color: colorRgb,
-                                opacity: 0.95,
-                                polylinesWidth: outlineWidthWorld,
-                                colormap: { config: this.defaultColorMap() },
-                                isColorMap: false,
-                                isClick: false,
-                                isSkip: false,
-                            },
-                            {
-                                packed: true,
-                                geometry: lines.geometry,
-                                components: lines.components,
-                                polylineAttributes: lines.attributes,
-                                thematic: lines.components.map(() => ({ value: 0, valid: 1 })),
-                            },
-                        );
-                        outlineLayer.createPipeline(this._renderer);
-                        this._selectionLayers.push(outlineLayer);
-                    }
+                    const outline = this.selectionLines([projected]);
+                    if (outline) this.addSelectionLines(`__autk_selection_outline_${regionIndex}`, outline, color, 0.95, outlineWidthWorld);
                     regionIndex++;
                 }
             }
+            this.addSelectionArrows(unitsPerPx);
         }
 
+        this.sizeSelectionArrows(unitsPerPx);
         for (const layer of this._selectionLayers) {
-            if (layer instanceof PolylineLayer) {
+            if (layer.layerInfo.id.startsWith('__autk_selection_outline_')) {
                 const prev = layer.layerRenderInfo.polylinesWidth ?? 0;
                 if (Math.abs(prev - outlineWidthWorld) > 1e-3) {
                     layer.layerRenderInfo.polylinesWidth = outlineWidthWorld;
@@ -1955,7 +2010,7 @@ export class AutkMap {
             path = new TerrainMapRenderPath(this._renderer, this._camera, this._layerManager, this._picking,
                 this._style, heights instanceof TileHeightSource ? heights : new StaticHeightSource(heights),
                 () => this.requestRender(), size, !hadOrigin,
-                (outlineWidth) => this.getSelectionOverlayLayers(outlineWidth));
+                (outlineWidth, unitsPerPx) => this.getSelectionOverlayLayers(outlineWidth, unitsPerPx));
         } catch (error) {
             if (heights instanceof TileHeightSource) heights.destroy();
             throw error;

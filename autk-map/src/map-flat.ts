@@ -50,7 +50,7 @@ export class FlatMapRenderPath {
         /** Shared picking helper used before and after render submission. */
         private readonly picking: MapPickingController,
         /** Optional internal 2D overlay layers (such as native selection polygons) rendered on the ground plane. */
-        private readonly getOverlayLayers?: (outlineWidthWorld: number) => readonly Layer[],
+        private readonly getOverlayLayers?: (outlineWidthWorld: number, unitsPerPx: number) => readonly Layer[],
         private readonly drawBoundaries?: (pass: GPURenderPassEncoder) => void,
     ) {}
 
@@ -155,7 +155,7 @@ export class FlatMapRenderPath {
             const viewDist = this.camera.saveState().framingDistance;
             const cssHeight = Math.max(1, this.renderer.pixelHeight / Math.max(1, this.renderer.devicePixelRatio));
             const unitsPerCssPx = (2 * Math.max(viewDist, 1) * Math.tan(this.camera.getFovyRadians() * 0.5)) / cssHeight;
-            overlayLayers = this.getOverlayLayers(Math.max(2.5 * unitsPerCssPx, 1));
+            overlayLayers = this.getOverlayLayers(Math.max(2.5 * unitsPerCssPx, 1), unitsPerCssPx);
         }
 
         this.layerManager.layers.forEach((layer) => {

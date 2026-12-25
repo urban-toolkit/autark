@@ -118,6 +118,10 @@ Use `map.style.setHighlightColor()` and `map.style.setHoverColor()` to configure
 selection and hover colors. Hover temporarily takes precedence on the hovered feature.
 The native layer menu offers Interaction only, Hover, Click and Hover + Click.
 
+The map draws named selections itself: a picture of the canvas holds their regions and flow
+arrows, which lie on the terrain and pass behind buildings. Outlines and arrows keep their
+width in pixels as the map zooms.
+
 For named region selections, pass `selectionColor: '#126a82'` to the `AutkMap`
 constructor to use one color for drawing previews and automatically created selections.
 Omit it to retain the rotating palette. An explicit color passed to
