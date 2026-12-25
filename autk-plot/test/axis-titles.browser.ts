@@ -111,6 +111,29 @@ suite('Axis titles clear of their tick labels', () => {
         expect(measure(config as UnifiedPlotConfig)).toEqual([clear('x'), clear('y')]);
     });
 
+    it.each([0.18, 3])('places titles and tick labels as at full size when the page shows the plot at %f times its size', scale => {
+        // The names of the groups are a few pixels apart, too close for them once the page shrinks them.
+        const collection = collectionOf(['Residential', 'Commercial', 'Industrial', 'Open space', 'Mixed uses']
+            .flatMap((kind, i) => [0, 1, 2, 3].map(j => ({ kind, area: 3 * i + j }))));
+        const place = (shown: number) => {
+            const div = document.createElement('div');
+            div.style.cssText = `transform: scale(${shown}); transform-origin: 0 0`;
+            document.body.appendChild(div);
+            new AutkPlot(div, {
+                type: 'boxplot', collection, attributes: { axis: ['kind', 'area', '@transform'] }, transform: { preset: 'box-stats' }, width: 370,
+            });
+            return {
+                titles: ['x', 'y'].map(side => Number(div.querySelector(`.${side}.axis > .axis-label`)!.getAttribute('y'))),
+                turned: div.querySelectorAll('.x.axis .tick text[transform]').length,
+            };
+        };
+        const full = place(1);
+        const shown = place(scale);
+        expect(full.turned).toBe(0);
+        expect(shown.turned).toBe(0);
+        shown.titles.forEach((title, i) => expect(title).toBeCloseTo(full.titles[i], 1));
+    });
+
     it('keeps the x titles of a bar chart and a line chart unrotated through a redraw', () => {
         const bars = { type: 'barchart', collection: landUses, attributes: { axis: ['kind', 'area'] } };
         const lines = { type: 'linechart', collection: collectionOf([{ series: [1, 2, 3] }]), attributes: { axis: ['series', '@transform'] }, transform: { preset: 'reduce-series' } };

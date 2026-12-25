@@ -70,6 +70,28 @@ describe('Brush extent', () => {
         expect(move([130, 170])?.extent).toEqual({ pixels: { x: [130, 170] }, data: { x: { kind: 'categorical', keys: ['1'] } } });
     });
 
+    it('takes the parallel coordinates lines whose value on the brushed axis lies inside the brush', () => {
+        // Steep lines: 10 px beside the axis of b, those at 45, 69 and 70 run through the brushed values too. The last has
+        // no value there, and its line a gap.
+        const values = [0, 45, 50, 57, 64, 69, 70, 100, null];
+        const steep = { type: 'FeatureCollection', features: values.map((b, i) => ({
+            type: 'Feature', geometry: { type: 'Point', coordinates: [i, i] }, properties: { a: b === null || b <= 57 ? 100 : 0, b, c: i % 2 ? 0 : 100 },
+        })) } as FeatureCollection;
+        const div = document.body.appendChild(document.createElement('div'));
+        const plot = new AutkPlot(div, { type: 'parallel-coordinates', collection: steep, attributes: { axis: ['a', 'b', 'c'] },
+            events: [PlotEvent.BRUSH_Y], width: 360, height: 340, margins: { left: 40, right: 20, top: 40, bottom: 40 } });
+        const { _brushBehaviors } = plot.instance as unknown as { _brushBehaviors: Map<string, d3.BrushBehavior<unknown>> };
+        let taken: unknown[] = [];
+        plot.events.on(PlotEvent.BRUSH_Y, ({ selection }) => { taken = selection.map(row => values[row]); });
+        const move = (axis: string, high: number, low: number) => d3.select(div.querySelector<SVGGElement>(`[autkBrushId="${axis}"]`)!)
+            .call(_brushBehaviors.get(axis)!.move, [260 * (1 - high / 100), 260 * (1 - low / 100)]);
+        move('b', 68, 48);
+        expect(taken).toEqual([50, 57, 64]);
+        // An axis at the end of the lines works the same way, together with the first brush.
+        move('c', 10, 0);
+        expect(taken).toEqual([57]);
+    });
+
     it('reports the named dimension of a parallel coordinates brush', () => {
         const { move } = brush({ type: 'parallel-coordinates', attributes: { axis: ['x', 'category'] } }, PlotEvent.BRUSH_Y, 'category');
         expect(move([0, 260])?.extent).toEqual({ dimension: 'category', pixels: { y: [0, 260] },
