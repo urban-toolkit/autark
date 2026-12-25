@@ -251,6 +251,8 @@ map.updateRenderInfo('table_osm_playgrounds_polygons', { showBorders: true });
 
 The nested form `{ renderInfo: { showBorders: false } }` also works. Border geometry remains synchronized while hidden; the setting does not generate borders for layers that have none. The gallery's typed OSM tag-set polygons start with `showBorders: false`.
 
+A selected or hovered area is as see-through as its layer, at half strength at least, so the photo under it stays visible and a faint layer still lights up. Selected and hovered lines, points and buildings are always opaque.
+
 ### Map style presets and attribution
 
 The built-in presets are `apple`, `default`, `light`, `google`, `osm`, and `dark`.

@@ -139,6 +139,10 @@ Existing `assetBaseUrl`, custom bundles and CDN configurations continue to work.
 
 `map.getTileStats(id).idle` now waits for the frame that draws the last tiles. In 5.0.0 it turned true as they arrived, while the map still showed coarser ones in their place. A page that captures the canvas once `idle` is true needs no extra wait. [Map guide](../autk-map/README.md)
 
+### Keep the ground in view
+
+A selected or hovered area now lets the ground show through as its layer does, at half strength at least. In 5.0.0 it was opaque, so choosing an area drawn faintly over an aerial photo covered the photo. Opaque layers look as before, and so do selected lines, points and buildings.
+
 ### Use one projected workspace
 
 Map and DB already supported a configurable workspace CRS in 5.0.0. This release aligns building heights and terrain with the horizontal units of that workspace. Choose the projection and precision before loading data and pass the same CRS to Map and Compute building layers. A proximity radius of 300 in this Manhattan study means 300 UTM grid meters. A workspace in feet uses feet and square feet for horizontal distances and areas.
