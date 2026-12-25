@@ -271,7 +271,7 @@ describe('AutkMap multi-selection lifecycle and SelectionOverlay editing', () =>
 
         // Regions and arrows are rendered in WebGPU: no element over the canvas draws them.
         const tags = (node: FakeNode): string[] => [node.tag, ...node.children.flatMap(tags)];
-        expect(tags(parent).filter(tag => ['g', 'polygon', 'polyline'].includes(tag))).toEqual([]);
+        expect(tags(parent).filter(tag => ['svg', 'g', 'polygon', 'polyline'].includes(tag))).toEqual([]);
 
         // Route events through MouseEvents (document capture phase), matching real browser delivery.
         const mouse = (map as unknown as {

@@ -114,7 +114,7 @@ import { AutkMapUi, resolveMapUiConfig } from './map-ui';
 import { ARROW_STYLE, SelectionOverlay, arrowPaths } from './selection-overlay';
 import type { SelectionTool } from './selection-overlay';
 import { MapStyle, parseCssColorToRgb } from './map-style';
-import { GroundBoundaries, type GroundBoundary } from './ground-boundaries';
+import { DrawnShapes, type DrawnShape } from './drawn-shapes';
 import { MapCamera } from './map-camera';
 import { FlatMapRenderPath } from './map-flat';
 import { PipelineBuildingSSAO } from './pipeline-triangle-ssao';
@@ -196,7 +196,7 @@ export class AutkMap {
     private _selectionLayers: Layer[] = [];
     /** Flow arrows among the selection layers, by color: their ends in workspace units and the zoom they are sized for. */
     private _selectionArrows: { layer: PolylineLayer; ends: [from: [number, number], to: [number, number]][]; unitsPerPx: number }[] = [];
-    private readonly _groundBoundaries = new GroundBoundaries();
+    private readonly _drawnShapes = new DrawnShapes();
     private _selectionLayersDirty = false;
     private _selectionTool: SelectionTool = 'none';
     private _nextSelectionIndex = 0;
@@ -273,7 +273,7 @@ export class AutkMap {
             this._layerManager,
             this._picking,
             (outlineWidth, unitsPerPx) => this.getSelectionOverlayLayers(outlineWidth, unitsPerPx),
-            pass => this._groundBoundaries.render(this, pass),
+            (pass, ground) => this._drawnShapes.render(this, pass, ground),
         );
 
         this._ui = new AutkMapUi(this, options.legendContainer, this.controlState);
@@ -627,9 +627,9 @@ export class AutkMap {
         });
     }
 
-    /** @internal Each drawer owns only its own persistent outlines. */
-    setGroundBoundaries(owner: object, boundaries: readonly GroundBoundary[]): void {
-        this._groundBoundaries.set(owner, boundaries);
+    /** @internal What a drawing tool shows. The map asks for it at every frame, until it is `null`. */
+    setDrawnShapes(tool: object, shapes: (() => readonly DrawnShape[]) | null): void {
+        this._drawnShapes.set(tool, shapes);
         this.requestRender();
     }
 
@@ -842,7 +842,7 @@ export class AutkMap {
     private ensureSelectionOverlay(): void {
         if (this._selectionOverlay || this._isDestroyed) return;
         if (!this._canvas.parentElement) return;
-        if (typeof document === 'undefined' || typeof document.createElementNS !== 'function') return;
+        if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
         this._selectionOverlay = new SelectionOverlay(this, this._canvas.parentElement, {
             ...this._selectionDrawing,
             onStatus: (message) => this._ui.setSelectionStatus(message),
@@ -2010,7 +2010,8 @@ export class AutkMap {
             path = new TerrainMapRenderPath(this._renderer, this._camera, this._layerManager, this._picking,
                 this._style, heights instanceof TileHeightSource ? heights : new StaticHeightSource(heights),
                 () => this.requestRender(), size, !hadOrigin,
-                (outlineWidth, unitsPerPx) => this.getSelectionOverlayLayers(outlineWidth, unitsPerPx));
+                (outlineWidth, unitsPerPx) => this.getSelectionOverlayLayers(outlineWidth, unitsPerPx),
+                () => this._drawnShapes.renderOverTerrain(this));
         } catch (error) {
             if (heights instanceof TileHeightSource) heights.destroy();
             throw error;
@@ -2306,7 +2307,7 @@ export class AutkMap {
         this._keyEvents.destroyEvents();
         this._mouseEvents.destroyEvents();
         this.resetHover();
-        this._groundBoundaries.destroy();
+        this._drawnShapes.destroy();
         this._picking.destroy();
         this._resizeEvents.destroyEvents();
         this._terrainRenderPath?.destroy();

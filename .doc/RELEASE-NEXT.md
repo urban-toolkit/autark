@@ -145,7 +145,9 @@ A selected or hovered area now lets the ground show through as its layer does, a
 
 ### Capture selections with the map
 
-The canvas now holds the flow arrows of named selections, as it does their regions, so a picture of the map shows both. The arrows lie on terrain and pass behind buildings, and they keep their size in pixels as the map zooms. In 5.0.0 they were SVG elements over the canvas: code that looked for `.autk-selection-overlay` finds nothing now. [Map guide](../autk-map/README.md#picking-and-hover)
+The canvas now holds the flow arrows of named selections, as it does their regions, so a picture of the map shows both. The arrows lie on terrain and pass behind buildings, and they keep their size in pixels as the map zooms. [Map guide](../autk-map/README.md#picking-and-hover)
+
+What `RegionDrawer` shows is in the canvas too, and stays under the pointer on a page that scales the map. In 5.0.0 arrows and drawings were SVG elements over the canvas: code that looked for the shapes inside `.autk-selection-overlay` or `.autk-draw-overlay` finds none now.
 
 ### Use one projected workspace
 

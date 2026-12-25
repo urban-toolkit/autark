@@ -36,6 +36,16 @@ Duplicating the value in a second store makes one control stale after the
 other changes. Applications own choices that span independent modules.
 See [controls and map state](.doc/RELEASE-NEXT.md#add-controls-without-duplicating-map-state).
 
+### Draw everything on a map in its own canvas
+
+A picture of the canvas should hold what a person sees on the map. SVG over it
+is missing from that picture, cannot lie on terrain or pass behind a building,
+and leaves its place when a page scales the map. Regions, flow arrows, kept
+boundaries and the shape in progress are drawn with WebGPU. Elements over the
+canvas are controls, or empty ones that take the pointer.
+See [drawn shapes](autk-map/src/drawn-shapes.ts) and the
+[canvas test](autk-map/test/vitest/browser/rendering/region-drawer.webgpu.ts).
+
 ### Keep responsive layouts continuous
 
 Moving a chart or a control when space runs out should preserve its instance,

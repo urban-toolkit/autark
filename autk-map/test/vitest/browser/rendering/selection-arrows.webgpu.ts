@@ -50,7 +50,7 @@ test('the canvas holds a flow arrow of the same size at every zoom', mapCase(asy
         lookDown(scene, distance);
         expectSize(measure(scene, await frame()), `from ${distance} m`);
     }
-    expect(host.querySelector('polyline')).toBeNull();
+    expect(host.querySelector('svg')).toBeNull();
 }));
 
 test('a flow arrow keeps that size on terrain far above the sea', mapCase(async scene => {

@@ -113,14 +113,17 @@ function pointToPolylineDistance(px: number, py: number, pts: readonly XY[]): nu
     return minDist;
 }
 
+/** The head of an arrow whose line ends in `tip`, coming from `before`: one barb, the tip and the other barb. */
+export function arrowHead(before: XY, tip: XY, length: number): [XY, XY, XY] {
+    const back = Math.atan2(before[1] - tip[1], before[0] - tip[0]);
+    const barb = (turn: number): XY => [tip[0] + length * Math.cos(back + turn), tip[1] + length * Math.sin(back + turn)];
+    return [barb(-ARROW_STYLE.headAngle), tip, barb(ARROW_STYLE.headAngle)];
+}
+
 /** Shaft and head of a flow arrow, in the units of its ends, where a CSS pixel covers `unitsPerPx` of them. */
 export function arrowPaths(from: XY, to: XY, unitsPerPx: number): XY[][] {
-    const dx = to[0] - from[0];
-    const dy = to[1] - from[1];
-    const length = Math.min(ARROW_STYLE.headPx * unitsPerPx, Math.hypot(dx, dy) * 0.45);
-    const back = Math.atan2(dy, dx) + Math.PI;
-    const barb = (turn: number): XY => [to[0] + length * Math.cos(back + turn), to[1] + length * Math.sin(back + turn)];
-    return [[from, to], [barb(-ARROW_STYLE.headAngle), to, barb(ARROW_STYLE.headAngle)]];
+    const length = Math.min(ARROW_STYLE.headPx * unitsPerPx, Math.hypot(to[0] - from[0], to[1] - from[1]) * 0.45);
+    return [[from, to], arrowHead(from, to, length)];
 }
 
 function sameHoverTarget(a: HoverDeleteTarget | null, b: HoverDeleteTarget | null): boolean {

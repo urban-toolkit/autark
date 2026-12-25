@@ -90,6 +90,8 @@ export class TerrainMapRenderPath {
         fitInitialView = true,
         /** Optional internal 2D overlay layers (such as native selection polygons) draped on top of terrain. */
         private readonly getOverlayLayers?: (outlineWidthWorld: number, unitsPerPx: number) => readonly Layer[],
+        /** Draws what the drawing tools show, over the whole map. */
+        private readonly drawShapes?: () => void,
     ) {
         this.heightSource = heightSource;
         const overlaySize = this.getTerrainOverlayTextureSize();
@@ -345,6 +347,7 @@ export class TerrainMapRenderPath {
             );
             buildingCompositePass.end();
         }
+        this.drawShapes?.();
         let pickReadbackSlot: number | null = null;
         if (pendingPick) {
             const terrainView = [activeTerrain.heightSource.version, activeTerrain.surfaceRevision];

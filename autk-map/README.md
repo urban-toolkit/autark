@@ -73,7 +73,7 @@ off()
 
 ### Keep a study area visible while drawing
 
-Use `RegionDrawer.setBoundary` to keep a dashed outline and vertex markers while the user draws a replacement. On flat maps, `boundaryPlacement: 'ground'` draws the committed boundary above ground layers and below buildings. The default `'overlay'` draws above the canvas. Terrain maps and live drawing previews always use the overlay. Neither placement intercepts picking while the drawing tool is off.
+Use `RegionDrawer.setBoundary` to keep a dashed outline and vertex markers while the user draws a replacement. On flat maps, `boundaryPlacement: 'ground'` draws the committed boundary above ground layers and below buildings. The default `'overlay'` draws above everything on the map, as terrain maps and live drawing previews always do. The map draws them all in its own canvas, so a picture of it holds them. Neither placement intercepts picking while the drawing tool is off.
 
 ```ts
 import { RegionDrawer, RegionDrawerEvent } from '@urban-toolkit/autk-map'
@@ -338,7 +338,7 @@ The new line path removes CPU polygon buffering/triangulation, but carries addit
 * `requestRender()`: Requests one on-demand frame after an unobserved change; does not mark CPU buffers or cached uniforms dirty.
 * `screenToLonLat(px, py)`, `lonLatToScreen(lon, lat)`: Convert between canvas pixels and longitude and latitude on the ground plane (elevation 0). `screenToLonLat` returns `null` above the horizon of a tilted view.
 * `showUi: { selection: true, selectionFlow: true }` enables the native selection toolbar. Supply `MapOptions.selectionDrawing` handlers to route completed shape or arrow gestures into an application query model. Register the resulting objects with `addNamedSelection()` so native editing and rendering use the same selections. `undoNamedSelection()` updates the active selection and removes flows attached to a removed region.
-* `new RegionDrawer(map, host, options?)`: An overlay that draws polygons, rectangles, and arrows and emits them in longitude and latitude (`region`, `arrow` events). Vertices stay on the ground while the map zooms, and clicks above the horizon are ignored. `setTool('none')` gives the pointer back to the map; `destroy()` removes the overlay.
+* `new RegionDrawer(map, host, options?)`: A tool that draws polygons, rectangles, and arrows on the map and emits them in longitude and latitude (`region`, `arrow` events). Vertices stay on the ground while the map zooms, and clicks above the horizon are ignored. `setTool('none')` gives the pointer back to the map; `destroy()` removes the tool and its outlines.
 * `destroy()`: Releases event handlers and GPU resources.
 
 Categorical legends use a compact horizontal swatch bar when all labels fit their slots, and switch to a scrollable single-column list with wrapping labels when names are long or numerous. Continuous legends retain their horizontal color ramp and expand automatically for multi-line titles without scrollbars. Layer-menu legend buttons select one thematic

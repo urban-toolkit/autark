@@ -9,6 +9,7 @@
 
 import { ColorHEX, ColorRGB, ColorMap, LAYER_TYPE_VALUES } from '@urban-toolkit/autk-core';
 import type { LayerType } from '@urban-toolkit/autk-core';
+import { color } from 'd3';
 
 import defaultStyle from './styles/default.json';
 import light from './styles/light.json';
@@ -285,32 +286,23 @@ export class MapStyle {
     }
 }
 
-/** Resolve selection colors for the native ground passes. */
+/** One pixel on which the browser works out the colors that d3 cannot read, such as `oklch()`. */
+let pixel: CanvasRenderingContext2D | null | undefined;
+
+/** Resolve the CSS color of a selection or drawing for the native passes. A `var()` has a value on an element only. */
 export function parseCssColorToRgb(css: string): ColorRGB {
-    const trimmed = css.trim();
-    const hex6 = /^#([0-9a-f]{6})$/i.exec(trimmed);
-    if (hex6) {
-        const value = parseInt(hex6[1], 16);
-        return { r: (value >> 16) & 255, g: (value >> 8) & 255, b: value & 255, alpha: 1 };
+    const read = color(css)?.rgb();
+    // `transparent` has no channels.
+    if (read) return { r: read.r || 0, g: read.g || 0, b: read.b || 0, alpha: read.opacity };
+    if (pixel === undefined) {
+        pixel = (typeof document !== 'undefined' && document.createElement('canvas').getContext?.('2d', { willReadFrequently: true })) || null;
     }
-    const hex3 = /^#([0-9a-f]{3})$/i.exec(trimmed);
-    if (hex3) {
-        const h = hex3[1];
-        return {
-            r: parseInt(h[0] + h[0], 16),
-            g: parseInt(h[1] + h[1], 16),
-            b: parseInt(h[2] + h[2], 16),
-            alpha: 1,
-        };
-    }
-    const rgb = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(trimmed);
-    if (rgb) {
-        return {
-            r: Math.max(0, Math.min(255, Number(rgb[1]))),
-            g: Math.max(0, Math.min(255, Number(rgb[2]))),
-            b: Math.max(0, Math.min(255, Number(rgb[3]))),
-            alpha: 1,
-        };
-    }
-    return { r: 18, g: 106, b: 130, alpha: 1 };
+    if (!pixel) return { r: 18, g: 106, b: 130, alpha: 1 };
+    pixel.clearRect(0, 0, 1, 1);
+    // A canvas keeps the color it has when it cannot read the next one.
+    pixel.fillStyle = 'rgb(18, 106, 130)';
+    pixel.fillStyle = css;
+    pixel.fillRect(0, 0, 1, 1);
+    const [r, g, b, alpha] = pixel.getImageData(0, 0, 1, 1).data;
+    return { r, g, b, alpha: alpha / 255 };
 }
