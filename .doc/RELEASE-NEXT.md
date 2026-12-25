@@ -185,6 +185,8 @@ export function restoreArea(plot: AutkPlot) {
 
 Replay is silent. A partially visible range clips to the chart. Keep the original bounds for the query. If the range misses the domain entirely, the previous brush stays in place. Categorical brushes accept ordered keys. Supply `selection` separately when only some features in a category qualify.
 
+A brush on an axis of parallel coordinates now selects exactly the lines whose value on that axis lies inside it. In 5.0.0 it also took lines that ran through the brushed values up to 10 px beside the axis, so expect fewer lines near the ends of a brush.
+
 Urbane now reuses its plots for score changes and links axis colors to Map through public style events. Pulse keeps normalized bounds when the intended selection is a fraction of the ranking. [Plot guide](../autk-plot/README.md#restoring-a-brush)
 
 ### Show a chart at any size

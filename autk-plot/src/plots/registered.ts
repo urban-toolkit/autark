@@ -1631,19 +1631,19 @@ export class RegisteredPlot extends PlotBaseInteractive {
      * Brush test in the marks group's coordinates, also for marks placed with
      * `transform` (theirs or a parent's), which built-in plots never use.
      */
-    protected override markIntersectsRect(node: SVGGeometryElement, x0: number, y0: number, x1: number, y1: number): boolean {
+    protected override markIntersectsRect(node: SVGGeometryElement, x0: number, y0: number, x1: number, y1: number, onAxis = false): boolean {
         const group = this.marksGroup.node();
         const groupMatrix = group && typeof group.getScreenCTM === 'function' ? group.getScreenCTM() : null;
         const toNode = groupMatrix && typeof node.getScreenCTM === 'function'
             ? node.getScreenCTM()?.inverse().multiply(groupMatrix)
             : null;
-        if (!toNode || toNode.isIdentity) return super.markIntersectsRect(node, x0, y0, x1, y1);
+        if (!toNode || toNode.isIdentity) return super.markIntersectsRect(node, x0, y0, x1, y1, onAxis);
 
         // Brush corners in the mark's own coordinates (exact for translate and scale).
         const corners = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => new DOMPoint(x, y).matrixTransform(toNode));
         const xs = corners.map(p => p.x);
         const ys = corners.map(p => p.y);
-        return super.markIntersectsRect(node, Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys));
+        return super.markIntersectsRect(node, Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), onAxis);
     }
 
     /**
