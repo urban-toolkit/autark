@@ -187,6 +187,10 @@ Replay is silent. A partially visible range clips to the chart. Keep the origina
 
 Urbane now reuses its plots for score changes and links axis colors to Map through public style events. Pulse keeps normalized bounds when the intended selection is a fraction of the ranking. [Plot guide](../autk-plot/README.md#restoring-a-brush)
 
+### Show a chart at any size
+
+A page can scale a chart, as a canvas that zooms does. Axis titles and crowded tick labels now keep the place they have at full size. In 5.0.0 a chart drawn while the page showed it small put its titles too far out, where the edge could cut them.
+
 ## autk-compute
 
 ### Analyze a collection or compose your own GPU passes

@@ -377,6 +377,22 @@ function checkHighlight(highlight: PlotHighlight | undefined, where: string): vo
 /** Space between an axis label and the tick labels of its axis, in pixels. */
 const AXIS_LABEL_GAP = 10;
 
+/**
+ * Boxes of a drawing's texts, in the units it is drawn in. A page can show the drawing at another size, as a canvas that
+ * zooms does, and the browser measures it as shown.
+ */
+function textBoxes(svg: SVGSVGElement, texts: readonly Element[]) {
+    const shown = typeof svg.getScreenCTM === 'function' ? svg.getScreenCTM() : null;
+    const scale = (shown && Math.hypot(shown.a, shown.b)) || 1;
+    return texts.map(text => {
+        const { left, right, top, bottom, width, height } = text.getBoundingClientRect();
+        return {
+            left: left / scale, right: right / scale, top: top / scale, bottom: bottom / scale,
+            width: width / scale, height: height / scale,
+        };
+    });
+}
+
 /** SVG elements with a bounding box, which click, brush, and the part rules can measure. */
 const SHAPE_TAGS = ['rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'path', 'text', 'image', 'use', 'g'];
 
@@ -1063,7 +1079,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
     private rotateCrowdedTicks(svg: SVGSVGElement): void {
         const texts = Array.from(svg.querySelectorAll<SVGTextElement>('.x.axis .tick text'));
         if (texts.length < 2 || texts.some(text => text.getAttribute('transform'))) return;
-        const boxes = texts.map(text => text.getBoundingClientRect()).sort((a, b) => a.left - b.left);
+        const boxes = textBoxes(svg, texts).sort((a, b) => a.left - b.left);
         if (boxes.some(box => box.width === 0)) return;
         if (!boxes.some((box, i) => i > 0 && boxes[i - 1].right + 2 > box.left)) return;
         for (const text of texts) {
@@ -1087,10 +1103,8 @@ export class RegisteredPlot extends PlotBaseInteractive {
         for (const side of ['x', 'y'] as const) {
             const label = svg.querySelector<SVGTextElement>(`.${side}.axis > .axis-label`);
             if (!label?.textContent) continue;
-            const own = label.getBoundingClientRect();
-            const ticks = Array.from(svg.querySelectorAll(`.${side}.axis .tick text`))
-                .map(text => text.getBoundingClientRect())
-                .filter(box => box.width > 0 && box.height > 0);
+            const [own, ...boxes] = textBoxes(svg, [label, ...svg.querySelectorAll(`.${side}.axis .tick text`)]);
+            const ticks = boxes.filter(box => box.width > 0 && box.height > 0);
             if (own.width === 0 || ticks.length === 0) continue;
             const y = Number(label.getAttribute('y'));
             // Whether the label, moved by `shift` along its axis, is drawn over a tick label.
