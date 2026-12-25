@@ -319,7 +319,7 @@ The new line path removes CPU polygon buffering/triangulation, but carries addit
 * `updateThematic(id, params)`: Updates layer values from a GeoJSON property path.
 * `updateRaster(id, params)`: Updates raster values and optional opacity transfer functions, or the three bands of an RGB image.
 * `updateColorMap(id, params)`: Patches the layer colormap configuration.
-* `updateRenderInfo(id, params)`: Updates render state such as point radius, polyline width, visibility, opacity, clicking, hovering, and colormap activation.
+* `updateRenderInfo(id, params, options?)`: Updates render state such as point radius, polyline width, visibility, opacity, clicking, hovering, and colormap activation. One layer takes the clicks at a time, and a layer that gives them up loses its selection. Pass `{ keepSelection: true }` to leave it lit: `map.updateRenderInfo('roads', { isClick: true }, { keepSelection: true })`.
 * `removeLayer(id)`: Removes a layer from the map.
 * `getFeatureIds(id)` lists the layer’s session IDs, including records without drawable geometry.
 * `updateThematic(id, { collection, property })` matches by `autkId`. Preserve IDs on every row when reordering or enriching data. A source `feature.id` cannot override session identity. Every rendered feature needs a matching value row. A polygon load shares validation across the fill, border and initial style. Each subsequent update checks the supplied collection again.

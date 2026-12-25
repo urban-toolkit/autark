@@ -160,7 +160,7 @@ EPSG:3395 remains the default. Map converts building elevations from meters to p
 
 ### Control the map from another view
 
-Double-click remains the default for picking. Use `pickOn: 'click'` for a single click or tap. A pick on any part of a multipart building now identifies the whole building.
+Double-click remains the default for picking. Use `pickOn: 'click'` for a single click or tap. A pick on any part of a multipart building now identifies the whole building. When the clicks move to another layer, what is selected on the first can stay lit: `map.updateRenderInfo('roads', { isClick: true }, { keepSelection: true })`.
 
 `map.controls.layers`, `legend` and `selection` expose state, commands and subscriptions even with `showUi: false`. Native controls and custom panels can share a model. `RegionDrawer.setBoundary` keeps a completed area visible while drawing its replacement. On flat maps, `boundaryPlacement: 'ground'` puts its dashed outline and vertices below buildings. [Map guide](../autk-map/README.md)
 

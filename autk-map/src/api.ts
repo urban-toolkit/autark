@@ -380,6 +380,15 @@ export interface UpdateRenderInfoParams {
     renderInfo: Partial<LayerRenderInfo>;
 }
 
+/** Options for {@link AutkMap.updateRenderInfo}. */
+export interface UpdateRenderInfoOptions {
+    /**
+     * Leaves highlighted what a change of `isClick` clears otherwise: the features of the layer that gives Click up to
+     * this one, or this layer's own when it gives Click up itself. Defaults to false.
+     */
+    keepSelection?: boolean;
+}
+
 /**
  * Options for starting map rendering with `AutkMap.draw`.
  *

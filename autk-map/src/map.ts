@@ -78,6 +78,7 @@ import {
     MapDrawOptions,
     UpdateColorMapParams,
     UpdateRenderInfoParams,
+    UpdateRenderInfoOptions,
     UpdateRasterParams,
     UpdateThematicParams,
     LoadTilesParams,
@@ -1680,10 +1681,18 @@ export class AutkMap {
      * @param id Layer identifier.
      * @param params Render update parameters.
      * @param params.renderInfo Render properties to update.
+     * @param options.keepSelection Leaves highlighted what a change of `isClick` clears otherwise.
      * @returns Nothing. The target layer render state is updated in place.
      * @throws If the layer does not exist.
+     * @example
+     * // Clicks go to the roads from here on. The parcels stay lit.
+     * map.updateRenderInfo('roads', { isClick: true }, { keepSelection: true });
      */
-    updateRenderInfo(id: string, params: UpdateRenderInfoParams | Partial<LayerRenderInfo>): void {
+    updateRenderInfo(
+        id: string,
+        params: UpdateRenderInfoParams | Partial<LayerRenderInfo>,
+        { keepSelection = false }: UpdateRenderInfoOptions = {},
+    ): void {
         const layer = this._layerManager.searchByLayerId(id);
         if (!layer) {
             throw new Error(`Layer "${id}" not found.`);
@@ -1712,9 +1721,9 @@ export class AutkMap {
         }
         if ('isClick' in nextInfo) {
             if (nextInfo.isClick === true) {
-                this.deactivateOtherClickLayers(id);
+                this.deactivateOtherClickLayers(id, keepSelection);
             } else if (nextInfo.isClick === false) {
-                layer.setSelection([]);
+                if (!keepSelection) layer.setSelection([]);
                 nextInfo.pickedComps = undefined;
             }
             needsLayerList = true;
@@ -2316,15 +2325,16 @@ export class AutkMap {
      * Clears picking state from every layer except the requested one.
      *
      * @param activeLayerId Identifier of the layer that should remain pick-enabled.
+     * @param keepSelection Whether the other layers keep their highlighted features.
      * @returns Nothing. Other pick-enabled layers are deactivated.
      */
-    private deactivateOtherClickLayers(activeLayerId: string): void {
+    private deactivateOtherClickLayers(activeLayerId: string, keepSelection: boolean): void {
         this._layerManager.layers.forEach((otherLayer) => {
             if (otherLayer.layerInfo.id === activeLayerId || !otherLayer.layerRenderInfo.isClick) {
                 return;
             }
 
-            otherLayer.setSelection([]);
+            if (!keepSelection) otherLayer.setSelection([]);
             otherLayer.updateLayerRenderInfo({ isClick: false, pickedComps: undefined });
         });
     }
