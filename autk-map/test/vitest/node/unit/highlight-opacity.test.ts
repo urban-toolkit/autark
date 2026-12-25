@@ -2,16 +2,28 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 // The fragment shaders cannot run in these tests (they need a GPU), so this only guards the source: each shader that
-// draws a highlight must draw it opaque, and use that opacity for its output. The behavior itself was checked in
-// Chrome by rendering a translucent layer with and without a highlight.
-const shaders = ['triangle-01.frag.wgsl', 'buildings-01.frag.wgsl', 'sprite.frag.wgsl'];
+// draws a highlight must not leave it at the layer's opacity, where it could vanish, and must use the opacity it chose
+// for its output. `highlight-opacity.webgpu.ts` renders faint layers with a highlight and reads their pixels.
+const shaders = [
+    // Lines draw a highlight opaque, and areas lower this least opacity.
+    ['triangle-01.frag.wgsl', /drawOpacity\s*=\s*max\(opacity,\s*leastHighlightOpacity\)/],
+    ['buildings-01.frag.wgsl', /drawOpacity\s*=\s*1\.0/],
+    ['sprite.frag.wgsl', /drawOpacity\s*=\s*1\.0/],
+] as const;
 
-describe.each(shaders)('%s', (file) => {
+it('draws highlighted lines opaque unless a pipeline asks for less', () => {
+    const source = readFileSync(new URL('../../../../src/shaders/triangle-01.frag.wgsl', import.meta.url), 'utf8');
+    expect(source).toMatch(/override leastHighlightOpacity\s*:\s*f32\s*=\s*1\.0;/);
+    const lines = readFileSync(new URL('../../../../src/pipeline-polyline.ts', import.meta.url), 'utf8');
+    expect(lines).not.toMatch(/leastHighlightOpacity/);
+});
+
+describe.each(shaders)('%s', (file, opacity) => {
     const source = readFileSync(new URL(`../../../../src/shaders/${file}`, import.meta.url), 'utf8');
 
-    it('draws a highlighted feature at full opacity', () => {
+    it('chooses the opacity of a highlighted feature', () => {
         const branch = source.slice(source.indexOf('showHighlight >'));
-        expect(branch.slice(0, branch.indexOf('}'))).toMatch(/drawOpacity\s*=\s*1\.0/);
+        expect(branch.slice(0, branch.indexOf('}'))).toMatch(opacity);
     });
 
     it('outputs the draw opacity, not the layer opacity, for every feature', () => {

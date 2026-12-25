@@ -98,6 +98,25 @@ function sceneFor(map: AutkMap, host: HTMLDivElement, resources: Array<{ destroy
         readback.unmap();
         return data;
     }
+    /** Draws one whole frame, with terrain when there is some, and reads the canvas. */
+    async function frame() {
+        const { _terrainRenderPath: terrain } = map as unknown as { _terrainRenderPath: { renderFrame(): void } | null };
+        const finish = renderer.finish;
+        renderer.finish = () => {
+            renderer.commandEncoder.copyTextureToBuffer({ texture: canvas.getContext('webgpu')!.getCurrentTexture() },
+                { buffer: readback, bytesPerRow: 512 }, [128, 128]);
+            finish.call(renderer);
+        };
+        try {
+            (terrain ?? flat).renderFrame();
+        } finally {
+            renderer.finish = finish;
+        }
+        await readback.mapAsync(GPUMapMode.READ);
+        const data = new Uint8Array(readback.getMappedRange()).slice();
+        readback.unmap();
+        return data;
+    }
     const rgba = (data: Uint8Array, x: number, y: number) => {
         const pixel = Array.from(data.slice((y * 128 + x) * 4, (y * 128 + x) * 4 + 4));
         return renderer.canvasFormat.startsWith('bgra') ? [pixel[2], pixel[1], pixel[0], pixel[3]] : pixel;
@@ -127,7 +146,7 @@ function sceneFor(map: AutkMap, host: HTMLDivElement, resources: Array<{ destroy
     }
     return {
         map, host, canvas, flat, renderer, device, resources, output, multisampled, depth, readback,
-        layer, orderedLayers, pixels, rgba, near, identical, stateUploads,
+        layer, orderedLayers, pixels, frame, rgba, near, identical, stateUploads,
     };
 }
 

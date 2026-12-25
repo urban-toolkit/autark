@@ -48,14 +48,17 @@ function connectedRegions(map: Scene['map']) {
     map.createNamedSelection('First').addPlace(from);
     const second = map.createNamedSelection('Second');
     second.addPlace(to);
-    map.createNamedSelection('Connection').addFlow({
+    map.createNamedSelection('Connection', '#0000ff').addFlow({
         from, to, a: map.screenToLonLat(20, 64)!, b: map.screenToLonLat(108, 64)!,
     });
     return second;
 }
 
-test('deleting a flow preserves its endpoint regions', mapCase(async ({ map, canvas, host }) => {
+test('deleting a flow preserves its endpoint regions', mapCase(async ({ map, canvas, frame, rgba }) => {
     connectedRegions(map);
+    /** The canvas's color halfway between the two regions, where the arrow passes. */
+    const halfway = async () => rgba(await frame(), 64, 64);
+    const bare = rgba(await frame(), 64, 20);
     map.controls.selection.toggle('delete');
     await new Promise(resolve => requestAnimationFrame(resolve));
     const { left, top } = canvas.getBoundingClientRect();
@@ -64,18 +67,20 @@ test('deleting a flow preserves its endpoint regions', mapCase(async ({ map, can
             clientX: left + x, clientY: top + 64, pointerType: 'mouse', bubbles: true,
         }));
     }
-    expect(host.querySelector('.autk-selection-overlay polyline')).toBeTruthy();
+    const [red, , blue] = await halfway();
+    expect(blue - red).toBeGreaterThan(200);
     pointer('pointermove', 20);
     expect(canvas.style.cursor).toBe('pointer');
     pointer('pointermove', 64);
     pointer('pointerleave', 64);
     expect(canvas.style.cursor).toBe('');
     pointer('pointermove', 64);
+    const [hoveredRed, , hoveredBlue] = await halfway();
+    expect(hoveredRed - hoveredBlue).toBeGreaterThan(150);
     pointer('pointerdown', 64);
     expect(map.namedSelections.map(s => s.name)).toEqual(['First', 'Second']);
     expect(map.namedSelections.every(s => s.places.length === 1)).toBe(true);
-    await new Promise(resolve => requestAnimationFrame(resolve));
-    expect(host.querySelector('.autk-selection-overlay polyline')).toBeNull();
+    expect(await halfway()).toEqual(bare);
 }));
 
 test('undo removes dependent flows and exits edit mode after the last region', mapCase(async ({ map }) => {

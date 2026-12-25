@@ -52,6 +52,19 @@ export type SegregatedPart = {
  */
 const hostOwners = new WeakMap<HTMLElement, PlotBaseInteractive>();
 
+/** Pixels by which the rounded coordinates of a path can miss an axis or the end of a brush. */
+const PATH_ROUNDING = 0.01;
+
+/** Whether straight segments meet the vertical axis at `x` between `y0` and `y1`. */
+function meetsAxis(segments: readonly (readonly [number, number, number, number])[], x: number, y0: number, y1: number): boolean {
+    return segments.some(([ax, ay, bx, by]) => {
+        if (x < Math.min(ax, bx) - PATH_ROUNDING || x > Math.max(ax, bx) + PATH_ROUNDING) return false;
+        const share = ax === bx ? 0 : Math.max(0, Math.min(1, (x - ax) / (bx - ax)));
+        const y = ay + (by - ay) * share;
+        return y >= y0 - PATH_ROUNDING && y <= y1 + PATH_ROUNDING;
+    });
+}
+
 /**
  * Interactive plot base class.
  *
@@ -80,6 +93,8 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
     private _brushBehaviors: Map<string, d3.BrushBehavior<unknown>> = new Map();
     /** Suppresses brush handlers during programmatic brush clearing. */
     private _suppressBrushEvents: boolean = false;
+    /** Hosts of the active brushes that cover one axis each, whose lines count by their value on it. */
+    private readonly _axisBrushes = new Set<string>();
     private _hoveredMark: HTMLElement | SVGElement | null = null;
     /** Source feature ids hovered from another view. */
     protected _hoverFeatureIds: Set<AutkId> = new Set();
@@ -419,10 +434,10 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
                 matched = true;
                 let d3Selection: d3.BrushSelection;
                 if (plot._enabledEvents.includes(PlotEvent.BRUSH)) {
-                    plot._activeBrushes.set(key, [x0, y0, x1, y1]);
+                    plot.activateBrush(key, [x0, y0, x1, y1]);
                     d3Selection = [[x0, y0], [x1, y1]];
                 } else if (plot._enabledEvents.includes(PlotEvent.BRUSH_X)) {
-                    plot._activeBrushes.set(key, [x0, -10, x1, plot._height]);
+                    plot.activateBrush(key, [x0, -10, x1, plot._height]);
                     d3Selection = [x0, x1];
                 } else {
                     const [cX, cY] = parseTranslate(el.attr('transform'));
@@ -430,7 +445,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
                     const shiftX = cX - mX;
                     const shiftY = cY - mY;
                     const extWidth = 10;
-                    plot._activeBrushes.set(key, [shiftX - extWidth, y0 + shiftY, shiftX + extWidth, y1 + shiftY]);
+                    plot.activateBrush(key, [shiftX - extWidth, y0 + shiftY, shiftX + extWidth, y1 + shiftY], !marksGroup.classed('autkBrush'));
                     d3Selection = [y0, y1];
                 }
                 brush.move(el, d3Selection);
@@ -1040,7 +1055,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
                         if (event.selection) {
                             const [x0, y0] = event.selection[0];
                             const [x1, y1] = event.selection[1];
-                            plot._activeBrushes.set(brushKey, [x0, y0, x1, y1]);
+                            plot.activateBrush(brushKey, [x0, y0, x1, y1]);
                             plot.resolveSelectionFromRects(plot._activeBrushes);
                             plot.renderSelection();
                             const extent = plot.brushExtent({ x: [x0, x1], y: [y0, y1] }, dim || undefined);
@@ -1085,7 +1100,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
                             const x1 = event.selection[1];
                             const y1 = plot._height;
 
-                            plot._activeBrushes.set(brushKey, [x0, y0, x1, y1]);
+                            plot.activateBrush(brushKey, [x0, y0, x1, y1]);
                             plot.resolveSelectionFromRects(plot._activeBrushes);
                             plot.renderSelection();
                             const extent = plot.brushExtent({ x: [x0, x1] }, dim || undefined);
@@ -1144,7 +1159,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
                             const x1 = shiftX + extWidth;
                             const y1 = event.selection[1] + shiftY;
 
-                            plot._activeBrushes.set(brushKey, [x0, y0, x1, y1]);
+                            plot.activateBrush(brushKey, [x0, y0, x1, y1], !marksGroup.classed('autkBrush'));
                             plot.resolveSelectionFromRects(plot._activeBrushes);
                             plot.renderSelection();
                             const extent = plot.brushExtent({ y: [event.selection[0], event.selection[1]] }, dim || undefined);
@@ -1191,14 +1206,27 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
     protected onSelectionUpdated(): void {}
 
     /**
+     * Keeps the rectangle in which a brush takes marks.
+     *
+     * @param key Id of the brush host.
+     * @param rect Rectangle in the coordinates of the marks.
+     * @param coversAxis Whether the host is one axis of the plot, in the middle of the rectangle.
+     */
+    private activateBrush(key: string, rect: [number, number, number, number], coversAxis = false): void {
+        this._activeBrushes.set(key, rect);
+        if (coversAxis && this._colorProperty === 'stroke') this._axisBrushes.add(key);
+        else this._axisBrushes.delete(key);
+    }
+
+    /**
      * Resolves selected source ids by testing rendered marks against brush rectangles.
      *
      * @param activeBrushes Active brush rectangles keyed by brush host id.
      * @returns Selected source feature ids.
      */
     protected resolveSelectionFromRects(activeBrushes: Map<string, [number, number, number, number]>): AutkId[] {
-        const rects = Array.from(activeBrushes.values());
-        if (rects.length === 0) return [];
+        const brushes = Array.from(activeBrushes);
+        if (brushes.length === 0) return [];
 
         const marksGroup = d3.select(this._div).select<SVGGElement>('.autkMarksGroup');
 
@@ -1208,7 +1236,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
                 const node = nodes[i] as SVGGeometryElement | null;
                 if (!node) return;
 
-                const hits = rects.map(([x0, y0, x1, y1]) => this.markIntersectsRect(node, x0, y0, x1, y1));
+                const hits = brushes.map(([key, [x0, y0, x1, y1]]) => this.markIntersectsRect(node, x0, y0, x1, y1, this._axisBrushes.has(key)));
                 const selected = (this._MODE === 'and') ? hits.every(Boolean) : hits.some(Boolean);
 
                 if (selected && d != null && typeof d === 'object') {
@@ -1229,12 +1257,13 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
      * @param y0 First rectangle y coordinate.
      * @param x1 Second rectangle x coordinate.
      * @param y1 Second rectangle y coordinate.
+     * @param onAxis Whether the rectangle stands for the vertical axis in its middle.
      * @returns `true` when the mark intersects the rectangle.
      */
-    protected markIntersectsRect(node: SVGGeometryElement, x0: number, y0: number, x1: number, y1: number): boolean {
+    protected markIntersectsRect(node: SVGGeometryElement, x0: number, y0: number, x1: number, y1: number, onAxis = false): boolean {
         const tagName = node.tagName.toLowerCase();
         if (tagName === 'path') {
-            return this.pathIntersectsRect(node as SVGPathElement, x0, y0, x1, y1);
+            return this.pathIntersectsRect(node as SVGPathElement, x0, y0, x1, y1, onAxis);
         }
         return this.nodeIntersectsRect(node, x0, y0, x1, y1);
     }
@@ -1312,9 +1341,10 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
      * @param y0 First rectangle y coordinate.
      * @param x1 Second rectangle x coordinate.
      * @param y1 Second rectangle y coordinate.
+     * @param onAxis Whether the rectangle stands for the vertical axis in its middle.
      * @returns `true` when the path intersects the rectangle.
      */
-    private pathIntersectsRect(node: SVGPathElement, x0: number, y0: number, x1: number, y1: number): boolean {
+    private pathIntersectsRect(node: SVGPathElement, x0: number, y0: number, x1: number, y1: number, onAxis: boolean): boolean {
         const rx0 = Math.min(x0, x1);
         const rx1 = Math.max(x0, x1);
         const ry0 = Math.min(y0, y1);
@@ -1322,6 +1352,9 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
         const segments = this.extractPathSegments(node);
 
         if (segments.length) {
+            // Beside a brushed axis a line runs through other values, so it counts by where it meets the axis.
+            if (onAxis) return meetsAxis(segments, (rx0 + rx1) / 2, ry0, ry1);
+
             const pointInRect = (x: number, y: number): boolean => x >= rx0 && x <= rx1 && y >= ry0 && y <= ry1;
 
             const segmentsIntersect = (

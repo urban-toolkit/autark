@@ -73,7 +73,7 @@ off()
 
 ### Keep a study area visible while drawing
 
-Use `RegionDrawer.setBoundary` to keep a dashed outline and vertex markers while the user draws a replacement. On flat maps, `boundaryPlacement: 'ground'` draws the committed boundary above ground layers and below buildings. The default `'overlay'` draws above the canvas. Terrain maps and live drawing previews always use the overlay. Neither placement intercepts picking while the drawing tool is off.
+Use `RegionDrawer.setBoundary` to keep a dashed outline and vertex markers while the user draws a replacement. On flat maps, `boundaryPlacement: 'ground'` draws the committed boundary above ground layers and below buildings. The default `'overlay'` draws above everything on the map, as terrain maps and live drawing previews always do. The map draws them all in its own canvas, so a picture of it holds them. Neither placement intercepts picking while the drawing tool is off.
 
 ```ts
 import { RegionDrawer, RegionDrawerEvent } from '@urban-toolkit/autk-map'
@@ -117,6 +117,10 @@ turning off hover. Strings display as text.
 Use `map.style.setHighlightColor()` and `map.style.setHoverColor()` to configure the
 selection and hover colors. Hover temporarily takes precedence on the hovered feature.
 The native layer menu offers Interaction only, Hover, Click and Hover + Click.
+
+The map draws named selections itself: a picture of the canvas holds their regions and flow
+arrows, which lie on the terrain and pass behind buildings. Outlines and arrows keep their
+width in pixels as the map zooms.
 
 For named region selections, pass `selectionColor: '#126a82'` to the `AutkMap`
 constructor to use one color for drawing previews and automatically created selections.
@@ -251,6 +255,8 @@ map.updateRenderInfo('table_osm_playgrounds_polygons', { showBorders: true });
 
 The nested form `{ renderInfo: { showBorders: false } }` also works. Border geometry remains synchronized while hidden; the setting does not generate borders for layers that have none. The gallery's typed OSM tag-set polygons start with `showBorders: false`.
 
+A selected or hovered area is as see-through as its layer, at half strength at least, so the photo under it stays visible and a faint layer still lights up. Selected and hovered lines, points and buildings are always opaque.
+
 ### Map style presets and attribution
 
 The built-in presets are `apple`, `default`, `light`, `google`, `osm`, and `dark`.
@@ -280,7 +286,7 @@ map.loadTiles('imagery', { source: TILE_SOURCES.esriWorldImagery });
 * **Loading.** At most 8 requests run at once; tiles that leave the view are cancelled, the soft cache limit is 256 tiles (`maxCachedTiles`), and the browser HTTP cache applies as usual. While a tile loads, the nearest loaded ancestor is drawn in its place. Tiles that fail for a transient reason are retried by the layer itself after a delay that doubles with each failure, up to a minute, for as long as they are in view; a definitive error such as 404 is not retried.
 * **Sharpness.** The zoom is chosen so a tile pixel is about one screen pixel, counted in device pixels. `zoomBias: 1` gives sharper tiles with roughly four times the requests; `maxTiles` (64) caps selected tiles; ancestor preloads add requests: the zoom drops to fit, and if the source's lowest zoom still needs more, only the tiles nearest the view centre are used.
 * **Hiding.** Hiding a tile layer (`updateRenderInfo(id, { isSkip: true })`) cancels its queued, in-flight and retrying requests and keeps the textures already loaded, so showing it again draws at once and loads only what is missing.
-* **Statistics.** `map.getTileStats(id)` returns a read-only snapshot: the zoom (and the zoom the view wanted, when the tile cap lowered it), how many selected tiles are drawn with their own image, with an ancestor's or not at all, the request queue, cached textures with an estimated size in bytes, and cumulative counts of requests (retries included, not network transfers), cache reuses and pressure evictions. `map.renderStats` gives the number of frames rendered, the CPU time of the last frame and the average, and the frame rate while rendering. Time is CPU time around preparing and submitting a frame, not GPU time, and the rate is 0 while the map is idle. Reading either does not trigger rendering, so a page can poll them on a timer; a frame count that stops increasing means the map is idle.
+* **Statistics.** `map.getTileStats(id)` returns a read-only snapshot: the zoom (and the zoom the view wanted, when the tile cap lowered it), how many selected tiles are drawn with their own image, with an ancestor's or not at all, the request queue, cached textures with an estimated size in bytes, and cumulative counts of requests (retries included, not network transfers), cache reuses and pressure evictions. `idle` turns true once nothing is left to load and a frame has drawn the last tiles, so a picture taken then holds them. `map.renderStats` gives the number of frames rendered, the CPU time of the last frame and the average, and the frame rate while rendering. Time is CPU time around preparing and submitting a frame, not GPU time, and the rate is 0 while the map is idle. Reading either does not trigger rendering, so a page can poll them on a timer; a frame count that stops increasing means the map is idle.
 * **Limits.** Camera fitting retains automatic far-plane expansion; planet-scale views remain outside the tile feature's scope. Tiles beyond 20 camera heights from the ground point under the camera are not requested, so a nearly level camera shows imagery only up to that distance.
 
 #### Esri Open Basemaps
@@ -319,7 +325,7 @@ The new line path removes CPU polygon buffering/triangulation, but carries addit
 * `updateThematic(id, params)`: Updates layer values from a GeoJSON property path.
 * `updateRaster(id, params)`: Updates raster values and optional opacity transfer functions, or the three bands of an RGB image.
 * `updateColorMap(id, params)`: Patches the layer colormap configuration.
-* `updateRenderInfo(id, params)`: Updates render state such as point radius, polyline width, visibility, opacity, clicking, hovering, and colormap activation.
+* `updateRenderInfo(id, params, options?)`: Updates render state such as point radius, polyline width, visibility, opacity, clicking, hovering, and colormap activation. One layer takes the clicks at a time, and a layer that gives them up loses its selection. Pass `{ keepSelection: true }` to leave it lit: `map.updateRenderInfo('roads', { isClick: true }, { keepSelection: true })`.
 * `removeLayer(id)`: Removes a layer from the map.
 * `getFeatureIds(id)` lists the layer’s session IDs, including records without drawable geometry.
 * `updateThematic(id, { collection, property })` matches by `autkId`. Preserve IDs on every row when reordering or enriching data. A source `feature.id` cannot override session identity. Every rendered feature needs a matching value row. A polygon load shares validation across the fill, border and initial style. Each subsequent update checks the supplied collection again.
@@ -332,7 +338,7 @@ The new line path removes CPU polygon buffering/triangulation, but carries addit
 * `requestRender()`: Requests one on-demand frame after an unobserved change; does not mark CPU buffers or cached uniforms dirty.
 * `screenToLonLat(px, py)`, `lonLatToScreen(lon, lat)`: Convert between canvas pixels and longitude and latitude on the ground plane (elevation 0). `screenToLonLat` returns `null` above the horizon of a tilted view.
 * `showUi: { selection: true, selectionFlow: true }` enables the native selection toolbar. Supply `MapOptions.selectionDrawing` handlers to route completed shape or arrow gestures into an application query model. Register the resulting objects with `addNamedSelection()` so native editing and rendering use the same selections. `undoNamedSelection()` updates the active selection and removes flows attached to a removed region.
-* `new RegionDrawer(map, host, options?)`: An overlay that draws polygons, rectangles, and arrows and emits them in longitude and latitude (`region`, `arrow` events). Vertices stay on the ground while the map zooms, and clicks above the horizon are ignored. `setTool('none')` gives the pointer back to the map; `destroy()` removes the overlay.
+* `new RegionDrawer(map, host, options?)`: A tool that draws polygons, rectangles, and arrows on the map and emits them in longitude and latitude (`region`, `arrow` events). Vertices stay on the ground while the map zooms, and clicks above the horizon are ignored. `setTool('none')` gives the pointer back to the map; `destroy()` removes the tool and its outlines.
 * `destroy()`: Releases event handlers and GPU resources.
 
 Categorical legends use a compact horizontal swatch bar when all labels fit their slots, and switch to a scrollable single-column list with wrapping labels when names are long or numerous. Continuous legends retain their horizontal color ramp and expand automatically for multi-line titles without scrollbars. Layer-menu legend buttons select one thematic
@@ -491,7 +497,7 @@ map.getTerrainValidationStats(); // checked, rejected, corrected, unresolved
 
 Validation requests parent references even when only one terrain level is rendered. It uses the existing composition row budget and records its live typed-array storage as `memory.validationScratch`. Diagnostics are per published window and can count overlapping source samples. Broad errors shared across scales cannot reliably be detected without an independent source.
 
-`overlaySize` accepts integer edges from 64 to 4096 and defaults to 2048 for streamed terrain. Existing GeoTIFF terrain retains its previous 4096 target and device-limit clamping. At 4× MSAA the streamed default overlay is approximately 185 MB, compared with approximately 740 MB at 4096. This excludes height data, canvas, building, and depth resources.
+`overlaySize` accepts integer edges from 64 to 4096 and defaults to 2048 for streamed terrain. Existing GeoTIFF terrain retains its previous 4096 target and device-limit clamping. At 4× MSAA the streamed default overlay is approximately 190 MB, compared with approximately 760 MB at 4096. This excludes height data, canvas, building, and depth resources. A frame draws only as many of these pixels as the canvas can show, so borders and thin lines keep the width they have on a flat map, and imagery loads at the detail of the canvas. In a tilted view, lines thinner than a pixel fade with distance.
 
 Terrain options are validated before starting requests. The requested windows may need at most 4096 tiles. `idle` means no requests, retries, or composition remain; `complete` separately indicates height coverage, and `failedTiles` reports current request failures. A scene can be idle with partial coverage instead of loading forever. Missing elevation uses coarser data where available and zero otherwise.
 

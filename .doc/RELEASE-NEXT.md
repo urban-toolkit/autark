@@ -135,6 +135,24 @@ Existing `assetBaseUrl`, custom bundles and CDN configurations continue to work.
 
 ## autk-map
 
+### Take a picture of the finished map
+
+`map.getTileStats(id).idle` now waits for the frame that draws the last tiles. In 5.0.0 it turned true as they arrived, while the map still showed coarser ones in their place. A page that captures the canvas once `idle` is true needs no extra wait. [Map guide](../autk-map/README.md)
+
+### Keep the ground in view
+
+A selected or hovered area now lets the ground show through as its layer does, at half strength at least. In 5.0.0 it was opaque, so choosing an area drawn faintly over an aerial photo covered the photo. Opaque layers look as before, and so do selected lines, points and buildings.
+
+### See thin lines on terrain
+
+Borders and thin lines on a map with terrain now look as they do on a flat map, however small the canvas. In 5.0.0 the layers were drawn at a fixed size of 2,048 or 4,096 pixels and then shrunk to the canvas, which left gaps in them or nothing at all. In a tilted view they now fade with distance instead of breaking up. A photo on a small terrain map looks a little smoother than before, and asks for fewer tiles. [Terrain options](../autk-map/README.md)
+
+### Capture selections with the map
+
+The canvas now holds the flow arrows of named selections, as it does their regions, so a picture of the map shows both. The arrows lie on terrain and pass behind buildings, and they keep their size in pixels as the map zooms. [Map guide](../autk-map/README.md#picking-and-hover)
+
+What `RegionDrawer` shows is in the canvas too, and stays under the pointer on a page that scales the map. In 5.0.0 arrows and drawings were SVG elements over the canvas: code that looked for the shapes inside `.autk-selection-overlay` or `.autk-draw-overlay` finds none now.
+
 ### Use one projected workspace
 
 Map and DB already supported a configurable workspace CRS in 5.0.0. This release aligns building heights and terrain with the horizontal units of that workspace. Choose the projection and precision before loading data and pass the same CRS to Map and Compute building layers. A proximity radius of 300 in this Manhattan study means 300 UTM grid meters. A workspace in feet uses feet and square feet for horizontal distances and areas.
@@ -156,7 +174,7 @@ EPSG:3395 remains the default. Map converts building elevations from meters to p
 
 ### Control the map from another view
 
-Double-click remains the default for picking. Use `pickOn: 'click'` for a single click or tap. A pick on any part of a multipart building now identifies the whole building.
+Double-click remains the default for picking. Use `pickOn: 'click'` for a single click or tap. A pick on any part of a multipart building now identifies the whole building. When the clicks move to another layer, what is selected on the first can stay lit: `map.updateRenderInfo('roads', { isClick: true }, { keepSelection: true })`.
 
 `map.controls.layers`, `legend` and `selection` expose state, commands and subscriptions even with `showUi: false`. Native controls and custom panels can share a model. `RegionDrawer.setBoundary` keeps a completed area visible while drawing its replacement. On flat maps, `boundaryPlacement: 'ground'` puts its dashed outline and vertices below buildings. [Map guide](../autk-map/README.md)
 
@@ -181,7 +199,13 @@ export function restoreArea(plot: AutkPlot) {
 
 Replay is silent. A partially visible range clips to the chart. Keep the original bounds for the query. If the range misses the domain entirely, the previous brush stays in place. Categorical brushes accept ordered keys. Supply `selection` separately when only some features in a category qualify.
 
+A brush on an axis of parallel coordinates now selects exactly the lines whose value on that axis lies inside it. In 5.0.0 it also took lines that ran through the brushed values up to 10 px beside the axis, so expect fewer lines near the ends of a brush.
+
 Urbane now reuses its plots for score changes and links axis colors to Map through public style events. Pulse keeps normalized bounds when the intended selection is a fraction of the ranking. [Plot guide](../autk-plot/README.md#restoring-a-brush)
+
+### Show a chart at any size
+
+A page can scale a chart, as a canvas that zooms does. Axis titles and crowded tick labels now keep the place they have at full size. In 5.0.0 a chart drawn while the page showed it small put its titles too far out, where the edge could cut them.
 
 ## autk-compute
 

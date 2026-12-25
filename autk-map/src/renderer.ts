@@ -11,6 +11,7 @@
 
 /// <reference types="@webgpu/types" />
 
+import { Mipmaps } from './mipmaps';
 import { MapStyle } from './map-style';
 import { decodePickingColor } from './picking-color';
 
@@ -94,8 +95,12 @@ export class Renderer {
     private _overlayPickingTexture?: GPUTexture;
     /** Depth texture used while rendering overlay picking ids. */
     private _overlayPickingDepthTexture?: GPUTexture;
-    /** View for the resolved terrain overlay color texture. */
+    /** View for the resolved terrain overlay color texture, with its smaller copies. */
     private _overlayTextureView?: GPUTextureView;
+    /** View of the full-size overlay color, which the overlay pass resolves into. */
+    private _overlayResolveView?: GPUTextureView;
+    /** Fills the smaller copies of the overlay color. */
+    private _overlayMipmaps?: Mipmaps;
     /** View for the multisampled terrain overlay color texture. */
     private _overlayMultisampleTextureView?: GPUTextureView;
     /** View for the terrain overlay depth texture. */
@@ -665,6 +670,7 @@ export class Renderer {
         this._overlayTexture = this._device.createTexture({
             label: 'Terrain overlay texture',
             size: [width, height],
+            mipLevelCount: Math.floor(Math.log2(Math.max(width, height))) + 1,
             format: this._canvasFormat,
             usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
         });
@@ -695,6 +701,8 @@ export class Renderer {
             usage: GPUTextureUsage.RENDER_ATTACHMENT,
         });
         this._overlayTextureView = this._overlayTexture.createView();
+        this._overlayResolveView = this._overlayTexture.createView({ mipLevelCount: 1 });
+        this._overlayMipmaps = new Mipmaps(this._device, this._overlayTexture);
         this._overlayMultisampleTextureView = this._overlayMultisampleTexture.createView();
         this._overlayDepthTextureView = this._overlayDepthTexture.createView();
         this._overlayPickingTextureView = this._overlayPickingTexture.createView();
@@ -703,7 +711,7 @@ export class Renderer {
     }
 
     /**
-     * Begins the terrain overlay color render pass.
+     * Begins the terrain overlay color render pass. Only the resolved color outlives it.
      *
      * @param clearColor Background beneath draped layers; transparent by default.
      * @returns Render pass encoder targeting the overlay color and depth textures.
@@ -712,7 +720,7 @@ export class Renderer {
      * const pass = renderer.beginOverlayRenderPass();
      */
     beginOverlayRenderPass(clearColor: GPUColor = { r: 0, g: 0, b: 0, a: 0 }): GPURenderPassEncoder {
-        if (!this._overlayTextureView || !this._overlayMultisampleTextureView || !this._overlayDepthTextureView) {
+        if (!this._overlayResolveView || !this._overlayMultisampleTextureView || !this._overlayDepthTextureView) {
             throw new Error('Renderer overlay pass requested before overlay texture configuration.');
         }
 
@@ -721,19 +729,30 @@ export class Renderer {
             colorAttachments: [
                 {
                     view: this._overlayMultisampleTextureView,
-                    resolveTarget: this._overlayTextureView,
+                    resolveTarget: this._overlayResolveView,
                     clearValue: clearColor,
                     loadOp: 'clear',
-                    storeOp: 'store',
+                    storeOp: 'discard',
                 },
             ],
             depthStencilAttachment: {
                 view: this._overlayDepthTextureView,
                 depthClearValue: 0,
                 depthLoadOp: 'clear',
-                depthStoreOp: 'store',
+                depthStoreOp: 'discard',
             },
         });
+    }
+
+    /**
+     * Fills the smaller copies of the overlay, which the terrain samples where it is far away.
+     *
+     * @param rect Rectangle of the overlay that the pass before drew, in pixels.
+     * @example
+     * renderer.encodeOverlayMipmaps({ x: 0, y: 0, width: 2048, height: 2048 });
+     */
+    encodeOverlayMipmaps(rect: { x: number; y: number; width: number; height: number }): void {
+        this._overlayMipmaps?.encode(this.commandEncoder, rect);
     }
 
     /**

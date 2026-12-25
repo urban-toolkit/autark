@@ -1,6 +1,6 @@
 import * as d3 from 'd3';
 import { onTestFinished } from 'vitest';
-import type { FeatureCollection } from 'geojson';
+import type { FeatureCollection, Geometry } from 'geojson';
 import { AutkPlot, PlotEvent, type PlotConfig, type UnifiedPlotConfig } from '../../src';
 
 export const collection: FeatureCollection = {
@@ -12,13 +12,13 @@ export const collection: FeatureCollection = {
     })),
 };
 
-export function mountBrush(config: Omit<UnifiedPlotConfig, 'collection'>) {
+export function mountBrush(config: Omit<UnifiedPlotConfig, 'collection'>, source: FeatureCollection<Geometry | null> = collection) {
     const div = document.body.appendChild(document.createElement('div'));
     onTestFinished(() => div.remove());
     const plot = new AutkPlot(div, {
         width: 360, height: 340,
         margins: { left: 40, right: 20, top: 40, bottom: 40 },
-        ...config, collection,
+        ...config, collection: source,
     });
     onTestFinished(() => plot.destroy());
     return { div, plot };
