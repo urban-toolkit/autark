@@ -29,6 +29,9 @@ import type { HeightSource } from './height-source';
 /** Maximum requested overlay texture dimension before clamping to device limits. */
 const TERRAIN_OVERLAY_TEXTURE_SIZE = 4096;
 
+/** Samples per side of the ground in view, to find how near its highest point is. */
+const OVERLAY_HEIGHT_SAMPLES = 16;
+
 /** Pixel rectangle inside the overlay texture used for the current visible bounds. */
 type OverlayPixelRect = { x: number; y: number; width: number; height: number };
 
@@ -300,6 +303,7 @@ export class TerrainMapRenderPath {
             if (layer instanceof Triangles2DLayer) layer.renderHighlightPass(this.terrainOverlayCamera, overlayPass);
         }
         overlayPass.end();
+        this.renderer.encodeOverlayMipmaps(overlayPixelRect);
 
         activeTerrain.updateOverlay(overlayBounds, overlayUvRect);
         const terrainPass = this.renderer.beginMainRenderPass();
@@ -626,7 +630,7 @@ export class TerrainMapRenderPath {
     }
 
     /**
-     * Computes the centered overlay viewport for a world-space bounds aspect.
+     * Computes the centered overlay viewport for a world-space bounds aspect, as large as the screen can show.
      *
      * @param bounds World-space overlay bounds that should fit inside the texture.
      * @returns Pixel rectangle inside the overlay texture.
@@ -639,18 +643,11 @@ export class TerrainMapRenderPath {
         const textureHeight = Math.max(1, this.renderer.overlayHeight);
         const boundsWidth = Math.max(bounds[2] - bounds[0], 1);
         const boundsHeight = Math.max(bounds[3] - bounds[1], 1);
-        const boundsAspect = boundsWidth / boundsHeight;
-        const textureAspect = textureWidth / textureHeight;
-        let width: number;
-        let height: number;
-
-        if (boundsAspect >= textureAspect) {
-            width = textureWidth;
-            height = Math.max(1, Math.floor(textureWidth / boundsAspect));
-        } else {
-            height = textureHeight;
-            width = Math.max(1, Math.floor(textureHeight * boundsAspect));
-        }
+        // A line one texel wide needs a pixel of its own: draw no larger than the screen shows the nearest ground.
+        const texelsPerUnit = Math.min(textureWidth / boundsWidth, textureHeight / boundsHeight,
+            this.screenPixelsPerUnit(bounds));
+        const width = Math.max(1, Math.round(boundsWidth * texelsPerUnit));
+        const height = Math.max(1, Math.round(boundsHeight * texelsPerUnit));
 
         return {
             x: Math.floor((textureWidth - width) * 0.5),
@@ -658,6 +655,24 @@ export class TerrainMapRenderPath {
             width,
             height,
         };
+    }
+
+    /** Pixels of the screen that a workspace unit covers on the nearest ground in view. */
+    private screenPixelsPerUnit(bounds: readonly [number, number, number, number]): number {
+        const atUnitDepth = this.camera.getProjectionMatrix()[5]! * this.renderer.pixelHeight / 2;
+        if (this.camera.getProjection() === 'orthographic') return atUnitDepth;
+        const [minX, minY, maxX, maxY] = bounds;
+        const [x, y, z] = this.camera.getEye();
+        // Sample the ground in view: the terrain can be much higher elsewhere.
+        let top = Number.NEGATIVE_INFINITY;
+        for (let i = 0; i <= OVERLAY_HEIGHT_SAMPLES; i++) {
+            for (let j = 0; j <= OVERLAY_HEIGHT_SAMPLES; j++) {
+                const u = i / OVERLAY_HEIGHT_SAMPLES, v = j / OVERLAY_HEIGHT_SAMPLES;
+                top = Math.max(top, heightAt(this.heightSource, minX + (maxX - minX) * u, minY + (maxY - minY) * v));
+            }
+        }
+        const beside = (value: number, min: number, max: number) => Math.max(min - value, 0, value - max);
+        return atUnitDepth / Math.hypot(beside(x, minX, maxX), beside(y, minY, maxY), Math.max(z - top, 0));
     }
 
     /**

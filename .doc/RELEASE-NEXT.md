@@ -143,6 +143,10 @@ Existing `assetBaseUrl`, custom bundles and CDN configurations continue to work.
 
 A selected or hovered area now lets the ground show through as its layer does, at half strength at least. In 5.0.0 it was opaque, so choosing an area drawn faintly over an aerial photo covered the photo. Opaque layers look as before, and so do selected lines, points and buildings.
 
+### See thin lines on terrain
+
+Borders and thin lines on a map with terrain now look as they do on a flat map, however small the canvas. In 5.0.0 the layers were drawn at a fixed size of 2,048 or 4,096 pixels and then shrunk to the canvas, which left gaps in them or nothing at all. In a tilted view they now fade with distance instead of breaking up. A photo on a small terrain map looks a little smoother than before, and asks for fewer tiles. [Terrain options](../autk-map/README.md)
+
 ### Capture selections with the map
 
 The canvas now holds the flow arrows of named selections, as it does their regions, so a picture of the map shows both. The arrows lie on terrain and pass behind buildings, and they keep their size in pixels as the map zooms. [Map guide](../autk-map/README.md#picking-and-hover)
