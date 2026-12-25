@@ -76,7 +76,7 @@ export interface TileLayerStats {
     cacheReuses: number;
     /** Textures destroyed because the cache needed room. Teardown is not counted. */
     evictions: number;
-    /** True when no request is loading, queued or waiting to retry. */
+    /** True when no request is loading, queued or waiting to retry, and the last frame drew every tile that came. */
     idle: boolean;
 }
 
@@ -118,6 +118,8 @@ export class TileLayer extends Layer {
     private _underlayPipeline: PipelineTiles | null = null;
     private _previousUnderlayTiles: readonly TileIndex[] = [];
     private _reportedErrors = 0;
+    /** A tile came that no frame has taken yet, so the last frame may still draw a coarser one in its place. */
+    private _hasUndrawnTiles = false;
     private _selection: SelectionSummary = NO_SELECTION;
     private _previousAdaptiveTiles: readonly TileIndex[] = [];
 
@@ -192,7 +194,7 @@ export class TileLayer extends Layer {
             requests: store?.requests ?? 0,
             cacheReuses: store?.cacheReuses ?? 0,
             evictions: store?.evictions ?? 0,
-            idle: activeRequests + queuedRequests + waitingRetries === 0,
+            idle: activeRequests + queuedRequests + waitingRetries === 0 && !this._hasUndrawnTiles,
         };
     }
 
@@ -229,7 +231,10 @@ export class TileLayer extends Layer {
             },
             dispose: (value) => value.texture.destroy(),
             sizeOf: (value) => value.width * value.height * TILE_TEXTURE_BYTES_PER_PIXEL,
-            onChange: () => this.makeLayerDataDirty(),
+            onChange: () => {
+                this._hasUndrawnTiles = true;
+                this.makeLayerDataDirty();
+            },
             onError: (tile, error, permanent) => {
                 if (this._reportedErrors >= MAX_REPORTED_ERRORS) return;
                 this._reportedErrors++;
@@ -258,6 +263,7 @@ export class TileLayer extends Layer {
     private suspend(): void {
         this._frame = this._underlayFrame = EMPTY_FRAME;
         this._selection = NO_SELECTION;
+        this._hasUndrawnTiles = false;
         this._previousAdaptiveTiles = this._previousUnderlayTiles = [];
         this._store?.update([]);
         this._store?.endFrame();
@@ -290,6 +296,7 @@ export class TileLayer extends Layer {
             ...(selection?.tiles ?? []), ...(underlay?.tiles ?? []),
         ].map(tile => [tileKey('', tile), tile]));
         store.update([...wanted.values()]);
+        this._hasUndrawnTiles = false;
 
         const items = new Map<string, FrameTile<TileTexture>>();
         let ready = 0;
