@@ -349,6 +349,35 @@ describe('tile layer statistics', () => {
     expect(done).toMatchObject({ readyTiles: done.selectedTiles, fallbackTiles: 0, missingTiles: 0, activeRequests: 0, queuedRequests: 0, waitingRetries: 0, idle: true });
   });
 
+  it('is idle only once a frame has taken the last tiles', async () => {
+    const { layer } = makeLayer();
+    layer.prepareRender(camera(2000));
+    for (const r of [...requests]) await r.settle();
+    await flush();
+    // Every tile is here, but the last frame was drawn without them.
+    expect(layer.stats).toMatchObject({ readyTiles: 0, activeRequests: 0, queuedRequests: 0, waitingRetries: 0, idle: false });
+
+    layer.prepareRender(camera(2000));
+    expect(layer.stats).toMatchObject({ readyTiles: layer.stats.selectedTiles, idle: true });
+  });
+
+  it('is idle without another frame when nothing new came to draw', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const failed = makeLayer({ maxTiles: 1 }).layer;
+    failed.prepareRender(camera(2000));
+    for (const r of [...requests]) await r.fail(404);
+    await flush();
+    expect(failed.stats.idle).toBe(true);
+
+    requests = [];
+    const hidden = makeLayer({ maxTiles: 1 }).layer;
+    hidden.prepareRender(camera(2000));
+    for (const r of [...requests]) await r.settle();
+    await flush();
+    hidden.updateLayerRenderInfo({ isSkip: true });
+    expect(hidden.stats).toMatchObject({ visible: false, idle: true });
+  });
+
   it('estimates texture memory from the real tile size', async () => {
     const { layer } = makeLayer();
     layer.prepareRender(camera(2000));

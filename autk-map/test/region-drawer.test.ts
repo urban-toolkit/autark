@@ -1,6 +1,7 @@
 import { lonLatToCrs } from '@urban-toolkit/autk-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DrawnShapes, INSTANCE_FLOATS, INSTANCE_KINDS, placeShapes, type DrawnShape } from '../src/drawn-shapes';
 import { AutkMap } from '../src/map';
 import { MapCamera } from '../src/map-camera';
 import { RegionDrawer, RegionDrawerEvent } from '../src/region-drawer';
@@ -20,20 +21,45 @@ function mapAt(tilt = 0, options: { hasOrigin?: boolean; width?: number; height?
     const map = Object.assign(Object.create(AutkMap.prototype) as AutkMap, {
         _canvas: canvas, _camera: camera, _workspaceCrs: 'EPSG:3857',
         _layerManager: { hasOrigin: options.hasOrigin ?? true, origin: lonLatToCrs('EPSG:3857', -73.985, 40.758) },
+        // The layout of the canvas, which the page can show at another width and height.
+        _renderer: { cssWidth: WIDTH, cssHeight: HEIGHT },
+        requestRender: vi.fn(),
+        setDrawnShapes: (_tool: object, read: typeof shapes) => { shapes = read; },
     });
     return { map, camera };
+}
+
+type XY = [number, number];
+
+/** What the drawer gives the map to paint: `setDrawnShapes` keeps it here. */
+let shapes: (() => readonly DrawnShape[]) | null = null;
+
+/** What the map paints for the drawer now, instance by instance: its kind, its ends in canvas pixels and its color. */
+function painted(map: AutkMap) {
+    const data = placeShapes(map, shapes?.() ?? []);
+    const kinds = Object.keys(INSTANCE_KINDS) as (keyof typeof INSTANCE_KINDS)[];
+    return Array.from({ length: data.length / INSTANCE_FLOATS }, (_, i) => {
+        const values = data.slice(i * INSTANCE_FLOATS, (i + 1) * INSTANCE_FLOATS);
+        const color = '#' + Array.from(values.slice(6, 9), value => Math.round(value * 255).toString(16).padStart(2, '0')).join('');
+        return { kind: kinds[values[10]], from: [values[0], values[1]] as XY, to: [values[2], values[3]] as XY, color, alpha: values[9] };
+    });
+}
+
+function expectAt(points: XY[], expected: XY[]) {
+    expect(points).toHaveLength(expected.length);
+    points.forEach(([x, y], i) => {
+        expect(x).toBeCloseTo(expected[i][0], 1);
+        expect(y).toBeCloseTo(expected[i][1], 1);
+    });
 }
 
 /** Just enough DOM for the drawer: an element that records its listeners, and animation frames run by hand. */
 class FakeElement {
     style = { cssText: '', pointerEvents: '' };
-    attributes: Record<string, string> = {};
     children: FakeElement[] = [];
     listeners: Record<string, (event: unknown) => void> = {};
-    constructor(readonly tag = 'svg') {}
-    setAttribute(name: string, value: string): void { this.attributes[name] = value; }
+    constructor(readonly tag = 'div') {}
     appendChild(child: FakeElement): void { this.children.push(child); }
-    replaceChildren(): void { this.children = []; }
     addEventListener(type: string, listener: (event: unknown) => void): void { this.listeners[type] = listener; }
     setPointerCapture(): void {}
     hasPointerCapture(): boolean { return true; }
@@ -44,8 +70,9 @@ class FakeElement {
 let frames: (() => void)[] = [];
 beforeEach(() => {
     frames = [];
+    shapes = null;
     vi.stubGlobal('document', {
-        createElementNS: (_ns: string, tag: string) => new FakeElement(tag),
+        createElement: (tag: string) => new FakeElement(tag),
         addEventListener: vi.fn(), removeEventListener: vi.fn(),
     });
     vi.stubGlobal('requestAnimationFrame', (callback: () => void) => frames.push(callback));
@@ -56,10 +83,10 @@ afterEach(() => vi.unstubAllGlobals());
 function drawer(map: AutkMap) {
     const host = new FakeElement('div');
     const drawn = new RegionDrawer(map, host as unknown as HTMLElement);
-    const svg = host.children[0];
-    const at = (type: string, [x, y]: [number, number]) => svg.listeners[type]({ clientX: x, clientY: y, pointerId: 1, preventDefault: vi.fn() });
+    const surface = host.children[0];
+    const at = (type: string, [x, y]: [number, number]) => surface.listeners[type]({ clientX: x, clientY: y, pointerId: 1, preventDefault: vi.fn() });
     const click = (point: [number, number]) => { at('pointerdown', point); at('pointerup', point); };
-    return { drawn, svg, at, click };
+    return { drawn, surface, at, click };
 }
 
 describe('screenToLonLat and lonLatToScreen', () => {
@@ -111,7 +138,8 @@ describe('RegionDrawer', () => {
         click([200, 200]);
         camera.zoom(-2, 0.7, 0.7);
         camera.update();
-        frames.splice(0).forEach(frame => frame());   // the preview follows the zoom
+        // The preview follows the zoom.
+        expectAt(painted(map).filter(({ kind }) => kind === 'marker').map(({ from }) => from), [map.lonLatToScreen(...first)!]);
         click([600, 200]);
         click([600, 500]);
         const start = map.lonLatToScreen(...first)!;
@@ -126,16 +154,18 @@ describe('RegionDrawer', () => {
 
     it('ignores clicks above the horizon', () => {
         const { map } = mapAt(-1.3);
-        const { drawn, svg, click, at } = drawer(map);
+        const { drawn, surface, click, at } = drawer(map);
         const shapes: { ring?: unknown[] }[] = [];
         drawn.events.on('region', shape => shapes.push(shape));
         drawn.events.on('arrow', shape => shapes.push(shape));
         drawn.setTool('polygon');
         for (const point of [[100, 590], [700, 590], [400, 5], [400, 500]] as [number, number][]) click(point);
-        svg.listeners.dblclick({ preventDefault: vi.fn() });
+        surface.listeners.dblclick({ preventDefault: vi.fn() });
         expect(shapes.map(shape => shape.ring?.length)).toEqual([4]);   // three vertices on the ground, closed
         drawn.setTool('arrow');
         at('pointerdown', [400, 590]);
+        at('pointermove', [400, 5]);
+        expect(painted(map)).toHaveLength(0);   // as nothing comes of it
         at('pointerup', [400, 5]);
         at('pointerdown', [400, 5]);
         at('pointerup', [400, 590]);
@@ -161,26 +191,27 @@ describe('RegionDrawer', () => {
         const { map, camera } = mapAt();
         const keyListeners: ((event: unknown) => void)[] = [];
         vi.stubGlobal('document', {
-            createElementNS: (_ns: string, tag: string) => new FakeElement(tag),
+            createElement: (tag: string) => new FakeElement(tag),
             addEventListener: (_type: string, fn: (event: unknown) => void) => { keyListeners.push(fn); },
             removeEventListener: vi.fn(),
         });
-        const { drawn, svg, click } = drawer(map);
+        const { drawn, surface, click } = drawer(map);
         const regions: unknown[] = [];
         drawn.events.on(RegionDrawerEvent.REGION, payload => regions.push(payload));
 
         drawn.setTool('polygon');
+        vi.mocked(map.requestRender).mockClear();
         click([200, 200]);
-        // Placing a vertex must not start a continuous 60fps animation loop while idle.
+        // Placing a vertex asks the map for one frame, and must not start a continuous 60fps animation loop while idle.
+        expect(map.requestRender).toHaveBeenCalledOnce();
         expect(frames).toHaveLength(0);
-        // Camera change schedules exactly one coalesced redraw frame.
+        // A camera change draws a frame of the map, which reads the shapes. The drawer adds none.
         camera.zoom(-1, 0.5, 0.5);
-        expect(frames).toHaveLength(1);
-        frames.splice(0).forEach(frame => frame());
+        expect(map.requestRender).toHaveBeenCalledOnce();
         expect(frames).toHaveLength(0);
 
         // Right-click must not add vertices.
-        svg.listeners.pointerup({ clientX: 500, clientY: 500, pointerId: 1, button: 2, preventDefault: vi.fn() });
+        surface.listeners.pointerup({ clientX: 500, clientY: 500, pointerId: 1, button: 2, preventDefault: vi.fn() });
         click([600, 200]);
         click([600, 500]);
 
@@ -194,9 +225,12 @@ describe('RegionDrawer', () => {
 
         // pointercancel clears an in-progress drag cleanly.
         drawn.setTool('arrow');
-        svg.listeners.pointerdown({ clientX: 200, clientY: 200, pointerId: 7, button: 0, preventDefault: vi.fn() });
-        svg.listeners.pointercancel({ clientX: 250, clientY: 250, pointerId: 7, preventDefault: vi.fn() });
-        svg.listeners.pointerup({ clientX: 500, clientY: 500, pointerId: 7, button: 0, preventDefault: vi.fn() });
+        surface.listeners.pointerdown({ clientX: 200, clientY: 200, pointerId: 7, button: 0, preventDefault: vi.fn() });
+        surface.listeners.pointermove({ clientX: 250, clientY: 250, pointerId: 7, preventDefault: vi.fn() });
+        expect(painted(map)).not.toHaveLength(0);
+        surface.listeners.pointercancel({ clientX: 250, clientY: 250, pointerId: 7, preventDefault: vi.fn() });
+        expect(painted(map)).toHaveLength(0);
+        surface.listeners.pointerup({ clientX: 500, clientY: 500, pointerId: 7, button: 0, preventDefault: vi.fn() });
         expect(frames).toHaveLength(0);
 
         // Post-destroy setTool is a no-op.
@@ -207,7 +241,7 @@ describe('RegionDrawer', () => {
 
     it('draws rectangles as true ground-plane rectangles projected in perspective when the map is tilted', () => {
         const { map } = mapAt(-0.8);
-        const { drawn, svg, at } = drawer(map);
+        const { drawn, at } = drawer(map);
         const rings: [number, number][][] = [];
         drawn.events.on(RegionDrawerEvent.REGION, ({ ring }) => rings.push(ring));
 
@@ -215,13 +249,12 @@ describe('RegionDrawer', () => {
         at('pointerdown', [260, 520]);
         at('pointermove', [540, 340]);
 
-        // Live preview must be a perspective <polygon>, not an upright screen-space <rect>.
-        expect(svg.children).toHaveLength(1);
-        expect(svg.children[0].tag).toBe('polygon');
-        const previewPts = svg.children[0].attributes.points
-            .split(' ')
-            .map((pair) => pair.split(',').map(Number) as [number, number]);
+        // Live preview must be a tinted polygon in perspective, not an upright screen-space rectangle.
+        const preview = painted(map);
+        expect(preview.filter(({ kind }) => kind === 'fill')).toHaveLength(2);
+        const previewPts = preview.filter(({ kind }) => kind === 'area').map(({ from }) => from);
         expect(previewPts).toHaveLength(4);
+        expect(preview).toHaveLength(6);
         const nearWidthPx = Math.hypot(previewPts[1][0] - previewPts[0][0], previewPts[1][1] - previewPts[0][1]);
         const farWidthPx = Math.hypot(previewPts[2][0] - previewPts[3][0], previewPts[2][1] - previewPts[3][1]);
         // In perspective on a tilted view, the farther edge is visibly narrower in screen pixels.
@@ -237,5 +270,65 @@ describe('RegionDrawer', () => {
         expect(Math.hypot(edge01[0], edge01[1])).toBeCloseTo(Math.hypot(edge32[0], edge32[1]), 3);
         expect(edge01[0] * edge03[0] + edge01[1] * edge03[1]).toBeCloseTo(0, 3);
         drawn.destroy();
+    });
+
+    it('shows an arrow in progress with a head of 14 pixels at the pointer', () => {
+        const { map } = mapAt();
+        const { drawn, at } = drawer(map);
+        drawn.setTool('arrow');
+        at('pointerdown', [200, 300]);
+        at('pointermove', [500, 300]);
+        const [shaft, left, right, ...rest] = painted(map);
+        expect([shaft, left, right].map(({ kind }) => kind)).toEqual(['arrow', 'arrow', 'arrow']);
+        expect(rest).toHaveLength(0);
+        expectAt([shaft.from, shaft.to, left.from, right.from], [[200, 300], [500, 300], [500, 300], [500, 300]]);
+        for (const { to: [x, y] } of [left, right]) {
+            expect(Math.hypot(x - 500, y - 300)).toBeCloseTo(14, 3);
+            expect(x).toBeLessThan(490);
+        }
+        expect(left.to[1] - 300).toBeCloseTo(300 - right.to[1], 3);
+    });
+
+    it.each([['steelblue', '#4682b4', 1], ['hsl(120, 100%, 25%)', '#008000', 1], ['rgba(217, 95, 2, 0.5)', '#d95f02', 0.5], ['#f80', '#ff8800', 1], ['transparent', '#000000', 0]])(
+        'paints outlines in the CSS color %s', (color, painting, opacity) => {
+            const { map } = mapAt();
+            const host = new FakeElement('div');
+            const drawn = new RegionDrawer(map, host as unknown as HTMLElement, { color: () => color });
+            drawn.setTool('polygon');
+            for (const [clientX, clientY] of [[200, 200], [600, 200], [600, 500]]) {
+                host.children[0].listeners.pointerup({ clientX, clientY, pointerId: 1, preventDefault: vi.fn() });
+            }
+            expect(new Set(painted(map).map(shape => `${shape.color} ${shape.alpha}`))).toEqual(new Set([`${painting} ${opacity}`]));
+        });
+
+    it('asks for its color only when it draws, and leaves the map alone when that fails', () => {
+        const { map } = mapAt();
+        const selection: { color: string } | null = null;
+        const color = vi.fn(() => selection!.color);
+        const host = new FakeElement('div');
+        const drawn = new RegionDrawer(map, host as unknown as HTMLElement, { color });
+        const pass = { setPipeline: vi.fn(), setVertexBuffer: vi.fn(), draw: vi.fn() };
+        const painter = new DrawnShapes();
+        painter.set(drawn, shapes);
+        painter.render(map, pass as unknown as GPURenderPassEncoder, false);
+        expect(color).not.toHaveBeenCalled();
+
+        const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+        drawn.setTool('polygon');
+        host.children[0].listeners.pointerup({ clientX: 200, clientY: 200, pointerId: 1, preventDefault: vi.fn() });
+        painter.render(map, pass as unknown as GPURenderPassEncoder, false);
+        expect(report).toHaveBeenCalledOnce();
+        expect(pass.draw).not.toHaveBeenCalled();
+        report.mockRestore();
+    });
+
+    it('keeps shapes in place on a page that shows the canvas at half its size', () => {
+        const { map } = mapAt(0, { width: WIDTH / 2, height: HEIGHT / 2 });
+        const { drawn, click } = drawer(map);
+        drawn.setTool('polygon');
+        // The pointer is in the pixels of the page, and the canvas is drawn in those of its layout.
+        for (const point of [[100, 100], [300, 100], [300, 250]] as XY[]) click(point);
+        const markers = painted(map).filter(({ kind }) => kind === 'marker').map(({ from }) => from);
+        expectAt(markers, [[200, 200], [600, 200], [600, 500]]);
     });
 });

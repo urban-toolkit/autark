@@ -9,6 +9,7 @@
 
 import { ColorHEX, ColorRGB, ColorMap, LAYER_TYPE_VALUES } from '@urban-toolkit/autk-core';
 import type { LayerType } from '@urban-toolkit/autk-core';
+import { color } from 'd3';
 
 import defaultStyle from './styles/default.json';
 import light from './styles/light.json';
@@ -283,4 +284,25 @@ export class MapStyle {
 
         return normalized as MapStyleShape;
     }
+}
+
+/** One pixel on which the browser works out the colors that d3 cannot read, such as `oklch()`. */
+let pixel: CanvasRenderingContext2D | null | undefined;
+
+/** Resolve the CSS color of a selection or drawing for the native passes. A `var()` has a value on an element only. */
+export function parseCssColorToRgb(css: string): ColorRGB {
+    const read = color(css)?.rgb();
+    // `transparent` has no channels.
+    if (read) return { r: read.r || 0, g: read.g || 0, b: read.b || 0, alpha: read.opacity };
+    if (pixel === undefined) {
+        pixel = (typeof document !== 'undefined' && document.createElement('canvas').getContext?.('2d', { willReadFrequently: true })) || null;
+    }
+    if (!pixel) return { r: 18, g: 106, b: 130, alpha: 1 };
+    pixel.clearRect(0, 0, 1, 1);
+    // A canvas keeps the color it has when it cannot read the next one.
+    pixel.fillStyle = 'rgb(18, 106, 130)';
+    pixel.fillStyle = css;
+    pixel.fillRect(0, 0, 1, 1);
+    const [r, g, b, alpha] = pixel.getImageData(0, 0, 1, 1).data;
+    return { r, g, b, alpha: alpha / 255 };
 }

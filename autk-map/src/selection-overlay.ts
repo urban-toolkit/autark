@@ -1,11 +1,11 @@
 /**
  * @module SelectionOverlay
- * Interactive editor and flow-arrow overlay for `NamedSelection` regions and arrows on `AutkMap`.
+ * Interactive editor for `NamedSelection` regions and flow arrows on `AutkMap`.
  *
- * Committed polygon areas are rendered natively in WebGPU by `AutkMap` (draped directly over
- * the 3D terrain mesh when terrain is active, or on the ground plane underneath 3D buildings in
- * flat mode). This module coordinates `RegionDrawer` for drawing new shapes, renders directional
- * flow arrows projected onto the ground/terrain surface, and handles terrain-accurate `move`
+ * Committed polygon areas and flow arrows are rendered natively in WebGPU by `AutkMap` (draped
+ * directly over the 3D terrain mesh when terrain is active, or on the ground plane underneath 3D
+ * buildings in flat mode). This module coordinates `RegionDrawer` for drawing new shapes, projects
+ * the arrows to the screen to find the one under the pointer, and handles terrain-accurate `move`
  * and `delete` interactions via capture-phase canvas pointer events.
  */
 import { pointInRing, samePlace } from '@urban-toolkit/autk-core';
@@ -27,13 +27,21 @@ export interface SelectionRegionVisualState {
     isHoveredDelete: boolean;
 }
 
+/** Live interaction state of a flow: how far a dragged region moved either end, and whether it is about to be deleted. */
+export interface SelectionFlowVisualState {
+    fromDelta: LonLat;
+    toDelta: LonLat;
+    isHoveredDelete: boolean;
+}
+
 type XY = [number, number];
 
 type HoverDeleteTarget =
     | { kind: 'region'; selection: NamedSelection; place: { kind: 'region'; ring: Ring } }
     | { kind: 'arrow'; selection: NamedSelection; flow: Flow };
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
+/** How a flow arrow looks: the width of its lines, the length of its head and the angle between head and shaft. */
+export const ARROW_STYLE = { widthPx: 2.5, headPx: 14, headAngle: 0.45, opacity: 0.92 } as const;
 const ARROW_HIT_RADIUS_PX = 10;
 const TERRAIN_ARROW_SEGMENTS = 24;
 
@@ -104,6 +112,19 @@ function pointToPolylineDistance(px: number, py: number, pts: readonly XY[]): nu
     return minDist;
 }
 
+/** The head of an arrow whose line ends in `tip`, coming from `before`: one barb, the tip and the other barb. */
+export function arrowHead(before: XY, tip: XY, length: number): [XY, XY, XY] {
+    const back = Math.atan2(before[1] - tip[1], before[0] - tip[0]);
+    const barb = (turn: number): XY => [tip[0] + length * Math.cos(back + turn), tip[1] + length * Math.sin(back + turn)];
+    return [barb(-ARROW_STYLE.headAngle), tip, barb(ARROW_STYLE.headAngle)];
+}
+
+/** Shaft and head of a flow arrow, in the units of its ends, where a CSS pixel covers `unitsPerPx` of them. */
+export function arrowPaths(from: XY, to: XY, unitsPerPx: number): XY[][] {
+    const length = Math.min(ARROW_STYLE.headPx * unitsPerPx, Math.hypot(to[0] - from[0], to[1] - from[1]) * 0.45);
+    return [[from, to], arrowHead(from, to, length)];
+}
+
 function sameHoverTarget(a: HoverDeleteTarget | null, b: HoverDeleteTarget | null): boolean {
     if (a === b) return true;
     if (!a || !b || a.kind !== b.kind || a.selection !== b.selection) return false;
@@ -117,11 +138,9 @@ function sameHoverTarget(a: HoverDeleteTarget | null, b: HoverDeleteTarget | nul
 }
 
 /**
- * Interactive overlay rendering flow arrows and coordinating terrain-accurate selection editing over `AutkMap`.
+ * Interactive overlay coordinating terrain-accurate selection editing over `AutkMap`.
  */
 export class SelectionOverlay {
-    private readonly _svg: SVGSVGElement;
-    private readonly _host: HTMLElement;
     private readonly _drawer: RegionDrawer;
     private _tool: SelectionTool = 'none';
     private _isDestroyed = false;
@@ -163,17 +182,11 @@ export class SelectionOverlay {
             createPopulatedSelection?: (populate: (selection: NamedSelection) => void) => NamedSelection;
         },
     ) {
-        this._host = host;
         this._onStatus = callbacks?.onStatus;
         this._onToolChange = callbacks?.onToolChange;
         this._onVisualChange = callbacks?.onVisualChange;
         this._previewColor = callbacks?.previewColor ?? (() => '#126a82');
         this._createPopulatedSelection = callbacks?.createPopulatedSelection;
-
-        this._svg = document.createElementNS(SVG_NS, 'svg');
-        this._svg.setAttribute('class', 'autk-selection-overlay');
-        this._svg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;touch-action:none;z-index:2;overflow:hidden';
-        host.appendChild(this._svg);
 
         this._drawer = new RegionDrawer(map, host, {
             color: () => (this._tool === 'arrow' ? '#0f172a' : this._previewColor()),
@@ -247,7 +260,7 @@ export class SelectionOverlay {
         this._onToolChange?.(tool);
     }
 
-    /** Schedules a coalesced redraw of all committed flow arrows. */
+    /** Schedules a coalesced projection of all committed flow arrows. */
     scheduleRender(): void {
         if (this._renderPending || this._isDestroyed) return;
         this._renderPending = true;
@@ -258,58 +271,61 @@ export class SelectionOverlay {
         });
     }
 
-    /** Renders all committed flow arrows synchronously (regions render natively in WebGPU). */
+    /** Finds where all committed flow arrows are on the screen, for hit tests (the map draws them in WebGPU). */
     render(): void {
         if (this._isDestroyed) return;
-        this._svg.replaceChildren();
         this._renderedArrows = [];
 
         const selections = this.map.namedSelections;
         if (selections.length === 0) return;
 
-        const [ox, oy] = this.canvasOffset();
-        const dragPlace: Place | null = this._drag ? { kind: 'region', ring: this._drag.ring } : null;
-        const sampleCount = this.map.hasTerrain ? TERRAIN_ARROW_SEGMENTS : 1;
-
         for (const selection of selections) {
             for (const flow of selection.flows) {
-                const fromDelta: LonLat = this._drag && dragPlace && samePlace(flow.from, dragPlace)
-                    ? this._drag.delta
-                    : [0, 0];
-                const toDelta: LonLat = this._drag && dragPlace && samePlace(flow.to, dragPlace)
-                    ? this._drag.delta
-                    : [0, 0];
-
-                const startLon = flow.a[0] + fromDelta[0];
-                const startLat = flow.a[1] + fromDelta[1];
-                const endLon = flow.b[0] + toDelta[0];
-                const endLat = flow.b[1] + toDelta[1];
-
-                const canvasPoints: XY[] = [];
-                let allVisible = true;
-                for (let i = 0; i <= sampleCount; i++) {
-                    const t = i / sampleCount;
-                    const pt = this.map.lonLatToScreen(
-                        startLon + (endLon - startLon) * t,
-                        startLat + (endLat - startLat) * t,
-                    );
-                    if (!pt) {
-                        allVisible = false;
-                        break;
-                    }
-                    canvasPoints.push(pt);
-                }
-                if (!allVisible || canvasPoints.length < 2) continue;
-
-                this._renderedArrows.push({ selection, flow, canvasPoints });
-                const hostPoints: XY[] = canvasPoints.map(([x, y]) => [x + ox, y + oy]);
-                const isHoveredDelete = this._hoverDelete !== null
-                    && this._hoverDelete.kind === 'arrow'
-                    && this._hoverDelete.selection === selection
-                    && this._hoverDelete.flow === flow;
-                this.appendArrow(hostPoints, isHoveredDelete);
+                const { fromDelta, toDelta } = this.getFlowVisualState(selection, flow);
+                const from: LonLat = [flow.a[0] + fromDelta[0], flow.a[1] + fromDelta[1]];
+                const to: LonLat = [flow.b[0] + toDelta[0], flow.b[1] + toDelta[1]];
+                for (const canvasPoints of this.visibleParts(from, to)) this._renderedArrows.push({ selection, flow, canvasPoints });
             }
         }
+    }
+
+    /** The parts of an arrow's line that are in front of the camera, each as at least two points of the canvas. */
+    private visibleParts(from: LonLat, to: LonLat): XY[][] {
+        const at = (t: number) => this.map.lonLatToScreen(from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t);
+        /** The visible point nearest to where the line passes behind the camera. */
+        const edge = (hidden: number, shown: number): XY => {
+            for (let i = 0; i < 12; i++) {
+                const middle = (hidden + shown) / 2;
+                if (at(middle)) shown = middle;
+                else hidden = middle;
+            }
+            return at(shown)!;
+        };
+        // On flat ground the line is as straight on the canvas as on the map.
+        const segments = this.map.hasTerrain ? TERRAIN_ARROW_SEGMENTS : 1;
+        const parts: XY[][] = [];
+        let previous: XY | null = null;
+        for (let i = 0; i <= segments; i++) {
+            const point = at(i / segments);
+            if (point && previous) parts[parts.length - 1].push(point);
+            else if (point) parts.push(i ? [edge((i - 1) / segments, i / segments), point] : [point]);
+            else if (previous) parts[parts.length - 1].push(edge(i / segments, (i - 1) / segments));
+            previous = point;
+        }
+        return parts;
+    }
+
+    /** Returns live drag/delete-hover visual overrides for a flow so its WebGPU arrow stays synchronized. */
+    getFlowVisualState(selection: NamedSelection, flow: Flow): SelectionFlowVisualState {
+        const drag = this._drag;
+        const deltaAt = (place: Place): LonLat =>
+            drag && samePlace(place, { kind: 'region', ring: drag.ring }) ? drag.delta : [0, 0];
+        const hover = this._hoverDelete;
+        return {
+            fromDelta: deltaAt(flow.from),
+            toDelta: deltaAt(flow.to),
+            isHoveredDelete: hover?.kind === 'arrow' && hover.selection === selection && hover.flow === flow,
+        };
     }
 
     /** Tears down the overlay, internal drawer, and all listeners. */
@@ -331,49 +347,7 @@ export class SelectionOverlay {
         this._resizeObserver?.disconnect();
         document.removeEventListener('keydown', this._onKey);
         this._drawer.destroy();
-        this._svg.replaceChildren();
-        this._svg.remove();
         this._tool = 'none';
-    }
-
-    private appendArrow(points: readonly XY[], isHoveredDelete: boolean): void {
-        const group = document.createElementNS(SVG_NS, 'g');
-        const strokeColor = isHoveredDelete ? '#dc2626' : '#0f172a';
-        const opacity = '0.92';
-        const prev = points[points.length - 2];
-        const tip = points[points.length - 1];
-        const angle = Math.atan2(tip[1] - prev[1], tip[0] - prev[0]);
-        let totalLen = 0;
-        for (let i = 0; i < points.length - 1; i++) {
-            totalLen += Math.hypot(points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1]);
-        }
-        const headLen = Math.min(14, totalLen * 0.45);
-        const h0: XY = [tip[0] + headLen * Math.cos(angle + Math.PI - 0.45), tip[1] + headLen * Math.sin(angle + Math.PI - 0.45)];
-        const h1: XY = [tip[0] + headLen * Math.cos(angle + Math.PI + 0.45), tip[1] + headLen * Math.sin(angle + Math.PI + 0.45)];
-
-        const shaft = document.createElementNS(SVG_NS, 'polyline');
-        shaft.setAttribute('points', points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '));
-        shaft.setAttribute('fill', 'none');
-        shaft.setAttribute('stroke', strokeColor);
-        shaft.setAttribute('stroke-width', '2.5');
-        shaft.setAttribute('stroke-opacity', opacity);
-        shaft.setAttribute('stroke-linecap', 'round');
-        shaft.setAttribute('stroke-linejoin', 'round');
-        shaft.style.pointerEvents = 'none';
-
-        const head = document.createElementNS(SVG_NS, 'polyline');
-        head.setAttribute('points', `${h0[0].toFixed(1)},${h0[1].toFixed(1)} ${tip[0].toFixed(1)},${tip[1].toFixed(1)} ${h1[0].toFixed(1)},${h1[1].toFixed(1)}`);
-        head.setAttribute('fill', 'none');
-        head.setAttribute('stroke', strokeColor);
-        head.setAttribute('stroke-width', '2.5');
-        head.setAttribute('stroke-opacity', opacity);
-        head.setAttribute('stroke-linecap', 'round');
-        head.setAttribute('stroke-linejoin', 'round');
-        head.style.pointerEvents = 'none';
-
-        group.appendChild(shaft);
-        group.appendChild(head);
-        this._svg.appendChild(group);
     }
 
     private hitTestRegion(lonLat: LonLat | null): { selection: NamedSelection; place: { kind: 'region'; ring: Ring } } | null {
@@ -668,14 +642,5 @@ export class SelectionOverlay {
     private canvasPoint(event: PointerEvent): XY {
         const rect = this.map.canvas.getBoundingClientRect();
         return [event.clientX - rect.left, event.clientY - rect.top];
-    }
-
-    private canvasOffset(): XY {
-        const hostRect = typeof this._host.getBoundingClientRect === 'function'
-            ? this._host.getBoundingClientRect()
-            : null;
-        const canvasRect = this.map.canvas.getBoundingClientRect();
-        if (!hostRect) return [0, 0];
-        return [canvasRect.left - hostRect.left, canvasRect.top - hostRect.top];
     }
 }

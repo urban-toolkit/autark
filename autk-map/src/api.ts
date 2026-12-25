@@ -313,7 +313,10 @@ export interface LoadTerrainParams {
     verticalScale?: number;
     /** Milliseconds of terrain composition per frame before the rest waits for the next frame (default 4; `Infinity` for no limit). */
     composeBudgetMs?: number;
-    /** Draped-layer overlay edge in pixels, from 64 to 4096. Defaults to 2048 for tiles and 4096 for raster terrain. */
+    /**
+     * Largest edge in pixels, from 64 to 4096, of the overlay that drapes layers on the terrain. A frame draws only as
+     * much of it as the canvas can show. Defaults to 2048 for tiles and 4096 for raster terrain.
+     */
     overlaySize?: number;
 }
 
@@ -364,6 +367,15 @@ export interface UpdateRenderInfoParams {
      * Partial render-state patch applied to the target layer.
      */
     renderInfo: Partial<LayerRenderInfo>;
+}
+
+/** Options for {@link AutkMap.updateRenderInfo}. */
+export interface UpdateRenderInfoOptions {
+    /**
+     * Leaves highlighted what a change of `isClick` clears otherwise: the features of the layer that gives Click up to
+     * this one, or this layer's own when it gives Click up itself. Defaults to false.
+     */
+    keepSelection?: boolean;
 }
 
 /**

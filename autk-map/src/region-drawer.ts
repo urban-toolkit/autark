@@ -2,13 +2,13 @@
  * @module RegionDrawer
  * A drawing tool over the map: polygon, rectangle and arrow.
  *
- * While a tool is active, a transparent SVG aligned to the canvas takes the pointer, turns each click into longitude
- * and latitude through `AutkMap.screenToLonLat` when it happens, and reports finished shapes as events. Scrolling
- * still zooms the map, and a shape in progress keeps its place on the ground. Clicks above the horizon of a tilted
- * view are ignored. With the tool `none`, the pointer goes back to the map's own navigation and picking.
+ * While a tool is active, an empty element over the canvas takes the pointer, turns each click into longitude and
+ * latitude through `AutkMap.screenToLonLat` when it happens, and reports finished shapes as events. Scrolling still
+ * zooms the map, and a shape in progress keeps its place on the ground. Clicks above the horizon of a tilted view are
+ * ignored. With the tool `none`, the pointer goes back to the map's own navigation and picking.
  *
- * Redraws are strictly event-driven (pointer, wheel, camera change) rather than polling every animation frame,
- * preserving on-demand rendering. The drawer also tears itself down automatically when its `AutkMap` is destroyed.
+ * The map paints the shapes in its own canvas. The drawer only asks for a frame when the pointer or the tool changes
+ * them, which preserves on-demand rendering. It also tears itself down when its `AutkMap` is destroyed.
  *
  * @example
  * const drawer = new RegionDrawer(map, mapElement, { color: () => selection.color });
@@ -19,8 +19,8 @@
 import { EventEmitter, crsToLonLat, lonLatToCrs } from '@urban-toolkit/autk-core';
 import type { LonLat, Ring } from '@urban-toolkit/autk-core';
 
+import type { DrawnShape } from './drawn-shapes';
 import type { AutkMap } from './map';
-import { MapCamera } from './map-camera';
 
 /** The active tool: `none` leaves the pointer to the map's own navigation and picking. */
 export type DrawTool = 'none' | 'polygon' | 'rectangle' | 'arrow';
@@ -29,7 +29,7 @@ type XY = [number, number];
 
 /** Options of a `RegionDrawer`. */
 export interface RegionDrawerOptions {
-    /** Stroke and fill of the shape being drawn. Called on every redraw, so it can follow a selection's color. */
+    /** Stroke and fill of the shape being drawn, as a CSS color. Called on every redraw, so it can follow a selection's color. */
     color?: () => string;
 }
 
@@ -49,7 +49,6 @@ export interface RegionDrawerEvents extends Record<string, unknown> {
     [RegionDrawerEvent.ARROW]: { from: LonLat; to: LonLat };
 }
 
-const NS = 'http://www.w3.org/2000/svg';
 /** Pixels: shorter drags are clicks. */
 const MIN_DRAG = 8;
 /** Pixels: clicking this close to the first vertex closes the polygon. */
@@ -70,17 +69,14 @@ export class RegionDrawer {
     readonly events = new EventEmitter<RegionDrawerEvents>();
     private _tool: DrawTool = 'none';
     private _isDestroyed = false;
-    private readonly _svg: SVGSVGElement;
-    private readonly _host: HTMLElement;
+    /** Takes the pointer while a tool is active. Nothing is drawn in it. */
+    private readonly _surface: HTMLElement;
     /** Polygon vertices, fixed on the ground when placed. */
     private _points: LonLat[] = [];
     /** The pointer, in pixels from the canvas corner. */
     private _cursor: XY | null = null;
     /** A rectangle or arrow being dragged: where it started on the ground, and the pointer. */
     private _drag: { from: LonLat; to: XY; pointerId: number } | null = null;
-    /** Coalesced one-shot animation frame scheduled when the camera changes mid-shape. */
-    private _frame = 0;
-    private readonly _unsubscribeCamera: () => void;
     private readonly _unsubscribeDestroy: () => void;
     private readonly _onKey = (event: KeyboardEvent) => {
         if (this._isDestroyed || this._tool === 'none' || isEditableTarget(event.target)) return;
@@ -97,19 +93,18 @@ export class RegionDrawer {
      * @param options - Drawing options.
      */
     constructor(private readonly map: AutkMap, host: HTMLElement, private readonly options: RegionDrawerOptions = {}) {
-        this._host = host;
-        this._svg = document.createElementNS(NS, 'svg');
-        this._svg.setAttribute('class', 'autk-draw-overlay');
-        this._svg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;touch-action:none;z-index:1;cursor:crosshair';
-        host.appendChild(this._svg);
-        this._svg.addEventListener('pointerdown', event => this.down(event));
-        this._svg.addEventListener('pointermove', event => this.move(event));
-        this._svg.addEventListener('pointerup', event => this.up(event));
-        this._svg.addEventListener('pointercancel', event => this.cancelDrag(event));
-        this._svg.addEventListener('contextmenu', event => { if (this._tool !== 'none') event.preventDefault(); });
-        this._svg.addEventListener('dblclick', event => { event.preventDefault(); this.finishPolygon(); });
+        this._surface = document.createElement('div');
+        this._surface.className = 'autk-draw-overlay';
+        this._surface.style.cssText = 'position:absolute;inset:0;pointer-events:none;touch-action:none;z-index:1;cursor:crosshair';
+        host.appendChild(this._surface);
+        this._surface.addEventListener('pointerdown', event => this.down(event));
+        this._surface.addEventListener('pointermove', event => this.move(event));
+        this._surface.addEventListener('pointerup', event => this.up(event));
+        this._surface.addEventListener('pointercancel', event => this.cancelDrag(event));
+        this._surface.addEventListener('contextmenu', event => { if (this._tool !== 'none') event.preventDefault(); });
+        this._surface.addEventListener('dblclick', event => { event.preventDefault(); this.finishPolygon(); });
         // The overlay covers the canvas, so scrolling must still reach the map to zoom it.
-        this._svg.addEventListener('wheel', event => {
+        this._surface.addEventListener('wheel', event => {
             if (this._isDestroyed) return;
             event.preventDefault();
             this.map.canvas.dispatchEvent(new WheelEvent('wheel', {
@@ -118,13 +113,7 @@ export class RegionDrawer {
             }));
         }, { passive: false });
         document.addEventListener('keydown', this._onKey);
-        this._unsubscribeCamera = map.camera instanceof MapCamera
-            ? map.camera.addChangeListener(() => {
-                if (!this._isDestroyed && (this._points.length > 0 || this._drag !== null)) {
-                    this.scheduleDraw();
-                }
-            })
-            : (() => {});
+        map.setDrawnShapes(this, () => this.shapes());
         this._unsubscribeDestroy = map.onDestroy?.(() => this.destroy()) ?? (() => {});
     }
 
@@ -138,7 +127,7 @@ export class RegionDrawer {
         if (this._isDestroyed) return;
         this.cancel();
         this._tool = tool;
-        this._svg.style.pointerEvents = tool === 'none' ? 'none' : 'all';
+        this._surface.style.pointerEvents = tool === 'none' ? 'none' : 'auto';
     }
 
     /** Drops the shape in progress. Returns whether there was one. */
@@ -148,7 +137,6 @@ export class RegionDrawer {
         this._points = [];
         this._drag = null;
         this._cursor = null;
-        this.cancelScheduledDraw();
         this.draw();
         return had;
     }
@@ -157,40 +145,14 @@ export class RegionDrawer {
     destroy(): void {
         if (this._isDestroyed) return;
         this._isDestroyed = true;
+        this.map.setDrawnShapes(this, null);
         this._points = [];
         this._drag = null;
         this._cursor = null;
-        this.cancelScheduledDraw();
-        this._unsubscribeCamera();
         this._unsubscribeDestroy();
         document.removeEventListener('keydown', this._onKey);
-        this._svg.replaceChildren();
-        this._svg.remove();
+        this._surface.remove();
         this._tool = 'none';
-    }
-
-    private cancelScheduledDraw(): void {
-        if (this._frame) {
-            cancelAnimationFrame(this._frame);
-            this._frame = 0;
-        }
-    }
-
-    private scheduleDraw(): void {
-        if (this._frame || this._isDestroyed) return;
-        this._frame = requestAnimationFrame(() => {
-            this._frame = 0;
-            if (!this._isDestroyed) this.draw();
-        });
-    }
-
-    private canvasOffset(): XY {
-        const hostRect = typeof this._host.getBoundingClientRect === 'function'
-            ? this._host.getBoundingClientRect()
-            : null;
-        const canvasRect = this.map.canvas.getBoundingClientRect();
-        if (!hostRect) return [0, 0];
-        return [canvasRect.left - hostRect.left, canvasRect.top - hostRect.top];
     }
 
     private local(event: PointerEvent): XY {
@@ -208,10 +170,10 @@ export class RegionDrawer {
     }
 
     private releaseCapture(pointerId: number): void {
-        if (typeof this._svg.hasPointerCapture === 'function' && !this._svg.hasPointerCapture(pointerId)) {
+        if (typeof this._surface.hasPointerCapture === 'function' && !this._surface.hasPointerCapture(pointerId)) {
             return;
         }
-        this._svg.releasePointerCapture(pointerId);
+        this._surface.releasePointerCapture(pointerId);
     }
 
     private down(event: PointerEvent): void {
@@ -220,7 +182,7 @@ export class RegionDrawer {
         const point = this.local(event);
         const from = this.lonLat(point);
         if (!from) return;
-        this._svg.setPointerCapture(event.pointerId);
+        this._surface.setPointerCapture(event.pointerId);
         this._drag = { from, to: point, pointerId: event.pointerId };
         this.draw();
     }
@@ -281,16 +243,8 @@ export class RegionDrawer {
         const ring = this._points;
         this._points = [];
         this._cursor = null;
-        this.cancelScheduledDraw();
         this.draw();
         this.events.emit(RegionDrawerEvent.REGION, { ring: closed(ring) });
-    }
-
-    private shape(name: string, attributes: Record<string, string | number>): SVGElement {
-        const element = document.createElementNS(NS, name);
-        for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, String(value));
-        this._svg.appendChild(element);
-        return element;
     }
 
     /**
@@ -347,72 +301,36 @@ export class RegionDrawer {
         return len > 1e-9 ? [rx / len, ry / len] : [1, 0];
     }
 
-    /** Projects a geographic polyline, subdividing edges on terrain so live previews follow elevation. */
-    private projectPath(lonLats: readonly LonLat[], close: boolean, shift: (p: XY) => XY): XY[] | null {
-        const steps = this.map.hasTerrain ? 12 : 1;
-        const projected: XY[] = [];
-        const edgeCount = close ? lonLats.length : lonLats.length - 1;
-        for (let i = 0; i < edgeCount; i++) {
-            const a = lonLats[i];
-            const b = lonLats[(i + 1) % lonLats.length];
-            const end = i === edgeCount - 1 && !close ? steps : steps - 1;
-            for (let s = 0; s <= end; s++) {
-                const t = s / steps;
-                const pt = this.screen([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
-                if (!pt) return null;
-                projected.push(shift(pt));
-            }
-        }
-        return projected;
+    /** A CSS color, the option's by default, with the value that a variable has on this page. */
+    private color(css = this.options.color?.() ?? '#1f77b4'): string {
+        if (!/var\(|currentcolor/i.test(css)) return css;
+        this._surface.style.color = css;
+        return getComputedStyle(this._surface).color;
     }
 
+    /** Asks the map for a frame, which draws the shapes as they are then. */
     private draw(): void {
-        this._svg.replaceChildren();
-        if (this._isDestroyed) return;
-        const [ox, oy] = this.canvasOffset();
-        const shift = ([x, y]: XY): XY => [x + ox, y + oy];
-        const color = this.options.color?.() ?? '#1f77b4';
-        const outline = { fill: color, 'fill-opacity': 0.15, stroke: color, 'stroke-width': 2, 'stroke-dasharray': '5 4' };
-        const points = (list: XY[]) => list.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+        this.map.requestRender();
+    }
+
+    /** The shape in progress, whose last point is the place on the ground under the pointer. */
+    private shapes(): DrawnShape[] {
+        const shapes: DrawnShape[] = [];
         if (this._tool === 'polygon' && this._points.length) {
-            const cursorLonLat = this._cursor ? this.lonLat(this._cursor) : null;
-            const ringLonLats = cursorLonLat ? [...this._points, cursorLonLat] : this._points;
-            const vertices = this._points.map(point => this.screen(point));
-            if (vertices.every(vertex => vertex)) {
-                const placed = (vertices as XY[]).map(shift);
-                if (ringLonLats.length >= 2) {
-                    const polyPts = this.projectPath(ringLonLats, ringLonLats.length >= 3, shift);
-                    if (polyPts && polyPts.length >= 2) {
-                        this.shape(ringLonLats.length >= 3 ? 'polygon' : 'polyline', { ...outline, points: points(polyPts) });
-                    }
-                }
-                for (const [cx, cy] of placed) this.shape('circle', { cx, cy, r: 4, fill: '#fff', stroke: color, 'stroke-width': 2 });
-            }
+            const cursor = this._cursor && this.lonLat(this._cursor);
+            const points = cursor ? [...this._points, cursor] : this._points;
+            shapes.push({ kind: 'area', points, color: this.color(), markers: this._points.length, ground: false });
         }
-        if (!this._drag) return;
-        const toLonLat = this.lonLat(this._drag.to);
-        if (this._tool === 'rectangle') {
-            const corners = toLonLat ? this.groundRectangle(this._drag.from, toLonLat) : null;
-            if (!corners) return;
-            const screenPoly = this.projectPath(corners, true, shift);
-            if (screenPoly && screenPoly.length >= 3) {
-                this.shape('polygon', { ...outline, points: points(screenPoly) });
-            }
-            return;
+        const from = this._drag?.from;
+        const to = this._drag && this.lonLat(this._drag.to);
+        if (!from || !to) return shapes;
+        if (this._tool === 'arrow') {
+            shapes.push({ kind: 'arrow', points: [from, to], color: this.color(), markers: 0, ground: false });
+        } else {
+            const corners = this.groundRectangle(from, to);
+            if (corners) shapes.push({ kind: 'area', points: corners, color: this.color(), markers: 0, ground: false });
         }
-        const rawFrom = this.screen(this._drag.from);
-        if (!rawFrom) return;
-        const arrowPts = toLonLat
-            ? this.projectPath([this._drag.from, toLonLat], false, shift)
-            : [shift(rawFrom), shift(this._drag.to)];
-        if (!arrowPts || arrowPts.length < 2) return;
-        const prev = arrowPts[arrowPts.length - 2];
-        const tip = arrowPts[arrowPts.length - 1];
-        const angle = Math.atan2(tip[1] - prev[1], tip[0] - prev[0]);
-        const head = [Math.PI - 0.45, Math.PI + 0.45].map(d => [tip[0] + 14 * Math.cos(angle + d), tip[1] + 14 * Math.sin(angle + d)] as XY);
-        const line = { stroke: color, 'stroke-width': 3, fill: 'none' };
-        this.shape('polyline', { ...line, points: points(arrowPts) });
-        this.shape('polyline', { ...line, points: points([head[0], tip, head[1]]) });
+        return shapes;
     }
 }
 

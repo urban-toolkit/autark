@@ -54,6 +54,8 @@ export type {
     UpdateColorMapParams,
     /** Parameters for patching one or more layer render settings. */
     UpdateRenderInfoParams,
+    /** Options for patching layer render settings. */
+    UpdateRenderInfoOptions,
     /** Options for continuous or on-demand rendering with `draw()`. */
     MapDrawOptions,
 } from './api';
@@ -85,7 +87,7 @@ export type { FrameStatsSnapshot } from './frame-stats';
 /** A drawing tool over the map: polygons, rectangles and arrows, reported as longitude and latitude. */
 export { RegionDrawer, RegionDrawerEvent } from './region-drawer';
 export type { DrawTool, RegionDrawerOptions, RegionDrawerEvents } from './region-drawer';
-/** Native overlay rendering and editing named selections (regions and flow arrows) over `AutkMap`. */
+/** Native overlay for editing named selections (regions and flow arrows) over `AutkMap`. */
 export { SelectionOverlay } from './selection-overlay';
 export type { SelectionTool } from './selection-overlay';
 

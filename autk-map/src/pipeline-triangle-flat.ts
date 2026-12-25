@@ -21,6 +21,9 @@ import { Camera } from '@urban-toolkit/autk-core';
 
 import { VectorLayer } from './layer-vector';
 
+/** Least opacity of a highlighted area: enough to stand out, and the ground still shows through. */
+const LEAST_HIGHLIGHT_OPACITY = 0.5;
+
 /**
  * Renders flat indexed triangles for a vector layer.
  *
@@ -316,6 +319,7 @@ export class PipelineTriangleFlat extends Pipeline {
         const fragment: GPUFragmentState = {
             module: this._fragModule,
             entryPoint: 'main',
+            constants: { leastHighlightOpacity: LEAST_HIGHLIGHT_OPACITY },
             targets: [
                 {
                     format: this._renderer.canvasFormat,
