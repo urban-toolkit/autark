@@ -4,7 +4,8 @@ import type { FeatureCollection } from 'geojson';
 import { AutkMap } from '../../../../src/map';
 import type { TileLayer } from '../../../../src/layer-tiles';
 import type { Layer } from '../../../../src/layer';
-import { tileLonLatBounds } from '../../../../src/tile-index';
+import { tileLonLatBounds, tileMercatorBounds } from '../../../../src/tile-index';
+import { wms } from '../../../../src/tile-services';
 import { lonLatToCrs } from '@urban-toolkit/autk-core';
 import { PipelineBuildingSSAO } from '../../../../src/pipeline-triangle-ssao';
 import type { Triangles3DLayer } from '../../../../src/layer-triangles3D';
@@ -38,9 +39,14 @@ async function runWebGpuCases() {
     for (const crs of ['EPSG:3857', 'EPSG:3395', 'EPSG:4326'] as string[]) {
         let allowChildren = false;
         let requests = 0;
+        const wmsRequests: string[] = [];
         const waiting: Array<() => void> = [];
         window.fetch = ((input: RequestInfo | URL, options?: RequestInit) => {
             const url = String(input);
+            if (url.startsWith('https://autark-wms.test/')) {
+                wmsRequests.push(url);
+                return Promise.resolve(new Response(parentImage));
+            }
             if (url.startsWith('https://autark-tilt.test/')) {
                 const z = Number(new URL(url).pathname.split('/')[1]);
                 if (z < 14 || allowChildren) return Promise.resolve(new Response(z < 14 ? coarseTiltImage : fineTiltImage));
@@ -193,6 +199,28 @@ async function runWebGpuCases() {
             map.removeLayer('tiles');
             assert(tiles.stats.cachedTextures === 0 && map.getTileStats('tiles') === null, 'Removed layer keeps tile resources');
             checks.push(`${crs}: idle rendering, hide/show cache reuse, and removal`);
+            if (crs === 'EPSG:3857') {
+                // At high latitudes, the halfway point of a geographic image lies
+                // well below the halfway point of the same tile in Web Mercator.
+                const { minX, minY, maxX, maxY } = tileMercatorBounds({ z: 2, x: 2, y: 0 });
+                const x = (minX + maxX) / 2 - origin[0], y = (minY + maxY) / 2 - origin[1];
+                const height = (maxX - minX) / (2 * Math.tan(map.camera.getFovyRadians() / 2));
+                map.camera.resetCamera([0, 1, 0], [x, y, 0], [x, y, height], height * 3);
+                map.camera.resize(128, 128);
+                map.loadTiles('wms', { source: wms({
+                    url: 'https://autark-wms.test/wms', layers: ['photo'], attribution: 'Synthetic',
+                    crs: 'EPSG:4326', tileSize: 64, minZoom: 2, maxZoom: 2,
+                }) });
+                tiles = map.layerManager.searchByLayerId('wms') as TileLayer;
+                await waitFor(() => tiles.stats.readyTiles > 0 && tiles.stats.idle);
+                assert(wmsRequests.some(url => new URL(url).searchParams.get('BBOX')?.startsWith('66.51326') === true),
+                    'Geographic WMS request must start with the southern latitude');
+                const geographic = await pixels();
+                near(geographic, 32, 76, [255, 0, 0, 255], 'geographic north half');
+                near(geographic, 32, 100, [0, 0, 255, 255], 'geographic south half');
+                map.removeLayer('wms');
+                checks.push('WMS axis order and nonlinear geographic sampling in a Web Mercator workspace');
+            }
             if (crs === 'EPSG:3395') {
                 map.setView({ center: { longitude: -43.1, latitude: -22.9 }, zoom: 13 });
                 const [x, y, z] = map.camera.getLookAt();

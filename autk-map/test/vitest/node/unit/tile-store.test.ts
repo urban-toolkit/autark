@@ -52,6 +52,21 @@ function harness(options: Partial<TileStoreOptions<string>> = {}) {
 }
 
 describe('TileStore requests', () => {
+  it('keeps the geographic bounds of a cached fallback across child requests', async () => {
+    const source = resolveTileSource({ urlTemplate: '/map?bbox={bbox}', attribution: 'test', crs: 'EPSG:4326' });
+    const h = harness({ source });
+    const first = T(2, 1, 1);
+    h.store.update([first]);
+    await h.done(h.urls()[0]);
+    const parent = h.store.fallbackFor(first)!.entry;
+    expect(parent.extent?.bounds).toEqual([-180, 0, 0, expect.closeTo(85.05112878, 7)]);
+    const sibling = T(2, 0, 1);
+    h.store.update([sibling]);
+    expect(h.store.fallbackFor(sibling)!.entry.extent).toBe(parent.extent);
+    expect(h.store.get(sibling)!.extent?.bounds).toEqual([-180, 0, -90, expect.closeTo(66.51326044, 7)]);
+    h.store.destroy();
+  });
+
   it('requests the tiles in view, using the source URL template', () => {
     const h = harness({ preloadAncestors: 0 });
     h.store.update([T(5, 10, 12), T(5, 11, 12)]);

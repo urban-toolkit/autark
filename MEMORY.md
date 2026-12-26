@@ -36,6 +36,15 @@ Duplicating the value in a second store makes one control stale after the
 other changes. Applications own choices that span independent modules.
 See [controls and map state](.doc/RELEASE-NEXT.md#add-controls-without-duplicating-map-state).
 
+### Separate tile addresses from image coordinates
+
+Map selects tiles on the Web Mercator grid. WMS and ArcGIS ImageServer can
+return another projection. Use the same source bounds for the request and
+texture coordinates, including when a cached parent covers the tile. Changing
+the URL alone can shift imagery even when the corners line up. See the
+[service options](autk-map/README.md#wms-servers-and-arcgis-image-services)
+and [high-latitude pixel check](autk-map/test/vitest/browser/rendering/tiles.webgpu.ts).
+
 ### Keep responsive layouts continuous
 
 Moving a chart or a control when space runs out should preserve its instance,

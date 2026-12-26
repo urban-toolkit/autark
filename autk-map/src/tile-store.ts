@@ -19,7 +19,7 @@ import type { TileIndex } from './tile-index';
 import { ancestorTile, isValidTile, tileKey } from './tile-index';
 import { TileLoader } from './tile-loader';
 import type { ResolvedTileSource } from './tile-source';
-import { expandTileUrl, tileSourceId } from './tile-source';
+import { expandTileUrl, tileImageExtent, tileSourceId } from './tile-source';
 
 /** Options for a {@link TileStore}. */
 export interface TileStoreOptions<T> {
@@ -92,6 +92,7 @@ const MAX_RETRY_BACKOFF_MS = 60_000;
 export class TileStore<T> {
     private readonly source: ResolvedTileSource;
     private readonly sourceId: string;
+    private readonly onError: TileStoreOptions<T>['onError'];
     private readonly cache: TileCache<T>;
     private readonly loader: TileLoader<T>;
     private readonly preloadAncestors: number;
@@ -114,6 +115,7 @@ export class TileStore<T> {
      */
     constructor(options: TileStoreOptions<T>) {
         this.source = options.source;
+        this.onError = options.onError;
         this.sourceId = tileSourceId(options.source);
         this.now = options.now ?? Date.now;
         this.preloadAncestors = Math.max(0, Math.floor(options.preloadAncestors ?? DEFAULT_PRELOAD_ANCESTORS));
@@ -151,7 +153,7 @@ export class TileStore<T> {
                 const entry = this.cache.fail(key, error, permanent ? Infinity : this.now() + delay);
                 if (!entry) return;
                 if (!permanent) this.scheduleRetry(key, delay);
-                options.onError?.(entry.tile, error, permanent);
+                this.onError?.(entry.tile, error, permanent);
             },
             onCancelled: (key) => {
                 this.failures.delete(key);
@@ -283,16 +285,21 @@ export class TileStore<T> {
         const keep = new Set<string>();
         for (const [key, tile] of ordered) {
             keep.add(key);
-            const entry = this.cache.peek(key);
-            if (entry?.state === 'ready') continue;
-            if (entry?.state === 'missing') {
-                if (this.now() < entry.retryAfter) continue;
+            const held = this.cache.peek(key);
+            if (held?.state === 'ready') continue;
+            if (held?.state === 'missing') {
+                if (this.now() < held.retryAfter) continue;
                 this.cancelRetry(key);
-                this.cache.startLoading(key, tile);
-            } else if (!entry) {
-                this.cache.startLoading(key, tile);
             }
-            requests.push({ key, url: expandTileUrl(this.source, tile) });
+            const entry = this.cache.startLoading(key, tile);
+            try {
+                if (!held) entry.extent = tileImageExtent(this.source, tile);
+                requests.push({ key, url: expandTileUrl(this.source, tile, entry.extent) });
+            } catch (error) {
+                // A tile outside a local projection's domain must not interrupt the frame.
+                this.cache.fail(key, error, Infinity);
+                this.onError?.(tile, error, true);
+            }
         }
 
         this.wanted = keep;
@@ -338,7 +345,7 @@ export class TileStore<T> {
             return;
         }
         this.cache.startLoading(key, entry.tile);
-        this.loader.request(key, expandTileUrl(this.source, entry.tile));
+        this.loader.request(key, expandTileUrl(this.source, entry.tile, entry.extent));
     }
 
     private cancelRetry(key: string): void {

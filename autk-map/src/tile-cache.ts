@@ -12,6 +12,7 @@
  * frame needs by reading it, then calls {@link TileCache.trim}.
  */
 
+import type { TileImageExtent } from './tile-source';
 import type { TileIndex } from './tile-index';
 
 /** Load state of a cached tile. */
@@ -22,6 +23,8 @@ export interface TileEntry<T> {
     readonly key: string;
     readonly tile: TileIndex;
     state: TileState;
+    /** Reuse the requested bounds when mapping an image or an ancestor to the mesh. */
+    extent?: TileImageExtent;
     /** Loaded value, present when `state` is `ready`. */
     value?: T;
     /** Why the load failed, present when `state` is `missing`. */

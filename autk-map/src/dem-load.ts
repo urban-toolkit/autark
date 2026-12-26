@@ -5,7 +5,7 @@
 
 import { DEM_BITMAP_OPTIONS, decodeDemPixels } from './dem-decode';
 import type { DemEncoding, DemTile } from './dem-decode';
-import { TileLoadError, fetchTileImage } from './tile-loader';
+import { TileLoadError, fetchTileImage, withoutQuery } from './tile-loader';
 
 /**
  * Fetches an elevation tile and decodes its heights.
@@ -33,7 +33,7 @@ export async function fetchDemTile(
     try {
         if (bitmap.width !== tileSize || bitmap.height !== tileSize) {
             throw new TileLoadError(
-                `Elevation tile is ${bitmap.width} x ${bitmap.height}, expected ${tileSize} x ${tileSize}: ${url}`,
+                `Elevation tile is ${bitmap.width} x ${bitmap.height}, expected ${tileSize} x ${tileSize}: ${withoutQuery(url)}`,
                 { permanent: true },
             );
         }

@@ -32,7 +32,9 @@ export function resolveTerrainTileSource(source: TerrainTileSource): ResolvedTer
     if (!isDemEncoding(source.encoding)) {
         throw new Error(`Terrain tile source needs an encoding of 'terrarium' or 'mapbox', got ${String(source.encoding)}.`);
     }
-    return { ...resolveTileSource(source), encoding: source.encoding };
+    const resolved = resolveTileSource(source);
+    if (resolved.crs && resolved.crs !== 'EPSG:3857') throw new Error('Elevation tiles require EPSG:3857.');
+    return { ...resolved, encoding: source.encoding };
 }
 
 /**

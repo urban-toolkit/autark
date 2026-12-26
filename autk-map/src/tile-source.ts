@@ -5,22 +5,37 @@
  * A source is a URL template plus the facts a tile layer needs to use it:
  * zoom limits, tile size, subdomains and the attribution it must show. The
  * template uses `{z}`, `{x}` and `{y}`, plus optionally `{s}` for a subdomain
- * and `{reverseY}` for TMS-style sources that count rows from the south.
+ * and `{reverseY}` for TMS-style sources that count rows from the south. It can
+ * also name the tile by its edges, `{bbox-epsg-3857}`, alone or beside these
+ * numbers, for servers that are asked for a box, such as WMS servers and ArcGIS
+ * image services.
  */
 
+import { createCoordinateTransform, reprojectBounds } from '@urban-toolkit/autk-core';
 import { normalizeAttribution } from './attribution';
 import type { TileAttribution, TileCredit } from './attribution';
 import type { TileIndex } from './tile-index';
 import type { TileTheme } from './tile-theme';
-import { MAX_TILE_ZOOM, isValidTile, tilesPerAxis } from './tile-index';
+import { MAX_TILE_ZOOM, isValidTile, tileLonLatBounds, tileMercatorBounds, tilesPerAxis } from './tile-index';
 
 /** A web map tile source as written by an application. */
 export interface TileSource {
     /**
      * URL with `{z}`, `{x}` and `{y}` (or `{reverseY}`) placeholders, and
      * optionally `{s}` for a subdomain.
+     *
+     * `{bbox-epsg-3857}` names the tile by its edges, instead of these numbers
+     * or beside them. It becomes the west, south, east and north edges in
+     * EPSG:3857 meters, separated by commas. Use it for servers that are asked
+     * for a box, such as WMS servers and ArcGIS image services, and ask them for
+     * an image of `tileSize` by `tileSize` pixels. For another image CRS
+     * use `{bbox}` and optionally `{crs}`.
      */
     urlTemplate: string;
+    /** Image CRS for {bbox}, independent of the map CRS. Defaults to EPSG:3857. */
+    crs?: string;
+    /** Axis order of {bbox} in the URL. Defaults to x/y. */
+    bboxOrder?: 'xy' | 'yx';
     /** Client-side image treatment. Changes colors and contrast; retains baked-in labels and geometry. */
     theme?: TileTheme;
     /**
@@ -45,6 +60,8 @@ export interface TileSource {
 /** A {@link TileSource} with defaults applied and validated. */
 export interface ResolvedTileSource {
     readonly urlTemplate: string;
+    readonly crs?: string;
+    readonly bboxOrder?: 'xy' | 'yx';
     readonly theme?: TileTheme;
     readonly attribution: readonly TileCredit[];
     readonly minZoom: number;
@@ -55,9 +72,9 @@ export interface ResolvedTileSource {
 
 const DEFAULT_MIN_ZOOM = 0;
 const DEFAULT_MAX_ZOOM = 19;
-const DEFAULT_TILE_SIZE = 256;
+export const DEFAULT_TILE_SIZE = 256;
 const PLACEHOLDER_PATTERN = /\{([^{}]*)\}/g;
-const KNOWN_PLACEHOLDERS = new Set(['z', 'x', 'y', 's', 'reverseY']);
+const KNOWN_PLACEHOLDERS = new Set(['z', 'x', 'y', 's', 'reverseY', 'bbox-epsg-3857', 'bbox', 'crs']);
 
 /**
  * Applies defaults to a tile source and checks it.
@@ -89,14 +106,25 @@ export function resolveTileSource(source: TileSource): ResolvedTileSource {
     for (const match of urlTemplate.matchAll(PLACEHOLDER_PATTERN)) {
         const name = match[1] as string;
         if (!KNOWN_PLACEHOLDERS.has(name)) {
-            throw new Error(`Tile source urlTemplate has unknown placeholder {${name}}. Supported: {z}, {x}, {y}, {reverseY}, {s}.`);
+            throw new Error(`Tile source urlTemplate has unknown placeholder {${name}}. Supported: {z}, {x}, {y}, {reverseY}, {s}, {bbox-epsg-3857}, {bbox}, {crs}.`);
         }
         placeholders.add(name);
     }
-    if (!placeholders.has('z') || !placeholders.has('x')) {
+    // The edges name a tile on their own, so a template with them can do without the numbers.
+    const hasBox = placeholders.has('bbox');
+    const hasEdges = hasBox || placeholders.has('bbox-epsg-3857');
+    const crs = source.crs ?? 'EPSG:3857';
+    if (source.bboxOrder !== undefined && (!hasBox || !['xy', 'yx'].includes(source.bboxOrder))) {
+        throw new Error('Tile bboxOrder requires {bbox} and must be xy or yx.');
+    }
+    if (crs !== 'EPSG:3857' && (!hasBox || placeholders.has('bbox-epsg-3857'))) {
+        throw new Error('A source outside EPSG:3857 requires {bbox} instead of {bbox-epsg-3857} or XYZ alone.');
+    }
+    if (hasBox || placeholders.has('crs')) validateImageCrs(crs);
+    if (!hasEdges && (!placeholders.has('z') || !placeholders.has('x'))) {
         throw new Error('Tile source urlTemplate must contain {z} and {x}.');
     }
-    if (!placeholders.has('y') && !placeholders.has('reverseY')) {
+    if (!hasEdges && !placeholders.has('y') && !placeholders.has('reverseY')) {
         throw new Error('Tile source urlTemplate must contain {y} or {reverseY}.');
     }
     if (placeholders.has('y') && placeholders.has('reverseY')) {
@@ -133,7 +161,35 @@ export function resolveTileSource(source: TileSource): ResolvedTileSource {
         }
     }
 
-    return { urlTemplate, attribution, minZoom, maxZoom, tileSize, subdomains, ...(theme !== undefined ? { theme } : {}) };
+    return {
+        urlTemplate, attribution, minZoom, maxZoom, tileSize, subdomains,
+        ...(theme !== undefined ? { theme } : {}),
+        ...(hasBox || placeholders.has('crs') ? { crs } : {}),
+        ...(source.bboxOrder ? { bboxOrder: source.bboxOrder } : {}),
+    };
+}
+
+/** Check the horizontal transformation before starting requests. */
+export function validateImageCrs(crs: string): void {
+    if (!/^EPSG:[1-9][0-9]*$/.test(crs)) throw new Error('Tile image CRS must be an EPSG code.');
+    if (crs !== 'EPSG:3857') createCoordinateTransform('EPSG:4326', crs);
+}
+
+/** The exact image extent requested from a server outside the XYZ projection. */
+export interface TileImageExtent {
+    crs: string;
+    bounds: readonly [number, number, number, number];
+}
+
+/** Sample the footprint in the source projection, including curved edges. */
+export function tileImageExtent(source: ResolvedTileSource, tile: TileIndex): TileImageExtent | undefined {
+    const { crs } = source;
+    if (!crs || crs === 'EPSG:3857') return undefined;
+    const { west, south, east, north } = tileLonLatBounds(tile);
+    const geographic: [number, number, number, number] = [west, south, east, north];
+    const bounds = crs === 'EPSG:4326' ? geographic : reprojectBounds(geographic, 'EPSG:4326', crs);
+    if (!(bounds[2] > bounds[0] && bounds[3] > bounds[1])) throw new Error('Invalid tile image bounds.');
+    return { crs, bounds };
 }
 
 /**
@@ -144,10 +200,11 @@ export function resolveTileSource(source: TileSource): ResolvedTileSource {
  *
  * @param source - Resolved source.
  * @param tile - Tile address.
+ * @param extent - Projected extent held with the image in the tile cache.
  * @returns The tile URL.
  * @throws If the tile address is outside the grid.
  */
-export function expandTileUrl(source: ResolvedTileSource, tile: TileIndex): string {
+export function expandTileUrl(source: ResolvedTileSource, tile: TileIndex, extent?: TileImageExtent): string {
     if (!isValidTile(tile)) {
         throw new Error(`Invalid tile ${tile.z}/${tile.x}/${tile.y}.`);
     }
@@ -160,20 +217,33 @@ export function expandTileUrl(source: ResolvedTileSource, tile: TileIndex): stri
         y: String(tile.y),
         reverseY: String(tilesPerAxis(tile.z) - 1 - tile.y),
         s: subdomain,
+        crs: source.crs ?? 'EPSG:3857',
     };
+    if (source.urlTemplate.includes('{bbox')) {
+        const box = (extent ?? tileImageExtent(source, tile))?.bounds ?? mercatorBox(tile);
+        const xy = box.join(',');
+        values['bbox-epsg-3857'] = xy;
+        values.bbox = source.bboxOrder === 'yx' ? [box[1], box[0], box[3], box[2]].join(',') : xy;
+    }
     return source.urlTemplate.replace(PLACEHOLDER_PATTERN, (_, name: string) => values[name] as string);
+}
+
+function mercatorBox(tile: TileIndex): readonly number[] {
+    const { minX, minY, maxX, maxY } = tileMercatorBounds(tile);
+    return [minX, minY, maxX, maxY];
 }
 
 /**
  * Identifier of a source, used in cache keys.
  *
- * Two sources with the same template, tile size, and image theme share tiles.
+ * Include the image CRS and axis order because they affect the expanded URL.
  *
  * @param source - Resolved source.
  * @returns A short string.
  */
 export function tileSourceId(source: ResolvedTileSource): string {
-    return `${source.urlTemplate}@${source.tileSize}${source.theme && source.theme !== 'original' ? `:${source.theme}` : ''}`;
+    const image = source.crs ? `@${source.crs}/${source.bboxOrder ?? 'xy'}` : '';
+    return `${source.urlTemplate}${image}@${source.tileSize}${source.theme && source.theme !== 'original' ? `:${source.theme}` : ''}`;
 }
 
 /** Where OpenStreetMap asks credits to link, for access to its licence and origin information. */

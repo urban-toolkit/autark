@@ -154,6 +154,10 @@ export async function openMap(db: AutkDb, canvas: HTMLCanvasElement) {
 
 EPSG:3395 remains the default. Map converts building elevations from meters to projected units to align with terrain. A 30 m building rises about 98.425 US survey feet. Horizontal reprojection preserves existing Z values. Choose the CRS and vertical datum appropriate for the study.
 
+### Load WMS and ArcGIS imagery by bounds
+
+Pass `wms()`, `arcgisImage()` or `arcgisMap()` to `map.loadTiles` as the source. WMS and ImageServer can request an image CRS independently of the workspace. Custom templates accept `{bbox-epsg-3857}` or `{bbox}` with an optional `{crs}`. Existing XYZ and TMS sources keep their behavior. See [WMS servers and ArcGIS image services](../autk-map/README.md#wms-servers-and-arcgis-image-services).
+
 ### Control the map from another view
 
 Double-click remains the default for picking. Use `pickOn: 'click'` for a single click or tap. A pick on any part of a multipart building now identifies the whole building.

@@ -2,12 +2,11 @@
  * @module AutkMapTileGeometry
  * Vertex data for drawing one map tile.
  *
- * A tile is a quad whose corners are placed in the map coordinate system. The
- * texture is sampled linearly in the tile's own Web Mercator (EPSG:3857)
- * space, so the image lines up with the map as long as the quad follows the
- * map's y axis closely enough between its corners.
+ * The grid follows the Web Mercator tile pyramid. Each vertex maps to a
+ * position in the workspace and a texture coordinate in the requested
+ * image. The default image projection is Web Mercator (EPSG:3857).
  *
- * For EPSG:3857 maps one quad is exact. For EPSG:3395 the corners carry the
+ * With default imagery, one quad is exact for EPSG:3857 maps. For EPSG:3395 the corners carry the
  * kilometres-wide offset between the two systems and the shape between them
  * is almost linear, so a quad is within a fraction of a pixel at every zoom
  * except the first few. EPSG:4326 stretches latitude non-linearly, so low
@@ -16,6 +15,7 @@
  * and nonlinear changes in both coordinates are retained.
  */
 
+import type { TileImageExtent } from './tile-source';
 import type { TileIndex } from './tile-index';
 import { tileLonLatBounds, tilesPerAxis } from './tile-index';
 import { WEB_MERCATOR_EXTENT, lonLatToCrs, mercatorYToLat } from '@urban-toolkit/autk-core';
@@ -64,13 +64,19 @@ export function tileRowCount(crs: string, z: number): number {
  * @param tile - Tile address.
  * @param crs - Map coordinate system.
  * @param origin - Map origin, in the units of `crs`, that positions are relative to.
+ * @param extent - Image bounds when sampling outside Web Mercator. The grid
+ * must resolve curvature in both the workspace and image projections.
  * @returns Positions, texture coordinates and indices.
  * @example
  * const grid = buildTileGrid({ z: 3, x: 4, y: 2 }, 'EPSG:3395', [0, 0]);
  */
-export function buildTileGrid(tile: TileIndex, crs: string, origin: readonly [number, number]): TileGrid {
-    const rows = tileRowCount(crs, tile.z);
-    const columns = ROWS_BY_ZOOM[crs] ? 1 : rows;
+export function buildTileGrid(
+    tile: TileIndex, crs: string, origin: readonly [number, number], extent?: TileImageExtent,
+): TileGrid {
+    const mapRows = tileRowCount(crs, tile.z);
+    const imageRows = extent ? tileRowCount(extent.crs, tile.z) : 1;
+    const rows = Math.max(mapRows, imageRows);
+    const columns = Math.max(ROWS_BY_ZOOM[crs] ? 1 : mapRows, extent && !ROWS_BY_ZOOM[extent.crs] ? imageRows : 1);
     const n = tilesPerAxis(tile.z);
     const size = (2 * WEB_MERCATOR_EXTENT) / n;
     const { west, east } = tileLonLatBounds(tile);
@@ -83,12 +89,20 @@ export function buildTileGrid(tile: TileIndex, crs: string, origin: readonly [nu
         const lat = mercatorYToLat(WEB_MERCATOR_EXTENT - (tile.y + r / rows) * size);
         for (let column = 0; column <= columns; column++) {
             const u = column / columns;
-            const [x, y] = lonLatToCrs(crs, column === columns ? east : west + (east - west) * u, lat);
+            const lon = column === columns ? east : west + (east - west) * u;
+            const [x, y] = lonLatToCrs(crs, lon, lat);
             const at = (r * (columns + 1) + column) * 2;
             positions[at] = x - origin[0];
             positions[at + 1] = y - origin[1];
-            texCoords[at] = u;
-            texCoords[at + 1] = r / rows;
+            if (extent) {
+                const [left, bottom, right, top] = extent.bounds;
+                const [sx, sy] = lonLatToCrs(extent.crs, lon, lat);
+                texCoords[at] = (sx - left) / (right - left);
+                texCoords[at + 1] = (top - sy) / (top - bottom);
+            } else {
+                texCoords[at] = u;
+                texCoords[at + 1] = r / rows;
+            }
         }
     }
 

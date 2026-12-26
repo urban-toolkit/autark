@@ -268,8 +268,8 @@ export interface UpdateRasterParams {
  */
 export interface LoadTilesParams {
     /**
-     * Where the tiles come from: a preset from `TILE_SOURCES` or a custom
-     * URL template. The attribution is required and is shown on the map, as
+     * Use a preset from `TILE_SOURCES`, a service factory (`wms`, `arcgisImage`,
+     * `arcgisMap` or `esriOpenBasemap`), or a custom template. The attribution is required and is shown on the map, as
      * text or, where the source gives a URL, as a link; the caller is
      * responsible for following the provider's terms of use.
      */

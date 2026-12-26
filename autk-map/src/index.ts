@@ -62,6 +62,8 @@ export type {
 /** Ready-made tile sources for `AutkMap.loadTiles`. Each provider sets its own terms of use. */
 export { TILE_SOURCES, ESRI_OPEN_BASEMAP_STYLES, esriOpenBasemap } from './tile-source';
 export type { EsriOpenBasemapStyle } from './tile-source';
+export { wms, arcgisImage, arcgisMap } from './tile-services';
+export type { WmsOptions, ArcgisImageOptions, ArcgisMapOptions } from './tile-services';
 
 /** Ready-made elevation tile sources for `AutkMap.loadTerrain`. */
 export { TERRAIN_TILE_SOURCES } from './terrain-tile-source';

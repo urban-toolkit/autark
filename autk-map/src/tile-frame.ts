@@ -10,6 +10,7 @@
  * in the layer) back to the caller.
  */
 
+import type { TileImageExtent } from './tile-source';
 import type { TileIndex } from './tile-index';
 import { uvInAncestor } from './tile-index';
 import { buildTileGrid } from './tile-geometry';
@@ -22,6 +23,8 @@ export interface FrameTile<R> {
     ref: R;
     /** Zoom levels between the tile and the image: 0 or absent for the tile's own image. */
     levels?: number;
+    /** Source bounds of the actual image, which may cover an ancestor. */
+    extent?: TileImageExtent;
 }
 
 /** Where one tile's triangles sit in the frame arrays. */
@@ -61,7 +64,7 @@ export function buildTileFrame<R>(
     crs: string,
     origin: readonly [number, number],
 ): TileFrame<R> {
-    const grids = items.map((item) => buildTileGrid(item.tile, crs, origin));
+    const grids = items.map((item) => buildTileGrid(item.tile, crs, origin, item.extent));
     const vertexCount = grids.reduce((n, g) => n + g.positions.length / 2, 0);
     const indexCount = grids.reduce((n, g) => n + g.indices.length, 0);
 
@@ -75,7 +78,7 @@ export function buildTileFrame<R>(
     for (let i = 0; i < items.length; i++) {
         const item = items[i]!;
         const grid = grids[i]!;
-        const rect = item.levels ? uvInAncestor(item.tile, item.levels) : null;
+        const rect = item.levels && !item.extent ? uvInAncestor(item.tile, item.levels) : null;
 
         positions.set(grid.positions, vertexOffset * 2);
         if (rect) {

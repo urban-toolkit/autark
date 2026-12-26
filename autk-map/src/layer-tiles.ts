@@ -297,13 +297,13 @@ export class TileLayer extends Layer {
         for (const [key, tile] of wanted) {
             const entry = store.get(tile);
             if (entry?.state === 'ready' && entry.value) {
-                items.set(key, { tile, ref: entry.value });
+                items.set(key, { tile, ref: entry.value, extent: entry.extent });
                 ready++;
                 continue;
             }
             const fallback = store.fallbackFor(tile);
             if (fallback?.entry.value) {
-                items.set(key, { tile, ref: fallback.entry.value, levels: fallback.levels });
+                items.set(key, { tile, ref: fallback.entry.value, extent: fallback.entry.extent, levels: fallback.levels });
                 fallbackCount++;
             }
         }
