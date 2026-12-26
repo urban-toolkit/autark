@@ -225,6 +225,10 @@ console.log(excess) // 6
 - Bound memory with batches for supported statistics, scalers and independent predictions. Inspect live and peak matrix bytes through `gpu.memory`. Reuse spatial indexes for neighborhood queries.
 - Choose `renderPipeline()` for image coverage or visibility and `raycastPipeline()` for intersections. Prepare repeated queries with `prepareRender()` or `prepareRaycast()`. Rebuild after geometry edits and dispose of finished scenes. Supply the building layer's `crs` when heights require conversion to scene units.
 
+### Batch camera samples for visibility
+
+`renderPipeline()` and `ComputeRender` share one render pass across the camera samples in each batch. The renderer [sizes batches](../autk-compute/README.md#camera-samples-and-render-batches) by scene complexity and device limits. Class shares, object visibility and coverage still aggregate by viewpoint ID across batches.
+
 ### Identify blockers and trace routes
 
 Object visibility metrics expose `layerId`, `autkId` and the string `objectId` directly. This lets a map select a building even when the analysis uses a custom object key. [Skyline example](../gallery/src/autk-compute/skyline.ts)

@@ -185,6 +185,12 @@ Algorithm results, model predictions, feature formulas and rendered viewpoints e
 
 For object visibility, each `RenderObjectMetric` in `properties.compute.render.objects` includes `layerId`, `autkId` and `objectId`. Use `autkId` for linked selections. The string `objectId` carries the configured domain key or defaults to the string form of the session ID. GPU object results list the available objects in `result.objects`. Request a channel with `await result.objectMetric({ layerId, autkId }, 'sampleRatio')`. With tile-pixel coverage enabled, `'coverage'` and `'visiblePixels'` are also available. For class aggregation, choose a name from `result.classes` and call `await result.classShare(name)`. Read the returned channel with `gpu.readById` and use `result.sampleCounts.get(viewpointId)` for the number of samples. Call `result.dispose()` to release internal buffers early. Extracted channels remain usable in the workspace. See the [skyline example](../gallery/src/autk-compute/skyline.ts).
 
+### Camera samples and render batches
+
+A camera sample is one view of the scene from one position in one direction. For example, 1,000 road viewpoints with `sampling: { directions: 1, pitchDeg: 90 }` produce 1,000 upward views. With `sampling: { directions: 4, pitchDeg: 0 }`, the renderer processes 4,000 horizontal views. Each viewpoint still has one result keyed by its `autkId`.
+
+For class and object visibility, `ComputeRender` places each sample in its own tile and submits one render pass per batch. It chooses the batch size automatically from device limits and scene geometry. Each submission targets 100 million triangles. One sample may exceed that target, but the pass must stay within 50 million indexed draws. If even one sample exceeds the draw limit, rendering fails before encoding the pass. No application setting is required.
+
 ### Directional measurements and pixels
 
 For Point receivers, pass optional normals as a `ReadonlyMap<AutkId, Vector3>`. After `scene.run(options)`, use `result.byId.get(id)` to read the count, longest run, prefix and suffix for that receiver. A single direction includes `blocked`. Request `output: 'masks'` to include a per-receiver `mask` in sample order. To combine consecutive batches with the same receiver IDs, use `await engine.reduceFeatureRuns([morning, afternoon])`. It counts uninterrupted runs across the boundary even if the maps have different iteration orders. See the [sunlight example](../gallery/src/autk-compute/sunlight.ts).

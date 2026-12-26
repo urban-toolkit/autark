@@ -40,13 +40,15 @@ function fakeDevice({ failAllocation = 0, failUpload = 0, failRead = false,
         resources.push(resource);
         return resource;
     };
+    const drawIndexed = vi.fn();
     const pass = () => ({
         setPipeline: (pipeline: { invalid?: boolean }) => { if (pipeline.invalid) report('invalid cached pipeline'); },
         setViewport: vi.fn(), setScissorRect: vi.fn(), setBindGroup: vi.fn(), setVertexBuffer: vi.fn(),
-        setIndexBuffer: vi.fn(), drawIndexed: vi.fn(), dispatchWorkgroups: vi.fn(), end: vi.fn(),
+        setIndexBuffer: vi.fn(), drawIndexed, dispatchWorkgroups: vi.fn(), end: vi.fn(),
     });
+    const beginRenderPass = vi.fn(pass);
     return {
-        resources, scopes, uncaptured,
+        resources, scopes, uncaptured, beginRenderPass, drawIndexed,
         limits: { maxTextureDimension2D: 32, maxBufferSize: 65536, maxStorageBufferBindingSize: 65536,
             maxComputeWorkgroupsPerDimension: 65535, minUniformBufferOffsetAlignment: 256 },
         pushErrorScope: vi.fn((filter: Filter) => { scopes.push({ filter, error: null }); }),
@@ -64,7 +66,7 @@ function fakeDevice({ failAllocation = 0, failUpload = 0, failRead = false,
         createRenderPipeline: vi.fn(() => ({ invalid: failGpu('pipeline') })),
         createComputePipeline: () => ({}),
         createBindGroupLayout: () => ({}), createPipelineLayout: () => ({}), createBindGroup: () => ({}),
-        createCommandEncoder: () => ({ beginRenderPass: pass, beginComputePass: pass, copyBufferToBuffer: vi.fn(), finish: () => ({}) }),
+        createCommandEncoder: () => ({ beginRenderPass, beginComputePass: pass, copyBufferToBuffer: vi.fn(), finish: () => ({}) }),
         queue: {
             writeBuffer: () => { if (++uploads === failUpload) throw new Error('injected upload failure'); },
             submit: vi.fn(() => { failGpu('submit'); }),
@@ -117,6 +119,26 @@ describe.each(['objects', 'classes'] as const)('%s render failure cleanup', type
         await expect(render.run({ ...params, aggregation: { type } })).rejects.toThrow('injected read failure');
         for (const resource of device.resources) expect(resource.destroy).toHaveBeenCalledTimes(1);
         expect(device.scopes).toEqual([]);
+    });
+});
+
+describe('render submission size', () => {
+    it.each([
+        [1, 1],
+        [50_000_000, 1],
+        [50_000_001, 2],
+        [100_000_001, 2],
+    ])('renders two samples of %i triangles in %i passes', async (triangles, submissions) => {
+        const device = fakeDevice();
+        device.limits.maxTextureDimension2D = 8192;
+        const render = new ComputeRender();
+        vi.spyOn(render as any, 'getDevice').mockResolvedValue(device);
+        vi.spyOn(render as any, 'uploadMergedLayerToGpu').mockImplementation((_device, mesh: any) =>
+            mesh.layerIndex ? [] : [{ indexCount: triangles * 3, firstIndex: 0 }]);
+        await render.run(params);
+        expect(device.queue.submit).toHaveBeenCalledTimes(submissions);
+        expect(device.beginRenderPass).toHaveBeenCalledTimes(submissions);
+        expect(device.drawIndexed).toHaveBeenCalledTimes(2);
     });
 });
 

@@ -88,6 +88,12 @@ async function compareRender(reads: number[]) {
     for (const type of ['classes', 'objects'] as const) {
         if (type === 'objects') params.aggregation = { type, coverage: 'tile-pixels' };
         const host = await engine.renderPipeline(params);
+        const split = await render.run(params);
+        const byId = new Map(split.features.map(f => [f.autkId, f.properties!.compute.render]));
+        expect(byId.size).toBe(host.features.length);
+        for (const feature of host.features) {
+            expect(byId.get(feature.autkId)).toEqual(feature.properties!.compute.render);
+        }
         await engine.workspace(async (gpu) => {
             const start = reads.length;
             const result = await render.runGpu(gpu, params);

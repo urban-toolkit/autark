@@ -16,6 +16,7 @@ import COUNT_SHADER from './shaders/render-count.wgsl?raw';
 import FRAG_SHADER from './shaders/render-frag.wgsl?raw';
 import VERT_SHADER from './shaders/render-vert.wgsl?raw';
 
+import { renderBatchSize } from './batch';
 import { bindOrder } from '../../workspace/stdlib/data/feature-order';
 import { featureRows } from '../../feature-snapshot';
 import { FeatureCollection } from 'geojson';
@@ -276,12 +277,12 @@ export class ComputeRender extends GpuPipeline {
         if (!gpu) this.validateObjectAggregationCpuBufferSize(rows, metadata);
         // Host batches can be merged in double precision even when the entire dense
         // result would exceed one GPU binding or a per-viewpoint pixel counter.
-        const batchSize = Math.min(
+        const maxBatchSize = Math.min(
             this.computeMaxBatchSize(device, tileSize, cameraStride, metadata),
             Math.floor(device.limits.maxStorageBufferBindingSize / (4 * cols * stride)),
             coverage || metadata.includeClasses ? Math.floor(0xffffffff / tileSize ** 2) : Infinity,
         );
-        if (batchSize < 1) throw new Error('A render batch exceeds GPU storage or pixel counter limits.');
+        if (maxBatchSize < 1) throw new Error('A render batch exceeds GPU storage or pixel counter limits.');
         const counters = gpu ? await gpu.zeros(rows, cols * stride, 'u32') : undefined;
         const destination = gpu && counters ? gpu[internal]().storage(counters, device) : undefined;
         const totals =
@@ -292,7 +293,7 @@ export class ComputeRender extends GpuPipeline {
         const createdBuffers: GPUBuffer[] = [];
 
         try {
-            const { draws, renderPipeline, camBGL, countPipeline, countBGL, idBGs } = await this.submitInErrorScopes(
+            const { draws, batchSize, renderPipeline, camBGL, countPipeline, countBGL, idBGs } = await this.submitInErrorScopes(
                 device,
                 'ComputeRender',
                 () => {
@@ -313,6 +314,8 @@ export class ComputeRender extends GpuPipeline {
                                   createdBuffers,
                               ),
                           );
+                    const triangles = draws.reduce((sum, draw) => sum + draw.indexCount / 3, 0);
+                    const batchSize = renderBatchSize(maxBatchSize, draws.length, triangles);
                     const { renderPipeline, camBGL, idBGL } = this.getRenderPipeline(device);
                     const { countPipeline, countBGL } = this.getCountPipeline(device);
                     const idBGs = draws.map((draw) =>
@@ -321,7 +324,7 @@ export class ComputeRender extends GpuPipeline {
                             entries: [{ binding: 0, resource: { buffer: draw.idBuf } }],
                         }),
                     );
-                    return { draws, renderPipeline, camBGL, countPipeline, countBGL, idBGs };
+                    return { draws, batchSize, renderPipeline, camBGL, countPipeline, countBGL, idBGs };
                 },
             );
 
@@ -373,7 +376,7 @@ export class ComputeRender extends GpuPipeline {
                         });
 
                         const encoder = device.createCommandEncoder();
-                        this.encodeRenderPasses(
+                        this.encodeRenderPass(
                             encoder,
                             batchCount,
                             batchGridSize,
@@ -1125,12 +1128,9 @@ export class ComputeRender extends GpuPipeline {
     }
 
     /**
-     * Encodes one render pass per sample into the tiled target texture.
-     *
-     * Each sample writes into a viewport-scoped tile, reusing the same shared
-     * attachments across the batch.
+     * Encodes one pass per batch with a separate viewport and scissor rectangle for each sample.
      */
-    private encodeRenderPasses(
+    private encodeRenderPass(
         encoder: GPUCommandEncoder,
         sampleCount: number,
         gridSize: number,
@@ -1143,28 +1143,28 @@ export class ComputeRender extends GpuPipeline {
         draws: GpuFeatureDraw[],
         idBGs: GPUBindGroup[],
     ): void {
+        // Tiles do not overlap, so one pass serves every sample without reloading the attachments.
+        const pass = encoder.beginRenderPass({
+            colorAttachments: [
+                {
+                    view: tileView,
+                    loadOp: 'clear',
+                    storeOp: 'store',
+                    clearValue: { r: 0, g: 0, b: 0, a: 0 },
+                },
+            ],
+            depthStencilAttachment: {
+                view: depthView,
+                depthLoadOp: 'clear',
+                depthStoreOp: 'discard',
+                depthClearValue: 1,
+            },
+        });
+        pass.setPipeline(renderPipeline);
+
         for (let i = 0; i < sampleCount; i++) {
             const col = i % gridSize;
             const row = Math.floor(i / gridSize);
-
-            const pass = encoder.beginRenderPass({
-                colorAttachments: [
-                    {
-                        view: tileView,
-                        loadOp: i === 0 ? 'clear' : 'load',
-                        storeOp: 'store',
-                        clearValue: { r: 0, g: 0, b: 0, a: 0 },
-                    },
-                ],
-                depthStencilAttachment: {
-                    view: depthView,
-                    depthLoadOp: i === 0 ? 'clear' : 'load',
-                    depthStoreOp: 'store',
-                    depthClearValue: 1,
-                },
-            });
-
-            pass.setPipeline(renderPipeline);
             pass.setViewport(col * tileSize, row * tileSize, tileSize, tileSize, 0, 1);
             pass.setScissorRect(col * tileSize, row * tileSize, tileSize, tileSize);
             pass.setBindGroup(0, camBG, [i * cameraStride]);
@@ -1176,9 +1176,9 @@ export class ComputeRender extends GpuPipeline {
                 pass.setIndexBuffer(draw.iBuf, 'uint32');
                 pass.drawIndexed(draw.indexCount, 1, draw.firstIndex ?? 0);
             }
-
-            pass.end();
         }
+
+        pass.end();
     }
 
     /**

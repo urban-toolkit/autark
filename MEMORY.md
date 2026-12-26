@@ -149,6 +149,14 @@ See [Compute migration guidance](autk-compute/README.md#migrating-feature-workfl
 
 ## Analytical correctness
 
+### Bound render work by draws and triangles
+
+A camera sample draws the entire scene. Separate tiles can share a pass, but
+all their indexed draws count toward WebGPU's pass limit. Many small objects
+can reach that limit before the triangle target. Keep the one-sample minimum
+specific to the triangle target. See the [batch calculation](autk-compute/src/pipelines/render/batch.ts)
+and [split visibility checks](autk-compute/test/vitest/browser/webgpu/algorithms/resident.webgpu.ts).
+
 ### State what a measurement represents
 
 A projected road length, a distance between centroids and a geodesic distance
