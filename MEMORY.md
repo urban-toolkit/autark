@@ -257,11 +257,11 @@ Keep `autark` on `main` so agents can work in parallel without switching
 branches under each other. Follow the [worktree convention](AGENTS.md#git-and-pull-requests)
 to pair each feature with its own folder, such as `feat/gallery` in
 `autark-branch-gallery`. New branches start at the local `main` commit.
-Uncommitted edits stay in their worktree. Check `git worktree list` and
-`git status` in each folder before integrating. Keep the branch and worktree
-available for fixes until [CI](.github/workflows/ci.yml) passes on the pushed
-commit. Follow the [cleanup order](AGENTS.md#finish-a-task) to protect untracked
-files and release the branch before deleting it.
+Advancing local `main` changes the starting point for other tasks. Keep verified
+work on the task branch until the user explicitly requests integration into
+`main`. A push request defaults to the task branch. Publishing `main` needs
+explicit authorization. Follow the [integration and cleanup steps](AGENTS.md#finish-a-task)
+to preserve pending work until [CI](.github/workflows/ci.yml) passes on `main`.
 
 ### Keep one commit per pull request
 

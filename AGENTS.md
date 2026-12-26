@@ -120,15 +120,22 @@ Use npm workspaces with the repository's supported Node.js and npm versions. For
 - Each agent creates a dedicated branch and sibling worktree from local `main` for each independent task. From the `autark` root, run `git worktree add -b feat/<topic> ../autark-branch-<topic> main` with the same topic in both names. Report the branch and absolute folder path so the user can add it to VS Code.
 - Edit files and run checks in that worktree. Reuse it when continuing the same task.
 - Target `main` in pull requests and describe the motivation, changes and test results. Flag breaking changes and migration steps.
-- Use Conventional Commits. Commit verified PR integrations and release fixes when complete. Otherwise commit only on explicit request. Push and open pull requests only when explicitly authorized.
+- Use Conventional Commits. Commit each verified PR as a single commit on the task branch, including its fixes, tests and documentation. Commit verified release fixes when complete. Otherwise commit only on explicit request.
+- **Keep changes on the task branch until the user explicitly requests integration into `main`.** Applying a PR to the task branch, passing checks, committing, pushing a branch or opening a PR never authorizes updating local or remote `main`.
 
 ### Finish a task
 
-After the task checks pass, follow these steps from the original `autark` checkout. Preserve unrelated edits and obtain any required authorization before proceeding.
+After the task checks pass, report the branch, worktree path, changes and verification results. Keep the branch and worktree available. Stop here unless the user has requested further action.
 
-1. Merge the task branch into local `main` with `git merge feat/<topic>`.
-2. Run `npm run check:main` to verify the integrated revision. Resolve any failures before pushing.
-3. With explicit authorization, push the verified revision to `origin/main` with `git push origin main`.
+- **Branch push.** When the user asks to push the task commits without naming a destination, push only the task branch to its matching remote branch after `npm run check:pr` passes. If the intended branch is unclear, confirm the destination before pushing.
+- **Pull request.** Open a PR only when explicitly requested. Leave it open until the user explicitly requests a merge.
+- **Integration into main.** Require an explicit request naming `main` before merging, fast-forwarding or otherwise advancing it. A local merge and a push to `origin/main` require separate authorization. The user may request both in one message.
+
+For an authorized local integration, use the original `autark` checkout and preserve unrelated edits.
+
+1. Check the current branch, working tree and incoming commits. Merge only the approved work into local `main` with `git merge feat/<topic>`.
+2. Run `npm run check:main` to verify the integrated revision. Resolve any failures. Stop here unless the user also authorized a push to `origin/main`.
+3. Confirm the outgoing commits match the authorized scope and push the verified revision with `git push origin main`.
 4. Wait for the [GitHub CI workflow](.github/workflows/ci.yml) to pass for the exact commit pushed to `main`. Keep the branch and worktree until CI succeeds.
 5. Check `git -C ../autark-branch-<topic> status --short` and preserve any uncommitted or untracked work. Once the worktree is clean, run `git worktree remove ../autark-branch-<topic>`.
 6. Delete the merged local branch with `git branch -d feat/<topic>`.
