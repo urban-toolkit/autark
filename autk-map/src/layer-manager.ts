@@ -32,6 +32,12 @@ import { Triangles2DLayer } from './layer-triangles2D';
 import { SpriteLayer } from './layer-sprite';
 import { PolylineLayer } from './layer-polyline';
 
+/** Building geometry and picking must submit the same visible layers in scene order. */
+export function visibleBuildings(layers: readonly Layer[]): Triangles3DLayer[] {
+    return layers.filter((layer): layer is Triangles3DLayer =>
+        layer instanceof Triangles3DLayer && !layer.layerRenderInfo.isSkip);
+}
+
 /**
  * Manages all map layers as a single ordered list.
  *

@@ -1,4 +1,4 @@
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
 import { assert, mapCase, sparsePoints, type Scene } from '../../../fixtures/map-scene';
 import { forkSamples, roadForks } from '../../../../../autk-core/test/fixtures/road-forks';
 import { RegionDrawer } from '../../../../src/region-drawer';
@@ -323,6 +323,63 @@ test('ground boundaries and vertices are occluded by buildings', mapCase(async s
         renderer.finish = finish;
     }
 }));
+
+for (const terrain of [false, true]) {
+    test(`building picks follow visible depth and layer order on ${terrain ? 'terrain' : 'flat ground'}`, mapCase(async scene => {
+        const { map, canvas, frame, rgba } = scene;
+        vi.spyOn(canvas, 'setPointerCapture').mockImplementation(() => {});
+        ground(scene);
+        if (terrain) {
+            map.loadTerrain({ source: { collection: { type: 'FeatureCollection', bbox: [-100, -100, 100, 100], features: [{
+                type: 'Feature', geometry: null, properties: { rasterResX: 3, rasterResY: 3, height: Array(9).fill(0) },
+            }] }, property: 'height' }, overlaySize: 128, validation: false });
+        }
+        const blocker = (z: number) => {
+            map.loadMesh('red', {
+                geometry: [{ position: new Float32Array([-3, -3, z, 3, -3, z, 0, 3, z]), indices: new Uint32Array([0, 1, 2]) }],
+                components: [{ autkId: largeId as AutkId, nPoints: 3, nTriangles: 1 }],
+            });
+            map.updateRenderInfo('red', { color: { r: 255, g: 0, b: 0, alpha: 1 } });
+        };
+        const check = async (blocked: boolean, pointerType: 'touch' | 'mouse') => {
+            map.setSelection('buildings', []);
+            map.camera.resetCamera([0, 1, 0], [0, 0, 0], [0, 0, 13.036753]);
+            map.camera.resize(128, 128);
+            map.camera.update();
+            const clicked = new Promise<number[]>(resolve => {
+                const listener = ({ selection }: MapEventData) => {
+                    map.events.off(MapEvent.CLICK, listener);
+                    resolve(selection);
+                };
+                map.events.on(MapEvent.CLICK, listener);
+            });
+            const { left, top } = canvas.getBoundingClientRect();
+            for (const type of ['pointerdown', 'pointerup']) {
+                canvas.dispatchEvent(new PointerEvent(type, {
+                    pointerId: 1, pointerType, isPrimary: true, clientX: left + 64, clientY: top + 64,
+                    bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerdown' ? 1 : 0,
+                }));
+            }
+            const [red, green] = rgba(await frame(), 64, 64);
+            assert(blocked ? red > green : green > red, `Unexpected roof color ${red},${green}`);
+            const ids = await clicked;
+            assert(blocked ? ids.length === 0 : ids.length === 1 && ids[0] === 0, `Unexpected roof pick [${ids}]`);
+        };
+        blocker(2);
+        roofsLayer(scene);
+        map.updateRenderInfo('buildings', { isClick: true });
+        await check(false, 'touch');
+        await check(false, 'mouse');
+        for (const z of [2, 4, -1]) {
+            map.removeLayer('red');
+            blocker(z);
+            await check(z >= 2, 'touch');
+            await check(z >= 2, 'mouse');
+            map.setSkipped('red', map.getFeatureIds('red'));
+            await check(false, 'touch');
+        }
+    }, { pickOn: 'click' }));
+}
 
 test('hover and click reuse the picking pass until the scene changes', mapCase(async scene => {
     const { map, layer, renderer, flat, device } = scene;

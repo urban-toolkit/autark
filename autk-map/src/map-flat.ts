@@ -12,7 +12,7 @@ import { worldUnitsPerPixel } from './map-camera';
 
 import type { FitBoundsOptions } from './api';
 import { Layer } from './layer';
-import { LayerManager } from './layer-manager';
+import { type LayerManager, visibleBuildings } from './layer-manager';
 import { Triangles2DLayer } from './layer-triangles2D';
 import { Triangles3DLayer } from './layer-triangles3D';
 import { MapPickingController } from './map-picking';
@@ -135,7 +135,8 @@ export class FlatMapRenderPath {
         if (pendingPick) {
             this.picking.renderPickIfNeeded(pendingPick, this.camera, () => {
                 const pass = this.renderer.beginPickingRenderPass();
-                pendingPick.layer.renderPickingPass(this.camera, pass);
+                if (pendingPick.layer instanceof Triangles3DLayer) this.picking.renderBuildingPick(pendingPick.layer, this.camera, pass);
+                else pendingPick.layer.renderPickingPass(this.camera, pass);
                 pass.end();
             });
             pickReadbackSlot = this.picking.enqueuePickingReadback(pendingPick);
@@ -148,9 +149,7 @@ export class FlatMapRenderPath {
     /** Renders the visible scene, independently of the offscreen picking image. */
     private renderScene(): void {
         this.renderer.start();
-        const visible3DLayers = this.layerManager.layers.filter(
-            (layer): layer is Triangles3DLayer => !layer.layerRenderInfo.isSkip && layer instanceof Triangles3DLayer
-        );
+        const visible3DLayers = visibleBuildings(this.layerManager.layers);
         let overlayLayers: readonly Layer[] = [];
         if (this.getOverlayLayers) {
             // Navigation stores a unit-distance look-at point; use the retained framing distance.

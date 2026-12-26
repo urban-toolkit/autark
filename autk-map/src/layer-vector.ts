@@ -371,12 +371,16 @@ export abstract class VectorLayer extends Layer {
      * @returns Issues draw commands for the off-screen picking pass.
      */
     renderPickingPass(camera: Camera, passEncoder?: GPURenderPassEncoder): void {
+        this.syncPicking();
+        this._pipelinePicking.renderPass(camera, passEncoder);
+    }
+
+    protected syncPicking(): void {
         this.syncGeometry();
         if (this._pickingSkipIsDirty) {
             this._pipelinePicking.updateFeatureState(this);
             this._pickingSkipIsDirty = false;
         }
-        this._pipelinePicking.renderPass(camera, passEncoder);
     }
 
     /** Synchronizes geometry for both passes, regardless of which pass runs first. */

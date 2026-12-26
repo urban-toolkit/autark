@@ -90,6 +90,11 @@ export class AutkPlot {
         return this._plot.selection;
     }
 
+    /** Select how the next touch interacts with brush surfaces. */
+    setTouchMode(mode: NonNullable<UnifiedPlotConfig['touchMode']>): void {
+        this._plot.setTouchMode(mode);
+    }
+
     /**
      * Gets the provenance graph of the current draw, from source features to marks.
      *

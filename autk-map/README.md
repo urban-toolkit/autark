@@ -575,6 +575,22 @@ Terrain options are validated before starting requests. The requested windows ma
 
 `composeBudgetMs` is checked between four-row batches, including initial sampling. Published windows remain intact until a replacement finishes; camera movement cancels obsolete scratch grids. A batch, GPU submission, or other frame work can still exceed the requested time, so this is not a frame-time guarantee. Diagnostics include scratch-window memory and retained tile snapshots. Provider terms, data resolution, vertical datums, and available GPU memory still apply. See [the terrain gallery](../gallery/src/autk-map/terrain-tiles.html).
 
+## Picking 3D layers
+
+Clicks and taps follow the visible building surfaces on flat maps and terrain. If another 3D layer covers the pickable building, the pick misses. When roofs share the same depth, the scene's drawing order determines which roof is visible.
+
+## Touch navigation and drawing
+
+A touch on the map can select a feature when `pickOn` includes clicks. A second contact disqualifies the tap. Pinch recognition accumulates approximately 5% relative scale change. A recognized gesture stays active until the contact pair changes. The remaining finger can continue panning without jumping.
+
+- `touchOrbit: 'centroid'` is the default. Move two fingers together to orbit.
+- `touchOrbit: 'twist'` turns the map around the fingers after about five degrees of twist, and pitches it after eight CSS pixels of parallel vertical motion. Pinch and twist can combine. The second motion joins after about ten degrees of turn or 10% scale change.
+- `touchOrbit: 'off'` keeps pinch zoom without two-finger orbit.
+
+In Delete mode, tap and release on the same region or arrow within 500 ms and 8 CSS pixels. A drag, second contact, tool change or canceled touch leaves the item in place.
+
+With the built-in controls enabled (`showUi: { selection: true }`), place at least three polygon vertices and tap Finish. Cancel exits the drawing tool without removing committed regions. Applications can call `finishSelectionPolygon()` to submit a draft through the existing WGS84 drawing handler. A true return indicates submission. Geometry acceptance still depends on the handler. `cancelSelectionDrawing()` discards a draft and keeps the tool active.
+
 ## Documentation
 
 - [User Guide (`autk-map`)](https://autarkjs.org/autk-map/)

@@ -1,6 +1,6 @@
 import { crsToLonLat } from '@urban-toolkit/autk-core';
 import type { FeatureCollection } from 'geojson';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { mapCase, type Scene } from '../../../fixtures/map-scene';
 
 const square = (x: number, half: number) => [[x - half, -half], [x + half, -half], [x + half, half], [x - half, half], [x - half, -half]];
@@ -114,4 +114,49 @@ test('committed arrows inherit CSS colors and transparency', mapCase(async scene
     }
     selection.color = 'transparent';
     near(rgba(await frame(), 60, 64), ground, 'transparent arrow');
+}));
+
+test('touch deletion requires a confirmed tap on the same region or arrow', mapCase(async scene => {
+    const { map, canvas, frame } = scene;
+    const add = trips(scene);
+    lookDown(scene, 1000);
+    add();
+    await frame();
+    const flow = map.namedSelections[0];
+    const region = map.createNamedSelection('Area');
+    region.addPlace({ kind: 'region', ring: [[30, 12], [85, 12], [85, 32], [30, 32], [30, 12]]
+        .map(([x, y]) => map.screenToLonLat(x, y)!) });
+    map.setSelectionTool('delete');
+    vi.spyOn(canvas, 'setPointerCapture').mockImplementation(() => {});
+    const { left, top } = canvas.getBoundingClientRect();
+    const touch = (type: string, x: number, y: number, id = 1) => canvas.dispatchEvent(new PointerEvent(type, {
+        pointerId: id, pointerType: 'touch', isPrimary: id === 1, button: 0, buttons: 1,
+        bubbles: true, cancelable: true, clientX: left + x, clientY: top + y,
+    }));
+    touch('pointerdown', 20, 20);
+    expect(region.places).toHaveLength(1);
+    touch('pointercancel', 20, 20);
+    touch('pointerdown', 20, 20);
+    touch('pointermove', 35, 20);
+    touch('pointermove', 20, 20);
+    touch('pointerup', 20, 20);
+    expect(region.places).toHaveLength(1);
+    touch('pointerdown', 64, 64);
+    touch('pointerdown', 50, 20, 2);
+    touch('pointerup', 50, 20, 2);
+    touch('pointerup', 64, 64);
+    expect(flow.flows).toHaveLength(1);
+    expect(region.places).toHaveLength(1);
+    touch('pointerdown', 64, 64);
+    map.setSelectionTool('none');
+    touch('pointerup', 64, 64);
+    expect(flow.flows).toHaveLength(1);
+    map.setSelectionTool('delete');
+    touch('pointerdown', 64, 64);
+    expect(flow.flows).toHaveLength(1);
+    touch('pointerup', 64, 64);
+    expect(flow.flows).toHaveLength(0);
+    touch('pointerdown', 20, 20);
+    touch('pointerup', 20, 20);
+    expect(region.places).toHaveLength(0);
 }));

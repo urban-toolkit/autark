@@ -246,6 +246,10 @@ export class SelectionOverlay {
         };
     }
 
+    finishPolygon(): boolean { return this._drawer.finishPolygon(); }
+
+    cancelDrawing(): boolean { return this._drawer.cancel(); }
+
     /** Switches the active selection editor tool. */
     setTool(tool: SelectionTool): void {
         if (this._isDestroyed) return;
@@ -371,9 +375,28 @@ export class SelectionOverlay {
         return null;
     }
 
-    private hitTestArrow(px: number, py: number): { selection: NamedSelection; flow: Flow } | null {
+    // Preserve exact containment and z-order before considering a nearby boundary.
+    private touchEdge(px: number, py: number) {
+        let nearest = 12;
+        let hit: ReturnType<SelectionOverlay['hitTestRegion']> = null;
+        for (const selection of this.map.namedSelections) {
+            for (const place of selection.places) {
+                if (place.kind !== 'region') continue;
+                const points = place.ring.map(([x, y]) => this.map.lonLatToScreen(x, y));
+                if (!points.every((p): p is XY => p !== null)) continue;
+                const distance = pointToPolylineDistance(px, py, points);
+                if (distance <= nearest) {
+                    hit = { selection, place };
+                    nearest = distance;
+                }
+            }
+        }
+        return hit;
+    }
+
+    private hitTestArrow(px: number, py: number, radius = ARROW_HIT_RADIUS_PX): { selection: NamedSelection; flow: Flow } | null {
         let best: { selection: NamedSelection; flow: Flow } | null = null;
-        let bestDist = ARROW_HIT_RADIUS_PX;
+        let bestDist = radius;
         for (let i = this._renderedArrows.length - 1; i >= 0; i--) {
             const entry = this._renderedArrows[i];
             const dist = pointToPolylineDistance(px, py, entry.canvasPoints);
@@ -385,33 +408,55 @@ export class SelectionOverlay {
         return best && !this.map.isGroundOccluded(px, py) ? best : null;
     }
 
+    private deleteTarget(px: number, py: number, touch: boolean): HoverDeleteTarget | null {
+        const arrow = this.hitTestArrow(px, py, touch ? 22 : ARROW_HIT_RADIUS_PX);
+        if (arrow) return { kind: 'arrow', ...arrow };
+        const region = this.hitTestRegion(this.map.screenToLonLat(px, py)) ?? (touch ? this.touchEdge(px, py) : null);
+        return region ? { kind: 'region', ...region } : null;
+    }
+
+    /** @internal A tap must end on the same selection that was under the finger at press time. */
+    prepareDelete(event: PointerEvent): ((release: PointerEvent) => void) | undefined {
+        const target = this.deleteTarget(...this.canvasPoint(event), true);
+        if (!target) return;
+        return release => {
+            if (this._isDestroyed || this._tool !== 'delete') return;
+            if (sameHoverTarget(target, this.deleteTarget(...this.canvasPoint(release), true))) this.deleteTargetItem(target);
+        };
+    }
+
+    private deleteTargetItem(target: HoverDeleteTarget): void {
+        if (target.kind === 'arrow') this.deleteFlow(target.selection, target.flow);
+        else this.deleteRegion(target.selection, target.place);
+    }
+
     /** Handles a canvas `pointerdown` from `MouseEvents`. Returns `true` when consumed by move/delete. */
     handlePointerDown(event: PointerEvent): boolean {
-        if (this._isDestroyed || event.button !== 0) return false;
+        if (this._isDestroyed) return false;
+        // Another contact must not take over the gesture while a region is being moved.
+        if (this._drag && this._drag.pointerId !== event.pointerId) {
+            event.stopPropagation();
+            event.preventDefault();
+            return true;
+        }
+        if (event.button !== 0) return false;
         if (this._tool !== 'move' && this._tool !== 'delete') return false;
         if (this._tool === 'move' && event.shiftKey) return false;
 
         const [px, py] = this.canvasPoint(event);
         if (this._tool === 'delete') {
-            const arrowHit = this.hitTestArrow(px, py);
-            if (arrowHit) {
-                event.stopPropagation();
-                event.preventDefault();
-                this.deleteFlow(arrowHit.selection, arrowHit.flow);
-                return true;
-            }
-            const regionHit = this.hitTestRegion(this.map.screenToLonLat(px, py));
-            if (regionHit) {
-                event.stopPropagation();
-                event.preventDefault();
-                this.deleteRegion(regionHit.selection, regionHit.place);
-                return true;
-            }
-            return false;
+            if (event.pointerType === 'touch') return false;
+            const target = this.deleteTarget(px, py, false);
+            if (!target) return false;
+            event.stopPropagation();
+            event.preventDefault();
+            this.deleteTargetItem(target);
+            return true;
         }
 
         const startLonLat = this.map.screenToLonLat(px, py);
-        const regionHit = this.hitTestRegion(startLonLat);
+        const regionHit = this.hitTestRegion(startLonLat) ??
+            (event.pointerType === 'touch' ? this.touchEdge(px, py) : null);
         if (regionHit && startLonLat) {
             this.startMoveDrag(event, regionHit.selection, regionHit.place.ring, startLonLat);
             return true;
@@ -446,16 +491,7 @@ export class SelectionOverlay {
 
         if (this._tool === 'delete') {
             const [px, py] = this.canvasPoint(event);
-            const arrowHit = this.hitTestArrow(px, py);
-            let nextHover: HoverDeleteTarget | null = null;
-            if (arrowHit) {
-                nextHover = { kind: 'arrow', selection: arrowHit.selection, flow: arrowHit.flow };
-            } else {
-                const regionHit = this.hitTestRegion(this.map.screenToLonLat(px, py));
-                if (regionHit) {
-                    nextHover = { kind: 'region', selection: regionHit.selection, place: regionHit.place };
-                }
-            }
+            const nextHover = this.deleteTarget(px, py, false);
             this.setCanvasCursor(nextHover ? 'pointer' : '');
             if (!sameHoverTarget(this._hoverDelete, nextHover)) {
                 this._hoverDelete = nextHover;

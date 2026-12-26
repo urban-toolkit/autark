@@ -139,6 +139,12 @@ Existing `assetBaseUrl`, custom bundles and CDN configurations continue to work.
 
 ## autk-map
 
+### Navigate and draw by touch
+
+Use [two-finger gestures](../autk-map/README.md#touch-navigation-and-drawing) to zoom and orbit. Set `touchOrbit` to `'twist'` for rotation around the fingers or `'off'` for pinch zoom alone. The built-in selection toolbar can finish or cancel a polygon. Deleting a region or arrow requires a confirmed tap.
+
+Clicks and taps on buildings now respect other 3D layers. A building hidden behind another roof no longer receives the pick.
+
 ### Take a picture of the finished map
 
 `map.getTileStats(id).idle` now waits for the frame that draws the last tiles. In 5.0.0 it turned true as they arrived, while the map still showed coarser ones in their place. A page that captures the canvas once `idle` is true needs no extra wait. [Map guide](../autk-map/README.md)
@@ -187,6 +193,10 @@ Double-click remains the default for picking. Use `pickOn: 'click'` for a single
 `map.controls.layers`, `legend` and `selection` expose state, commands and subscriptions even with `showUi: false`. Native controls and custom panels can share a model. `RegionDrawer.setBoundary` keeps a completed area visible while drawing its replacement. On flat maps, `boundaryPlacement: 'ground'` puts its dashed outline and vertices below buildings. [Map guide](../autk-map/README.md)
 
 ## autk-plot
+
+### Scroll a page with interactive charts
+
+Choose [`touchMode`](../autk-plot/README.md#touch-and-resizing) to allow page scrolling throughout the chart or outside its brush areas. The default preserves existing touch behavior. A canceled brush restores the previous selection and its shares. With automatic width, use `preserveBrushOnResize: 'data'` to keep supported brushes aligned with the same data values.
 
 ### Link a category bar to the map
 

@@ -40,7 +40,7 @@ test('explicit legend selection survives refresh and picking', async () => {
     ui = new AutkMapUi(map);
     const assert = (value: boolean, message: string) => { if (!value) throw new Error(message); };
     const button = (id: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="Show legend for ${id}"]`)!;
-    const selected = () => [...host.querySelectorAll('button[aria-pressed="true"]')];
+    const selected = () => [...host.querySelectorAll('button[aria-label^="Show legend for "][aria-pressed="true"]')];
     try {
         ui.buildUi();
         ui.refreshLegend(layers[0]);

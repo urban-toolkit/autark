@@ -105,3 +105,19 @@ test('a preview resolves inherited CSS colors with alpha', mapCase(async scene =
     color = 'currentColor';
     near(rgba(await frame(), 60, 30), BLUE, 'current color');
 }));
+
+test('Enter on Cancel leaves the polygon draft for the focused button to discard', mapCase(async scene => {
+    const { drawer, start } = drawing(scene);
+    const button = scene.host.appendChild(document.createElement('button'));
+    button.textContent = 'Cancel';
+    button.onclick = () => drawer.cancel();
+    const created = vi.fn();
+    drawer.events.on('region', created);
+    start('polygon', [[14, 14], [100, 20], [72, 95]], [72, 95]);
+    button.focus();
+    expect(button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))).toBe(true);
+    button.click();
+    expect(created).not.toHaveBeenCalled();
+    expect(drawer.finishPolygon()).toBe(false);
+    drawer.destroy();
+}));

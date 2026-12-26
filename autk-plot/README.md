@@ -72,10 +72,33 @@ Use `setSelection` to restore the same features. Use [data bounds](#restoring-a-
 Besides the attributes, labels and styling options, the config accepts:
 
 * `width: 'auto'`: Fills the content width of the host and redraws when it changes, keeping the selection.
-* `preserveBrushOnResize: true`: With automatic width, proportionally restores brush rectangles after a resize without emitting selection events. Use for fixed data and axis domains, such as tabbed scatterplots. Omitted/false keeps the default behavior of clearing brush rectangles on resize.
+* `preserveBrushOnResize` controls how automatic width restores [brush rectangles](#touch-and-resizing).
+* `touchMode` controls which parts of the chart capture a touch gesture.
 * `filter`: Keeps only the features that meet one or more conditions (`==`, `!=`, `>`, `>=`, `<`, `<=`, `in`, `not-in`).
 * `topK`: Keeps the `k` largest rows, optionally gathering the rest in an "Others" row.
 * `provenance: { path: true }`: Shows, under the plot, how many entities the selection reaches at each stage. Off by default.
+
+### Touch and resizing
+
+Use `'brush'` to drag inside a brush area and scroll the page elsewhere. Switch to `'scroll'` to allow vertical scrolling and pinch zoom throughout the chart. The default `'legacy'` captures touches across the chart. Mouse brushing works in all three modes.
+
+```ts
+const chart = new AutkPlot(div, {
+  type: 'scatterplot',
+  collection,
+  attributes: { axis: ['population', 'parks'] },
+  events: [PlotEvent.BRUSH],
+  touchMode: 'brush',
+  width: 'auto',
+  preserveBrushOnResize: 'data',
+});
+
+chart.setTouchMode('scroll');
+```
+
+With automatic width, resizing keeps the selection and emits no brush event. By default (`false`), the rectangle disappears. Use `true` to keep its proportions or `'data'` to keep the same data bounds on supported axes. A brush without a usable data projection loses its rectangle in data mode.
+
+If a brush is active, resizing and touch mode changes wait for the gesture to end. Canceling a touch restores the prior selection, including partial shares from linked views, and sends one final brush event with that restored state.
 
 ### Series and fixed reference marks
 

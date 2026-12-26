@@ -11,7 +11,7 @@ import { Camera } from '@urban-toolkit/autk-core';
 import { worldUnitsPerPixel } from './map-camera';
 
 import { Layer } from './layer';
-import { LayerManager } from './layer-manager';
+import { type LayerManager, visibleBuildings } from './layer-manager';
 import { Triangles3DLayer } from './layer-triangles3D';
 import { Triangles2DLayer } from './layer-triangles2D';
 import { RasterLayer } from './layer-raster';
@@ -331,9 +331,7 @@ export class TerrainMapRenderPath {
         activeTerrain.renderDepth(terrainDepthPass);
         terrainDepthPass.end();
 
-        const visible3DLayers = this.layerManager.layers.filter(
-            (layer): layer is Triangles3DLayer => !layer.layerRenderInfo.isSkip && layer instanceof Triangles3DLayer
-        );
+        const visible3DLayers = visibleBuildings(this.layerManager.layers);
         if (visible3DLayers.length > 0) {
             const heightSource = activeTerrain.heightSource;
             const terrainHeightView = activeTerrain.terrainHeightTextureView;
@@ -554,8 +552,8 @@ export class TerrainMapRenderPath {
             terrainDepthPass.end();
 
             const buildingPickingPass = this.renderer.beginPickingRenderPass('load');
-            pendingPick.layer.setTerrainHeightSource(activeTerrain.heightSource, activeTerrain.terrainHeightTextureView);
-            pendingPick.layer.renderPickingPass(this.camera, buildingPickingPass);
+            // The visible geometry pass has already bound this frame's height source to each building layer.
+            this.picking.renderBuildingPick(pendingPick.layer, this.camera, buildingPickingPass);
             buildingPickingPass.end();
             return;
         }

@@ -10,8 +10,9 @@
 import { EventEmitter, type Camera, type AutkId } from '@urban-toolkit/autk-core';
 
 import { Layer } from './layer';
-import { LayerManager } from './layer-manager';
+import { type LayerManager, visibleBuildings } from './layer-manager';
 import { SpriteLayer } from './layer-sprite';
+import { Triangles3DLayer } from './layer-triangles3D';
 import { VectorLayer } from './layer-vector';
 import { Renderer } from './renderer';
 import { MapEvent } from './types-events';
@@ -67,6 +68,7 @@ export class MapPickingController {
         defaultWidths: Layer['layerRenderInfo']['polylinesWidthByComponent'];
         terrain: object | undefined;
         view: number[];
+        buildingOrder: (Layer | number)[];
     };
 
     /** Marks the controller destroyed and releases any cached picking state. */
@@ -86,6 +88,14 @@ export class MapPickingController {
     /** Releases the cached layer or terrain after removal or reconfiguration. */
     invalidatePickCache(): void { this.cachedPick = undefined; }
 
+    /** Match scene order on depth ties. Non-target buildings write the no-hit color. */
+    renderBuildingPick(target: Triangles3DLayer, camera: Camera, pass: GPURenderPassEncoder): void {
+        for (const layer of visibleBuildings(this.layerManager.layers)) {
+            if (layer === target) layer.renderPickingPass(camera, pass);
+            else layer.renderPickingOccluder(camera, pass);
+        }
+    }
+
     /** Reuses the single picking target while its layer, projection, and visibility are unchanged. */
     renderPickIfNeeded(pick: PendingPick, camera: Camera, draw: () => void, terrain?: object, terrainView: readonly number[] = []): void {
         const { layer } = pick;
@@ -93,13 +103,16 @@ export class MapPickingController {
         const geometryRevision = layer.pickingRevision;
         const { pointSize, polylinesWidth, polylinesWidthByComponent: defaultWidths } = layer.layerRenderInfo;
         const view = [...camera.getModelViewMatrix(), ...camera.getProjectionMatrix(), pointSize ?? 0, polylinesWidth ?? 0, ...terrainView];
+        const buildingOrder = layer instanceof Triangles3DLayer
+            ? visibleBuildings(this.layerManager.layers).flatMap(item => [item, item.pickingRevision]) : [];
         const cached = this.cachedPick;
         if (cached && cached.layer === layer && cached.texture === texture && cached.passVersion === this.renderer.pickingPassVersion
             && cached.geometryRevision === geometryRevision && cached.defaultWidths === defaultWidths && cached.terrain === terrain
+            && cached.buildingOrder.length === buildingOrder.length && buildingOrder.every((value, index) => cached.buildingOrder[index] === value)
             && cached.view.length === view.length && view.every((value, index) => cached.view[index] === value)) return;
 
         draw();
-        this.cachedPick = { layer, texture, passVersion: this.renderer.pickingPassVersion, geometryRevision, defaultWidths, terrain, view };
+        this.cachedPick = { layer, texture, passVersion: this.renderer.pickingPassVersion, geometryRevision, defaultWidths, terrain, view, buildingOrder };
     }
     /**
      * Creates a picking controller bound to a renderer and event bus.
