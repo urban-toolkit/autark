@@ -465,7 +465,10 @@ export class AutkDb {
         const sourceCrs = params.sourceCrs ?? DEFAULT_SOURCE_CRS;
         const outputTableName = params.outputTableName ?? 'table_osm';
 
-        const loadParams = { ...params, tagSets, outputTableName, workspace: this.currentWorkspace };
+        // Acquisition and extraction must use the same layer list and progress callback across awaits.
+        const requestedLayers = [...params.autoLoadLayers.layers];
+        const loadParams = { ...params, autoLoadLayers: { layers: requestedLayers }, tagSets, outputTableName, workspace: this.currentWorkspace };
+        const { onProgress } = loadParams;
         const execResult = params.pbfFileUrl
             ? await this.loadOsmFromPbfUseCase.exec(loadParams)
             : await this.loadOsmFromOverpassApiUseCase.exec(loadParams);
@@ -496,9 +499,9 @@ export class AutkDb {
             let classifiedLandJson: string | null = null;
             const clippableLayerNames: string[] = [];
 
-            const requestedLayers = params.autoLoadLayers.layers;
             const layers = [...new Set([...requestedLayers, 'surface' as const])];
             for (const layer of layers) {
+                onProgress?.('loading-layer', layer);
                 const shouldCropToBbox = layer !== 'buildings';
 
                 const layerParams: LoadOsmLayerParams = {
@@ -566,6 +569,7 @@ export class AutkDb {
             }
 
             if (surfaceLayerName && clippableLayerNames.length > 0) {
+                onProgress?.('clipping-layers');
                 for (const layerName of clippableLayerNames) {
                     const cropGeometry = !layerName.endsWith('_buildings');
                     await this.clipLayerToLayer(layerName, surfaceLayerName, this.currentWorkspace, cropGeometry);

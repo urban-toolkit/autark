@@ -109,6 +109,10 @@ export async function findLots(db: AutkDb, sample: FeatureCollection<Geometry | 
 
 Both endpoints count. Under SQL null semantics only an explicit match passes. An empty ID filter selects nothing. Omitting the filter selects the whole layer. For custom queries, `filterSql` binds field names to trusted columns. Use `patchProperties` to commit edits to identified vector rows in one transaction.
 
+### Show which OpenStreetMap layer is loading
+
+`db.loadOsm()` now calls `onProgress('loading-layer', layer)` for each distinct built-in layer, including the surface mask. It calls `onProgress('clipping-layers')` once before clipping other built-in layers. Callbacks that accept only the phase still work. Add both cases to exhaustive switches and lookup tables keyed by `LoadingPhase`. See the [Overpass and PBF example](../autk-db/README.md#openstreetmap-areas-bounding-boxes-and-surface).
+
 ### Deploy workers and WebAssembly under a URL prefix
 
 Vite can emit DuckDB assets from the installed package and resolve their URLs under the configured base. The gallery, tutorial and demo apps use this setup. Applications still control when to open the database.

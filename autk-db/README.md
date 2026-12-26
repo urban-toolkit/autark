@@ -172,8 +172,21 @@ await db.loadOsm({
   queryArea: { bbox: [-74.019, 40.700, -74.003, 40.714] }, // west, south, east, north
   // pbfFileUrl: '/data/lower_mnt.osm.pbf', // optional: read a local extract instead of Overpass
   autoLoadLayers: { layers: ['buildings', 'roads', 'water'] },
+  onProgress(phase, layer) {
+    console.log(phase === 'loading-layer' ? `Loading ${layer}` : phase.replaceAll('-', ' '));
+  },
 });
 ```
+
+`onProgress` reports when each phase starts. For both sources, `loading-layer` supplies
+the built-in layer name as its second argument. The example reports `buildings`, `roads`,
+`water` and then `surface`. DB builds the surface as a mask even when it stays hidden.
+Repeated names produce one event in first-requested order. An explicit `surface`
+keeps its position.
+
+`clipping-layers` fires once before DB clips the other built-in layers to the surface.
+A surface-only request skips that phase. Custom tag sets have no separate progress
+events. Await `loadOsm()` for completion and per-layer timings.
 
 Live Overpass acquisition retries transient network failures and HTTP 429, 502, 503, and 504 responses, with jittered backoff and at most six retries per request. HTTP 502 capacity errors follow the overload schedule (20, 45, 90, 120, 180, and 240 seconds, ±10% jitter). A persistent outage still fails with the server's error details; malformed queries are not retried. Local PBF loading does not depend on Overpass availability.
 

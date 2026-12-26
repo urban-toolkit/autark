@@ -53,6 +53,14 @@ Multiplying after filtering darkens the edges of transparent tiles and NoData
 cells. The shader applies layer opacity once. See the [tile](autk-map/test/vitest/browser/rendering/tiles.webgpu.ts)
 and [raster](autk-map/test/vitest/browser/rendering/raster-rgb.webgpu.ts) pixel checks.
 
+### Distinguish OSM progress from public layers
+
+A hidden surface still takes work to build. Report it once during extraction
+even when it is absent from the requested layers and their timings. Use the
+same layer list and callback throughout acquisition and extraction so edits
+during a download cannot redirect progress. See the [OSM example](autk-db/README.md#openstreetmap-areas-bounding-boxes-and-surface)
+and [progress tests](autk-db/test/vitest/node/integration/load-osm-bbox.test.ts).
+
 ### Keep responsive layouts continuous
 
 Moving a chart or a control when space runs out should preserve its instance,

@@ -5,7 +5,7 @@ import { loadDb } from '../../../../src/duckdb-node';
 import { LoadOsmFromOverpassApiUseCase } from '../../../../src/use-cases/load-osm-overpass/use-case';
 import { OsmProcessingPipeline } from '../../../../src/internal/process-osm/pipeline';
 import { HttpCache } from '../../../../src/http-cache';
-import { boundingBoxOf, type OsmElement } from '../../../../src/use-cases/load-osm-overpass/interfaces';
+import { boundingBoxOf, type LoadOsmParams, type LoadingPhase, type OsmElement } from '../../../../src/use-cases/load-osm-overpass/interfaces';
 import { resolveWayGeometries } from '../../../../src/use-cases/load-osm-pbf/osm-pbf-parser';
 import { encodeBuildingPbf, syntheticElements } from '../../../fixtures/building-pipeline';
 
@@ -57,6 +57,40 @@ async function provide(elements: OsmElement[], source: string): Promise<void> {
     vi.spyOn(LoadOsmFromOverpassApiUseCase.prototype as any, 'fetchCombinedOsmData').mockResolvedValue({ elements: inline });
   }
 }
+
+describe('OSM loading progress', () => {
+  it('reports each requested layer once, then the implicit surface and one clipping phase for Overpass', async () => {
+    await client.setWorkspace(`progress_api_${++workspace}`);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ elements: [] }));
+    vi.useFakeTimers();
+    const progress = vi.fn();
+    const params: LoadOsmParams = {
+      queryArea: { bbox }, forceRefresh: true, onProgress: progress,
+      autoLoadLayers: { layers: ['roads', 'parks', 'roads'] },
+    };
+    const loading = client.loadOsm(params);
+    params.autoLoadLayers.layers.length = 0;
+    params.onProgress = vi.fn();
+    await vi.runAllTimersAsync();
+    const result = await loading;
+
+    expect(progress.mock.calls).toEqual([
+      ['querying-osm-server'], ['downloading-osm-data'], ['processing-osm-data'], ['processing-boundaries'],
+      ['loading-layer', 'roads'], ['loading-layer', 'parks'], ['loading-layer', 'surface'], ['clipping-layers'],
+    ]);
+    expect(params.onProgress).not.toHaveBeenCalled();
+    expect(result.layers.map(layer => layer.layerType)).toEqual(['roads', 'parks']);
+  });
+
+  it('reports the surface without clipping to a phase-only PBF callback', async () => {
+    await client.setWorkspace(`progress_pbf_${++workspace}`);
+    await provide([], 'pbf');
+    const phases: LoadingPhase[] = [];
+    await client.loadOsm({ queryArea: { bbox }, pbfFileUrl: '/surface.pbf',
+      autoLoadLayers: { layers: ['surface'] }, onProgress: phase => phases.push(phase) });
+    expect(phases).toEqual(['downloading-osm-data', 'processing-osm-data', 'processing-boundaries', 'loading-layer']);
+  });
+});
 
 describe('OSM surface is mandatory, coastal and shared by both sources', () => {
   it.each(['api', 'pbf'])('loads bbox with %s, discards partially contained buildings and retains an internal mask for later imports', async source => {

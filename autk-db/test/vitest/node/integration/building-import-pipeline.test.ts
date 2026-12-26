@@ -92,8 +92,13 @@ describe('BMCC 3361059 diagnosis and resilient import', () => {
     elements.push(...structuredClone(bmcc.elements) as OsmElement[]);
     const bytes = await encodeBuildingPbf(elements);
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(new Uint8Array(bytes)));
+    const progress = vi.fn();
     const result = await client.loadOsm({ pbfFileUrl: '/bmcc.pbf', queryArea: { geocodeArea: 'Fixture', areas: ['Test District'] },
-      autoLoadLayers: { layers: ['surface', 'buildings'] } });
+      autoLoadLayers: { layers: ['surface', 'buildings'] }, onProgress: progress });
+    expect(progress.mock.calls).toEqual([
+      ['downloading-osm-data'], ['processing-osm-data'], ['processing-boundaries'],
+      ['loading-layer', 'surface'], ['loading-layer', 'buildings'], ['clipping-layers'],
+    ]);
     expect(result.layers.find(layer => layer.layerType === 'buildings')?.featureCount).toBe(1);
     const output = await client.getLayer('table_osm_buildings');
     expect(output.features).toHaveLength(1);
