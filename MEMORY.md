@@ -45,6 +45,14 @@ the URL alone can shift imagery even when the corners line up. See the
 [service options](autk-map/README.md#wms-servers-and-arcgis-image-services)
 and [high-latitude pixel check](autk-map/test/vitest/browser/rendering/tiles.webgpu.ts).
 
+### Premultiply image colors before filtering
+
+Tile and raster textures share a [fragment shader](autk-map/src/shaders/raster.frag.wgsl).
+Keep layer colors unchanged on the CPU and premultiply RGB by alpha on upload.
+Multiplying after filtering darkens the edges of transparent tiles and NoData
+cells. The shader applies layer opacity once. See the [tile](autk-map/test/vitest/browser/rendering/tiles.webgpu.ts)
+and [raster](autk-map/test/vitest/browser/rendering/raster-rgb.webgpu.ts) pixel checks.
+
 ### Keep responsive layouts continuous
 
 Moving a chart or a control when space runs out should preserve its instance,
@@ -238,6 +246,13 @@ Uncommitted edits stay in their worktree. Check `git worktree list` and
 available for fixes until [CI](.github/workflows/ci.yml) passes on the pushed
 commit. Follow the [cleanup order](AGENTS.md#finish-a-task) to protect untracked
 files and release the branch before deleting it.
+
+### Keep one commit per pull request
+
+Squash each PR into one Conventional Commit with its integration fixes,
+tests and documentation. Include the PR number and credit contributors.
+This keeps each PR easy to review or revert independently. Follow the
+[local verification workflow](AGENTS.md#finish-a-task) before publishing.
 
 ### Preserve decisions across branches
 

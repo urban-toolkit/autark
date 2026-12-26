@@ -495,6 +495,8 @@ map.updateRaster('imagery', { collection, property: ['band_4', 'band_3', 'band_2
 
 Values in 0 to 255 are shown unchanged. Other data, such as reflectance up to 10000, is stretched using the smallest and largest channel values of complete, finite RGB pixels unless `rgbRange` is given. A pixel with a nonfinite value in any band stays transparent and does not affect that range. Normalized floating-point imagery in 0 to 1 needs `rgbRange: [0, 1]`; it cannot be distinguished reliably from dark byte imagery. Explicit ranges must have two finite endpoints with min <= max and a finite span.
 
+**Transparency.** Supply the original colors. Map premultiplies RGB by pixel alpha when uploading tile and raster textures, before the GPU filters neighboring pixels. This keeps transparent image boundaries and NoData cells from darkening adjacent colors. Layer opacity scales the filtered result once. A pixel at 50% alpha on a layer at 50% opacity contributes 25% of its original color.
+
 Each band must contain exactly `rasterResX * rasterResY` samples for the existing layer. Missing bands, mismatched dimensions, and invalid ranges log a warning and leave the image and display mode unchanged. Updates keep the existing grid and geometry; remove and reload a layer to change its dimensions or extent.
 
 Switching to RGB suppresses the scalar domain, legend, and palette control. RGB imagery ignores transfer functions and colormap updates, except for an explicit custom categorical palette that requests decoding. Switching back to one band restores the previous scalar legend preference, recomputes its domain, and uses the stored scalar colormap and transfer function. Layer opacity works in both modes.

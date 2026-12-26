@@ -10,8 +10,11 @@ import {
 import type { ResolvedDomain, TransferFunction } from '@urban-toolkit/autk-core';
 import { RasterLayer } from '../../../../src/layer-raster';
 import { AutkMap } from '../../../../src/map';
+import type { Renderer } from '../../../../src/renderer';
+import { PipelineTriangleRaster } from '../../../../src/pipeline-triangle-raster';
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -160,6 +163,59 @@ describe('raster layer colors', () => {
   it('leaves a raster with no values transparent', () => {
     const layer = loadedLayer(new Float32Array(WIDTH * HEIGHT).fill(NaN), ColorMapInterpolator.SEQ_VIRIDIS, [0, 1]);
     expect(bytesOf(layer.rasterData)).toEqual(bytesOf(new Float32Array(WIDTH * HEIGHT * 4)));
+  });
+
+  function rasterUpload(rasterData: Float32Array, width: number) {
+    vi.stubGlobal('GPUTextureUsage', { TEXTURE_BINDING: 1, COPY_DST: 2 });
+    vi.stubGlobal('GPUShaderStage', { FRAGMENT: 1 });
+    const writeTexture = vi.fn((_texture: unknown, _data: Uint8Array) => {});
+    const device = {
+      createTexture: () => ({ createView: () => ({}) }),
+      createBindGroupLayout: () => ({}),
+      createSampler: () => ({}),
+      createBindGroup: () => ({}),
+      queue: { writeTexture },
+    };
+    const pipeline = new PipelineTriangleRaster({ device } as unknown as Renderer);
+    const layer = { rasterData, rasterResX: width, rasterResY: rasterData.length / (4 * width), isCategoricalRaster: false } as RasterLayer;
+    pipeline.createRasterUniformBindGroup(layer);
+    return () => {
+      writeTexture.mockClear();
+      pipeline.updateRasterUniforms(layer);
+      expect(writeTexture).toHaveBeenCalledTimes(1);
+      return writeTexture.mock.calls[0][1];
+    };
+  }
+
+  it('reuses the upload buffer without premultiplying layer colors twice', () => {
+    const colors = [200, 100, 50, 255, 200, 100, 50, 128, 200, 100, 50, 0];
+    const original = new Float32Array(colors);
+    const multiplied = [200, 100, 50, 255, 100, 50, 25, 128, 0, 0, 0, 0];
+    const upload = rasterUpload(original, 3);
+    const first = upload();
+    expect([...first]).toEqual(multiplied);
+    expect(upload()).toBe(first);
+    expect([...first]).toEqual(multiplied);
+    expect([...original]).toEqual(colors);
+  });
+
+  it('matches byte conversion followed by rounding for every channel and alpha pair', () => {
+    const input = new Float32Array(256 * 256 * 4);
+    for (let alpha = 0; alpha < 256; alpha++) {
+      for (let color = 0; color < 256; color++) {
+        const offset = 4 * (alpha * 256 + color);
+        input.set([color, 255 - color, color + 0.75, alpha + 0.25], offset);
+      }
+    }
+    const expected = new Uint8Array(input);
+    for (let i = 0; i < expected.length; i += 4) {
+      const alpha = expected[i + 3];
+      for (let c = i; c < i + 3; c++) expected[c] = Math.round(expected[c] * alpha / 255);
+    }
+    const upload = rasterUpload(input, 256);
+    const actual = upload();
+    expect(actual.length).toBe(expected.length);
+    expect(actual.findIndex((value, index) => value !== expected[index])).toBe(-1);
   });
 
   it('builds the color scale once per raster, not once per cell', () => {

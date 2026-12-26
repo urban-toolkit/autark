@@ -440,18 +440,6 @@ export abstract class Pipeline {
         this._cMapTexture?.destroy();
     }
 
-    /** Returns a uint8 cache sized to the source and copies the values into it. */
-    protected _syncU8Data(
-        cache: Uint8Array<ArrayBuffer> | null,
-        source: ArrayLike<number>,
-    ): Uint8Array<ArrayBuffer> {
-        if (!cache || cache.length !== source.length) {
-            cache = new Uint8Array(new ArrayBuffer(source.length * Uint8Array.BYTES_PER_ELEMENT));
-        }
-        cache.set(source);
-        return cache;
-    }
-
     /** Returns a float32 cache with the requested length. */
     protected _syncFloatLength(
         cache: Float32Array<ArrayBuffer> | null,

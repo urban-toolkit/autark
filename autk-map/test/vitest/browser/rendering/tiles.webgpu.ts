@@ -1,4 +1,5 @@
 import { test } from 'vitest';
+import { transparentEdge } from '../../../fixtures/transparent-edge';
 import { gpuCase } from '../../../../../test/fixtures/webgpu';
 import type { FeatureCollection } from 'geojson';
 import { AutkMap } from '../../../../src/map';
@@ -20,7 +21,15 @@ async function runWebGpuCases() {
         context.fillStyle = '#ff0000'; context.fillRect(0, 0, 32, 32);
         context.fillStyle = '#00ff00'; context.fillRect(32, 0, 32, 32);
         context.fillStyle = '#0000ff'; context.fillRect(0, 32, 32, 32);
-        if (!transparent) { context.fillStyle = '#ffffff'; context.fillRect(32, 32, 32, 32); }
+        if (transparent) {
+            // Keep the swatch independent of the red background.
+            context.clearRect(6, 6, 5, 5);
+            context.fillStyle = 'rgba(200, 100, 50, 0.5)';
+            context.fillRect(6, 6, 5, 5);
+        } else {
+            context.fillStyle = '#ffffff';
+            context.fillRect(32, 32, 32, 32);
+        }
         return image.convertToBlob({ type: 'image/png' });
     }
     const parentImage = await bitmapBlob(false);
@@ -146,12 +155,19 @@ async function runWebGpuCases() {
             near(ready, 96, 32, [0, 255, 0, 255], 'northeast');
             near(ready, 32, 96, [0, 0, 255, 255], 'southwest');
             near(ready, 96, 96, [0, 0, 0, 0], 'transparent southeast');
-            checks.push(`${crs}: native texture upload, orientation, parent UV crop, and transparency (3395 uses default CRS)`);
+            near(ready, 16, 16, [100, 50, 25, 128], 'half-transparent tile pixel');
+            const edge = transparentEdge(16, i => rgba(ready, 56 + i, 96), `${crs} blue tile edge`);
+            for (const [r, g, b, a] of edge) {
+                assert(r <= 4 && g <= 4 && Math.abs(b - a) <= 4, `${crs}: a transparent edge darkens its color: ${[r, g, b, a]}`);
+            }
+            checks.push(`${crs}: native texture upload, orientation, parent UV crop, transparency and its edges (3395 uses default CRS)`);
             map.setLayerOrder(['overlay', 'tiles']);
             const reordered = await pixels();
             assert(ready.every((n, i) => n === reordered[i]), `${crs}: reordering moved tile geometry`);
             map.updateRenderInfo('tiles', { opacity: 0.5 });
-            near(await pixels(), 32, 32, [128, 0, 0, 128], 'premultiplied opacity');
+            const dimmed = await pixels();
+            near(dimmed, 32, 32, [128, 0, 0, 128], 'premultiplied opacity');
+            near(dimmed, 16, 16, [50, 25, 13, 64], 'half-transparent tile pixel at half layer opacity');
             map.updateRenderInfo('tiles', { opacity: 1 });
             map.updateRenderInfo('overlay', { color: { r: 255, g: 255, b: 0, alpha: 1 } });
             const ordered = () => map.getLayerOrder().map(id => map.layerManager.searchByLayerId(id)!);

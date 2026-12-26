@@ -1,4 +1,5 @@
 import { test } from 'vitest';
+import { transparentEdge } from '../../../fixtures/transparent-edge';
 import { gpuCase } from '../../../../../test/fixtures/webgpu';
 import { mapLegend } from '../../../fixtures/legend';
 import type { FeatureCollection, Geometry } from 'geojson';
@@ -86,7 +87,9 @@ async function runWebGpuCases() {
         const reflectance = await pixels();
         near(rgba(reflectance, 94, 94), [0, 255, 0, 255], 'Invisible outlier changed visible range');
         near(rgba(reflectance, 19, 108), [0, 0, 0, 0], 'No-data pixel should be transparent');
-        checks.push('normalized range, visible-pixel stretch, and no-data transparency');
+        const edge = transparentEdge(32, i => rgba(reflectance, 19 + i, 108), 'Red raster edge next to NoData');
+        for (const pixel of edge) near(pixel, [pixel[3], 0, 0, pixel[3]], 'A no-data cell darkens its red neighbor');
+        checks.push('normalized range, visible-pixel stretch, and no-data transparency and its edges');
 
         map.updateRaster('image', { collection: source, property: 'scalar', transferFunction: { mode: 'linear' } });
         map.updateRenderInfo('image', { isColorMap: true });
@@ -114,6 +117,14 @@ async function runWebGpuCases() {
         assert(rejections === 2 && layer.rasterMode === 'scalar' && legend.style.visibility === 'visible', 'Rejected update changed mode or legend');
         same(scalar, await pixels(), 'Rejected update changed displayed pixels');
         checks.push('wrong dimensions and invalid range preserve the displayed image');
+
+        map.updateRaster('image', { collection: source, property: 'scalar',
+            transferFunction: { mode: 'linear', opacityMin: 0.5, opacityMax: 0.5 } });
+        map.updateColorMap('image', { colorMap: { type: 'sequential', colors: ['#c86432', '#c86432'] } });
+        map.updateRenderInfo('image', { opacity: 0.5 });
+        near(rgba(await pixels(), 34, 94), [50, 25, 13, 64], 'Half-transparent raster at half layer opacity');
+        map.updateRenderInfo('image', { opacity: 1 });
+        checks.push('transfer function alpha and layer opacity each apply once');
 
         source.features[0].properties!.classes = Array.from({ length: 16 }, (_, i) =>
             i < 8 ? (i % 4 < 2 ? 0 : 10) : (i % 4 < 2 ? 30 : 99));
