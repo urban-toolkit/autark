@@ -141,14 +141,22 @@
   }
 }
 
+/* Allow for a vertical toolbar's 2px padding and 1px border on each side. */
+[data-compact-header='center'] {
+  --autk-header-edge: max(var(--autk-control-lg), calc(var(--autk-control-sm) + 6px));
+}
+
 /* Keep the middle caption centered between icon-sized edge controls. */
 @container autk-floating (width <= 800px) {
   [data-compact-header='center'] {
     > [data-autk-region='topLeft'] { grid-area: 1 / 1 / 2 / 2; }
     > [data-autk-region='topRight'] { grid-area: 1 / 4 / 2 / -1; }
-    > [data-autk-region='topCenter'] { grid-area: 1 / 1 / 2 / -1; max-width: calc(100% - 96px); }
+    > [data-autk-region='topCenter'] {
+      grid-area: 1 / 1 / 2 / -1;
+      max-width: calc(100% - 2 * (var(--autk-header-edge) + var(--autk-layout-gap, var(--autk-space-sm))));
+    }
     :is([data-autk-region='topLeft'],[data-autk-region='topRight']) {
-      max-width: 40px;
+      max-width: var(--autk-header-edge);
       overflow: hidden;
     }
     .autk-bar[data-brand='true']:has(.autk-brand-badge) { padding: 0; justify-content: center; }

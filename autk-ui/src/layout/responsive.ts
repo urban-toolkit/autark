@@ -210,7 +210,11 @@ export function bindGrid(element: HTMLElement, options: GridOptions & { regions:
   }
   apply();
   // Intrinsic tracks (for example, a wrapping header) can change while the host stays the same size.
-  const observed = Object.keys(controllers).length
+  // A pointer change can resize the CSS control tokens without resizing the grid.
+  const interactive = Object.keys(controllers).length > 0;
+  const pointer = interactive ? element.ownerDocument.defaultView?.matchMedia('(pointer: coarse)') : undefined;
+  pointer?.addEventListener('change', arrange);
+  const observed = interactive
     ? regions.filter(({ control }) => !control).map(({ node }) => node)
     : [];
   const stop = variants.length || base.controls.size ? bindResponsive(element, apply, observed) : undefined;
@@ -235,6 +239,7 @@ export function bindGrid(element: HTMLElement, options: GridOptions & { regions:
     if (released) return;
     released = true;
     stop?.();
+    pointer?.removeEventListener('change', arrange);
     content?.disconnect();
     if (frame !== undefined) cancelAnimationFrame(frame);
     for (const { control } of regions) control?.dispose();

@@ -74,8 +74,11 @@ and [progress tests](autk-db/test/vitest/node/integration/load-osm-bbox.test.ts)
 Moving a chart or a control when space runs out should preserve its instance,
 focus, selection and pending work. Recreating it can lose an interaction or
 register the same event twice. Check keyboard focus after resizing and after
-returning to the original layout.
-See [responsive workspaces](.doc/RELEASE-NEXT.md#keep-the-same-views-across-screen-sizes).
+returning to the original layout. The primary pointer can change while the
+host stays the same size. [Grid bindings](autk-ui/src/layout/responsive.ts)
+must refresh pixel tracks when [control sizes](autk-ui/README.md#touch-sized-controls)
+change. See the [pointer tests](autk-ui/test/playwright/behavior/pointer.spec.ts)
+and [responsive workspaces](.doc/RELEASE-NEXT.md#keep-the-same-views-across-screen-sizes).
 
 ## Feature identity
 

@@ -38,6 +38,10 @@
   transition: background 0.14s var(--autk-ease), border-color 0.14s var(--autk-ease), color 0.14s var(--autk-ease);
 }
 
+@media (pointer: coarse) {
+  button.autk-btn { min-inline-size: var(--autk-control-md); }
+}
+
 .autk-btn[hidden] {
   display: none !important;
 }

@@ -243,6 +243,10 @@ Shadows combines ordered observations with `reduceRuns()` for continuous shade a
 
 `@urban-toolkit/autk-ui` has no runtime dependencies. Use `choices` and `bindUrl` to share view state, `linked` to coordinate views, and `Latest` to prevent a slow request from replacing newer results. Import controls and layout primitives from `@urban-toolkit/autk-ui/dom` and opt into the shared stylesheet.
 
+### Size controls for the primary pointer
+
+The [UI stylesheet](../autk-ui/README.md#touch-sized-controls) gives standard buttons a 44 × 44 CSS pixel minimum target on coarse primary pointers. Compact headers reserve room for the larger controls. Collapsed grid tracks adjust when the primary pointer changes, even if the window stays the same size.
+
 ### Keep the same views across screen sizes
 
 Use `workspaceLayout` for a new workspace or `bindWorkspace` for existing elements. This layout keeps the map in the background, pins a legend above the mobile inspector and moves the same chart from a desktop side panel into the inspector.

@@ -356,6 +356,18 @@ document.body.append(layout.element)
 
 For existing markup, `bindResponsive()` reports the host size. `bindCompactSelection()` reads the direct buttons' pressed or current-step states. `bindOverflow()` accepts direct children with priorities. These functions return cleanup callbacks. `bindResize()` attaches pointer and keyboard resizing to a dedicated handle and returns `sync()` and `dispose()`. Dispose controls and layout bindings when removing the workspace.
 
+### Touch-sized controls
+
+The public stylesheet chooses sizes by the primary pointer. A narrow window with a mouse keeps the compact defaults. A tablet with a coarse primary pointer uses the larger defaults even in a wide layout.
+
+| CSS property | Default | `(pointer: coarse)` |
+| --- | ---: | ---: |
+| `--autk-control-sm` | 28px | 44px |
+| `--autk-control-md` | 32px | 44px |
+| `--autk-control-lg` | 40px | 48px |
+
+Standard buttons use the medium token for height and, with a coarse primary pointer, minimum width. This gives a short label such as “+” a 44 × 44 CSS pixel target by default. Collapsed grid tracks use the large token and update when the primary pointer changes. Other elements, including checkbox labels, have their own sizing rules. Override the tokens on a container to customize its controls.
+
 ### Bind existing controls
 
 - `bindDrawer({ element, trigger, closeButton, escape: true })` returns `setOpen`, `isOpen` and `dispose`. The trigger reflects the open state, and the closed drawer is inert. Pass a predicate for `escape` to defer to an active tool. The listener handles Escape inside the drawer or on its trigger.
