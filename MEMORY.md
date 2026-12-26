@@ -53,6 +53,14 @@ Multiplying after filtering darkens the edges of transparent tiles and NoData
 cells. The shader applies layer opacity once. See the [tile](autk-map/test/vitest/browser/rendering/tiles.webgpu.ts)
 and [raster](autk-map/test/vitest/browser/rendering/raster-rgb.webgpu.ts) pixel checks.
 
+### Release a DuckDB worker where startup can stall
+
+A terminated DuckDB worker can leave its last request pending. Race cancellation
+inside the [browser](autk-db/src/duckdb-browser.ts) and [Node](autk-db/src/duckdb-node.ts)
+loaders so they can release the worker and any bootstrap URL on failure or abort.
+Ownership passes to the database only after instantiation. Otherwise cleanup can
+run twice or never reach the URL revocation. See the [browser restart test](autk-db/test/vitest/browser/integration/db-startup.browser.ts).
+
 ### Distinguish OSM progress from public layers
 
 A hidden surface still takes work to build. Report it once during extraction

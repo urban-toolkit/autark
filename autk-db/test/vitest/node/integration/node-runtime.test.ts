@@ -117,3 +117,41 @@ describe('Node.js runtime support (R11)', () => {
     if (parsed.mode === 'full') expect(parsed.answer).toBe(42);
   }, 30_000);
 });
+
+it('cancels Node startup before creation and during instantiation without duplicate termination or unhandled rejections', () => {
+  // Isolate the worker hooks and make late unhandled rejections fail the child process.
+  const distNode = resolve(import.meta.dirname, '../../../../dist/node.js');
+  execFileSync(process.execPath, ['--unhandled-rejections=strict', '--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import { once } from 'node:events';
+    import { Worker } from 'node:worker_threads';
+    import { AutkDb } from ${JSON.stringify(distNode)};
+
+    const db = new AutkDb();
+    const terminated = [];
+    const terminate = Worker.prototype.terminate;
+    Worker.prototype.terminate = function () {
+      terminated.push(this);
+      return terminate.call(this);
+    };
+    const first = db.init();
+    await db.destroy();
+    await assert.rejects(first, /destroyed during initialization/);
+
+    const blocked = new Promise(resolve => {
+      Worker.prototype.postMessage = function (message) {
+        assert.equal(message.type, 'INSTANTIATE');
+        resolve(this);
+      };
+    });
+    const second = db.init();
+    const worker = await blocked;
+    const exited = once(worker, 'exit');
+    await db.destroy();
+    await assert.rejects(second, /destroyed during initialization/);
+    await exited;
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(terminated.length, 1);
+    assert.equal(terminated[0], worker);
+  `], { timeout: 10_000 });
+}, 15_000);

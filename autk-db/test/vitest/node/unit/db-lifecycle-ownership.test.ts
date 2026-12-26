@@ -269,6 +269,7 @@ describe('AutkDb lifecycle and resource ownership (R5)', () => {
       const { loadDb: loadBrowserDb } = await import('../../../../src/duckdb-browser');
       await expect(loadBrowserDb()).rejects.toThrow('wasm failed');
       expect(terminate).toHaveBeenCalledTimes(1);
+      expect(revokeObjectURL).toHaveBeenCalledTimes(1);
       expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-worker');
     } finally {
       vi.doUnmock('@duckdb/duckdb-wasm');

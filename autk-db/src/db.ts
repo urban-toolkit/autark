@@ -3,6 +3,7 @@ import { FeatureCollection } from 'geojson';
 
 import { derivedQuery, type DeriveLayerParams } from './use-cases/raw-query/derive-layer';
 import { loadDb } from './duckdb';
+import { startupStep } from './duckdb-startup';
 import { qualifySqlTable, quoteSqlIdentifier, sqlCrs, sqlEnvelope, sqlNumber } from './utils';
 
 import {
@@ -96,11 +97,8 @@ export class AutkDb {
     /** Instance-scoped store for compact raster band arrays. */
     private readonly rasterStore = new RasterStore();
 
-    /** In-flight initialization promise used to deduplicate concurrent `init()` calls. */
-    private initPromise?: Promise<void>;
-
-    /** Monotonic counter incremented by `destroy()` to cancel in-flight initialization. */
-    private lifecycleEpoch = 0;
+    /** Concurrent callers share one start. A restart gets its own cancellation signal. */
+    private startup?: { controller: AbortController; promise: Promise<void> };
 
     /** Shared OSM processing pipeline used by OSM loading use cases. */
     private osmProcessingPipeline?: OsmProcessingPipeline;
@@ -188,60 +186,49 @@ export class AutkDb {
      */
     async init(options?: AutkDbInitOptions): Promise<void> {
         if (this.db && this.conn) return;
-        if (this.initPromise) return this.initPromise;
+        if (this.startup) return this.startup.promise;
 
-        const pending = this.initialize(options).finally(() => {
-            if (this.initPromise === pending) {
-                this.initPromise = undefined;
-            }
+        const controller = new AbortController();
+        const pending = this.initialize(options, controller.signal).finally(() => {
+            if (this.startup?.controller === controller) this.startup = undefined;
         });
-        this.initPromise = pending;
+        this.startup = { controller, promise: pending };
         return pending;
     }
 
     /**
      * Closes the active DuckDB connection, terminates the underlying engine/worker, and releases in-memory metadata and raster payloads.
      *
+     * Cancels pending initialization and rejects its `init()` promise. Shutdown does not wait for a
+     * worker to acknowledge connection closure. Finish any queries whose results you need before calling this method.
+     *
      * Safe to call multiple times or before `init()`. After `destroy()`, `init()` may be called again to start a fresh instance.
      *
      * @returns Resolves when owned resources have been released.
      */
     async destroy(): Promise<void> {
-        this.lifecycleEpoch += 1;
-        const pendingInit = this.initPromise;
-        const db = this.db;
-        const conn = this.conn;
-        this.initPromise = undefined;
+        const { startup, db, conn } = this;
+        this.startup = undefined;
         this.resetRuntimeState();
 
-        if (pendingInit) {
-            await pendingInit.catch(() => undefined);
+        if (startup) {
+            startup.controller.abort(new Error('Database was destroyed during initialization.'));
+            await startup.promise.catch(() => undefined);
         }
         await this.closeResources(db, conn);
     }
 
-    private async initialize(options?: AutkDbInitOptions): Promise<void> {
-        const epoch = this.lifecycleEpoch;
-        let db: AsyncDuckDB | undefined;
+    private async initialize(options: AutkDbInitOptions | undefined, signal: AbortSignal): Promise<void> {
+        // The loader owns the worker until it returns a fully instantiated engine.
+        const db = await loadDb(options, signal);
         let conn: AsyncDuckDBConnection | undefined;
-
         try {
-            db = await loadDb(options);
-            if (epoch !== this.lifecycleEpoch) {
-                throw new Error('Database was destroyed during initialization.');
-            }
-
-            conn = await db.connect();
-            if (epoch !== this.lifecycleEpoch) {
-                throw new Error('Database was destroyed during initialization.');
-            }
-
-            await conn.query('INSTALL spatial; LOAD spatial;');
-            await conn.query(`CREATE SCHEMA IF NOT EXISTS ${DEFAULT_WORKSPACE_NAME}`);
-            await conn.query(`USE ${DEFAULT_WORKSPACE_NAME}`);
-            if (epoch !== this.lifecycleEpoch) {
-                throw new Error('Database was destroyed during initialization.');
-            }
+            conn = await startupStep(signal, () => db.connect());
+            const query = conn.query.bind(conn);
+            await startupStep(signal, () => query('INSTALL spatial; LOAD spatial;'));
+            await startupStep(signal, () => query(`CREATE SCHEMA IF NOT EXISTS ${DEFAULT_WORKSPACE_NAME}`));
+            await startupStep(signal, () => query(`USE ${DEFAULT_WORKSPACE_NAME}`));
+            signal.throwIfAborted();
 
             this.db = db;
             this.conn = conn;
@@ -282,10 +269,9 @@ export class AutkDb {
 
             this.rawQueryUseCase = new RawQueryUseCase(this.conn);
         } catch (error) {
-            await this.closeResources(db, conn);
-            if (epoch === this.lifecycleEpoch) {
-                this.resetRuntimeState();
-            }
+            // A canceled start must never send another request or reset a newer session.
+            if (!signal.aborted) this.resetRuntimeState();
+            await this.closeResources(db, signal.aborted ? undefined : conn);
             throw error;
         }
     }
@@ -319,10 +305,11 @@ export class AutkDb {
     }
 
     private async closeResources(db?: AsyncDuckDB, conn?: AsyncDuckDBConnection): Promise<void> {
+        // Send the close first, but a missing reply must never prevent termination.
         try {
-            await conn?.close();
+            void conn?.close().catch(() => undefined);
         } catch {
-            // Ignore connection close errors during cleanup.
+            // A connection can already be unavailable during teardown.
         }
         try {
             await db?.terminate();

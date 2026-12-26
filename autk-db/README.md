@@ -140,6 +140,18 @@ The plugin uses the worker and WASM files shipped with the installed `autk-db` v
 
 ## Reference
 
+### Database lifetime
+
+Call `await db.destroy()` when a view closes, even if `db.init()` is still pending.
+Concurrent calls to `init()` share one startup. Canceling it rejects those calls
+with `Database was destroyed during initialization.` Handle that rejection where
+you start the database.
+
+Shutdown releases the worker without waiting for a reply to a stalled startup
+request or connection close. Finish queries whose results you need before shutdown.
+An outstanding query may never settle after its worker stops. Repeated calls to
+`destroy()` are safe. Call `init()` again to start a fresh in-memory database.
+
 ### Workspace CRS and precision
 
 Spatial join aggregate functions must be one of `sum`, `avg`, `count`, `min`, `max`, `weighted`, or `collect`; NEAR distances must be finite and nonnegative. Update `idColumn` values name a column or a `properties.*` key, not an SQL expression. Overpass named-area values are encoded as string literals.
@@ -314,6 +326,7 @@ console.log(parcels.type); // 'polygons'
 
 * `new AutkDb()`: Creates an isolated database controller.
 * `init()`: Initializes DuckDB-Wasm and loads the spatial extension.
+* [`destroy()`](#database-lifetime) cancels pending initialization, terminates the worker and clears in-memory state.
 * `tables`: Lists tables registered in the current workspace.
 * `setWorkspace(name, configuration?)`, `getWorkspaces()`, `getCurrentWorkspace()`, `getWorkspaceConfiguration()`: Manage isolated database schemas and their paired CRS/precision-grid configuration.
 * `loadOsm(params)`: Loads OpenStreetMap data from Overpass API or PBF-backed workflows.

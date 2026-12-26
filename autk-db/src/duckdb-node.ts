@@ -1,4 +1,5 @@
 import * as duckdb from '@duckdb/duckdb-wasm';
+import { startupStep } from './duckdb-startup';
 import type { AutkDbInitOptions } from './interfaces';
 
 const NODE_PATH_MODULE = 'node:path';
@@ -82,14 +83,18 @@ export function createNodeWorkerAdapter(nodeWorker: NodeWorkerLike) {
 /**
  * Loads and instantiates a Node.js DuckDB-Wasm database.
  *
+ * @param signal - Cancels startup and releases any worker created by this loader.
  * @returns An initialized `AsyncDuckDB` instance ready to open connections.
  * @throws If the worker fails to start, exits prematurely, or database instantiation fails.
  */
-export async function loadDb(_options?: AutkDbInitOptions) {
+export async function loadDb(_options?: AutkDbInitOptions, signal?: AbortSignal) {
   void _options;
-  const path = await import(/* @vite-ignore */ NODE_PATH_MODULE);
-  const { Worker: NodeWorker } = await import(/* @vite-ignore */ NODE_WORKER_THREADS_MODULE);
-  const { createRequire } = await import(/* @vite-ignore */ NODE_MODULE_MODULE);
+  const [path, { Worker: NodeWorker }, { createRequire }] = await startupStep(signal, () => Promise.all([
+    import(/* @vite-ignore */ NODE_PATH_MODULE),
+    import(/* @vite-ignore */ NODE_WORKER_THREADS_MODULE),
+    import(/* @vite-ignore */ NODE_MODULE_MODULE),
+  ]));
+  signal?.throwIfAborted();
   const require = createRequire(import.meta.url);
   const dist = path.dirname(require.resolve('@duckdb/duckdb-wasm'));
   const workerPath = path.join(dist, 'duckdb-node-eh.worker.cjs');
@@ -121,7 +126,7 @@ export async function loadDb(_options?: AutkDbInitOptions) {
 
   try {
     const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), adapter as unknown as Worker);
-    await Promise.race([db.instantiate(path.join(dist, 'duckdb-eh.wasm')), startupFailure]);
+    await startupStep(signal, () => Promise.race([db.instantiate(path.join(dist, 'duckdb-eh.wasm')), startupFailure]));
     return db;
   } catch (error) {
     await nodeWorker.terminate();

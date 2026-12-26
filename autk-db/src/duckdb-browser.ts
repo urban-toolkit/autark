@@ -1,4 +1,5 @@
 import * as duckdb from '@duckdb/duckdb-wasm';
+import { startupStep } from './duckdb-startup';
 import type { AutkDbInitOptions } from './interfaces';
 
 const MODULE_TRANSFORM_CDN_HOSTS = new Set([
@@ -91,11 +92,13 @@ export function resolveBrowserBundles(
  * Loads and instantiates a browser DuckDB-Wasm database.
  *
  * @param options - Optional DuckDB asset resolution overrides.
+ * @param signal - Cancels startup and releases any worker created by this loader.
  * @returns An initialized `AsyncDuckDB` instance ready to open connections.
  * @throws If DuckDB assets cannot be resolved, the worker fails to start, or database instantiation fails.
  */
-export async function loadDb(options: AutkDbInitOptions = {}) {
-  const bundle = await duckdb.selectBundle(resolveBrowserBundles(options));
+export async function loadDb(options: AutkDbInitOptions = {}, signal?: AbortSignal) {
+  const bundle = await startupStep(signal, () => duckdb.selectBundle(resolveBrowserBundles(options)));
+  signal?.throwIfAborted();
   if (!bundle.mainModule || !bundle.mainWorker) {
     throw new Error(
       'DuckDB-Wasm bundle is missing mainModule or mainWorker. Provide valid assetBaseUrl or duckdbBundles in AutkDb.init().',
@@ -110,10 +113,11 @@ export async function loadDb(options: AutkDbInitOptions = {}) {
   try {
     worker = new Worker(workerBlobUrl);
     const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker);
-    await db.instantiate(bundle.mainModule);
+    await startupStep(signal, () => db.instantiate(bundle.mainModule));
     return db;
   } catch (error) {
     worker?.terminate();
+    signal?.throwIfAborted();
     const detail = error instanceof Error ? error.message : String(error);
     const wrapped = new Error(
       `Failed to initialize DuckDB-Wasm from ${bundle.mainModule} / ${bundle.mainWorker}: ${detail}. ` +
