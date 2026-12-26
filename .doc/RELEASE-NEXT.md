@@ -188,6 +188,12 @@ Double-click remains the default for picking. Use `pickOn: 'click'` for a single
 
 ## autk-plot
 
+### Link a category bar to the map
+
+Use the same category field for the first axis and `attributes.color` in a `binning-1d` count chart. A shared categorical palette can then give buildings and their bars matching colors. Use [whole-mark hover](../autk-plot/README.md#hovering-marks) to make a single building visible in a large aggregate. The default still shows the building's share.
+
+An empty `labels.title` now hides the title. Omit the field for the chart default. Titles and series legends share the available vertical space. When a compact chart cannot fit both, its title remains available to assistive technology.
+
 ### Restore the meaning of a brush
 
 The new `setBrushExtent()` method restores a brush from data, pixel or normalized coordinates. Brush events expose the interaction phase so an application can wait for `end` before running an expensive query.

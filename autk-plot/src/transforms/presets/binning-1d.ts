@@ -128,6 +128,16 @@ export type BinMapper = {
     ranges: () => string[];
 };
 
+function isNumericLike(value: unknown): boolean {
+    if (typeof value === 'number') return Number.isFinite(value);
+    return typeof value === 'string' && value.trim().length > 0 && Number.isFinite(Number(value));
+}
+
+/** A categorical bin keeps the source value as its label. Numeric bins have range labels. */
+export function isCategoryValue(value: unknown): boolean {
+    return value != null && typeof value !== 'number' && !isNumericLike(value);
+}
+
 /**
  * Builds the bin mapper of a single axis attribute.
  *
@@ -142,20 +152,7 @@ export type BinMapper = {
  */
 export function buildBinMapper(rows: AutkDatum[], attr: string, numBins: number): BinMapper {
     const sampleValues = rows.map(r => r ? valueAtPath(r, attr) : null).filter(v => v != null);
-    const isNumericLike = (value: unknown): boolean => {
-        if (typeof value === 'number') return Number.isFinite(value);
-        if (typeof value !== 'string') return false;
-
-        const trimmed = value.trim();
-        return trimmed.length > 0 && Number.isFinite(Number(trimmed));
-    };
-
-    const isCategorical = sampleValues.some(v =>
-        (typeof v === 'string' && !isNumericLike(v)) ||
-        (typeof v !== 'number' && typeof v !== 'string')
-    );
-
-    if (isCategorical) {
+    if (sampleValues.some(isCategoryValue)) {
         const insertionOrder = new Map<string, number>();
         const rank = (key: string): number => {
             const seen = insertionOrder.get(key);

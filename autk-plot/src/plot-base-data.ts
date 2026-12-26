@@ -20,6 +20,7 @@ import {
 import type { ColorMapConfig, CustomColorPalette, ResolvedDomain } from '@urban-toolkit/autk-core';
 
 import { run } from './transforms';
+import { isCategoryValue } from './transforms/presets/binning-1d';
 import { shapeBinding, transformOf } from './transforms/registry';
 import type { ExecutedPlotTransform } from './transforms';
 
@@ -173,7 +174,7 @@ export abstract class PlotBaseData {
 
         this._sourceColorAttribute = config.attributes?.color;
 
-        this._title = config.labels?.title || 'Autk Plot';
+        this._title = config.labels?.title ?? 'Autk Plot';
 
         this._autoWidth = config.width === 'auto';
         this._width = (config.width === 'auto' ? undefined : config.width) || DEFAULT_WIDTH;
@@ -493,9 +494,16 @@ export abstract class PlotBaseData {
      */
     protected resolveTransformResult(result: ExecutedPlotTransform): ResolvedPlotTransform {
         // The shape of the transform's rows says which fields the plot reads, for every transform alike.
-        const { axis, color } = shapeBinding(transformOf(result).shape);
+        const { axis, color: shapeColor } = shapeBinding(transformOf(result).shape);
+        const rows = result.rows as AutkDatum[];
+        const source = this._sourceColorAttribute;
+        // Preserve rendered fields such as a histogram's count in `value`. Only categories survive binning as labels.
+        const useLabel = result.preset === 'binning-1d' && source && source !== '@transform'
+            && source === this._sourceAxisAttributes[0] && !this.hasAttribute(rows, source)
+            && this._data.some(row => isCategoryValue(valueAtPath(row, source)));
+        const color = useLabel ? 'label' : shapeColor;
         return {
-            rows: result.rows as AutkDatum[],
+            rows,
             ...(axis ? { axisAttributes: axis } : {}),
             ...(color ? { colorAttribute: color } : {}),
         };

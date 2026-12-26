@@ -190,6 +190,8 @@ For bubbles, `scales.size.domain` must be nonnegative. Values outside it use the
 
 ### Plot appearance
 
+Omit `labels.title` to use the chart default, such as `Distribution` for a binned bar chart or `Series` for a reduced line chart. Use `labels: { title: '' }` to hide the title. A chart with a series legend reserves 40 px above the marks when space permits. On compact charts, the legend remains visible and the SVG keeps the title as its accessible name.
+
 Use `style` for per-plot appearance overrides. `style.radius` sets a fixed point radius in pixels for scatterplots, line charts, and area charts; the default is 5 px. A `0` hides the point marks: brushing and programmatic selection still reach their data, but individual marks are no longer hit-testable, so their hover and click do nothing. That suits dense views; a negative or nonfinite value keeps the default. It does not affect bubble sizes. Use `style.columnFormats` on tables to set D3 number formats by column field. `style.barPadding` controls bar-chart band spacing from `0` (no padding) to `1` (full padding); the default is `0.25` and invalid values fall back to it.
 
 `style.colorMap` accepts the same object as `map.updateColorMap(layerId, { colorMap })`. Keep the data field in `attributes.color`:
@@ -275,12 +277,25 @@ plot.events.on(PlotEvent.HOVER, ({ selection, datum }) => {
 
 When hover clears, the event carries `selection: []` and `datum: null`.
 
-Hover can also come from another view. `plot.setHover(selection)` highlights those source features without changing the selection, and `plot.setHover([])` clears it. In an aggregated plot the hovered feature is drawn as a part of its mark, in the hover color; stroke-only marks such as parallel-coordinate lines also thicken while hovered. This is how a map hover can highlight plot marks:
+Use `plot.setHover(selection)` to show how much of each aggregate the hovered features contribute. Stroke-only marks such as parallel-coordinate lines also thicken. Call `plot.setHover([])` to clear the highlight.
+
+For a map linked to a count chart, one building's share can be too small to see. Use `{ whole: true }` to highlight every bar containing a hovered building. Whole-mark hover takes visual precedence over a selection. Clearing or moving the hover reveals the selected shares again without changing the selected IDs.
+
+The map and plot below share an identified building collection and a categorical `colorMap` with a fixed domain for `landuse`.
 
 ```ts
-map.updateRenderInfo('neighborhoods', { isHover: true });
-map.events.on(MapEvent.HOVER, ({ selection, source }) => {
-  if (source === 'pointer') plot.setHover(selection);
+const plot = new AutkPlot(div, {
+    type: 'barchart',
+    collection: buildings,
+    attributes: { axis: ['landuse', '@transform'], color: 'landuse' },
+    transform: { preset: 'binning-1d', options: { reducer: 'count' } },
+    style: { colorMap },
+    labels: { title: '' },
+});
+
+map.updateRenderInfo('buildings', { isHover: true });
+map.events.on(MapEvent.HOVER, ({ layerId, selection, source }) => {
+    if (source === 'pointer' && layerId === 'buildings') plot.setHover(selection, { whole: true });
 });
 ```
 
@@ -363,7 +378,7 @@ Data replay failure returns `{ applied: false, reason }` and preserves the curre
 * `run(rows, config, channels)`: Runs a built-in transform preset.
 * `reduceBuckets(params)`: Applies low-level bucket aggregation.
 * Transform presets: `binning-1d`, `binning-2d`, `binning-events`, `reduce-series`, `sort`, `box-stats`, `flows`, `binning-hex`, `hierarchy`, `cumulative`, `fold`, and `density`. `binning-1d` keeps the empty ranges of a numeric column (value 0, no `autkIds`), so a histogram does not skip them. In 1D and 2D, an internal edge belongs to the bin it opens, and the maximum belongs to the final bin. Quantitative axes place missing and non-finite values in an `unknown` bin after the numeric ranges. Numeric bin edges are labeled without SI prefixes.
-* In `attributes.axis`, an optional `'@transform'` after the input columns marks where the value the transform computes goes (in `attributes.color` when that value is drawn as a color); it is never an axis label.
+* In `attributes.axis`, an optional `'@transform'` after the input columns marks where the value the transform computes goes (in `attributes.color` when that value is drawn as a color); it is never an axis label. For `binning-1d`, `attributes.color` can name the categorical input column. When binning renames that column, Plot uses the bin label. Existing output fields such as `value` and `count` retain their meaning.
 * Reducers: `count`, `sum`, `avg`, `min`, and `max`.
 * Time resolutions: `hour`, `day`, `weekday`, `monthday`, `month`, and `year`.
 

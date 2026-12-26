@@ -129,8 +129,11 @@ See [derived layers](autk-db/README.md#feature-identity-in-duckdb).
 
 Picking a wall or roof of a multipart building should identify the building
 once. A grouped chart mark can represent many contributing features. Keeping
-only its first contributor makes linked selections incomplete.
-Check the [Map](autk-map/README.md) and [Plot](autk-plot/README.md) contracts.
+only its first contributor makes linked selections incomplete. Whole-mark
+hover temporarily covers the selected share without changing the IDs.
+Match overlays by mark provenance so the selection survives a redraw or
+a change of hover target. See the [Map](autk-map/README.md) and
+[Plot](autk-plot/test/vitest/browser/dom/bar-category-color.browser.ts) checks.
 
 ### Keep asynchronous inputs consistent
 

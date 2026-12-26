@@ -1,13 +1,13 @@
 import * as d3 from 'd3';
 import type { FeatureCollection } from 'geojson';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, onTestFinished } from 'vitest';
 
 import { AutkPlot, PlotStyle } from '../../../../src';
 
 const collection: FeatureCollection = {
     type: 'FeatureCollection',
     features: [0, 1, 2, 3].map((v, i) => ({
-        type: 'Feature', geometry: { type: 'Point', coordinates: [i, i] },
+        type: 'Feature', autkId: i, geometry: { type: 'Point', coordinates: [i, i] },
         properties: { v, series: [{ timestamp: `2024-0${i + 1}`, value: v }] },
     })),
 };
@@ -15,26 +15,38 @@ const hex = (color: string) => d3.color(color)?.formatHex() ?? '';
 
 afterEach(() => document.body.replaceChildren());
 
-it('shows a hovered feature as a part of its aggregated mark', () => {
-    const div = document.createElement('div');
-    document.body.appendChild(div);
+it('switches between a whole bin and a proportional hover without coloring the other bin', () => {
+    const div = document.body.appendChild(document.createElement('div'));
+    const largeId = 2 ** 40 + 17;
     const plot = new AutkPlot(div, {
-        type: 'barchart', collection,
+        type: 'barchart',
+        collection: { ...collection, features: collection.features.map((feature, i) =>
+            ({ ...feature, autkId: [largeId, 0, 70, 12][i] })).reverse() },
         attributes: { axis: ['v', '@transform'] },
         transform: { preset: 'binning-1d', options: { bins: 2 } },
     });
-    const bar = div.querySelector<SVGElement>('rect.autkMark')!;
+    onTestFinished(() => plot.destroy());
+    const bars = Array.from(div.querySelectorAll<SVGRectElement>('rect.autkMark'));
+    const bar = bars.find(b => d3.select<SVGRectElement, { autkIds: number[] }>(b).datum().autkIds.includes(largeId))!;
+    const other = bars.find(b => b !== bar)!;
     const base = hex(bar.style.fill);
+    const otherFill = hex(other.style.fill);
 
-    plot.instance.setHover([plot.getFeatureIds()[0]]);
-    const part = div.querySelector<SVGElement>('rect.autkHoverPart');
-    expect(part).not.toBeNull();
-    expect(hex(part!.style.fill)).toBe(hex(PlotStyle.hover));
+    const hovered = plot.getFeatureIds().filter(id => id === largeId);
+    plot.setHover(hovered, { whole: true });
+    expect(div.querySelector('rect.autkHoverPart')).toBeNull();
+    expect(hex(bar.style.fill)).toBe(hex(PlotStyle.hover));
+    expect(hex(other.style.fill)).toBe(otherFill);
+
+    plot.setHover(hovered);
+    const part = div.querySelector<SVGElement>('rect.autkHoverPart')!;
+    expect(hex(part.style.fill)).toBe(hex(PlotStyle.hover));
     expect(hex(bar.style.fill)).toBe(base);
-    expect(part!.getAttribute('transform')).toContain('scale(1, 0.5)');
+    expect(part.getAttribute('transform')).toContain('scale(1, 0.5)');
 
     plot.instance.setHover([]);
     expect(div.querySelector('rect.autkHoverPart')).toBeNull();
+    expect(hex(bar.style.fill)).toBe(base);
 });
 
 it('replaces and clears box plot hover dots without removing selected dots', () => {
@@ -48,6 +60,7 @@ it('replaces and clears box plot hover dots without removing selected dots', () 
         attributes: { axis: ['district', 'v', '@transform'] },
         transform: { preset: 'box-stats' },
     });
+    onTestFinished(() => plot.destroy());
     const dots = () => [...div.querySelectorAll('circle[data-autk-feature]')]
         .map(dot => dot.getAttribute('data-autk-feature')).sort();
 

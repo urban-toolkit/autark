@@ -155,11 +155,13 @@ export class AutkPlot {
      * Temporarily highlights marks for these source features without changing the selection.
      *
      * @param selection Source feature ids to hover; an empty list clears the hover.
+     * @param options.whole Light each aggregated mark (a bin, a bucket) that holds a hovered feature, instead of the
+     *   feature's part of it, which is a hairline in a large bin.
      * @example
      * map.events.on(MapEvent.HOVER, ({ selection }) => plot.setHover(selection));
      */
-    public setHover(selection: readonly AutkId[]): void {
-        this._plot.setHover(selection);
+    public setHover(selection: readonly AutkId[], options?: { whole?: boolean }): void {
+        this._plot.setHover(selection, options);
     }
 
     /**

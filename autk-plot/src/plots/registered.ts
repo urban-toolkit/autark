@@ -473,6 +473,9 @@ export function hasRegisteredPlot(name: string): boolean {
     return registry.has(name);
 }
 
+/** Top margin that fits a title above a row of series legend entries. */
+const TITLE_AND_LEGEND_TOP = 40;
+
 /**
  * Draws a legend of swatches in the marks group.
  *
@@ -674,6 +677,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
     /** Clears annotation layout references to detached SVG nodes and tears down the plot. */
     public override destroy(): void {
         this._annotationLayout = undefined;
+        this._coveredSelections.clear();
         super.destroy();
     }
 
@@ -767,7 +771,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
         // Each render starts from the configured margins; a second one keeps the room it was given.
         if (!this._growingMargins && this._configuredMargins) this._margins = { ...this._configuredMargins };
         const width = this._width - this._margins.left - this._margins.right;
-        const height = this._height - this._margins.top - this._margins.bottom;
+        const height = Math.max(0, this._height - this._margins.top - this._margins.bottom);
 
         const svg = d3.select(this._div).selectChildren<SVGSVGElement, number>('svg')
             .data([0]).join('svg')
@@ -931,13 +935,22 @@ export class RegisteredPlot extends PlotBaseInteractive {
         // A plot that draws its own brush areas (one per axis) brushes there, not on the whole group.
         if (!svg.selectAll('.autkBrush:not(.autkMarksGroup)').empty()) group.classed('autkBrush', false);
         this.rotateCrowdedTicks(svgNode);
-        // A title the margin cannot hold clear of its tick labels gets room: `draw` grows the margin,
-        // by at most half the plot area, and draws the plot once more.
+        // Both margins share one budget so a second draw retains at least half the drawing area.
         const room = this.placeAxisLabels(svgNode);
-        if ((room.bottom > 0 || room.left > 0) && !this._growingMargins) {
+        const budget = height / 2;
+        const needsTitle = this._title && legend?.length && this._margins.top < TITLE_AND_LEGEND_TOP;
+        const extraTop = needsTitle ? TITLE_AND_LEGEND_TOP - this._margins.top : 0;
+        const growTop = extraTop <= budget ? extraTop : 0;
+        if (extraTop > budget) {
+            // Keep the legend and expose the title as the SVG's accessible name in compact charts.
+            svg.select('.plot-title').remove();
+            svg.insert('title', ':first-child').text(this._title);
+        }
+        if (!this._growingMargins && (growTop || room.bottom > 0 || room.left > 0)) {
             this._grownMargins = {
                 ...this._margins,
-                bottom: this._margins.bottom + Math.min(room.bottom, height / 2),
+                top: this._margins.top + growTop,
+                bottom: this._margins.bottom + Math.min(room.bottom, budget - growTop),
                 left: this._margins.left + Math.min(room.left, width / 2),
             };
         }
@@ -1305,8 +1318,26 @@ export class RegisteredPlot extends PlotBaseInteractive {
         this.drawAutoParts(group, parts, marks);
     }
 
-    /** Draws the hovered features as parts of their aggregated marks, in the hover color. */
-    protected override renderHoverParts(): void {
+    /** Preserve the original styles of selection overlays temporarily covered by whole-mark hover. */
+    private readonly _coveredSelections = new Map<SVGElement | HTMLElement, string>();
+
+    protected override renderHoverParts(wholeMarks: ReadonlySet<string>): void {
+        for (const [part, style] of this._coveredSelections) {
+            if (part instanceof SVGElement) part.style.visibility = style;
+            else part.style.backgroundSize = style;
+        }
+        this._coveredSelections.clear();
+        if (wholeMarks.size) {
+            const parts = this._div.querySelectorAll<SVGElement | HTMLElement>('.autkPartial, .autkMark[data-autk-filled]');
+            for (const part of parts) {
+                if (!wholeMarks.has(part.getAttribute('data-autk-provenance') ?? '')) continue;
+                // SVG selections are separate shapes. HTML selections are gradients on the mark.
+                const svg = part instanceof SVGElement;
+                const property = svg ? 'visibility' : 'backgroundSize';
+                this._coveredSelections.set(part, part.style[property]);
+                part.style[property] = svg ? 'hidden' : '0 0';
+            }
+        }
         const group = this.marksGroup;
         if (group.empty()) return;
         group.selectAll('.autkHoverPart').remove();

@@ -73,7 +73,7 @@ export type PlotConfig = {
     height?: number;
     /** Display labels for axes and title. */
     labels?: {
-        /** Plot title. */
+        /** Omit for the chart's default title. An empty string hides it. */
         title?: string;
         /** Labels for each axis. */
         axis?: string[];
@@ -87,7 +87,7 @@ export type PlotConfig = {
     attributes?: {
         /** Property names mapped to axes. */
         axis?: string[];
-        /** Property name mapped to the color channel. */
+        /** Color field. A categorical `binning-1d` input can supply the bin label when the field was renamed. */
         color?: string;
         /** Source feature property grouping rows on shared scales. Mutually exclusive with color. */
         series?: string;
