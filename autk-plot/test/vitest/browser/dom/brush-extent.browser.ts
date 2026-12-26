@@ -1,8 +1,9 @@
 import * as d3 from 'd3';
 import { collection, d3Brush, mountBrush } from '../../../fixtures/scatter-brush';
-import { describe, expect, it } from 'vitest';
+import type { FeatureCollection, Geometry } from 'geojson';
+import { describe, expect, it, onTestFinished } from 'vitest';
 
-import { AutkPlot, PlotEvent } from '../../../../src';
+import { AutkPlot, PlotEvent, registerPlot, unregisterPlot } from '../../../../src';
 import type { UnifiedPlotConfig, PlotEventData } from '../../../../src';
 
 function brush(config: Omit<UnifiedPlotConfig, 'collection'>, event: PlotEvent.BRUSH | PlotEvent.BRUSH_X | PlotEvent.BRUSH_Y, dimension = '0') {
@@ -57,6 +58,62 @@ describe('Brush extent', () => {
         const { move } = brush({ type: 'parallel-coordinates', attributes: { axis: ['x', 'category'] } }, PlotEvent.BRUSH_Y, 'category');
         expect(move([0, 260])?.extent).toMatchObject({ dimension: 'category', pixels: { y: [0, 260] },
             data: { y: { kind: 'categorical', keys: ['low', 'middle', 'high'] } } });
+    });
+
+    it('takes the parallel coordinates lines whose value on the brushed axis lies inside the brush', () => {
+        // Steep lines: 10 px beside the axis of b, those at 45, 69 and 70 run through the brushed values too.
+        const large = 2 ** 40 + 17;
+        const rows = [
+            [large, 64, 100], [2, 45, 0], [77, 50, 100], [0, 57, 0], [91, 69, 0],
+            [32, 70, 0], [6, 0, 100], [8, 100, 100], [19, 49.999, 0], [12, 64.001, 0],
+        ];
+        const steep: FeatureCollection<Geometry | null> = { type: 'FeatureCollection', features: rows.map(([autkId, b, c]) => ({
+            type: 'Feature', autkId, geometry: null, properties: { a: b > 57 ? 0 : 100, b, c },
+        })) };
+        const { plot, div } = mountBrush({ type: 'parallel-coordinates', attributes: { axis: ['a', 'b', 'c'] }, events: [PlotEvent.BRUSH_Y] }, steep);
+        plot.setBrushExtent({ dimension: 'b', data: { y: { kind: 'numeric', domain: [50, 64] } } });
+        expect(new Set(plot.selection)).toEqual(new Set([0, 77, large]));
+
+        const { behavior, group } = d3Brush(plot, div, 'b');
+        const y = (value: number) => 260 * (1 - value / 100);
+        group.call(behavior.move, [y(64), y(50)]);
+        expect(new Set(plot.selection)).toEqual(new Set([0, 77, large]));
+        const last = d3Brush(plot, div, 'c');
+        last.group.call(last.behavior.move, [y(10), y(0)]);
+        expect(plot.selection).toEqual([0]);
+    });
+
+    it('keeps geometric hit testing for stroke paths alongside a custom axis', () => {
+        registerPlot({
+            name: 'lines-near-axis',
+            color: 'stroke',
+            draw({ svg, group, rows, margins }) {
+                group.selectAll('path').data(rows).join('path').attr('class', 'autkMark').style('fill', 'none')
+                    .attr('d', (_row, i) => `M${102 + 20 * i},50h6`);
+                svg.append('g').attr('class', 'autkBrush').attr('autkBrushId', 'only').attr('transform', `translate(${margins.left + 100}, ${margins.top})`);
+            },
+        });
+        onTestFinished(() => { unregisterPlot('lines-near-axis'); });
+        const { plot } = mountBrush({ type: 'registered', plot: 'lines-near-axis', attributes: { axis: ['x'] }, events: [PlotEvent.BRUSH_Y] });
+        plot.setBrushExtent({ dimension: 'only', pixels: { y: [40, 60] } });
+        expect(plot.selection).toEqual([0]);
+    });
+
+    it('takes the lines anywhere inside a brush of both directions, also on a plot with a brushed axis', () => {
+        registerPlot({
+            name: 'lines-by-axis',
+            color: 'stroke',
+            draw({ svg, group, rows, margins }) {
+                // Each line is 40 px long, one after the other.
+                group.selectAll('path').data(rows).join('path').attr('class', 'autkMark').style('fill', 'none')
+                    .attr('d', (_row, i) => `M${60 * i},50L${60 * i + 40},50`);
+                svg.append('g').attr('class', 'autkBrush').attr('autkBrushId', 'only').attr('transform', `translate(${margins.left}, ${margins.top})`);
+            },
+        });
+        onTestFinished(() => { unregisterPlot('lines-by-axis'); });
+        const { plot } = mountBrush({ type: 'registered', plot: 'lines-by-axis', attributes: { axis: ['x'] }, events: [PlotEvent.BRUSH_Y, PlotEvent.BRUSH] });
+        plot.setBrushExtent({ dimension: 'only', pixels: { x: [0, 110], y: [40, 60] } });
+        expect(plot.selection).toEqual([0, 1]);
     });
 
     it('still reports pixels for plots without Cartesian scales', () => {

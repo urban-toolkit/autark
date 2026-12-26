@@ -1,4 +1,5 @@
 import { applyCollectionChanges } from '@urban-toolkit/autk-core';
+import type { LayerType } from '@urban-toolkit/autk-core';
 import type { FeatureCollection, Geometry } from 'geojson';
 import type { Mock, MockInstance } from 'vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +9,7 @@ import { FlatMapRenderPath } from '../../../../src/map-flat';
 import { TileLayer } from '../../../../src/layer-tiles';
 import { RasterLayer } from '../../../../src/layer-raster';
 import { Triangles2DLayer } from '../../../../src/layer-triangles2D';
+import { Triangles3DLayer } from '../../../../src/layer-triangles3D';
 import { SpriteLayer } from '../../../../src/layer-sprite';
 import { PolylineLayer } from '../../../../src/layer-polyline';
 import { Renderer } from '../../../../src/renderer';
@@ -1355,6 +1357,51 @@ describe('tile-only geographic views', () => {
         expect(degrees.camera.getNear()).toBeGreaterThan(0);
         expect(() => degrees.loadTerrain({ source: TERRAIN_TILE_SOURCES.awsTerrarium })).toThrow(/metre-based/);
         degrees.destroy();
+    });
+});
+
+describe('handing the clicks to another layer', () => {
+    const { geometry: area } = square.features[0]!;
+    it.each<[LayerType, Geometry]>([
+        ['polygons', area],
+        ['buildings', area],
+        ['polylines', { type: 'LineString', coordinates: [[0, 0], [100, 100]] }],
+        ['points', { type: 'Point', coordinates: [50, 50] }],
+    ])('clears what is selected on %s, unless asked to keep it', async (type, geometry) => {
+        for (const kind of [Triangles3DLayer, PolylineLayer, SpriteLayer]) {
+            vi.spyOn(kind.prototype, 'createPipeline').mockImplementation(() => undefined);
+        }
+        const { map } = await createMap();
+        map.loadCollection('lit', { type, collection: { type: 'FeatureCollection', features: [
+            { type: 'Feature', geometry, properties: { height: 30 } },
+        ] } });
+        const selected = (id: string) => (map.layerManager.searchByLayerId(id) as SpriteLayer).highlightedIds;
+        const select = (id: string) => map.setSelection(id, map.getFeatureIds(id));
+        map.updateRenderInfo('lit', { isClick: true });
+        select('lit');
+
+        map.updateRenderInfo('parks', { isClick: true }, { keepSelection: true });
+        expect(map.activeClickLayer?.layerInfo.id).toBe('parks');
+        expect(selected('lit')).toEqual([0]);
+
+        // The clicks come back to a selection that is still there, and turning them off can keep it too.
+        select('parks');
+        map.updateRenderInfo('lit', { isClick: true });
+        expect(selected('parks')).toEqual([]);
+        map.updateRenderInfo('lit', { renderInfo: { isClick: false } }, { keepSelection: true });
+        expect(map.activeClickLayer).toBeNull();
+        expect(selected('lit')).toEqual([0]);
+
+        for (const change of [
+            () => map.updateRenderInfo('parks', { isClick: true }),
+            () => map.updateRenderInfo('lit', { isClick: false }),
+        ]) {
+            map.updateRenderInfo('lit', { isClick: true });
+            select('lit');
+            change();
+            expect(selected('lit')).toEqual([]);
+        }
+        map.destroy();
     });
 });
 

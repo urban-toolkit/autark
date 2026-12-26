@@ -67,7 +67,10 @@ export interface LayerRenderInfo {
     highlightBorder?: boolean;
     /** Width of hover and selection borders in CSS pixels when highlightBorder is enabled. Defaults to 3. */
     highlightBorderWidth?: number;
-    /** Layer opacity in the range `[0, 1]`. */
+    /**
+     * Layer opacity in the range `[0, 1]`. A highlighted area keeps it, but never drops below 0.5, so it stands out on a
+     * faint layer and the ground still shows through. Highlighted lines, points and buildings are opaque.
+     */
     opacity: number;
     /** Enables thematic color interpolation when `true`. */
     isColorMap?: boolean;

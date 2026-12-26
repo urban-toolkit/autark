@@ -78,6 +78,7 @@ import {
     MapDrawOptions,
     UpdateColorMapParams,
     UpdateRenderInfoParams,
+    UpdateRenderInfoOptions,
     UpdateRasterParams,
     UpdateThematicParams,
     LoadTilesParams,
@@ -110,10 +111,10 @@ import type { RasterRgbBands, RasterRgbRange } from './raster-rgb';
 import { SpriteLayer } from './layer-sprite';
 import { MapControlState, type MapControls } from './controls';
 import { AutkMapUi, resolveMapUiConfig } from './map-ui';
-import { SelectionOverlay } from './selection-overlay';
+import { ARROW_STYLE, SelectionOverlay, arrowPaths } from './selection-overlay';
 import type { SelectionTool } from './selection-overlay';
-import { MapStyle, parseCssColorToRgb } from './map-style';
-import { GroundBoundaries, type GroundBoundary } from './ground-boundaries';
+import { MapStyle, parseCssColorToRgb, resolveDrawingColor } from './map-style';
+import { DrawnShapes, type DrawnShape } from './drawn-shapes';
 import { MapCamera } from './map-camera';
 import { FlatMapRenderPath } from './map-flat';
 import { PipelineBuildingSSAO } from './pipeline-triangle-ssao';
@@ -193,7 +194,10 @@ export class AutkMap {
     private _namedSelectionUnsubs = new Map<NamedSelection, () => void>();
     private _selectionOverlay: SelectionOverlay | null = null;
     private _selectionLayers: Layer[] = [];
-    private readonly _groundBoundaries = new GroundBoundaries();
+    private _selectionOutlines: PolylineLayer[] = [];
+    /** Flow arrows among the selection layers, by color: their ends in workspace units and the zoom they are sized for. */
+    private _selectionArrows: { layer: PolylineLayer; ends: [from: [number, number], to: [number, number]][]; unitsPerPx: number }[] = [];
+    private readonly _drawnShapes = new DrawnShapes();
     private _selectionLayersDirty = false;
     private _selectionTool: SelectionTool = 'none';
     private _nextSelectionIndex = 0;
@@ -269,8 +273,8 @@ export class AutkMap {
             this._camera,
             this._layerManager,
             this._picking,
-            (outlineWidth) => this.getSelectionOverlayLayers(outlineWidth),
-            pass => this._groundBoundaries.render(this, pass),
+            (outlineWidth, unitsPerPx) => this.getSelectionOverlayLayers(outlineWidth, unitsPerPx),
+            (pass, ground) => this._drawnShapes.render(this, pass, ground),
         );
 
         this._ui = new AutkMapUi(this, options.legendContainer, this.controlState);
@@ -420,6 +424,25 @@ export class AutkMap {
         if (this._camera.getProjection() === 'orthographic' && (cz < 0 || cz > 1)) return null;
         const screen: [number, number] = [(cx / cw + 1) / 2 * rect.width, (1 - cy / cw) / 2 * rect.height];
         return screen.every(Number.isFinite) ? screen : null;
+    }
+
+    /** @internal Only test building occlusion after the pointer hits a projected selection. */
+    isGroundOccluded(px: number, py: number): boolean {
+        const layers = this._layerManager.layers.filter((layer): layer is Triangles3DLayer =>
+            layer instanceof Triangles3DLayer && !layer.layerRenderInfo.isSkip && layer.layerRenderInfo.opacity !== 0);
+        if (!layers.length) return false;
+        const { width, height } = this._canvas.getBoundingClientRect();
+        if (!width || !height) return true;
+        const { origin, direction, maxDistance } = this._camera.getWorldRay(px / width, 1 - py / height);
+        const terrain = this._terrainRenderPath;
+        const ground = terrain?.raycast(origin, direction, maxDistance);
+        const distance = ground
+            ? Math.hypot(ground[0] - origin[0], ground[1] - origin[1], ground[2] - origin[2])
+            : direction[2] < 0 ? -origin[2] / direction[2] : maxDistance;
+        const near = this._camera.getProjection() === 'perspective' ? this._camera.getNear() : 0;
+        return layers.some(layer => layer.blocksGroundRay(
+            origin, direction, near, Math.min(maxDistance, distance), terrain?.sampleHeight.bind(terrain),
+        ));
     }
 
     /** Whether 3D terrain mode is currently active on this map. */
@@ -624,9 +647,9 @@ export class AutkMap {
         });
     }
 
-    /** @internal Each drawer owns only its own persistent outlines. */
-    setGroundBoundaries(owner: object, boundaries: readonly GroundBoundary[]): void {
-        this._groundBoundaries.set(owner, boundaries);
+    /** @internal What a drawing tool shows. The map asks for it at every frame, until it is `null`. */
+    setDrawnShapes(tool: object, shapes: (() => readonly DrawnShape[]) | null): void {
+        this._drawnShapes.set(tool, shapes);
         this.requestRender();
     }
 
@@ -640,9 +663,106 @@ export class AutkMap {
             layer.destroy();
         }
         this._selectionLayers = [];
+        this._selectionOutlines = [];
+        this._selectionArrows = [];
     }
 
-    private getSelectionOverlayLayers(outlineWidthWorld: number): readonly Layer[] {
+    /** Points of a selection in workspace units, moved by a drag in progress, or `null` outside the workspace CRS. */
+    private projectSelection(points: readonly LonLat[], [dLon, dLat]: LonLat): [number, number][] | null {
+        try {
+            const projected = points.map(([lon, lat]) => lonLatToCrs(this._workspaceCrs, lon + dLon, lat + dLat));
+            return projected.every(point => point.every(Number.isFinite)) ? projected : null;
+        } catch {
+            return null;
+        }
+    }
+
+    /** Lines in workspace units as the data of a line layer, or `null` when none of them has a length. */
+    private selectionLines(coordinates: [number, number][][]): LayerData | null {
+        const lines = PolylineBuilder.build({
+            type: 'FeatureCollection',
+            features: [{ type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates } }],
+        }, this._layerManager.origin, 'polylines', 'polylines', true);
+        if (lines.geometry.length === 0 || lines.components.length === 0) return null;
+        return {
+            packed: true,
+            geometry: lines.geometry,
+            components: lines.components,
+            polylineAttributes: lines.attributes,
+            thematic: lines.components.map(() => ({ value: 0, valid: 1 })),
+        };
+    }
+
+    private addSelectionLines(id: string, data: LayerData, color: ReturnType<typeof parseCssColorToRgb>, opacity: number, width: number): PolylineLayer {
+        const layer = new PolylineLayer({ id, typeLayer: 'polylines' }, {
+            color,
+            opacity: opacity * color.alpha,
+            polylinesWidth: width,
+            colormap: { config: this.defaultColorMap() },
+            isColorMap: false,
+            isClick: false,
+            isSkip: false,
+        }, data);
+        layer.createPipeline(this._renderer);
+        this._selectionLayers.push(layer);
+        return layer;
+    }
+
+    /** Shafts and heads of the arrows between these ends, where a CSS pixel covers `unitsPerPx`. */
+    private selectionArrowLines(ends: readonly [from: [number, number], to: [number, number]][], unitsPerPx: number): LayerData | null {
+        return this.selectionLines(ends.flatMap(([from, to]) => arrowPaths(from, to, unitsPerPx)));
+    }
+
+    /** Adds the flow arrows, over every region. */
+    private addSelectionArrows(unitsPerPx: number): void {
+        const colors = new Map<string, [from: [number, number], to: [number, number]][]>();
+        for (const selection of this._namedSelections) {
+            for (const flow of selection.flows) {
+                const visual = this._selectionOverlay?.getFlowVisualState(selection, flow);
+                const from = this.projectSelection([flow.a], visual?.fromDelta ?? [0, 0])?.[0];
+                const to = this.projectSelection([flow.b], visual?.toDelta ?? [0, 0])?.[0];
+                if (!from || !to) continue;
+                const color = visual?.isHoveredDelete ? '#dc2626' : selection.color || '#0f172a';
+                const ends = colors.get(color) ?? [];
+                ends.push([from, to]);
+                colors.set(color, ends);
+            }
+        }
+        for (const [color, ends] of colors) {
+            const data = this.selectionArrowLines(ends, unitsPerPx);
+            if (!data) continue;
+            const rgb = parseCssColorToRgb(resolveDrawingColor(color, this._canvas.parentElement));
+            const layer = this.addSelectionLines(`__autk_selection_arrows_${this._selectionArrows.length}`, data, rgb,
+                ARROW_STYLE.opacity, ARROW_STYLE.widthPx * unitsPerPx);
+            this._selectionArrows.push({ layer, ends, unitsPerPx });
+        }
+    }
+
+    /** Arrows lie on the ground, so each zoom gives them the length and width there that keep their size in pixels. */
+    private sizeSelectionArrows(unitsPerPx: number): void {
+        for (const arrows of this._selectionArrows) {
+            if (Math.abs(arrows.unitsPerPx - unitsPerPx) <= 1e-3 * unitsPerPx) continue;
+            const data = this.selectionArrowLines(arrows.ends, unitsPerPx);
+            const points = data?.geometry.reduce((sum, { position }) => sum + position.length, 0);
+            if (!data || points !== arrows.layer.position.length) {
+                // The layer's buffers hold as many points as it was made with, so other points need another layer.
+                this.invalidateSelectionLayers();
+                return;
+            }
+            arrows.unitsPerPx = unitsPerPx;
+            arrows.layer.loadLayerData(data);
+            arrows.layer.makeLayerDataDirty();
+            arrows.layer.updateLayerRenderInfo({ polylinesWidth: ARROW_STYLE.widthPx * unitsPerPx });
+        }
+    }
+
+    /**
+     * Regions and flow arrows as layers on the ground.
+     *
+     * @param outlineWidthWorld Width of a region's outline in workspace units.
+     * @param unitsPerPx Workspace units that a CSS pixel covers at the center of the view.
+     */
+    private getSelectionOverlayLayers(outlineWidthWorld: number, unitsPerPx: number): readonly Layer[] {
         if (this._selectionLayersDirty) {
             this.destroySelectionLayers();
             if (!this._isInitialized || !this._renderer.device || !this._layerManager.hasOrigin) {
@@ -660,25 +780,11 @@ export class AutkMap {
                         isDragged: false,
                         isHoveredDelete: false,
                     };
-                    const [dLon, dLat] = visual.delta;
-                    const projected: [number, number][] = [];
-                    let valid = true;
-                    for (const [lon, lat] of place.ring) {
-                        try {
-                            const pt = lonLatToCrs(this._workspaceCrs, lon + dLon, lat + dLat);
-                            if (!Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) {
-                                valid = false;
-                                break;
-                            }
-                            projected.push(pt);
-                        } catch {
-                            valid = false;
-                            break;
-                        }
-                    }
-                    if (!valid || projected.length < 4) continue;
+                    const projected = this.projectSelection(place.ring, visual.delta);
+                    if (!projected || projected.length < 4) continue;
 
-                    const colorRgb = parseCssColorToRgb(visual.isHoveredDelete ? '#dc2626' : (selection.color || '#126a82'));
+                    const color = visual.isHoveredDelete ? '#dc2626' : (selection.color || '#126a82');
+                    const colorRgb = parseCssColorToRgb(resolveDrawingColor(color, this._canvas.parentElement));
                     const fillOpacity = visual.isHoveredDelete || visual.isDragged ? 0.34 : 0.24;
                     const polygonGeoJson: FeatureCollection = {
                         type: 'FeatureCollection',
@@ -694,7 +800,7 @@ export class AutkMap {
                             { id: `__autk_selection_fill_${regionIndex}`, typeLayer: 'polygons' },
                             {
                                 color: colorRgb,
-                                opacity: fillOpacity,
+                                opacity: fillOpacity * colorRgb.alpha,
                                 showBorders: false,
                                 colormap: { config: this.defaultColorMap() },
                                 isColorMap: false,
@@ -714,50 +820,23 @@ export class AutkMap {
                         this._selectionLayers.push(fillLayer);
                     }
 
-                    const lineGeoJson: FeatureCollection = {
-                        type: 'FeatureCollection',
-                        features: [{
-                            type: 'Feature',
-                            properties: {},
-                            geometry: { type: 'LineString', coordinates: projected },
-                        }],
-                    };
-                    const lines = PolylineBuilder.build(lineGeoJson, origin, 'polylines', 'polylines', true);
-                    if (lines.geometry.length > 0 && lines.components.length > 0) {
-                        const outlineLayer = new PolylineLayer(
-                            { id: `__autk_selection_outline_${regionIndex}`, typeLayer: 'polylines' },
-                            {
-                                color: colorRgb,
-                                opacity: 0.95,
-                                polylinesWidth: outlineWidthWorld,
-                                colormap: { config: this.defaultColorMap() },
-                                isColorMap: false,
-                                isClick: false,
-                                isSkip: false,
-                            },
-                            {
-                                packed: true,
-                                geometry: lines.geometry,
-                                components: lines.components,
-                                polylineAttributes: lines.attributes,
-                                thematic: lines.components.map(() => ({ value: 0, valid: 1 })),
-                            },
-                        );
-                        outlineLayer.createPipeline(this._renderer);
-                        this._selectionLayers.push(outlineLayer);
+                    const outline = this.selectionLines([projected]);
+                    if (outline) {
+                        this._selectionOutlines.push(this.addSelectionLines(
+                            `__autk_selection_outline_${regionIndex}`, outline, colorRgb, 0.95, outlineWidthWorld,
+                        ));
                     }
                     regionIndex++;
                 }
             }
+            this.addSelectionArrows(unitsPerPx);
         }
 
-        for (const layer of this._selectionLayers) {
-            if (layer instanceof PolylineLayer) {
-                const prev = layer.layerRenderInfo.polylinesWidth ?? 0;
-                if (Math.abs(prev - outlineWidthWorld) > 1e-3) {
-                    layer.layerRenderInfo.polylinesWidth = outlineWidthWorld;
-                    layer.makeLayerRenderInfoDirty();
-                }
+        this.sizeSelectionArrows(unitsPerPx);
+        for (const layer of this._selectionOutlines) {
+            const prev = layer.layerRenderInfo.polylinesWidth ?? 0;
+            if (Math.abs(prev - outlineWidthWorld) > 1e-3) {
+                layer.updateLayerRenderInfo({ polylinesWidth: outlineWidthWorld });
             }
         }
         return this._selectionLayers;
@@ -786,7 +865,7 @@ export class AutkMap {
     private ensureSelectionOverlay(): void {
         if (this._selectionOverlay || this._isDestroyed) return;
         if (!this._canvas.parentElement) return;
-        if (typeof document === 'undefined' || typeof document.createElementNS !== 'function') return;
+        if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
         this._selectionOverlay = new SelectionOverlay(this, this._canvas.parentElement, {
             ...this._selectionDrawing,
             onStatus: (message) => this._ui.setSelectionStatus(message),
@@ -1680,10 +1759,18 @@ export class AutkMap {
      * @param id Layer identifier.
      * @param params Render update parameters.
      * @param params.renderInfo Render properties to update.
+     * @param options.keepSelection Leaves highlighted what a change of `isClick` clears otherwise.
      * @returns Nothing. The target layer render state is updated in place.
      * @throws If the layer does not exist.
+     * @example
+     * // Clicks go to the roads from here on. The parcels stay lit.
+     * map.updateRenderInfo('roads', { isClick: true }, { keepSelection: true });
      */
-    updateRenderInfo(id: string, params: UpdateRenderInfoParams | Partial<LayerRenderInfo>): void {
+    updateRenderInfo(
+        id: string,
+        params: UpdateRenderInfoParams | Partial<LayerRenderInfo>,
+        { keepSelection = false }: UpdateRenderInfoOptions = {},
+    ): void {
         const layer = this._layerManager.searchByLayerId(id);
         if (!layer) {
             throw new Error(`Layer "${id}" not found.`);
@@ -1712,9 +1799,9 @@ export class AutkMap {
         }
         if ('isClick' in nextInfo) {
             if (nextInfo.isClick === true) {
-                this.deactivateOtherClickLayers(id);
+                this.deactivateOtherClickLayers(id, keepSelection);
             } else if (nextInfo.isClick === false) {
-                layer.setSelection([]);
+                if (!keepSelection) layer.setSelection([]);
                 nextInfo.pickedComps = undefined;
             }
             needsLayerList = true;
@@ -1911,7 +1998,10 @@ export class AutkMap {
             source: resolved!, crs: workspaceCrs, origin: [origin[0]!, origin[1]!],
             centre: [this._camera.getLookAt()[0], this._camera.getLookAt()[1]],
             levels, windowSize, zoomBias, maxCachedTiles, verticalScale, composeBudgetMs, validation,
-            onChange: () => this.requestRender(),
+            onChange: () => {
+                this.requestRender();
+                this._selectionOverlay?.scheduleRender();
+            },
             onError: (tile, error, permanent) => {
                 if (this._reportedTerrainErrors >= MAX_REPORTED_TERRAIN_ERRORS) return;
                 this._reportedTerrainErrors++;
@@ -1946,7 +2036,8 @@ export class AutkMap {
             path = new TerrainMapRenderPath(this._renderer, this._camera, this._layerManager, this._picking,
                 this._style, heights instanceof TileHeightSource ? heights : new StaticHeightSource(heights),
                 () => this.requestRender(), size, !hadOrigin,
-                (outlineWidth) => this.getSelectionOverlayLayers(outlineWidth));
+                (outlineWidth, unitsPerPx) => this.getSelectionOverlayLayers(outlineWidth, unitsPerPx),
+                () => this._drawnShapes.renderOverTerrain(this));
         } catch (error) {
             if (heights instanceof TileHeightSource) heights.destroy();
             throw error;
@@ -2242,7 +2333,7 @@ export class AutkMap {
         this._keyEvents.destroyEvents();
         this._mouseEvents.destroyEvents();
         this.resetHover();
-        this._groundBoundaries.destroy();
+        this._drawnShapes.destroy();
         this._picking.destroy();
         this._resizeEvents.destroyEvents();
         this._terrainRenderPath?.destroy();
@@ -2316,15 +2407,16 @@ export class AutkMap {
      * Clears picking state from every layer except the requested one.
      *
      * @param activeLayerId Identifier of the layer that should remain pick-enabled.
+     * @param keepSelection Whether the other layers keep their highlighted features.
      * @returns Nothing. Other pick-enabled layers are deactivated.
      */
-    private deactivateOtherClickLayers(activeLayerId: string): void {
+    private deactivateOtherClickLayers(activeLayerId: string, keepSelection: boolean): void {
         this._layerManager.layers.forEach((otherLayer) => {
             if (otherLayer.layerInfo.id === activeLayerId || !otherLayer.layerRenderInfo.isClick) {
                 return;
             }
 
-            otherLayer.setSelection([]);
+            if (!keepSelection) otherLayer.setSelection([]);
             otherLayer.updateLayerRenderInfo({ isClick: false, pickedComps: undefined });
         });
     }

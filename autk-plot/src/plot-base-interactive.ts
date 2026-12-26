@@ -74,6 +74,8 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
     private _selectionProjection: 'bijective' | 'aggregated' = 'bijective';
     /** Typed event emitter exposed to plot consumers. */
     private _plotEvents!: EventEmitter<PlotEventRecord>;
+    /** Exact mark positions on axes that brush by value, independent of SVG path rounding. */
+    protected readonly axisBrushPositions = new Map<string, (row: AutkDatum) => number | undefined>();
     /** Active brush rectangles keyed by brush host id. */
     private _activeBrushes: Map<string, [number, number, number, number]> = new Map();
     /** Cached brush behaviors used to clear visuals programmatically. */
@@ -1197,8 +1199,12 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
      * @returns Selected source feature ids.
      */
     protected resolveSelectionFromRects(activeBrushes: Map<string, [number, number, number, number]>): AutkId[] {
-        const rects = Array.from(activeBrushes.values());
-        if (rects.length === 0) return [];
+        const vertical = this._enabledEvents.includes(PlotEvent.BRUSH_Y)
+            && !this._enabledEvents.includes(PlotEvent.BRUSH) && !this._enabledEvents.includes(PlotEvent.BRUSH_X);
+        const brushes = Array.from(activeBrushes, ([key, rect]) => ({
+            rect, position: vertical ? this.axisBrushPositions.get(key) : undefined,
+        }));
+        if (brushes.length === 0) return [];
 
         const marksGroup = d3.select(this._div).select<SVGGElement>('.autkMarksGroup');
 
@@ -1208,7 +1214,11 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
                 const node = nodes[i] as SVGGeometryElement | null;
                 if (!node) return;
 
-                const hits = rects.map(([x0, y0, x1, y1]) => this.markIntersectsRect(node, x0, y0, x1, y1));
+                const hits = brushes.map(({ rect, position }) => {
+                    if (!position) return this.markIntersectsRect(node, ...rect);
+                    const y = position(d as AutkDatum);
+                    return y !== undefined && y >= rect[1] && y <= rect[3];
+                });
                 const selected = (this._MODE === 'and') ? hits.every(Boolean) : hits.some(Boolean);
 
                 if (selected && d != null && typeof d === 'object') {

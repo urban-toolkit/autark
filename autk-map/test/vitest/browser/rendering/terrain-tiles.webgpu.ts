@@ -69,10 +69,31 @@ async function runTerrainCases(pixelRatio: number, crs = 'EPSG:3395') {
         try { await render(); } finally { selector.selectBlocks = select; }
         assert(selections === 1, `Expected one LOD/seam selection per frame, received ${selections}`);
         checks.push('one terrain LOD and seam selection per frame');
+        // The flow starts on the fallback plane. A delayed height update moves it without moving the camera.
+        map.camera.resetCamera([0, 0, 1], [0, 0, 0], [0, -200, 200]);
+        map.camera.update();
+        const region = (x: number) => ({
+            kind: 'region' as const,
+            ring: [[x, 60], [x + 8, 60], [x + 8, 68], [x, 68], [x, 60]].map(([u, v]) => map.screenToLonLat(u, v)!),
+        });
+        const flow = map.createNamedSelection('Streamed flow');
+        flow.addFlow({ from: region(24), to: region(96), a: map.screenToLonLat(28, 64)!, b: map.screenToLonLat(100, 64)! });
+        const midpoint = map.screenToLonLat(64, 64)!;
+        map.setSelectionTool('delete');
+        await new Promise(requestAnimationFrame);
         allowDem = true;
         waiting.splice(0).forEach(resolve => resolve());
         await wait(() => !!map.getTerrainTileStats()?.complete);
         assert(Math.abs(heights().heightAt(0, 0) - 40) < 0.01, 'DEM did not update CPU heights');
+        await new Promise(requestAnimationFrame);
+        const elevated = map.lonLatToScreen(...midpoint)!;
+        assert(Math.abs(elevated[1] - 64) > 10, 'The projected arrow should move outside the old hit radius');
+        const { left, top } = canvas.getBoundingClientRect();
+        const click = (y: number) => map.handleSelectionPointerDown(new PointerEvent('pointerdown', {
+            button: 0, clientX: left + 64, clientY: top + y,
+        }));
+        assert(!click(64) && click(elevated[1]) && flow.flows.length === 0, 'Arrow hit path did not follow streamed heights');
+        map.setSelectionTool('none');
 
         for (const projection of ['orthographic', 'perspective'] as const) {
             map.setView({ center: { latitude: 0, longitude: 0 }, zoom: 15, projection });

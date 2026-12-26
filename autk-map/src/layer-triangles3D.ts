@@ -216,6 +216,49 @@ export class Triangles3DLayer extends VectorLayer {
         this._pipelinePicking.clearTerrainHeightSource();
     }
 
+    /** Test the pointer ray only up to the ground, using the same mesh and height offsets as the building shader. */
+    blocksGroundRay(
+        origin: readonly number[],
+        direction: readonly number[],
+        near: number,
+        distance: number,
+        terrainHeight?: (x: number, y: number) => number,
+    ): boolean {
+        const [ox, oy, oz] = origin;
+        const [dx, dy, dz] = direction;
+        const x = ox + dx * distance, y = oy + dy * distance;
+        const minX = Math.min(ox, x), maxX = Math.max(ox, x);
+        const minY = Math.min(oy, y), maxY = Math.max(oy, y);
+        const scale = this.layerRenderInfo.buildingHeightScale ?? 1;
+        const p = this.position;
+        const indices = this.indices;
+        const z = (i: number) => p[i + 2] * scale + (terrainHeight?.(p[i], p[i + 1]) ?? 0);
+        for (let i = 0; i < indices.length; i += 3) {
+            if (this.skippedVertices[indices[i]]) continue;
+            const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3;
+            // Reject distant triangles before sampling the elevation at their vertices.
+            if (Math.max(p[a], p[b], p[c]) < minX || Math.min(p[a], p[b], p[c]) > maxX ||
+                Math.max(p[a + 1], p[b + 1], p[c + 1]) < minY || Math.min(p[a + 1], p[b + 1], p[c + 1]) > maxY) continue;
+
+            // Two-sided Möller–Trumbore intersection. Walls can face either way.
+            const az = z(a);
+            const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = z(b) - az;
+            const vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = z(c) - az;
+            const hx = dy * vz - dz * vy, hy = dz * vx - dx * vz, hz = dx * vy - dy * vx;
+            const det = ux * hx + uy * hy + uz * hz;
+            if (Math.abs(det) < 1e-10) continue;
+            const sx = ox - p[a], sy = oy - p[a + 1], sz = oz - az;
+            const u = (sx * hx + sy * hy + sz * hz) / det;
+            if (u < 0 || u > 1) continue;
+            const qx = sy * uz - sz * uy, qy = sz * ux - sx * uz, qz = sx * uy - sy * ux;
+            const v = (dx * qx + dy * qy + dz * qz) / det;
+            if (v < 0 || u + v > 1) continue;
+            const t = (vx * qx + vy * qy + vz * qz) / det;
+            if (t >= near && t < distance) return true;
+        }
+        return false;
+    }
+
     /**
      * Recomputes per-vertex normals from the current indexed triangle geometry.
      *

@@ -8,6 +8,9 @@
 @group(0) @binding(7) var<uniform> domainParams : vec4f;
 @group(0) @binding(8) var<uniform> invalidValueColor : vec4f;
 
+// The least opacity of a highlighted feature. Lines keep 1. Areas lower it, so the ground shows through them.
+override leastHighlightOpacity : f32 = 1.0;
+
 @fragment 
 fn main(@location(0) inThematic: f32, @location(1) inHighlighted: f32, @location(2) inThematicValid: f32, @location(3) inSkipped: f32) -> @location(0) vec4f {
 
@@ -31,12 +34,12 @@ fn main(@location(0) inThematic: f32, @location(1) inHighlighted: f32, @location
 
     var sampledColor = textureSample(cMapTex, cMapSampler, vec2f(thematicValue, 0.0));
 
-    // A highlighted feature is drawn opaque: at the layer's opacity it would fade with the layer, and could vanish.
+    // A highlighted feature never fades below its least opacity: at the layer's opacity alone it could vanish.
     var drawOpacity = opacity;
     if (showHighlight >= 0.0 && (inHighlighted > 1.5 || (showHighlight > 0.0 && inHighlighted > 0.0))) {
         let interaction = interactionColors[select(0, 1, inHighlighted > 1.5)];
         color = vec4f(interaction.rgb / 255.0, interaction.a);
-        drawOpacity = 1.0;
+        drawOpacity = max(opacity, leastHighlightOpacity);
     }
     else if (showThematic > 0 && inThematicValid < 0.5) {
         color = vec4f(invalidValueColor.r / 255, invalidValueColor.g / 255, invalidValueColor.b / 255, invalidValueColor.a);

@@ -8,6 +8,7 @@
  */
 
 import { Camera } from '@urban-toolkit/autk-core';
+import { worldUnitsPerPixel } from './map-camera';
 
 import type { FitBoundsOptions } from './api';
 import { Layer } from './layer';
@@ -50,8 +51,9 @@ export class FlatMapRenderPath {
         /** Shared picking helper used before and after render submission. */
         private readonly picking: MapPickingController,
         /** Optional internal 2D overlay layers (such as native selection polygons) rendered on the ground plane. */
-        private readonly getOverlayLayers?: (outlineWidthWorld: number) => readonly Layer[],
-        private readonly drawBoundaries?: (pass: GPURenderPassEncoder) => void,
+        private readonly getOverlayLayers?: (outlineWidthWorld: number, unitsPerPx: number) => readonly Layer[],
+        /** Draws what the drawing tools show: on the ground before the buildings, or over them. */
+        private readonly drawShapes?: (pass: GPURenderPassEncoder, ground: boolean) => void,
     ) {}
 
     /** The rectangle and elevation last framed by {@link fitBounds}, which {@link resetCamera} returns to; `null` before one. */
@@ -154,8 +156,8 @@ export class FlatMapRenderPath {
             // Navigation stores a unit-distance look-at point; use the retained framing distance.
             const viewDist = this.camera.saveState().framingDistance;
             const cssHeight = Math.max(1, this.renderer.pixelHeight / Math.max(1, this.renderer.devicePixelRatio));
-            const unitsPerCssPx = (2 * Math.max(viewDist, 1) * Math.tan(this.camera.getFovyRadians() * 0.5)) / cssHeight;
-            overlayLayers = this.getOverlayLayers(Math.max(2.5 * unitsPerCssPx, 1));
+            const unitsPerCssPx = worldUnitsPerPixel(this.camera, cssHeight, viewDist);
+            overlayLayers = this.getOverlayLayers(Math.max(2.5 * unitsPerCssPx, 1), unitsPerCssPx);
         }
 
         this.layerManager.layers.forEach((layer) => {
@@ -187,13 +189,14 @@ export class FlatMapRenderPath {
             }
         });
         // Selection outlines belong above the ground raster but behind all roofs and walls.
-        this.drawBoundaries?.(mainPassEncoder);
+        this.drawShapes?.(mainPassEncoder, true);
         if (visible3DLayers.length > 0) {
             PipelineBuildingSSAO.compositeSharedPass(this.renderer, mainPassEncoder);
         }
         for (const layer of [...this.layerManager.layers, ...overlayLayers]) {
             if (layer instanceof Triangles2DLayer) layer.renderHighlightPass(this.camera, mainPassEncoder);
         }
+        this.drawShapes?.(mainPassEncoder, false);
         mainPassEncoder.end();
     }
 }

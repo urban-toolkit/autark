@@ -317,7 +317,7 @@ If two plots group the same features differently, forward only the feature-level
 
 `PlotEvent.BRUSH`, `BRUSH_X`, and `BRUSH_Y` include `extent` alongside `selection` and optional provenance `shares`. An active brush always reports `extent.pixels` in the brush group's local SVG coordinates. A cleared brush reports `extent: null`, even if another brush still contributes to the selection.
 
-Where axis scales are available, `extent.data` provides numeric `domain` values (low to high) or categorical `keys` in axis order. Bar brushes report overlapping category bands; line and area brushes report raw bucket keys at positions inside the interval, independent of the displayed tick labels. A gap can return `keys: []`. Parallel coordinates also report the axis field in `extent.dimension`. Plots without a matching axis still report pixels. Registered plots get data bounds from `axisX` and `axisY` and can override a brush scale with `setBrushScale` after drawing the axis.
+Where axis scales are available, `extent.data` provides numeric `domain` values (low to high) or categorical `keys` in axis order. Bar brushes report overlapping category bands; line and area brushes report raw bucket keys at positions inside the interval, independent of the displayed tick labels. A gap can return `keys: []`. Parallel coordinates also report the axis field in `extent.dimension`, and a brush there selects the lines whose value on that axis lies inside it. Plots without a matching axis still report pixels. Registered plots get data bounds from `axisX` and `axisY` and can override a brush scale with `setBrushScale` after drawing the axis.
 
 ### Restoring a brush
 
@@ -344,7 +344,9 @@ const result = bars.setBrushExtent({
 if (!result.applied) bars.setSelection(ids);
 ```
 
-For parallel coordinates, supply the axis field as `dimension` and its bounds in `data.y`. On a two-dimensional chart an omitted axis spans the full plot. Numeric endpoints must be finite and ordered low to high, including on reversed axes.
+For parallel coordinates, supply the axis field as `dimension` and its bounds in `data.y`. Both live and restored brushes include the endpoints. The plot checks each line at its unrounded position on the selected axis. A line that crosses the brush only between axes stays outside the selection. Custom plots retain geometric hit testing.
+
+On a two-dimensional chart an omitted axis spans the full plot. Numeric endpoints must be finite and ordered low to high, including on reversed axes.
 
 | Input | Behavior |
 | --- | --- |

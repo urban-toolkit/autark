@@ -377,6 +377,23 @@ function checkHighlight(highlight: PlotHighlight | undefined, where: string): vo
 /** Space between an axis label and the tick labels of its axis, in pixels. */
 const AXIS_LABEL_GAP = 10;
 
+/**
+ * Boxes of a drawing's texts, in the units it is drawn in. A page can show the drawing at another size, as a canvas that
+ * zooms does, and the browser measures it as shown.
+ */
+function textBoxes(svg: SVGSVGElement, texts: readonly Element[]) {
+    const shown = typeof svg.getScreenCTM === 'function' ? svg.getScreenCTM() : null;
+    const scaleX = (shown && Math.hypot(shown.a, shown.b)) || 1;
+    const scaleY = (shown && Math.hypot(shown.c, shown.d)) || 1;
+    return texts.map(text => {
+        const { left, right, top, bottom, width, height } = text.getBoundingClientRect();
+        return {
+            left: left / scaleX, right: right / scaleX, top: top / scaleY, bottom: bottom / scaleY,
+            width: width / scaleX, height: height / scaleY,
+        };
+    });
+}
+
 /** SVG elements with a bounding box, which click, brush, and the part rules can measure. */
 const SHAPE_TAGS = ['rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'path', 'text', 'image', 'use', 'g'];
 
@@ -746,6 +763,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
      */
     public render(): void {
         this._brushAxes.clear();
+        this.axisBrushPositions.clear();
         // Each render starts from the configured margins; a second one keeps the room it was given.
         if (!this._growingMargins && this._configuredMargins) this._margins = { ...this._configuredMargins };
         const width = this._width - this._margins.left - this._margins.right;
@@ -1063,7 +1081,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
     private rotateCrowdedTicks(svg: SVGSVGElement): void {
         const texts = Array.from(svg.querySelectorAll<SVGTextElement>('.x.axis .tick text'));
         if (texts.length < 2 || texts.some(text => text.getAttribute('transform'))) return;
-        const boxes = texts.map(text => text.getBoundingClientRect()).sort((a, b) => a.left - b.left);
+        const boxes = textBoxes(svg, texts).sort((a, b) => a.left - b.left);
         if (boxes.some(box => box.width === 0)) return;
         if (!boxes.some((box, i) => i > 0 && boxes[i - 1].right + 2 > box.left)) return;
         for (const text of texts) {
@@ -1087,10 +1105,8 @@ export class RegisteredPlot extends PlotBaseInteractive {
         for (const side of ['x', 'y'] as const) {
             const label = svg.querySelector<SVGTextElement>(`.${side}.axis > .axis-label`);
             if (!label?.textContent) continue;
-            const own = label.getBoundingClientRect();
-            const ticks = Array.from(svg.querySelectorAll(`.${side}.axis .tick text`))
-                .map(text => text.getBoundingClientRect())
-                .filter(box => box.width > 0 && box.height > 0);
+            const [own, ...boxes] = textBoxes(svg, [label, ...svg.querySelectorAll(`.${side}.axis .tick text`)]);
+            const ticks = boxes.filter(box => box.width > 0 && box.height > 0);
             if (own.width === 0 || ticks.length === 0) continue;
             const y = Number(label.getAttribute('y'));
             // Whether the label, moved by `shift` along its axis, is drawn over a tick label.
@@ -1165,6 +1181,13 @@ export class RegisteredPlot extends PlotBaseInteractive {
 
     private setBrushScale<Domain extends d3.AxisDomain>(side: 'x' | 'y', scale: d3.AxisScale<Domain>, dimension?: string): void {
         this._brushAxes.set(`${side}:${dimension ?? ''}`, brushAxis(scale));
+        if (side === 'y' && dimension !== undefined && this.definition.name === 'parallel-coordinates') {
+            this.axisBrushPositions.set(dimension, row => {
+                const value = valueAtPath(row, dimension);
+                if (value == null) return undefined;
+                return scale(('invert' in scale ? Number(value) : String(value)) as Domain);
+            });
+        }
     }
 
     protected override projectBrush(extent: DataBrushExtent) {

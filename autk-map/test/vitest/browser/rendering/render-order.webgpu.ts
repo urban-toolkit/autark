@@ -308,7 +308,7 @@ test('ground boundaries and vertices are occluded by buildings', mapCase(async s
         drawer.setBoundary([[8, 64], [64, 64], [120, 64], [120, 100], [8, 100]]
             .map(([x, y]) => map.screenToLonLat(x, y)!), '#ff00ff');
         const selected = await frame();
-        assert(!host.querySelector('.autk-draw-overlay polygon'), 'Committed ground outline also drew over the canvas');
+        assert(!host.querySelector('.autk-draw-overlay')!.childElementCount, 'Committed ground outline also drew over the canvas');
         for (let x = 57; x < 72; x++) {
             near(rgba(selected, x, 64), rgba(plain, x, 64), 'Boundary painted over the building');
         }

@@ -307,6 +307,9 @@ export class TerrainRenderer {
                 addressModeV: 'clamp-to-edge',
                 magFilter: 'linear',
                 minFilter: 'linear',
+                mipmapFilter: 'linear',
+                // A tilted view shrinks the overlay along one side only: keep it sharp along the other.
+                maxAnisotropy: 8,
             });
             const bindGroupLayout = device.createBindGroupLayout({
                 label: 'Terrain bind group layout',

@@ -11,6 +11,12 @@
 import { Camera } from '@urban-toolkit/autk-core';
 import type { CameraProjection, CameraState } from '@urban-toolkit/autk-core';
 
+/** One CSS pixel at the focus plane, including cameras with explicit orthographic bounds. */
+export function worldUnitsPerPixel(camera: Camera, cssHeight: number, distance: number): number {
+    const depth = camera.getProjection() === 'orthographic' ? 1 : Math.max(1, distance);
+    return 2 * depth / (Math.abs(camera.getProjectionMatrix()[5]) * cssHeight);
+}
+
 /**
  * Camera that runs a callback after each change to its view or viewport.
  *
