@@ -10,7 +10,7 @@
  * map camera and the GPU.
  */
 
-import { Camera, DEFAULT_WORKSPACE_CRS } from '@urban-toolkit/autk-core';
+import { Camera, DEFAULT_WORKSPACE_CRS, type ColorMapConfig } from '@urban-toolkit/autk-core';
 
 import type { TileCredit } from './attribution';
 import { Layer } from './layer';
@@ -20,24 +20,30 @@ import { PipelineTiles, TILE_TEXTURE_BYTES_PER_PIXEL } from './pipeline-tiles';
 import type { TileTexture } from './pipeline-tiles';
 import { buildTileFrame } from './tile-frame';
 import type { FrameTile, TileFrame } from './tile-frame';
-import { fetchTileImage } from './tile-loader';
+import { fetchTileImage, TileLoadError } from './tile-loader';
 import { applyTileTheme } from './tile-theme';
 import { isSupportedCrs } from '@urban-toolkit/autk-core';
-import { selectAdaptiveTiles, selectTiles } from './tile-selection';
+import { DEFAULT_MAX_TILES, selectAdaptiveTiles, selectTiles } from './tile-selection';
 import { tileKey, type TileIndex } from './tile-index';
 import type { TerrainImageryDetail, TileSelectionOptions } from './tile-selection';
 import { resolveTileSource } from './tile-source';
 import type { ResolvedTileSource, TileSource } from './tile-source';
+import { COLOR_STYLE_BYTES, packColorStyle, tileColorMap, validateBand } from './raster-bands';
+import type { BandTileSource, RasterColorStyle } from './raster-bands';
 import { TileStore } from './tile-store';
 
 /** Options for a {@link TileLayer}. */
 export interface TileLayerOptions extends TileSelectionOptions {
     /** Where the tiles come from. */
-    source: TileSource;
+    source: TileSource | BandTileSource;
+    /** Optional initial style for a numeric tile source. */
+    colorStyle?: RasterColorStyle;
     /** Coordinate system of the map. Defaults to `'EPSG:3395'`. */
     crs?: string;
     /** Tiles kept in memory. Defaults to 256. */
     maxCachedTiles?: number;
+    /** Upper bound on the raw numeric tile textures held by this layer. */
+    maxCacheBytes?: number;
 }
 
 /** A snapshot of what a {@link TileLayer} is doing. Reading it changes nothing and asks for no frame. */
@@ -106,6 +112,12 @@ const EMPTY_FRAME: TileFrame<TileTexture> = {
 /** Layer that draws tiles from a {@link TileSource}. */
 export class TileLayer extends Layer {
     private readonly _source: ResolvedTileSource;
+    private readonly _bandSource: BandTileSource | null;
+    private _colorStyle: ArrayBuffer | null;
+    private readonly _bandCount: number;
+    private readonly _capacity?: number;
+    private _sharedScale = false;
+    private _colorStyleBuffer: GPUBuffer | undefined;
     private readonly _crs: string;
     private readonly _options: TileLayerOptions;
     private readonly _getOrigin: () => readonly number[] | undefined;
@@ -139,7 +151,15 @@ export class TileLayer extends Layer {
         getOrigin: () => readonly number[] | undefined,
     ) {
         super(layerInfo, layerRenderInfo);
-        this._source = resolveTileSource(options.source);
+        const { source, colorStyle } = options;
+        this._bandSource = 'loadBands' in source ? source : null;
+        if (!this._bandSource && (colorStyle || options.maxCacheBytes !== undefined)) {
+            throw new Error('Only numeric tile sources accept colorStyle or maxCacheBytes.');
+        }
+        this._bandCount = this._bandSource?.bandCount ?? 0;
+        this._colorStyle = this._bandSource ? new ArrayBuffer(COLOR_STYLE_BYTES) : null;
+        // Band tiles have no URL; the template only labels their requests.
+        this._source = resolveTileSource('loadBands' in source ? { ...source, urlTemplate: '/{z}/{x}/{y}' } : source);
         this._crs = options.crs ?? DEFAULT_CRS;
         if (!isSupportedCrs(this._crs)) throw new Error(`Unsupported tile CRS: ${this._crs}.`);
         for (const name of ['maxCachedTiles', 'maxTiles'] as const) {
@@ -154,6 +174,21 @@ export class TileLayer extends Layer {
         }
         if (layerRenderInfo.opacity !== undefined && (!Number.isFinite(layerRenderInfo.opacity) || layerRenderInfo.opacity < 0 || layerRenderInfo.opacity > 1)) {
             throw new Error('Tile opacity must be between 0 and 1.');
+        }
+        if (this._bandSource) {
+            if (!Number.isSafeInteger(this._bandCount) || this._bandCount <= 0) {
+                throw new Error('Numeric tile sources must declare a positive bandCount.');
+            }
+            const bytes = this._source.tileSize ** 2 * this._bandCount * TILE_TEXTURE_BYTES_PER_PIXEL;
+            const budget = options.maxCacheBytes ?? 256 * 1024 * 1024;
+            if (!Number.isSafeInteger(budget) || budget < bytes) {
+                throw new Error(`Tile maxCacheBytes must be a safe integer large enough for one tile (${bytes} bytes).`);
+            }
+            this._capacity = Math.floor(budget / bytes);
+            if (colorStyle) {
+                validateBand(colorStyle.band, this._bandCount);
+                this._colorStyle = packColorStyle(colorStyle);
+            }
         }
         this._options = options;
         this._getOrigin = getOrigin;
@@ -203,18 +238,83 @@ export class TileLayer extends Layer {
         return this._store ? this._store.pendingCount + this._store.inFlightCount : 0;
     }
 
-    override get supportsColorMap(): boolean { return false; }
+    override get supportsColorMap(): boolean { return this._sharedScale === true; }
+
+    get hasBands(): boolean { return this._bandSource !== null; }
+
+    /** Select an output band without rebuilding the palette or loading tiles. */
+    setBand(band: number): void {
+        if (!this._colorStyle) throw new Error('This tile layer has no numeric bands.');
+        validateBand(band, this._bandCount);
+        new Uint32Array(this._colorStyle)[0] = band;
+        this.uploadColorStyle();
+        this.makeLayerDataDirty();
+    }
+
+    /** Use the same domain for the legend and GPU colors, regardless of the visible tiles. */
+    setColorMap(config: ColorMapConfig): void {
+        if (!this._colorStyle) throw new Error('This tile layer has no numeric bands.');
+        const { style, computedDomain, computedLabels } = tileColorMap(config, new Uint32Array(this._colorStyle)[0]);
+        this._colorStyle = packColorStyle(style);
+        this._sharedScale = true;
+        this.uploadColorStyle();
+        this.updateLayerRenderInfo({ colormap: { config, computedDomain, computedLabels } });
+    }
+
+    /**
+     * Recolors a layer of bands, without loading or uploading tiles.
+     *
+     * @param style - New style.
+     * @throws If the layer draws images or the style is invalid.
+     */
+    setColorStyle(style: RasterColorStyle): void {
+        if (!this._colorStyle) throw new Error(`Tile layer '${this._layerInfo.id}' draws images, not bands.`);
+        validateBand(style.band, this._bandCount);
+        this._colorStyle = packColorStyle(style);
+        this._sharedScale = false;
+        this.uploadColorStyle();
+        this.updateLayerRenderInfo({ isColorMap: false });
+    }
+
+    private uploadColorStyle(): void {
+        if (this._renderer && this._colorStyleBuffer) {
+            this._renderer.device.queue.writeBuffer(this._colorStyleBuffer, 0, this._colorStyle!);
+        }
+    }
 
     createPipeline(renderer: Renderer): void {
-        const pipeline = new PipelineTiles(renderer);
         this._renderer = renderer;
+        if (this._colorStyle) {
+            const limits = renderer.device.limits;
+            if (this._bandCount > limits.maxTextureArrayLayers || this._source.tileSize > limits.maxTextureDimension2D) {
+                throw new RangeError('Numeric tile dimensions or band count exceed WebGPU limits. Select fewer bands or smaller tiles.');
+            }
+            this._colorStyleBuffer = renderer.device.createBuffer({
+                label: 'Raster color style', size: COLOR_STYLE_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+            });
+            this.uploadColorStyle();
+        }
+        const pipeline = new PipelineTiles(renderer, this._colorStyleBuffer);
         this._pipeline = pipeline;
         pipeline.build(this);
 
         this._store = new TileStore<TileTexture>({
             source: this._source,
             maxCachedTiles: this._options.maxCachedTiles,
-            load: async (url, signal) => {
+            maxResidentTiles: this._capacity,
+            // Bound concurrent decoded windows for wide, multi-band files.
+            maxConcurrent: this._capacity === undefined ? undefined : Math.min(4, this._capacity),
+            load: async (url, signal, tile) => {
+                if (this._bandSource) {
+                    const bands = await this._bandSource.loadBands(tile, signal);
+                    signal.throwIfAborted();
+                    if (bands && (bands.width !== this._source.tileSize || bands.height !== this._source.tileSize
+                        || bands.bands.length !== this._bandCount)) {
+                        throw new TileLoadError('Numeric tile dimensions or band count differ from the source.', { permanent: true });
+                    }
+                    // A tile without data is kept as one missing value, so it is not requested again.
+                    return pipeline.createBandTexture(bands ?? { width: 1, height: 1, bands: [new Float32Array([NaN])] });
+                }
                 let bitmap = await fetchTileImage(url, signal);
                 try {
                     // A tile cancelled while it downloaded must not cost a texture.
@@ -230,7 +330,7 @@ export class TileLayer extends Layer {
                 }
             },
             dispose: (value) => value.texture.destroy(),
-            sizeOf: (value) => value.width * value.height * TILE_TEXTURE_BYTES_PER_PIXEL,
+            sizeOf: (value) => value.width * value.height * (value.bands ?? 1) * TILE_TEXTURE_BYTES_PER_PIXEL,
             onChange: () => {
                 this._hasUndrawnTiles = true;
                 this.makeLayerDataDirty();
@@ -283,13 +383,18 @@ export class TileLayer extends Layer {
             ? [renderer.pixelWidth, renderer.pixelHeight] as const : undefined);
         const view = { camera, origin: [origin[0]!, origin[1]!] as const, crs: this._crs, viewport };
         const adaptive = !targetViewport || terrain !== undefined;
+        // Both terrain passes share one store. Reserve slots for each before selecting detail.
+        const options = this._capacity === undefined ? this._options : {
+            ...this._options,
+            maxTiles: Math.min(this._options.maxTiles ?? DEFAULT_MAX_TILES, Math.max(1, Math.floor(this._capacity / (terrain ? 2 : 1)))),
+        };
         const selection = adaptive
-            ? selectAdaptiveTiles(view, this._source, this._options, this._previousAdaptiveTiles, terrain)
-            : selectTiles(view, this._source, this._options);
+            ? selectAdaptiveTiles(view, this._source, options, this._previousAdaptiveTiles, terrain)
+            : selectTiles(view, this._source, options);
         this._previousAdaptiveTiles = adaptive ? selection?.tiles ?? [] : [];
-        const underlay = terrain
+        const underlay = terrain && this._capacity !== 1
             ? selectAdaptiveTiles({ ...view, camera: terrain.camera, viewport: terrain.viewport },
-                this._source, this._options, this._previousUnderlayTiles)
+                this._source, options, this._previousUnderlayTiles)
             : null;
         this._previousUnderlayTiles = underlay?.tiles ?? [];
         const wanted = new Map([
@@ -345,7 +450,7 @@ export class TileLayer extends Layer {
     renderTerrainUnderlay(camera: Camera, passEncoder: GPURenderPassEncoder): void {
         if (!this._renderer || !this._underlayFrame.draws.length) return;
         if (!this._underlayPipeline) {
-            const pipeline = new PipelineTiles(this._renderer);
+            const pipeline = new PipelineTiles(this._renderer, this._colorStyleBuffer);
             try { pipeline.build(this); }
             catch (error) { pipeline.destroy(); throw error; }
             this._underlayPipeline = pipeline;
@@ -361,6 +466,8 @@ export class TileLayer extends Layer {
         this._underlayPipeline = null;
         this._pipeline?.destroy();
         this._pipeline = null;
+        this._colorStyleBuffer?.destroy();
+        this._colorStyleBuffer = undefined;
         this._renderer = null;
     }
 }

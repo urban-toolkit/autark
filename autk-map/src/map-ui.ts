@@ -1062,7 +1062,7 @@ export class AutkMapUi {
         eyeBtn.setAttribute('aria-label', 'Show ' + item.id);
         eyeBtn.setAttribute('aria-pressed', String(item.visible));
 
-        const paletteBtn = layer.layerInfo.typeLayer === 'tiles'
+        const paletteBtn = layer.layerInfo.typeLayer === 'tiles' && !layer.supportsColorMap
             ? makeButtonSpacer()
             : (() => {
                 const selected = item.selected;

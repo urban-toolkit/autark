@@ -302,7 +302,7 @@ canvas resizing and is removed by `destroy()`; only the strip intercepts pointer
 
 ### Tile basemaps
 
-`loadTiles` draws web map tiles (satellite imagery or a street map) below the other layers, fetching them as the camera moves:
+`loadTiles` draws imagery or [numeric raster tiles](#numeric-raster-tiles) below other layers, fetching them as the camera moves.
 
 ```ts
 import { AutkMap, TILE_SOURCES } from '@urban-toolkit/autk-map';
@@ -401,6 +401,68 @@ map.loadTiles('basemap', {
 
 The existing `TILE_SOURCES.esriWorldLightGray` preset uses the legacy World Light Gray Canvas service. Esri lists that service for retirement in December 2029. [Esri retirement schedule](https://www.esri.com/arcgis-blog/products/arcgis-living-atlas/announcements/sunsetting-legacy-basemaps#retiring-december-2029)
 
+### Numeric raster tiles
+
+Use [B04](../gallery/src/autk-map/numeric-tiles.ts) to explore the three channels of the bundled GeoTIFF.
+For a large remote grid, use a north-up Cloud Optimized GeoTIFF (COG) with overviews. The server
+must support HTTP byte ranges and allow cross-origin reads when the page and file have different origins.
+Map loads `geotiff` on first use in the ES build. The UMD bundle includes the reader.
+
+```ts
+import { ColorMapDomainStrategy, ColorMapInterpolator } from '@urban-toolkit/autk-core';
+import { createCogTileSource } from '@urban-toolkit/autk-map';
+
+const source = await createCogTileSource({
+    url: '/data/flood-depth.tif', attribution: 'Flood model', bands: [2, 5],
+});
+map.setView({ center: { longitude: -73.97, latitude: 40.72 }, zoom: 12 });
+map.loadTiles('flood', { source, maxCacheBytes: 128 * 1024 * 1024 });
+map.updateColorMap('flood', { colorMap: {
+    interpolator: ColorMapInterpolator.SEQ_VIRIDIS,
+    domainSpec: { type: ColorMapDomainStrategy.USER, params: [0, 5] },
+} });
+map.updateRenderInfo('flood', { isColorMap: true });
+map.draw();
+map.updateRasterBand('flood', { band: 1 }); // Second output band, file band 5.
+const depths = await source.identify(-73.97, 40.72); // File bands 2 and 5, in that order.
+```
+
+Band numbers start at zero. The first output band is selected initially. The layer stays transparent
+until you set colors. A continuous `USER` domain keeps the legend and colors stable across views.
+Computing a global range or percentiles requires statistics for the whole file. The shader approximates
+the shared scale with up to 32 linearly interpolated stops, including the diverging reference.
+
+For explicit values, steps, or per-stop opacity, pass `colorStyle` to `loadTiles()` or call
+`setRasterColorStyle()`. This switches off the shared legend. Call `updateColorMap()` to restore a
+shared scale. Switching a band or palette only updates a small GPU buffer for tiles already loaded.
+
+```ts
+map.setRasterColorStyle('flood', {
+    band: 0, interpolation: 'step',
+    stops: [
+        { value: 0, color: { r: 198, g: 227, b: 247, alpha: 0.4 } },
+        { value: 2, color: { r: 11, g: 37, b: 96, alpha: 1 } },
+    ],
+});
+```
+
+- **Samples.** Map uses the nearest pixel of an appropriate overview on the Web Mercator tile grid.
+  Missing values are transparent. `identify(longitude, latitude, signal?)` reads the full-resolution
+  pixel even without a map, returning one value per selected band, `null` for missing cells, or
+  `null` for a point outside the file. Values exclude GDAL scale and offset. Use `crs` to override
+  missing or incorrect file metadata. Register additional projections through Core.
+- **Memory.** A 256 × 256 Float32 tile costs 256 KiB per selected band. All bands are selected by
+  default. Select a subset with `bands` when possible. The per-layer `maxCacheBytes` limit defaults
+  to 256 MiB of raw numeric textures, including parent tiles. It excludes decoding, staging, driver
+  overhead, and other layers. Map reserves space for visible tiles first and reduces detail when
+  necessary. With 49 bands the default budget holds 20 full tiles. `maxCachedTiles` remains a soft
+  count limit. Check `getTileStats(id)` for texture bytes, truncation, requests, and missing tiles.
+- **Other sources.** A `BandTileSource` declares attribution, a positive `bandCount`, and a square
+  `tileSize` (default 256). Implement `loadBands(tile, signal)` to return that many Float32 arrays
+  in row-major order from the northwest corner, or `null` outside coverage. Stop work on cancellation.
+  File and device limits are checked before requesting textures. An invalid band selection throws
+  and leaves the previous style in place.
+
 ### Render sizing verification
 
 - Interactive example: `gallery/src/autk-map/render-sizing.html` (point/line sliders and picking).
@@ -419,7 +481,8 @@ The new line path removes CPU polygon buffering/triangulation, but carries addit
 * `loadCollection(id, params)`: Loads a GeoJSON or raster-derived collection as a map layer.
 * `loadMesh(id, params)` loads prebuilt geometry. For feature interactions, give every component its owner's `autkId`. Components of a multipart feature share an ID. A mesh without IDs supports only component operations and emits no feature picks.
 * [`setView(view)`, `getView()`, and `flyTo(view, { duration })`](#save-and-animate-a-geographic-view) set, read, or animate the geographic view.
-* `loadTiles(id, params)`: Loads a tile basemap from a URL template or a preset (`TILE_SOURCES`).
+* `loadTiles(id, params)` loads imagery from a URL template or preset, or numeric bands from a tile source.
+* [`updateRasterBand(id, { band })` and `setRasterColorStyle(id, style)`](#numeric-raster-tiles) change the displayed band or stops without reloading cached tiles.
 * `getTileStats(id)`, `renderStats`: Read-only statistics of a tile layer and of rendered frames; neither triggers rendering.
 * `updateThematic(id, params)`: Updates layer values from a GeoJSON property path.
 * `updateRaster(id, params)`: Updates raster values and optional opacity transfer functions, or the three bands of an RGB image.

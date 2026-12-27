@@ -87,7 +87,7 @@ export interface TileSelection {
     truncated: boolean;
 }
 
-const DEFAULT_MAX_TILES = 64;
+export const DEFAULT_MAX_TILES = 64;
 const DEFAULT_MAX_DISTANCE_IN_HEIGHTS = 20;
 const MIN_GROUND_DISTANCE = 1000;
 const MAX_ZOOM_BIAS = 30;

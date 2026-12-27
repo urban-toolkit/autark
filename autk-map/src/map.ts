@@ -100,6 +100,7 @@ import { initialTileView, validateTileView, zoomAtDistance } from './tile-view';
 import { crsToLonLat, isSupportedCrs, lonLatToCrs } from '@urban-toolkit/autk-core';
 import { FrameStats } from './frame-stats';
 import type { FrameStatsSnapshot } from './frame-stats';
+import type { RasterColorStyle } from './raster-bands';
 import { TileLayer } from './layer-tiles';
 import type { TileLayerStats } from './layer-tiles';
 import { VectorLayer } from './layer-vector';
@@ -1239,8 +1240,8 @@ export class AutkMap {
     }
 
     /**
-     * Loads a tile basemap: satellite imagery or a street map fetched as the
-     * camera moves.
+     * Loads imagery or numeric bands as the camera moves. For numeric sources,
+     * supply a color style or call updateColorMap with an explicit domain.
      *
      * Tiles use the Web Mercator grid. By default, they draw below every other layer,
      * so load vector layers normally and the basemap shows underneath; a
@@ -1257,7 +1258,7 @@ export class AutkMap {
      * map.setView({ center: { latitude: 40.7831, longitude: -73.9712 }, zoom: 12 });
      * map.loadTiles('imagery', { source: TILE_SOURCES.esriWorldImagery });
      */
-    loadTiles(id: string, { source, opacity = 1, maxCachedTiles, zoomBias, maxTiles }: LoadTilesParams): void {
+    loadTiles(id: string, { source, colorStyle, opacity = 1, maxCachedTiles, maxCacheBytes, zoomBias, maxTiles }: LoadTilesParams): void {
         const layerInfo: LayerInfo = {
             id,
             typeLayer: 'tiles',
@@ -1276,7 +1277,7 @@ export class AutkMap {
             if (!this._layerManager.hasOrigin) {
                 throw new Error(`Layer "${id}": set the view before loading tiles on an empty map.`);
             }
-            layer = this._layerManager.addTileLayer(layerInfo, layerRenderInfo, { source, crs, maxCachedTiles, zoomBias, maxTiles });
+            layer = this._layerManager.addTileLayer(layerInfo, layerRenderInfo, { source, colorStyle, crs, maxCachedTiles, maxCacheBytes, zoomBias, maxTiles });
             if (!layer) {
                 throw new Error(`Layer "${id}" already exists.`);
             }
@@ -1290,6 +1291,32 @@ export class AutkMap {
         this._ui.refreshLayerList();
         this.refreshAttribution();
         this.requestRender();
+    }
+
+    /**
+     * Changes the band or colors of a numeric tile layer with explicit color stops.
+     * Loaded tiles are recolored on the GPU; none are requested again.
+     *
+     * @param id Tile layer identifier.
+     * @param style New color style.
+     * @throws If there is no tile layer of bands with that id, or the style is invalid.
+     */
+    setRasterColorStyle(id: string, style: RasterColorStyle): void {
+        const layer = this._layerManager.searchByLayerId(id);
+        if (!(layer instanceof TileLayer)) throw new Error(`Layer "${id}" is not a tile layer.`);
+        const hadLegend = layer.supportsColorMap;
+        layer.setColorStyle(style);
+        if (hadLegend) {
+            this._ui.refreshLegend(layer);
+            this._ui.refreshLayerList();
+        }
+    }
+
+    /** Select a zero-based band in the source's output order, keeping the current tile colors. */
+    updateRasterBand(id: string, { band }: { band: number }): void {
+        const layer = this._layerManager.searchByLayerId(id);
+        if (!(layer instanceof TileLayer)) throw new Error(`Layer "${id}" is not a tile layer.`);
+        layer.setBand(band);
     }
 
     /**
@@ -1631,6 +1658,8 @@ export class AutkMap {
      * @returns Nothing. The target layer render configuration is updated in place.
      * A custom categorical palette on an RGB raster decodes the original RGB values once.
      * Later palette updates recolor the decoded classes.
+     * Numeric tiles require a continuous scale with a USER domain. The same
+     * domain applies across all tiles and zoom levels.
      * @throws If the layer does not exist, or if the custom palette, its domain, or RGB decoding is invalid.
      */
     updateColorMap(id: string, { colorMap }: UpdateColorMapParams): void {
@@ -1640,7 +1669,7 @@ export class AutkMap {
         }
         const rgb = layer.layerInfo.typeLayer === 'raster' && (layer as RasterLayer).rasterMode === 'rgb';
         if (rgb && colorMap.type !== 'categorical') { return; }
-        if (layer.layerInfo.typeLayer === 'tiles') { return; }
+        if (layer.layerInfo.typeLayer === 'tiles' && !(layer as TileLayer).hasBands) return;
 
         const currentConfig = layer.layerRenderInfo.colormap.config;
 
@@ -1662,6 +1691,13 @@ export class AutkMap {
 
         // Publish the complete scale after a successful update, including any retained domain policy.
         const reportScale = () => this.reportColorStyle(id, layer, { colorMap: mergedColorMap });
+        if (layer instanceof TileLayer) {
+            layer.setColorMap(mergedColorMap);
+            this._ui.refreshLegend(layer);
+            this._ui.refreshLayerList();
+            reportScale();
+            return;
+        }
         const nextColormap = {
             ...layer.layerRenderInfo.colormap,
             config: mergedColorMap,
@@ -1909,8 +1945,8 @@ export class AutkMap {
 
         const nextInfo: Partial<LayerRenderInfo> = { ...info };
         if (layer.layerInfo.typeLayer === 'tiles') {
-            // Imagery has no values to color-map and nothing to pick.
-            delete nextInfo.isColorMap;
+            // Only numeric tiles with a shared color scale have a legend.
+            if (!layer.supportsColorMap) delete nextInfo.isColorMap;
             delete nextInfo.isClick;
             delete nextInfo.isHover;
             delete nextInfo.colormap;

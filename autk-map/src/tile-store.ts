@@ -25,8 +25,8 @@ import { expandTileUrl, tileImageExtent, tileSourceId } from './tile-source';
 export interface TileStoreOptions<T> {
     /** Source the tiles come from. */
     source: ResolvedTileSource;
-    /** Loads one tile. Receives the URL and an abort signal. */
-    load: (url: string, signal: AbortSignal) => Promise<T>;
+    /** Loads one tile. Receives the URL, an abort signal and the tile address. */
+    load: (url: string, signal: AbortSignal, tile: TileIndex) => Promise<T>;
     /** Releases a value that leaves the store, such as by destroying a texture. */
     dispose?: (value: T) => void;
     /** Called when a tile becomes ready, so the map can draw a new frame. */
@@ -37,6 +37,8 @@ export interface TileStoreOptions<T> {
     onError?: (tile: TileIndex, error: unknown, permanent: boolean) => void;
     /** Tiles kept in memory. Defaults to 256. */
     maxCachedTiles?: number;
+    /** Hard capacity for fixed-size numeric textures, including requests and preloaded ancestors. */
+    maxResidentTiles?: number;
     /** Requests in flight at once. Defaults to 8. */
     maxConcurrent?: number;
     /** Zoom levels above a tile that are loaded along with it. Defaults to 1. */
@@ -96,6 +98,7 @@ export class TileStore<T> {
     private readonly cache: TileCache<T>;
     private readonly loader: TileLoader<T>;
     private readonly preloadAncestors: number;
+    private readonly capacity: number;
     private readonly retryCooldownMs: number;
     private readonly now: () => number;
     private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -123,7 +126,8 @@ export class TileStore<T> {
 
         this.sizeOf = options.sizeOf ?? (() => 0);
 
-        this.cache = new TileCache<T>(options.maxCachedTiles ?? DEFAULT_MAX_CACHED, (entry, reason) => {
+        this.capacity = options.maxResidentTiles ?? Infinity;
+        this.cache = new TileCache<T>(Math.min(this.capacity, options.maxCachedTiles ?? DEFAULT_MAX_CACHED), (entry, reason) => {
             if (entry.value !== undefined) {
                 this.readyBytes -= this.sizeOf(entry.value);
                 options.dispose?.(entry.value);
@@ -132,9 +136,9 @@ export class TileStore<T> {
         });
 
         this.loader = new TileLoader<T>({
-            load: (url, signal) => {
+            load: (url, signal, key) => {
                 this.requests++;
-                return options.load(url, signal);
+                return options.load(url, signal, this.cache.peek(key)!.tile);
             },
             maxConcurrent: options.maxConcurrent,
             maxRetries: options.maxRetries,
@@ -264,9 +268,13 @@ export class TileStore<T> {
             }
         }
 
-        // Coarse ancestors first, then the tiles in the order given.
+        // Reserve visible slots before scheduling lower resolution preloads.
+        if (this.capacity !== Infinity) {
+            for (const key of wanted.keys()) ancestors.delete(key);
+        }
+        const preloads = [...ancestors.entries()].sort((a, b) => a[1].z - b[1].z);
         const ordered = [
-            ...[...ancestors.entries()].sort((a, b) => a[1].z - b[1].z),
+            ...preloads.slice(0, Math.max(0, this.capacity - wanted.size)),
             ...wanted.entries(),
         ];
 
@@ -276,8 +284,11 @@ export class TileStore<T> {
             const held = this.cache.get(key);
             if (held?.state === 'ready' && !this.wanted.has(key)) this.cacheReuses++;
         }
-        for (const tile of wanted.values()) {
-            if (this.cache.peek(this.keyOf(tile))?.state !== 'ready') this.fallbackFor(tile);
+        // A fallback outside a hard budget can only be used if room remains after reserving visible tiles.
+        if (this.capacity === Infinity) {
+            for (const tile of wanted.values()) {
+                if (this.cache.peek(this.keyOf(tile))?.state !== 'ready') this.fallbackFor(tile);
+            }
         }
 
         // Phase 2: request what is missing, and refresh the order of what is queued.
@@ -307,6 +318,7 @@ export class TileStore<T> {
             if (!keep.has(key)) this.cancelRetry(key);
         }
         this.loader.retainOnly(keep);
+        if (this.capacity !== Infinity) this.cache.trim();
         this.loader.requestAll(requests);
     }
 

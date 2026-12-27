@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Camera, ColorMap } from '@urban-toolkit/autk-core';
+import { Camera, ColorMap, ColorMapDomainStrategy, ColorMapInterpolator } from '@urban-toolkit/autk-core';
 import { TileLayer } from '../../../../src/layer-tiles';
 import { LayerManager } from '../../../../src/layer-manager';
 import { WEB_MERCATOR_EXTENT, lonLatToCrs } from '@urban-toolkit/autk-core';
 import type { LayerInfo, LayerRenderInfo } from '../../../../src/types-layers';
 import type { Renderer } from '../../../../src/renderer';
 import type { TileSource } from '../../../../src/tile-source';
+import type { BandTileSource, RasterColorStyle } from '../../../../src/raster-bands';
 
 // ── A device that records instead of drawing ─────────────────────────────────
 
@@ -19,6 +20,9 @@ function fakeRenderer() {
   const bindGroups: Array<{ id: number; label?: string }> = [];
   const writes: Array<{ label?: string; data: ArrayBufferView }> = [];
   const device = {
+    limits: { maxTextureArrayLayers: 256, maxTextureDimension2D: 8192 },
+    pushErrorScope: vi.fn(),
+    popErrorScope: vi.fn(async (): Promise<GPUError | null> => null),
     createShaderModule: () => fake(),
     createBuffer: (d: { label?: string }) => { const b = fake(d.label); buffers.push(b); return b; },
     createBindGroupLayout: () => fake(),
@@ -728,5 +732,169 @@ describe('tile renderer integration', () => {
     expect(allocated.length).toBeGreaterThan(0);
     expect(allocated.every(texture => texture.destroyed)).toBe(true);
     layer.destroy();
+  });
+});
+
+describe('TileLayer of bands', () => {
+  const colorStyle = { band: 0, stops: [{ value: 0, color: { r: 255, g: 0, b: 0, alpha: 1 } }] };
+  const bandSource = (loadBands: BandTileSource['loadBands']): BandTileSource => ({ attribution: 'Model', tileSize: 2, bandCount: 3, loadBands });
+  const styleWrites = (writes: Array<{ label?: string; data: ArrayBufferView }>) => writes.filter(w => w.label === 'Raster color style');
+
+  it('loads tiles by address, counts every band, and recolors without loading', async () => {
+    const loadBands = vi.fn<BandTileSource['loadBands']>(async () => ({ width: 2, height: 2, bands: [1, 2, 3].map(v => new Float32Array(4).fill(v)) }));
+    const { layer, writes, changes, buffers } = makeLayer({ source: bandSource(loadBands), colorStyle });
+    layer.prepareRender(camera(2000));
+    await flush();
+    layer.prepareRender(camera(2000));
+    expect(requests).toHaveLength(0);
+    expect(loadBands.mock.calls[0]![0]).toEqual({ z: expect.any(Number), x: expect.any(Number), y: expect.any(Number) });
+    const { readyTiles, cachedTextures, textureBytes } = layer.stats;
+    expect(readyTiles).toBeGreaterThan(0);
+    expect(textureBytes).toBe(cachedTextures * 2 * 2 * 3 * 4);
+
+    const loads = loadBands.mock.calls.length;
+    changes.mockClear();
+    layer.setColorStyle({ ...colorStyle, band: 2 });
+    expect(changes).toHaveBeenCalled();
+    expect(styleWrites(writes)).toHaveLength(2);
+    layer.prepareRender(camera(2000));
+    await flush();
+    expect(loadBands).toHaveBeenCalledTimes(loads);
+    layer.destroy();
+    expect(buffers.find(b => b.label === 'Raster color style')!.destroyed).toBe(true);
+  });
+
+  it('keeps tiles without data, so they are not requested again', async () => {
+    const loadBands = vi.fn(async () => null);
+    const { layer } = makeLayer({ source: bandSource(loadBands), colorStyle });
+    layer.prepareRender(camera(2000));
+    await flush();
+    const loads = loadBands.mock.calls.length;
+    layer.prepareRender(camera(2000));
+    await flush();
+    expect(layer.stats.readyTiles).toBeGreaterThan(0);
+    expect(loadBands).toHaveBeenCalledTimes(loads);
+  });
+
+  it.each([1, 12, 49])('budgets visible and ancestor textures for %i bands', async bandCount => {
+    const bytes = 2 * 2 * 4 * bandCount;
+    const source = { ...bandSource(async () => ({
+      width: 2, height: 2, bands: Array.from({ length: bandCount }, () => new Float32Array(4)),
+    })), bandCount };
+    const origin = [...ORIGIN];
+    const { layer, textures } = makeLayer({ source, colorStyle, origin, maxCacheBytes: 3 * bytes, maxTiles: 12 });
+    for (const height of [2000, 8000, 1000, 5000]) {
+      origin[0] += 300000;
+      layer.prepareRender(camera(height));
+      await flush();
+      expect(layer.stats.idle).toBe(false);
+      layer.prepareRender(camera(height));
+      const stats = layer.stats;
+      expect(stats.idle).toBe(true);
+      expect(stats.readyTiles).toBeGreaterThan(0);
+      expect(stats.selectedTiles).toBeLessThanOrEqual(3);
+      expect(stats.textureBytes).toBeLessThanOrEqual(3 * bytes);
+      expect(textures.filter(t => t.label === 'Tile band texture' && !t.destroyed).length).toBeLessThanOrEqual(3);
+    }
+    expect(layer.stats.evictions).toBeGreaterThan(0);
+    layer.destroy();
+    expect(textures.every(t => t.destroyed)).toBe(true);
+  });
+
+  it('rejects invalid capacity, unknown counts and unsupported array depths before requesting data', () => {
+    const loadBands = vi.fn(async () => null);
+    const source = bandSource(loadBands);
+    expect(() => makeLayer({ source, colorStyle, maxCacheBytes: 47 })).toThrow(/maxCacheBytes/);
+    expect(() => makeLayer({ source: { ...source, bandCount: undefined }, colorStyle })).toThrow(/bandCount/);
+    expect(() => makeLayer({ source: { ...source, bandCount: 257 }, colorStyle })).toThrow(/WebGPU/);
+    expect(loadBands).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unexpected tile shape before any textures are allocated', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const source = bandSource(async () => ({ width: 3, height: 2, bands: [new Float32Array(6)] }));
+    const { layer, textures } = makeLayer({ source, colorStyle, maxCacheBytes: 48 });
+    try {
+      layer.prepareRender(camera(2000));
+      await flush();
+      layer.prepareRender(camera(2000));
+      expect(warn).toHaveBeenCalled();
+      expect(textures.some(t => t.label === 'Tile band texture')).toBe(false);
+      expect(layer.stats).toMatchObject({ requests: 1, waitingRetries: 0, textureBytes: 0, missingTiles: 1 });
+    } finally {
+      warn.mockRestore();
+      layer.destroy();
+    }
+  });
+
+  it('does not upload when an obsolete request completes after cancellation', async () => {
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    const source = bandSource(async () => {
+      await pending;
+      return { width: 2, height: 2, bands: [1, 2, 3].map(() => new Float32Array(4)) };
+    });
+    const { layer, textures } = makeLayer({ source, colorStyle });
+    layer.prepareRender(camera(2000));
+    expect(layer.stats.activeRequests).toBeGreaterThan(0);
+    layer.updateLayerRenderInfo({ isSkip: true });
+    release();
+    await flush();
+    expect(textures.some(t => t.label === 'Tile band texture')).toBe(false);
+    layer.destroy();
+  });
+
+  it('releases failed allocations and never caches or retries an invalid GPU texture', async () => {
+    const source = bandSource(async () => ({ width: 2, height: 2, bands: [1, 2, 3].map(() => new Float32Array(4)) }));
+    const { layer, textures, renderer } = makeLayer({ source, colorStyle, maxCacheBytes: 48 });
+    const device = renderer.device;
+    vi.mocked(device.popErrorScope).mockResolvedValueOnce(null).mockResolvedValueOnce({ message: 'allocation failed' });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    layer.prepareRender(camera(2000));
+    await flush();
+    layer.prepareRender(camera(2000));
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+    expect(device.popErrorScope).toHaveBeenCalledTimes(2);
+    expect(textures.find(t => t.label === 'Tile band texture')?.destroyed).toBe(true);
+    expect(layer.stats).toMatchObject({ textureBytes: 0, readyTiles: 0, waitingRetries: 0, requests: 1 });
+    layer.destroy();
+  });
+
+  it('requires an explicit continuous domain and leaves the previous style intact on failure', () => {
+    const { layer, writes } = makeLayer({ source: bandSource(async () => null), colorStyle });
+    expect(() => layer.setColorMap({
+      interpolator: ColorMapInterpolator.SEQ_REDS, domainSpec: { type: ColorMapDomainStrategy.MIN_MAX },
+    })).toThrow(/USER/);
+    expect(() => layer.setColorMap({
+      interpolator: ColorMapInterpolator.CAT_SET1, domainSpec: { type: ColorMapDomainStrategy.USER, params: [1, 2] },
+    })).toThrow(/continuous/);
+    expect(styleWrites(writes)).toHaveLength(1);
+    layer.setColorMap({ interpolator: ColorMapInterpolator.DIV_RED_BLUE,
+      domainSpec: { type: ColorMapDomainStrategy.USER, params: [100, 30, 0] } });
+    expect(layer.layerRenderInfo.colormap.computedDomain).toEqual([100, 30, 0]);
+    expect(layer.supportsColorMap).toBe(true);
+    layer.destroy();
+  });
+
+  it('allows deferred styling only on numeric sources', () => {
+    const source = bandSource(async () => null);
+    const { layer } = makeLayer({ source });
+    layer.setBand(1);
+    layer.setColorStyle(colorStyle);
+    layer.destroy();
+    expect(() => makeLayer({ colorStyle })).toThrow(/colorStyle/);
+    expect(() => makeLayer().layer.setColorStyle(colorStyle)).toThrow(/not bands/);
+  });
+
+  it.each([
+    { band: -1 }, { band: 0.5 }, { band: 3 }, { band: 2 ** 32 }, { stops: [] }, { interpolation: 'cubic' },
+    { stops: [1, 1].map(value => ({ ...colorStyle.stops[0]!, value })) },
+    { stops: [{ ...colorStyle.stops[0]!, value: NaN }] },
+    { stops: Array.from({ length: 33 }, (_, value) => ({ ...colorStyle.stops[0]!, value })) },
+  ])('rejects style %#', change => {
+    const { layer, writes } = makeLayer({ source: bandSource(async () => null), colorStyle });
+    expect(() => layer.setColorStyle({ ...colorStyle, ...change } as RasterColorStyle)).toThrow(/Raster color/);
+    expect(styleWrites(writes)).toHaveLength(1);
   });
 });

@@ -8,15 +8,19 @@
  * alpha and no depth write. Unlike the raster pipeline, the geometry changes
  * every frame, so the vertex and index buffers are rewritten from a
  * {@link TileFrame} and each tile is a separate draw with its own texture bind
- * group.
+ * group. Tiles of numeric bands use the band shader, which colors them with a
+ * {@link RasterColorStyle} from a uniform buffer.
  */
 
 import rasterVertexSource from './shaders/raster.vert.wgsl';
 import rasterFragmentSource from './shaders/raster.frag.wgsl';
+import bandsFragmentSource from './shaders/raster-bands.frag.wgsl';
 
 import { Pipeline } from './pipeline';
 import { Renderer } from './renderer';
+import { TileLoadError } from './tile-loader';
 import type { Layer } from './layer';
+import type { RasterTileBands } from './raster-bands';
 import type { TileFrame } from './tile-frame';
 
 import { Camera, nextPowerOfTwo } from '@urban-toolkit/autk-core';
@@ -31,9 +35,11 @@ export interface TileTexture {
     width: number;
     /** Image height in pixels. */
     height: number;
+    /** Number of bands, for a texture of band values. */
+    bands?: number;
 }
 
-/** Bytes per pixel of the `rgba8unorm` format tile textures use. */
+/** Bytes per pixel of the `rgba8unorm` images and of each `r32float` band. */
 export const TILE_TEXTURE_BYTES_PER_PIXEL = 4;
 
 const INITIAL_VERTICES = 1024;
@@ -58,8 +64,9 @@ export class PipelineTiles extends Pipeline {
      * Creates the pipeline.
      *
      * @param renderer - Renderer providing the device and canvas format.
+     * @param colorStyle - Packed color style. When given, the pipeline draws bands instead of images.
      */
-    constructor(renderer: Renderer) {
+    constructor(renderer: Renderer, private readonly colorStyle?: GPUBuffer) {
         super(renderer);
     }
 
@@ -71,7 +78,7 @@ export class PipelineTiles extends Pipeline {
     build(layer: Layer): void {
         const device = this._renderer.device;
         this._vertModule = device.createShaderModule({ code: rasterVertexSource });
-        this._fragModule = device.createShaderModule({ code: rasterFragmentSource });
+        this._fragModule = device.createShaderModule({ code: this.colorStyle ? bandsFragmentSource : rasterFragmentSource });
 
         this.createColorUniformBindGroup();
         this.createCameraUniformBindGroup();
@@ -118,6 +125,57 @@ export class PipelineTiles extends Pipeline {
         } catch (error) {
             texture.destroy();
             throw error;
+        }
+    }
+
+    /**
+     * Uploads the band values of a tile, one texture layer per band.
+     *
+     * @param tile - Band values.
+     * @returns The texture and the bind group that colors it.
+     * @throws If the tile has no bands, or a band's length does not match its size.
+     */
+    async createBandTexture({ width, height, bands }: RasterTileBands): Promise<TileTexture> {
+        const device = this._renderer.device;
+        if (!bands.length || bands.length > device.limits.maxTextureArrayLayers ||
+            bands.some(band => !(band instanceof Float32Array) || band.length !== width * height)) {
+            throw new TileLoadError('Invalid numeric tile bands or WebGPU layer count.', { permanent: true });
+        }
+        let texture: GPUTexture | undefined;
+        try {
+            device.pushErrorScope('out-of-memory');
+            device.pushErrorScope('validation');
+            let bindGroup: GPUBindGroup;
+            let errors: (GPUError | null)[];
+            try {
+                texture = device.createTexture({
+                    label: 'Tile band texture',
+                    size: [width, height, bands.length],
+                    format: 'r32float',
+                    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+                });
+                for (const [z, band] of bands.entries()) {
+                    device.queue.writeTexture({ texture, origin: [0, 0, z] }, band as Float32Array<ArrayBuffer>,
+                        { bytesPerRow: width * 4 }, [width, height]);
+                }
+                bindGroup = device.createBindGroup({
+                    label: 'Tile band bind group',
+                    layout: this._tileBindGroupLayout,
+                    entries: [
+                        { binding: 0, resource: texture.createView({ dimension: '2d-array' }) },
+                        { binding: 1, resource: { buffer: this.colorStyle! } },
+                    ],
+                });
+            } finally {
+                // Pop both scopes before yielding. Concurrent loads share this device.
+                errors = await Promise.all([device.popErrorScope(), device.popErrorScope()]);
+            }
+            const failure = errors.find(Boolean);
+            if (failure) throw new Error(failure.message);
+            return { texture, bindGroup, width, height, bands: bands.length };
+        } catch (error) {
+            texture?.destroy();
+            throw new TileLoadError(`Numeric tile upload failed: ${String(error)}`, { permanent: true });
         }
     }
 
@@ -203,7 +261,10 @@ export class PipelineTiles extends Pipeline {
         });
         this._tileBindGroupLayout = device.createBindGroupLayout({
             label: 'Tile bind group layout',
-            entries: [
+            entries: this.colorStyle ? [
+                { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float', viewDimension: '2d-array' } },
+                { binding: 1, visibility: GPUShaderStage.FRAGMENT, buffer: {} },
+            ] : [
                 { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: {} },
                 { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
             ],

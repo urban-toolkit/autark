@@ -241,6 +241,16 @@ map.updateRenderInfo('salzburg-districts', {
 });
 map.fitBounds();
 map.draw();`;
+        case 'B04': return `import { ColorMapDomainStrategy, ColorMapInterpolator } from '@urban-toolkit/autk-core';
+import { AutkMap, createCogTileSource } from '@urban-toolkit/autk-map';
+
+const map = new AutkMap(document.querySelector('canvas')!);
+await map.init();
+map.setView({ center: { longitude: -77.76, latitude: 24.56 }, zoom: 8 });
+${exampleCode(id, state)}
+map.draw();
+const values = await source.identify(-77.76, 24.56);
+console.log(values);`;
         case 'B01': return `${TILES}
 map.setView({ center: { latitude: -22.9, longitude: -43.1 }, zoom: 13 });
 map.loadTiles('imagery', { source: TILE_SOURCES.${provider} });

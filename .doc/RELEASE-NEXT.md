@@ -139,6 +139,14 @@ Existing `assetBaseUrl`, custom bundles and CDN configurations continue to work.
 
 ## autk-map
 
+### Explore a GeoTIFF by tile
+
+Open a Cloud Optimized GeoTIFF with [`createCogTileSource()`](../autk-map/README.md#numeric-raster-tiles).
+Use `loadTiles()` and `updateColorMap()` with an explicit continuous domain, or supply custom
+color stops. Switch bands with `updateRasterBand()` and read full-resolution samples with
+`source.identify()`. [B04](../gallery/src/autk-map/numeric-tiles.ts) demonstrates all three
+bands of a local file. Numeric tile layers default to a 256 MiB texture budget each.
+
 ### Set the raster palette before drawing
 
 [Scalar rasters](../autk-map/README.md#raster-layers) now compute colors on the first RGBA read. Loading a band and immediately changing its palette colors the cells once. Map keeps a copy of the samples, so applications can reuse their input buffers. Call `updateRaster()` to publish changes to the band.

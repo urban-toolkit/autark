@@ -53,6 +53,14 @@ the URL alone can shift imagery even when the corners line up. See the
 [service options](autk-map/README.md#wms-servers-and-arcgis-image-services)
 and [high-latitude pixel check](autk-map/test/vitest/browser/rendering/tiles.webgpu.ts).
 
+### Reserve numeric tile memory before requesting data
+
+[Map](autk-map/src/layer-tiles.ts) knows the output band count and tile size
+before selection. Reserve visible textures first, then use spare slots for
+ancestors. A count limit alone cannot bound a multi-band cache. Keep point
+queries on the [source](autk-map/src/cog-tile-source.ts) at full resolution.
+A visible subset cannot define a stable global [color domain](autk-map/README.md#numeric-raster-tiles).
+
 ### Premultiply image colors before filtering
 
 Tile and raster textures share a [fragment shader](autk-map/src/shaders/raster.frag.wgsl).

@@ -94,6 +94,13 @@ map.updateRenderInfo('salzburg-districts', {
   opacity: ${state['district-opacity'] || '0.30'},
   showBorders: ${state['show-borders'] !== 'false'},
 });`;
+        case 'B04': return `const source = await createCogTileSource({ url: '/data/rgb-imagery.tif', attribution: 'Autark sample' });
+map.loadTiles('image', { source });
+map.updateColorMap('image', { colorMap: {
+  interpolator: ColorMapInterpolator.${state['tile-palette'] === 'magma' ? 'SEQ_MAGMA' : 'SEQ_VIRIDIS'},
+  domainSpec: { type: ColorMapDomainStrategy.USER, params: [0, 255] },
+} });
+map.updateRasterBand('image', { band: ${state['tile-band'] || '0'} });`;
         case 'B01': return `map.loadTiles('imagery', { source: TILE_SOURCES.${provider} });
 map.updateRenderInfo('imagery', { isSkip: ${state['show-tiles'] === 'false'} });`;
         case 'B02': return `map.loadTiles('imagery', { source: TILE_SOURCES.osmLight });
