@@ -50,7 +50,9 @@ map.loadCollection('Stops', {
   },
 });
 map.updateRenderInfo('Stops', { isClick: true, isColorMap: true });
-map.events.on(MapEvent.CLICK, ({ selection }) => console.log(selection));
+map.events.on(MapEvent.CLICK, ({ kind, selection }) => {
+  if (kind === 'feature') console.log(selection);
+});
 map.fitBounds();
 map.draw();
 ```
@@ -111,16 +113,27 @@ await map.init();
 double-click, even when touch is the primary input. The map uses the pointer that started the
 gesture. Panning and drawing gestures do not trigger single-click picking.
 
-`MapEvent.HOVER` uses the same `{ layerId, selection, source }` payload: one session ID
-on a hit or `[]` on clear. `source` is `pointer` for pointer movement and `api` for
-`setHover`; listeners that mirror pointer hover should ignore `api` echoes. Hover leaves the click selection intact. Configure
+Both `MapEvent.CLICK` and `MapEvent.HOVER` carry `kind`, `layerId`, and `selection`.
+Check `kind === 'feature'` before forwarding session IDs to Plot. A `'tile'` event carries
+a [compact spatial selection](#selecting-tiles). A click also reports the exact `hit`
+or `null` on a miss or clear. The optional `gesture` distinguishes clicks from double-clicks
+when `pickOn: 'both'` is enabled.
+
+Hover leaves the click selection intact. Mirror events with `source === 'pointer'` to
+ignore the `'api'` echo from `setHover`. For features, a pointer hover contains one
+session ID or an empty array when cleared. Configure
 its target with `map.updateRenderInfo(layerId, { isHover: true })`. Click and hover can
 be different layers, each exclusive. Set `isHover: false` to stop tracking pointer hover. Optional `map.setTooltip(layerId, id => 'Feature ' + id)` tooltips appear
 only when that layer is hovered. Pass `null` to remove the tooltip without
 turning off hover. Strings display as text.
 Use `map.style.setHighlightColor()` and `map.style.setHoverColor()` to configure the
 selection and hover colors. Hover temporarily takes precedence on the hovered feature.
-The native layer menu offers Interaction only, Hover, Click and Hover + Click.
+The native layer menu offers Interaction only, Hover, Click and Hover + Click. Taking Click
+away from a layer clears its selection. When the menu or `map.controls.layers.setInteraction()`
+clears one, the map sends `MapEvent.CLICK` with an empty selection for that layer.
+`updateRenderInfo` and `setSelection` send no event.
+Highlights that code sets on layers without Click stay when another layer gets it.
+See [Selecting tiles](#selecting-tiles) for imagery and numeric rasters.
 
 Canvas captures include named selection regions and flow arrows. Arrows follow the terrain
 and pass behind buildings. Clicking a building over an arrow in Delete mode leaves the flow
@@ -135,7 +148,7 @@ constructor to use one color for drawing previews and automatically created sele
 Omit it to retain the rotating palette. An explicit color passed to
 `createNamedSelection(name, color)` overrides this default.
 
-Click and hover reuse the same offscreen feature-ID image while targeting the same vector layer and view. Camera, geometry, visible feature, or picking size changes refresh the image. In flat on-demand mode, a pointer-only pick does not redraw the visible scene; a changed highlight still triggers a redraw. Terrain mode reuses the ID image when its elevation, surface, and overlay are unchanged, but still prepares the visible terrain frame.
+Click and hover reuse the same offscreen feature-ID image while targeting the same vector layer and view. Camera, geometry, visible feature, or picking size changes refresh the image. In flat on-demand mode, a pointer-only pick does not redraw the visible scene; a changed highlight still triggers a redraw. Terrain mode reuses the ID image when its elevation, surface, and overlay are unchanged, but still prepares the visible terrain frame. A tile layer needs no such image: the map finds the tile from the point of the ground under the pointer.
 
 Pointer interactions work when the canvas or an ancestor is translated or
 uniformly scaled with CSS (positive scale). Rotation, skew, mirroring, and 3D
@@ -463,6 +476,49 @@ map.setRasterColorStyle('flood', {
   File and device limits are checked before requesting textures. An invalid band selection throws
   and leaves the previous style in place.
 
+### Selecting tiles
+
+Try [B05](../gallery/src/autk-map/select-imagery.html) with imagery or
+[B06](../gallery/src/autk-map/select-raster.html) with a local GeoTIFF. Both use the
+Web Mercator XYZ grid, including when a service supplies an image in another CRS.
+
+```ts
+map.loadTiles('imagery', { source: TILE_SOURCES.esriWorldImagery, pickZoom: 17 });
+map.updateRenderInfo('imagery', { isClick: true, isHover: true });
+
+map.events.on(MapEvent.CLICK, event => {
+  if (event.kind !== 'tile' || event.layerId !== 'imagery') return;
+  const { selection, hit } = event;
+  console.log(selection.size, hit, hit && selection.has(hit));
+  const saved = { zoom: selection.zoom, blocks: [...selection.blocks()] };
+  localStorage.setItem('imagery-selection', JSON.stringify(saved));
+});
+
+map.setSelection('imagery', [{ z: 17, x: 38582, y: 49211 }]);
+map.setHover('imagery', []);
+```
+
+- **Resolution.** `pickZoom` defaults to the source maximum and accepts integers from 0 to 30.
+  If the view draws a zoom-15 tile and `pickZoom` is 17, a click selects its 16 descendants.
+  Clicking a partial block completes it. Clicking a full block removes it. At zoom 19 a click
+  selects its zoom-17 ancestor. A miss clears the selection. Hover previews the affected area.
+- **Data independence.** A pick follows the grid the map chose for the frame, including
+  pending tiles, cached parent images and NoData pixels. Selections survive navigation,
+  eviction, palette and band changes. Read actual pixel values with `source.identify()`.
+- **Snapshots.** A `TileSelection` is immutable. Use `size` to count, `has(tile)` for membership
+  at `zoom`, `blocks()` for maximal selected regions and `tiles()` to iterate individual addresses
+  lazily. A coarse block covers every descendant at the selection zoom. From far away the
+  renderer simplifies outlines without changing the selection.
+- **Reuse.** Pass a snapshot directly to `map.setSelection` or `map.setHover` on a layer with
+  the same `pickZoom`. To restore saved data, load the layer at the saved zoom and pass
+  `saved.blocks`. Use `[]` to clear. Mixing feature IDs with tile addresses, supplying an
+  invalid address or a finer block, or forwarding a snapshot at another zoom leaves state unchanged.
+- **Limits.** Each selection or hover holds at most 1,048,576 tiles. Oversized requests
+  leave the previous selection intact. Hover skips blocks that cannot be selected.
+  Tile picking and marks require a flat map, which can be tilted. Loading terrain disables
+  tile interaction and clears tile highlights. Reenable picking after removing terrain.
+  Feature tooltips apply to vector data.
+
 ### Render sizing verification
 
 - Interactive example: `gallery/src/autk-map/render-sizing.html` (point/line sliders and picking).
@@ -491,8 +547,8 @@ The new line path removes CPU polygon buffering/triangulation, but carries addit
 * `removeLayer(id)`: Removes a layer from the map.
 * `getFeatureIds(id)` lists the layer’s session IDs, including records without drawable geometry.
 * `updateThematic(id, { collection, property })` matches by `autkId`. Preserve IDs on every row when reordering or enriching data. A source `feature.id` cannot override session identity. Every rendered feature needs a matching value row. A polygon load shares validation across the fill, border and initial style. Each subsequent update checks the supplied collection again.
-* `setSelection(id, selection)`: Replaces the highlighted vector features by session ID; `[]` clears them. Programmatic highlights remain visible even when the layer does not receive pointer clicks (`isClick: false`), without changing the active picking layer.
-* `setHover(id, selection)`: Highlights every listed session ID as hovered and emits `MapEvent.HOVER`, without changing `setSelection`. Pass `[]` to clear.
+* `setSelection(id, selection)`: Replaces the highlighted vector features by session ID, or the selected tiles by XYZ block or snapshot. Pass `[]` to clear them. Programmatic highlights remain visible even when the layer does not receive pointer clicks (`isClick: false`), without changing the active picking layer.
+* `setHover(id, selection)`: Highlights every listed session ID or tile block as hovered and emits `MapEvent.HOVER`, without changing `setSelection`. Pass `[]` to clear.
 * `setLayerOrder(ids)`, `getLayerOrder()`: Set the 2D stacking order and read the visible 2D layer IDs, bottom first.
 * `setSkipped(id, selection)`: Replaces the hidden features of a vector layer by session ID, including point layers. Hidden components cannot be picked. Pass the full set of IDs to hide, not just the IDs that changed. Pass `[]` to show all components. Repeating a call does not toggle visibility. For raw meshes, use `setComponentSelection()` and `setSkippedComponents()` with component numbers.
 * `draw(options?)`: Starts on-demand rendering by default; a numeric FPS or `{ onDemand: false }` starts a continuous loop.
@@ -547,6 +603,7 @@ occlusion. Tiled imagery stays visible on the flat map beyond the terrain mesh,
 whether elevation comes from a fixed raster or streamed tiles. The flat and draped views share the tile
 cache and use the usual tile selection limit for each view. Picking uses the
 same positions as visible geometry and continues to target the active pick-enabled layer.
+Tiles cannot be selected in terrain mode.
 
 Run the rendering regression in a WebGPU-enabled Chrome installation:
 

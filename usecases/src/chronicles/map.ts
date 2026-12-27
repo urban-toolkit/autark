@@ -113,7 +113,8 @@ export class ChroniclesMap {
   }
 
   onPick(pick: (id: string | null, gesture: MapPickGesture) => void) {
-    this.map.events.on(MapEvent.CLICK, ({ layerId, hit, gesture }) => {
+    this.map.events.on(MapEvent.CLICK, ({ kind, layerId, hit, gesture }) => {
+      if (kind !== 'feature') return;
       if (layerId !== this.layer || !gesture) return;
       this.cancelPendingCenter();
       pick(this.featureId(hit), gesture);
@@ -121,7 +122,8 @@ export class ChroniclesMap {
   }
 
   onHover(hover: (id: string | null) => void) {
-    this.map.events.on(MapEvent.HOVER, ({ layerId, selection, source }) => {
+    this.map.events.on(MapEvent.HOVER, ({ kind, layerId, selection, source }) => {
+      if (kind !== 'feature') return;
       if (layerId === this.layer && source === 'pointer') hover(this.featureId(selection[0]));
     });
   }

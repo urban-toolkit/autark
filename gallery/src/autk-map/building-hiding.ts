@@ -41,7 +41,8 @@ async function main(): Promise<void> {
             : `${hidden.size} ${hidden.size === 1 ? 'building' : 'buildings'} hidden`);
     };
 
-    map.events.on(MapEvent.CLICK, ({ selection, layerId }) => {
+    map.events.on(MapEvent.CLICK, ({ kind, selection, layerId }) => {
+        if (kind !== 'feature') return;
         if (layerId !== LAYER) return;
         selected = selection.length === 0 ? null : selection[selection.length - 1]!;
         map.setSelection(LAYER, selected === null ? [] : [selected]);

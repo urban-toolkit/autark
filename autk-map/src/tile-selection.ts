@@ -71,7 +71,7 @@ export interface TileSelectionOptions {
 }
 
 /** Result of {@link selectTiles}. */
-export interface TileSelection {
+export interface TileCoverage {
     /** Finest zoom selected. All tiles share this zoom in a uniform selection. */
     z: number;
     /** Finest zoom requested by the view before the tile cap, within the source's range. */
@@ -150,7 +150,7 @@ export function selectTiles(
     view: TileView,
     source: ResolvedTileSource,
     options: TileSelectionOptions = {},
-): TileSelection | null {
+): TileCoverage | null {
     const { camera } = view;
     if (!(camera.getViewportWidth() > 0) || !(camera.getViewportHeight() > 0)) return null;
     const width = view.viewport?.[0] ?? camera.getViewportWidth();
@@ -255,7 +255,7 @@ export function selectAdaptiveTiles(
     options: TileSelectionOptions = {},
     previous: readonly TileIndex[] = [],
     terrain?: TerrainImageryDetail,
-): TileSelection | null {
+): TileCoverage | null {
     const { camera, origin, crs } = view;
     const detailCamera = terrain?.camera ?? camera;
     const maxTiles = Math.max(1, Math.floor(finiteOr(options.maxTiles, DEFAULT_MAX_TILES)));

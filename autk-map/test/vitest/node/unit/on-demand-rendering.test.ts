@@ -427,7 +427,7 @@ describe('on-demand rendering', () => {
         await flushPromises();
         frames.run(3);
 
-        expect(picked).toHaveBeenCalledWith({ selection: [map.getFeatureIds('parks')[0]], layerId: 'parks' });
+        expect(picked).toHaveBeenCalledWith({ kind: 'feature', selection: [map.getFeatureIds('parks')[0]], layerId: 'parks', hit: map.getFeatureIds('parks')[0] });
         expect(renders() - before).toBe(2);
         expect(frames.pending).toBe(0);
     });
@@ -444,12 +444,12 @@ describe('on-demand rendering', () => {
         pointer('pointerup', canvas, { clientX: 50, clientY: 50 });
         frames.run(3);
         await flushPromises();
-        expect(picked).toHaveBeenLastCalledWith({ selection: [map.getFeatureIds('parks')[0]], layerId: 'parks', hit: map.getFeatureIds('parks')[0], gesture: 'click' });
+        expect(picked).toHaveBeenLastCalledWith({ kind: 'feature', selection: [map.getFeatureIds('parks')[0]], layerId: 'parks', hit: map.getFeatureIds('parks')[0], gesture: 'click' });
 
         canvas.fire('dblclick', { clientX: 50, clientY: 50 });
         frames.run(3);
         await flushPromises();
-        expect(picked).toHaveBeenLastCalledWith({ selection: [], layerId: 'parks', hit: map.getFeatureIds('parks')[0], gesture: 'double-click' });
+        expect(picked).toHaveBeenLastCalledWith({ kind: 'feature', selection: [], layerId: 'parks', hit: map.getFeatureIds('parks')[0], gesture: 'double-click' });
     });
 
     it('hovers a different layer without mutating click selection or exposing pointer positions', async () => {
@@ -474,7 +474,7 @@ describe('on-demand rendering', () => {
         pointer('pointermove', canvas, { clientX: 150, clientY: 120, pointerType: 'mouse' });
         frames.run(3);
         await flushPromises();
-        expect(hovered).toHaveBeenCalledExactlyOnceWith({ layerId: 'water', selection: [704], source: 'pointer' });
+        expect(hovered).toHaveBeenCalledExactlyOnceWith({ kind: 'feature', layerId: 'water', selection: [704], source: 'pointer' });
         expect(tooltip).toHaveBeenCalledExactlyOnceWith(704);
         expect(clicked).not.toHaveBeenCalled();
         expect(map.activeClickLayer?.layerInfo.id).toBe('parks');
@@ -490,7 +490,7 @@ describe('on-demand rendering', () => {
         map.setTooltip('water', null);
         expect(map.activeHoverLayer?.layerInfo.id).toBe('water');
         canvas.fire('pointerleave');
-        expect(hovered).toHaveBeenLastCalledWith({ layerId: 'water', selection: [], source: 'pointer' });
+        expect(hovered).toHaveBeenLastCalledWith({ kind: 'feature', layerId: 'water', selection: [], source: 'pointer' });
         expect(map.activeClickLayer).toMatchObject({ highlightedIds: [0] });
 
         // The readback is still in flight when the hovered layer is hidden.
@@ -1409,16 +1409,16 @@ describe('programmatic hover', () => {
     it('emits HOVER for a feature without replacing the highlighted selection', async () => {
         const { map } = await createMap();
         const events: Array<{ layerId: string; selection: number[] }> = [];
-        map.events.on(MapEvent.HOVER, event => events.push(event as { layerId: string; selection: number[] }));
+        map.events.on(MapEvent.HOVER, event => { if (event.kind === 'feature') events.push(event); });
         map.setSelection('parks', [map.getFeatureIds('parks')[0]]);
 
         map.setHover('parks', [map.getFeatureIds('parks')[0]]);
-        expect(events).toEqual([{ layerId: 'parks', selection: [map.getFeatureIds('parks')[0]], source: 'api' }]);
+        expect(events).toEqual([{ kind: 'feature', layerId: 'parks', selection: [map.getFeatureIds('parks')[0]], source: 'api' }]);
         map.setHover('parks', [map.getFeatureIds('parks')[0]]);
         expect(events).toHaveLength(1);
 
         map.setHover('parks', []);
-        expect(events.at(-1)).toEqual({ layerId: 'parks', selection: [], source: 'api' });
+        expect(events.at(-1)).toEqual({ kind: 'feature', layerId: 'parks', selection: [], source: 'api' });
         map.destroy();
     });
 
@@ -1523,13 +1523,13 @@ describe('programmatic hover', () => {
         second.geometry = { type: 'Polygon', coordinates: [[[200, 0], [300, 0], [300, 100], [200, 100], [200, 0]]] };
         map.loadCollection('pair', { collection: { ...square, features: [square.features[0]!, second] }, type: 'polygons' });
         const events: Array<{ layerId: string; selection: number[] }> = [];
-        map.events.on(MapEvent.HOVER, event => events.push(event as { layerId: string; selection: number[] }));
+        map.events.on(MapEvent.HOVER, event => { if (event.kind === 'feature') events.push(event); });
 
         const ids = [map.getFeatureIds('pair')[0], map.getFeatureIds('pair')[1]];
         map.setHover('pair', ids);
-        expect(events.at(-1)).toEqual({ layerId: 'pair', selection: ids, source: 'api' });
+        expect(events.at(-1)).toEqual({ kind: 'feature', layerId: 'pair', selection: ids, source: 'api' });
         map.setHover('pair', []);
-        expect(events.at(-1)).toEqual({ layerId: 'pair', selection: [], source: 'api' });
+        expect(events.at(-1)).toEqual({ kind: 'feature', layerId: 'pair', selection: [], source: 'api' });
         map.destroy();
     });
 

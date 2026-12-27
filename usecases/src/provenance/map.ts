@@ -72,7 +72,7 @@ export class ProvenanceMap {
 
     /** Calls `listener` with the regions picked on the map. */
     public onSelection(listener: (selection: AutkId[]) => void): void {
-        this.map.events.on(MapEvent.CLICK, ({ selection }) => listener(selection));
+        this.map.events.on(MapEvent.CLICK, ({ kind, selection }) => { if (kind === 'feature') listener(selection); });
     }
 
     /** Highlights whole regions. */

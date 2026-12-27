@@ -46,7 +46,7 @@ test('a computed attribute follows stored IDs through a filtered chart and a reo
             collection: { ...collection, features: [byId.get(low)!, byId.get(middle)!] },
         });
         expect(map.getFeatureIds('sites')).toEqual([2 ** 40 + 9, 0, 57]);
-        map.events.on(MapEvent.HOVER, ({ selection }) => plot!.setSelection(selection));
+        map.events.on(MapEvent.HOVER, ({ kind, selection }) => { if (kind === 'feature') plot!.setSelection(selection); });
         map.setHover('sites', [high, middle]);
         expect(plot.selection).toEqual([0]);
         expect(byId.get(plot.selection[0])?.properties?.value).toBe(30);

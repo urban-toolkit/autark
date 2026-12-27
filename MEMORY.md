@@ -53,6 +53,14 @@ the URL alone can shift imagery even when the corners line up. See the
 [service options](autk-map/README.md#wms-servers-and-arcgis-image-services)
 and [high-latitude pixel check](autk-map/test/vitest/browser/rendering/tiles.webgpu.ts).
 
+### Narrow map events before linking views
+
+[Click and hover](autk-map/src/types-events.ts) distinguish feature IDs from XYZ addresses.
+A tile at the northwest corner can coincide numerically with feature zero. Forward
+only feature events to Plot. Keep [tile snapshots](autk-map/src/tile-set.ts) compact
+when sharing a selection across layers, and persist blocks with their zoom. See the
+[consumer type test](test/vitest/node/integration/feature-identity-types.test.ts).
+
 ### Reserve numeric tile memory before requesting data
 
 [Map](autk-map/src/layer-tiles.ts) knows the output band count and tile size

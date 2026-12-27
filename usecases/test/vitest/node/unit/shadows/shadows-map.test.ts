@@ -76,7 +76,7 @@ it('picks the pointer target independently of existing proposals and keeps both 
     view.onBuildingSelection(picked);
     view.setBuildingPicking(true);
     const click = map.on.mock.calls.at(-1)![1];
-    click({ layerId: BUILDINGS_LAYER, hit: 101, selection: [100, 101] });
+    click({ kind: 'feature', layerId: BUILDINGS_LAYER, hit: 101, selection: [100, 101] });
     expect(picked).toHaveBeenLastCalledWith(101);
     const buildings: FeatureCollection = {
         type: 'FeatureCollection',
@@ -90,7 +90,7 @@ it('picks the pointer target independently of existing proposals and keeps both 
     view.setBuildingPicking(false);
     expect(map.setSelection).toHaveBeenCalledWith(BUILDINGS_LAYER, [100, 101]);
     view.setBuildingPicking(true);
-    click({ layerId: BUILDINGS_LAYER, hit: 100, selection: [101] });
+    click({ kind: 'feature', layerId: BUILDINGS_LAYER, hit: 100, selection: [101] });
     expect(picked).toHaveBeenLastCalledWith(100);
 });
 

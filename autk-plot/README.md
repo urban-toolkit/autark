@@ -317,7 +317,8 @@ const plot = new AutkPlot(div, {
 });
 
 map.updateRenderInfo('buildings', { isHover: true });
-map.events.on(MapEvent.HOVER, ({ layerId, selection, source }) => {
+map.events.on(MapEvent.HOVER, ({ kind, layerId, selection, source }) => {
+  if (kind !== 'feature') return;
     if (source === 'pointer' && layerId === 'buildings') plot.setHover(selection, { whole: true });
 });
 ```

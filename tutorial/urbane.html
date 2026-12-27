@@ -395,7 +395,8 @@ try {
   });
   reloadPlots();
   // map → plots
-  map.events.on(MapEvent.CLICK, ({selection, layerId}) => {
+  map.events.on(MapEvent.CLICK, ({ kind, selection, layerId }) => {
+    if (kind !== 'feature') return;
     if (layerId !== state.level) return;
     table?.setSelection(selection); parallel?.setSelection(selection); onSelect(selection);
   });

@@ -55,13 +55,15 @@ ${roles.includes('points') ? "  if (type === 'points') map.updateRenderInfo(type
   autoLoadLayers: { layers: ${variant === 'tags' ? "['surface', 'parks', 'water', 'roads']" : "['surface', 'parks', 'water', 'roads', 'buildings']"} },
 });`;
         case 'I01': return `map.updateRenderInfo('table_osm_buildings', { isClick: true });
-map.events.on(MapEvent.CLICK, ({ selection, layerId }) => {
+map.events.on(MapEvent.CLICK, ({ kind, selection, layerId }) => {
+  if (kind !== 'feature') return;
   if (layerId !== 'table_osm_buildings') return;
   const picked = getFeatures(buildings, selection);
   console.log(picked.length, 'buildings selected');
 });`;
         case 'I02': return `const hidden = new Set<number>();
-map.events.on(MapEvent.CLICK, ({ selection }) => {
+map.events.on(MapEvent.CLICK, ({ kind, selection }) => {
+  if (kind !== 'feature') return;
   for (const id of selection) hidden.add(id);
   map.setSkipped('table_osm_buildings', [...hidden]);
 });
@@ -93,6 +95,12 @@ map.style.setPredefinedStyle('${variant || 'google'}');`;
 map.updateRenderInfo('salzburg-districts', {
   opacity: ${state['district-opacity'] || '0.30'},
   showBorders: ${state['show-borders'] !== 'false'},
+});`;
+        case 'B05':
+        case 'B06': return `map.loadTiles('image', { source, pickZoom: ${id === 'B05' ? 15 : 10} });
+map.updateRenderInfo('image', { isClick: true, isHover: true });
+map.events.on(MapEvent.CLICK, event => {
+  if (event.kind === 'tile') console.log(event.selection.size, event.hit);
 });`;
         case 'B04': return `const source = await createCogTileSource({ url: '/data/rgb-imagery.tif', attribution: 'Autark sample' });
 map.loadTiles('image', { source });
@@ -327,7 +335,7 @@ view.onChange((next, prev) => {
 selection.connect('map', (ids) => map.setSelection('neighborhoods', ids), { replay: false });
 selection.connect('plot', (ids) => plot.setSelection(ids), { replay: false });
 
-map.events.on(MapEvent.CLICK, ({ selection: ids }) => selection.publish(ids, 'map'));
+map.events.on(MapEvent.CLICK, ({ kind, selection: ids }) => { if (kind === 'feature') selection.publish(ids, 'map'); });
 plot.events.on(PlotEvent.BRUSH, ({ selection: ids }) => selection.publish(ids, 'plot'));`;
         case 'U03': return `const query = new Latest();
 const banner = progressBanner({ onCancel: () => { query.cancel(); banner.hide(); } });
@@ -416,8 +424,9 @@ function plot(type: string, attributes: string, event: string, transform?: strin
 });
 
 map.updateRenderInfo('neighborhoods', { isHover: true });
-map.events.on(MapEvent.CLICK, ({ selection }) => plot.setSelection(selection));
-map.events.on(MapEvent.HOVER, ({ selection, source }) => {
+map.events.on(MapEvent.CLICK, ({ kind, selection }) => { if (kind === 'feature') plot.setSelection(selection); });
+map.events.on(MapEvent.HOVER, ({ kind, selection, source }) => {
+  if (kind !== 'feature') return;
   if (source === 'pointer') plot.setHover(selection);
 });
 ${selectionLink}

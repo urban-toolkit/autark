@@ -11,7 +11,9 @@ test('Map and a reordered Plot exchange session IDs across a missing geometry', 
         type: 'table', attributes: { axis: ['name'] }, events: [PlotEvent.CLICK],
         collection: { ...abc, features: [abc.features[2], abc.features[0]] },
     });
-    const link = ({ selection }: MapClickEventData) => plot.setSelection(selection);
+    const link = ({ kind, selection }: MapClickEventData) => {
+        if (kind === 'feature') plot.setSelection(selection);
+    };
     map.events.on(MapEvent.CLICK, link);
     plot.events.on(PlotEvent.CLICK, ({ selection }) => map.setSelection('abc', selection));
     try {

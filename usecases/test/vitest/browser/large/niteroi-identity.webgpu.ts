@@ -50,6 +50,7 @@ async function runWebGpuCases() {
         const picked = new Promise<AutkId[]>((resolve, reject) => {
             const timeout = setTimeout(() => reject(new Error('Road pick timed out')), 5000);
             map.events.on(MapEvent.CLICK, event => {
+                if (event.kind !== 'feature') return;
                 clearTimeout(timeout);
                 resolve(event.selection);
             });

@@ -60,7 +60,7 @@ import {
 } from '@urban-toolkit/autk-core';
 
 import type { ElevationValidationStats, LonLat } from '@urban-toolkit/autk-core';
-import { MapEvent, type CameraPhase, type MapEventRecord } from './types-events';
+import { MapEvent, type CameraPhase, type MapEventRecord, type MapSelectionInput } from './types-events';
 
 import {
     LayerData,
@@ -96,7 +96,7 @@ import { Renderer } from './renderer';
 
 import { Layer } from './layer';
 import { LayerManager } from './layer-manager';
-import { initialTileView, validateTileView, zoomAtDistance } from './tile-view';
+import { groundLonLat, initialTileView, validateTileView, zoomAtDistance } from './tile-view';
 import { crsToLonLat, isSupportedCrs, lonLatToCrs } from '@urban-toolkit/autk-core';
 import { FrameStats } from './frame-stats';
 import type { FrameStatsSnapshot } from './frame-stats';
@@ -130,6 +130,10 @@ import { resolveTerrainTileSource } from './terrain-tile-source';
 import { mergeCredits } from './attribution';
 import type { TileCredit } from './attribution';
 import type { TerrainDebugOptions } from './renderer-terrain';
+
+function featureIdsOnly(input: MapSelectionInput): input is readonly AutkId[] {
+    return Array.isArray(input) && input.every(isAutkId);
+}
 
 /** Elevation tile failures written to the console before further ones are muted. */
 const MAX_REPORTED_TERRAIN_ERRORS = 5;
@@ -172,7 +176,7 @@ export class AutkMap {
     /** Public event bus for map events. */
     protected _mapEvents!: EventEmitter<MapEventRecord>;
     private hoverVersion = 0;
-    private hovered: { layer: PickableLayer; ids: number[] } | null = null;
+    private hovered: { layer: PickableLayer; ids: number[] } | { layer: TileLayer; ids?: never } | null = null;
     private tooltip: { layerId: string; provider: TooltipProvider } | null = null;
     private tooltipElement: HTMLDivElement | null = null;
 
@@ -481,10 +485,10 @@ export class AutkMap {
         const rect = this._canvas.getBoundingClientRect();
         if (!rect.width || !rect.height) return null;
         const x = px / rect.width, y = 1 - py / rect.height;
-        const { origin, direction, maxDistance } = this._camera.getWorldRay(x, y);
-        const [ox, oy] = this._layerManager.origin;
 
         if (this._terrainRenderPath) {
+            const { origin, direction, maxDistance } = this._camera.getWorldRay(x, y);
+            const [ox, oy] = this._layerManager.origin;
             const hit = this._terrainRenderPath.raycast(origin, direction, maxDistance);
             if (hit) {
                 try {
@@ -496,16 +500,7 @@ export class AutkMap {
             }
         }
 
-        // A ray that does not point down never meets the ground; getGroundPoint would return a capped point instead.
-        if (!(direction[2] < -1e-6)) return null;
-        if (this._camera.getProjection() === 'perspective' && -origin[2] / direction[2] > maxDistance) return null;
-        const [gx, gy] = this._camera.getGroundPoint(x, y, Number.MAX_VALUE);
-        try {
-            const lonLat = crsToLonLat(this._workspaceCrs, gx + ox, gy + oy);
-            return lonLat.every(Number.isFinite) ? lonLat : null;
-        } catch {
-            return null;
-        }
+        return groundLonLat(this._camera, x, y, this._layerManager.origin, this._workspaceCrs);
     }
 
     /**
@@ -1251,14 +1246,24 @@ export class AutkMap {
      *
      * Opacity and visibility change through {@link AutkMap.updateRenderInfo}.
      *
+     * On a flat map the tiles can be selected like the features of other layers: turn on `isClick` or `isHover`
+     * with {@link AutkMap.updateRenderInfo}, or in the map's menu. A pick selects every tile of `pickZoom` inside the
+     * tile under the pointer, and drops them when they are all selected.
+     *
      * @param id Unique layer identifier.
      * @param params Tile source and options.
      * @throws If the map origin is not initialized, the layer id already exists, the tile source/options are invalid, or GPU pipeline setup fails.
      * @example
      * map.setView({ center: { latitude: 40.7831, longitude: -73.9712 }, zoom: 12 });
      * map.loadTiles('imagery', { source: TILE_SOURCES.esriWorldImagery });
+     * @example
+     * map.loadTiles('imagery', { source: TILE_SOURCES.esriWorldImagery, pickZoom: 17 });
+     * map.updateRenderInfo('imagery', { isClick: true });
+     * map.events.on(MapEvent.CLICK, ({ kind, layerId, selection }) => {
+     *     if (kind === 'tile' && layerId === 'imagery') console.log(selection.size);
+     * });
      */
-    loadTiles(id: string, { source, colorStyle, opacity = 1, maxCachedTiles, maxCacheBytes, zoomBias, maxTiles }: LoadTilesParams): void {
+    loadTiles(id: string, { source, colorStyle, opacity = 1, maxCachedTiles, maxCacheBytes, zoomBias, maxTiles, pickZoom }: LoadTilesParams): void {
         const layerInfo: LayerInfo = {
             id,
             typeLayer: 'tiles',
@@ -1277,11 +1282,12 @@ export class AutkMap {
             if (!this._layerManager.hasOrigin) {
                 throw new Error(`Layer "${id}": set the view before loading tiles on an empty map.`);
             }
-            layer = this._layerManager.addTileLayer(layerInfo, layerRenderInfo, { source, colorStyle, crs, maxCachedTiles, maxCacheBytes, zoomBias, maxTiles });
+            layer = this._layerManager.addTileLayer(layerInfo, layerRenderInfo, { source, colorStyle, crs, maxCachedTiles, maxCacheBytes, zoomBias, maxTiles, pickZoom });
             if (!layer) {
                 throw new Error(`Layer "${id}" already exists.`);
             }
             layer.createPipeline(this._renderer);
+            layer.setOnTerrain(this._terrainRenderPath !== null);
             layer.setChangeListener(() => this.requestRender());
         } catch (error) {
             if (layer) this._layerManager.removeLayerById(id);
@@ -1808,31 +1814,55 @@ export class AutkMap {
         return [...new Set(ids)].flatMap(id => byId.get(id) ?? []);
     }
 
-    /** @internal Queues a GPU read for the active hover layer. */
+    /** @internal Queues a GPU read for the active hover layer, or a tile lookup when that is a tile layer. */
     queueHover(x: number, y: number, clientX: number, clientY: number): void {
         const layer = this.activeHoverLayer;
-        if (!(layer instanceof VectorLayer) && !(layer instanceof SpriteLayer) || layer.layerRenderInfo.isSkip) return;
+        if (!layer || layer.layerRenderInfo.isSkip) return;
+        const version = this.hoverVersion;
+        if (layer instanceof TileLayer) {
+            this._picking.queueHover({ layer, x, y, onHover: tile => {
+                if (version !== this.hoverVersion || this.activeHoverLayer !== layer || layer.layerRenderInfo.isSkip) return;
+                if (layer.setHoveredTile(tile)) this.reportTileHover(layer, 'pointer');
+            } });
+            return;
+        }
+        if (!(layer instanceof VectorLayer) && !(layer instanceof SpriteLayer)) return;
         const layerId = layer.layerInfo.id;
         const components = layer.components;
-        const version = this.hoverVersion;
         this._picking.queueHover({ layer, pickableLayer: layer, x, y, onHover: id => {
             if (version !== this.hoverVersion || this._isDestroyed || this.activeHoverLayer !== layer
                 || layer.layerRenderInfo.isSkip || this._layerManager.searchByLayerId(layerId) !== layer
                 || layer.components !== components) return;
             const ids = id === null ? [] : featureIdsForComponents(layer, [id]);
-            const next = this.componentsForFeatureIds(layer, ids);
-            const previous = this.hovered?.layer === layer ? this.hovered.ids : [];
-            if (next.length !== previous.length || next.some((component, position) => component !== previous[position])) {
-                if (this.hovered && this.hovered.layer !== layer) this.hovered.layer.setHoveredIds([]);
-                layer.setHoveredIds(next);
-                const hadHover = this.hovered !== null;
-                this.hovered = next.length ? { layer, ids: next } : null;
-                if (ids.length || hadHover) this._mapEvents.emit(MapEvent.HOVER, { layerId, selection: ids, source: 'pointer' });
-            }
+            this.updateFeatureHover(layer, ids, 'pointer');
             if (version === this.hoverVersion && this.tooltip?.layerId === layerId) {
                 this.showTooltip(this.tooltip.provider, ids[0] ?? null, clientX, clientY);
             }
         } });
+    }
+
+    private clearHoveredLayer(layer: PickableLayer | TileLayer): void {
+        if (layer instanceof TileLayer) layer.setTileHover([]);
+        else layer.setHoveredIds([]);
+    }
+
+    private updateFeatureHover(layer: PickableLayer, ids: readonly AutkId[], source: 'pointer' | 'api'): void {
+        const next = this.componentsForFeatureIds(layer, ids);
+        const previous = this.hovered?.layer === layer ? this.hovered.ids ?? [] : [];
+        if (next.length === previous.length && next.every((id, i) => previous[i] === id)) return;
+        if (this.hovered && this.hovered.layer !== layer) this.clearHoveredLayer(this.hovered.layer);
+        layer.setHoveredIds(next);
+        this.hovered = next.length ? { layer, ids: next } : null;
+        this._mapEvents.emit(MapEvent.HOVER, {
+            kind: 'feature', layerId: layer.layerInfo.id, selection: featureIdsForComponents(layer, next), source,
+        });
+    }
+
+    private reportTileHover(layer: TileLayer, source: 'pointer' | 'api'): void {
+        if (this.hovered && this.hovered.layer !== layer) this.clearHoveredLayer(this.hovered.layer);
+        const selection = layer.hoveredTiles;
+        this.hovered = selection.size ? { layer } : null;
+        this._mapEvents.emit(MapEvent.HOVER, { kind: 'tile', layerId: layer.layerInfo.id, selection, source });
     }
 
     /** @internal Clears transient hover state and invalidates queued and in-flight reads. */
@@ -1845,41 +1875,38 @@ export class AutkMap {
         const hovered = this.hovered;
         this.hovered = null;
         if (hovered) {
-            hovered.layer.setHoveredIds([]);
-            this._mapEvents.emit(MapEvent.HOVER, { layerId: hovered.layer.layerInfo.id, selection: [], source: 'pointer' });
+            const { layer } = hovered;
+            this.clearHoveredLayer(layer);
+            const layerId = layer.layerInfo.id;
+            this._mapEvents.emit(MapEvent.HOVER, layer instanceof TileLayer
+                ? { kind: 'tile', layerId, selection: layer.hoveredTiles, source: 'pointer' }
+                : { kind: 'feature', layerId, selection: [], source: 'pointer' });
         }
     }
 
     /**
-     * Highlights a feature as hovered, as pointer movement would, and emits `MapEvent.HOVER`.
+     * Highlights features or tiles as hovered, as pointer movement would, and emits `MapEvent.HOVER`.
      *
      * The layer's selection is untouched, so a plot can show its hover on the map without
      * clearing the map's selection. Every id is highlighted; an empty list clears the hover
      * set through this method.
      *
      * @param id Layer identifier.
-     * @param selection Feature ids to hover; `[]` clears.
-     * @returns Nothing. Unsupported, hidden, or unknown layers are ignored.
+     * @param selection Feature ids to hover, XYZ blocks, or a tile snapshot; `[]` clears.
+     * @returns Nothing. Unsupported, hidden, or unknown layers are ignored, and so are more tiles than can be selected.
      * @throws Never throws.
      * @example
      * plot.events.on(PlotEvent.HOVER, ({ selection }) => map.setHover('neighborhoods', selection));
      */
-    setHover(id: string, selection: readonly AutkId[]): void {
+    setHover(id: string, selection: MapSelectionInput): void {
         const layer = this._layerManager.searchByLayerId(id);
-        if ((!(layer instanceof VectorLayer) && !(layer instanceof SpriteLayer)) || layer.layerRenderInfo.isSkip) return;
-        const next = [...new Set(this.componentsForFeatureIds(layer, selection).filter(value => Number.isInteger(value)))];
-        const hovered = this.hovered;
-        if (next.length === 0) {
-            if (hovered?.layer !== layer) return;
-            layer.setHoveredIds([]);
-            this.hovered = null;
-        } else {
-            if (hovered?.layer === layer && hovered.ids.length === next.length && hovered.ids.every((value, i) => value === next[i])) return;
-            if (hovered && hovered.layer !== layer) hovered.layer.setHoveredIds([]);
-            layer.setHoveredIds(next);
-            this.hovered = { layer, ids: next };
+        if (!layer?.supportsHighlight || layer.layerRenderInfo.isSkip) return;
+        if (layer instanceof TileLayer) {
+            const tiles = featureIdsOnly(selection) ? (selection.length ? null : []) : selection;
+            if (tiles && layer.setTileHover(tiles)) this.reportTileHover(layer, 'api');
+        } else if ((layer instanceof VectorLayer || layer instanceof SpriteLayer) && featureIdsOnly(selection)) {
+            this.updateFeatureHover(layer, selection, 'api');
         }
-        this._mapEvents.emit(MapEvent.HOVER, { layerId: id, selection: featureIdsForComponents(layer, next), source: 'api' });
     }
 
     private showTooltip(provider: TooltipProvider, id: AutkId | null, x: number, y: number): void {
@@ -1947,9 +1974,12 @@ export class AutkMap {
         if (layer.layerInfo.typeLayer === 'tiles') {
             // Only numeric tiles with a shared color scale have a legend.
             if (!layer.supportsColorMap) delete nextInfo.isColorMap;
-            delete nextInfo.isClick;
-            delete nextInfo.isHover;
             delete nextInfo.colormap;
+            if (!layer.supportsPicking) {
+                if (nextInfo.isClick || nextInfo.isHover) console.warn(`Layer '${id}': tiles cannot be selected on a map with terrain.`);
+                delete nextInfo.isClick;
+                delete nextInfo.isHover;
+            }
         }
 
         let needsLegend = false;
@@ -1982,7 +2012,7 @@ export class AutkMap {
         }
         const previousColor = needsLegend ? this.activeColorAttribute(layer) : null;
         const prevSkip = Boolean(layer.layerRenderInfo.isSkip);
-        if (this.tracksHover && (nextInfo.isSkip !== undefined || nextInfo.isClick !== undefined)) this.resetHover();
+        if (nextInfo.isSkip && (this.hovered?.layer === layer || layer.layerRenderInfo.isHover)) this.resetHover();
         layer.updateLayerRenderInfo(nextInfo);
 
         if ('isSkip' in nextInfo && Boolean(layer.layerRenderInfo.isSkip) !== prevSkip) {
@@ -1999,6 +2029,14 @@ export class AutkMap {
         if ('isSkip' in nextInfo && layer.layerInfo.typeLayer === 'tiles') { this.refreshAttribution(); }
     }
 
+    /** @internal Notify listeners when a control or layer lifecycle change clears a selection. */
+    reportSelectionClear(layer: Layer): void {
+        const layerId = layer.layerInfo.id;
+        this._mapEvents.emit(MapEvent.CLICK, layer instanceof TileLayer
+            ? { kind: 'tile', layerId, selection: layer.selectedTiles, hit: null }
+            : { kind: 'feature', layerId, selection: [], hit: null });
+    }
+
     /**
      * Removes all layers matching the provided id.
      *
@@ -2007,11 +2045,14 @@ export class AutkMap {
      * @throws Never throws. Unknown ids are silently ignored.
      */
     removeLayer(id: string): void {
-        const removed = this._layerManager.searchByLayerId(id) !== null;
-        if (removed) this.resetHover();
+        const removed = this._layerManager.searchByLayerId(id);
+        if (removed && (this.hovered?.layer === removed || removed.layerRenderInfo.isHover)) this.resetHover();
+        const reportClear = removed?.hasSelection && removed.layerRenderInfo.isClick;
+        if (reportClear) removed.setSelection([]);
         if (this.tooltip?.layerId === id) this.tooltip = null;
         this._layerManager.removeLayerById(id);
         if (removed) this._picking.invalidatePickCache();
+        if (reportClear) this.reportSelectionClear(removed);
         this._ui.handleLayerRemoved(id);
         this._ui.refreshLayerList();
         this.refreshAttribution();
@@ -2072,17 +2113,17 @@ export class AutkMap {
      * Replaces the highlighted selection of a supported layer, independently of click-picking state.
      *
      * @param id Layer identifier.
-     * @param selection Session IDs to highlight; an empty array clears them.
+     * @param selection Session IDs to highlight, XYZ blocks, or a tile snapshot; an empty array clears them.
      * @returns Nothing. Unsupported layers are ignored.
      * @throws Never throws.
      */
-    setSelection(id: string, selection: readonly AutkId[]): void {
+    setSelection(id: string, selection: MapSelectionInput): void {
         const layer = this._layerManager.searchByLayerId(id);
-        if (!layer || !layer.supportsHighlight) {
-            return;
+        if (!layer?.supportsHighlight) return;
+        if (layer instanceof TileLayer) layer.setSelection(selection);
+        else if ((layer instanceof VectorLayer || layer instanceof SpriteLayer) && featureIdsOnly(selection)) {
+            layer.setSelection(this.componentsForFeatureIds(layer, selection));
         }
-
-        if (layer instanceof VectorLayer || layer instanceof SpriteLayer) layer.setSelection(this.componentsForFeatureIds(layer, selection));
     }
 
     /**
@@ -2106,7 +2147,7 @@ export class AutkMap {
     /** Highlights component numbers on a layer loaded through loadMesh. */
     setComponentSelection(id: string, components: readonly number[]): void {
         const layer = this._layerManager.searchByLayerId(id);
-        if (layer?.supportsHighlight && !this._layerFeatures?.has(layer)) layer.setSelection([...components]);
+        if (layer?.supportsHighlight && !(layer instanceof TileLayer) && !this._layerFeatures?.has(layer)) layer.setSelection([...components]);
     }
 
     /** Hides component numbers on a layer loaded through loadMesh. */
@@ -2124,8 +2165,22 @@ export class AutkMap {
         this._terrainRenderPath = null;
         this._picking.invalidatePickCache();
         this.clearTerrainTiles();
+        this.updateTilePicking();
         this._selectionOverlay?.scheduleRender();
         this.requestRender();
+    }
+
+    /** Takes Click, Hover and the selection off tile layers when the map gets terrain, and offers them again without it. */
+    private updateTilePicking(): void {
+        const onTerrain = this._terrainRenderPath !== null;
+        for (const layer of this._layerManager.layers) {
+            if (!(layer instanceof TileLayer) || layer.supportsPicking === !onTerrain) continue;
+            if (layer.layerRenderInfo.isHover || this.hovered?.layer === layer) this.resetHover();
+            const reportClear = onTerrain && layer.hasSelection;
+            layer.setOnTerrain(onTerrain);
+            if (reportClear) this.reportSelectionClear(layer);
+            this._ui.refreshLayerList();
+        }
     }
 
     /**
@@ -2215,6 +2270,7 @@ export class AutkMap {
         this._terrainTiles = heights instanceof TileHeightSource ? heights : null;
         this._terrainCredits = resolved?.attribution ?? [];
         this._reportedTerrainErrors = 0;
+        this.updateTilePicking();
         this.refreshAttribution();
         this._selectionOverlay?.scheduleRender();
         this.requestRender();

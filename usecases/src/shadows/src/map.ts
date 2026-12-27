@@ -87,7 +87,8 @@ export class ShadowsMap {
     }
 
     public onBuildingSelection(onSelection: (id: AutkId | null) => void): void {
-        this.map.events.on(MapEvent.CLICK, ({ hit, layerId }) => {
+        this.map.events.on(MapEvent.CLICK, ({ kind, hit, layerId }) => {
+            if (kind !== 'feature') return;
             if (!this.picking || layerId !== BUILDINGS_LAYER) return;
             // With pickOn: 'both', hit identifies the pointer target independently of highlighted proposals.
             onSelection(hit ?? null);

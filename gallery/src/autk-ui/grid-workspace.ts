@@ -131,7 +131,8 @@ async function main(): Promise<void> {
         if (e.phase !== 'end' || e.source !== 'pointer') return;
         view.set('cam', readCameraPose(map), { history: 'replace', source: 'map' });
     });
-    map.events.on(MapEvent.CLICK, ({ selection: ids }) => {
+    map.events.on(MapEvent.CLICK, ({ kind, selection: ids }) => {
+        if (kind !== 'feature') return;
         selection.publish(ids, 'map');
         view.update({ sel: ids, sBrush: null, hBrush: null, brushed: null, scatterBox: null, histogramBox: null }, { history: 'push', source: 'view' });
     });

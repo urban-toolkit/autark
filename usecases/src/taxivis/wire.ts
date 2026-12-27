@@ -31,14 +31,16 @@ export function createWiring(
   }
 
   function wireControls(closeDrawer: () => boolean, signal: AbortSignal) {
-    S.map.events.on(MapEvent.CLICK, ({ selection, layerId }) => {
+    S.map.events.on(MapEvent.CLICK, ({ kind, selection, layerId }) => {
+        if (kind !== 'feature') return;
       if (layerId !== PICK_LAYER || selection.length === 0) return;
       // The map keeps its own flat-color highlight; drop it, the query layers show the choice.
       S.map.setSelection(PICK_LAYER, []);
       const code = state.hoodCodes.get(selection[selection.length - 1]);
       if (code !== undefined) toggleHood(code);
     });
-    S.map.events.on(MapEvent.HOVER, ({ layerId, selection }) => {
+    S.map.events.on(MapEvent.HOVER, ({ kind, layerId, selection }) => {
+        if (kind !== 'feature') return;
       if (layerId === PICK_LAYER) S.map.canvas.classList.toggle('neighborhood-hover', selection.length > 0);
     });
     $('#queries').addEventListener('click', e => {

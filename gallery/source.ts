@@ -120,7 +120,8 @@ for (const { name, type } of db.getLayersMetadata()) {
 map.updateRenderInfo('table_osm_buildings', { isClick: true });
 map.fitBounds();
 
-map.events.on(MapEvent.CLICK, ({ selection, layerId }) => {
+map.events.on(MapEvent.CLICK, ({ kind, selection, layerId }) => {
+  if (kind !== 'feature') return;
   if (layerId !== 'table_osm_buildings') return;
   const picked = getFeatures(buildings, selection);
   const heights = picked.map(feature => Number(feature.properties?.height) || 0);
@@ -141,7 +142,8 @@ map.updateRenderInfo('table_osm_buildings', { isClick: true });
 map.fitBounds();
 
 const hidden = new Set<number>();
-map.events.on(MapEvent.CLICK, ({ selection }) => {
+map.events.on(MapEvent.CLICK, ({ kind, selection }) => {
+  if (kind !== 'feature') return;
   for (const id of selection) hidden.add(id);
   map.setSkipped('table_osm_buildings', [...hidden]);
 });
@@ -240,6 +242,29 @@ map.updateRenderInfo('salzburg-districts', {
   showBorders: ${state['show-borders'] !== 'false'},
 });
 map.fitBounds();
+map.draw();`;
+        case 'B05': return `import { AutkMap, MapEvent, TILE_SOURCES } from '@urban-toolkit/autk-map';
+
+const map = new AutkMap(document.querySelector('canvas')!, { pickOn: 'click' });
+await map.init();
+map.setView({ center: { latitude: -22.9, longitude: -43.1 }, zoom: 13 });
+const source = TILE_SOURCES.esriWorldImagery;
+${exampleCode(id, state)}
+map.draw();`;
+        case 'B06': return `import { ColorMapDomainStrategy, ColorMapInterpolator } from '@urban-toolkit/autk-core';
+import { AutkMap, createCogTileSource, MapEvent } from '@urban-toolkit/autk-map';
+
+const map = new AutkMap(document.querySelector('canvas')!, { pickOn: 'click' });
+await map.init();
+map.setView({ center: { latitude: 24.56, longitude: -77.76 }, zoom: 8 });
+const source = await createCogTileSource({ url: '/data/rgb-imagery.tif', attribution: 'Autark sample' });
+${exampleCode(id, state)}
+map.updateColorMap('image', { colorMap: {
+  interpolator: ColorMapInterpolator.SEQ_VIRIDIS,
+  domainSpec: { type: ColorMapDomainStrategy.USER, params: [0, 255] },
+} });
+map.updateRenderInfo('image', { isColorMap: true });
+map.updateRasterBand('image', { band: ${state['tile-band'] || '0'} });
 map.draw();`;
         case 'B04': return `import { ColorMapDomainStrategy, ColorMapInterpolator } from '@urban-toolkit/autk-core';
 import { AutkMap, createCogTileSource } from '@urban-toolkit/autk-map';
@@ -410,11 +435,13 @@ histogram.events.on(PlotEvent.HOVER, ({ selection }) => {
   scatter.setHover(selection);
 });
 
-map.events.on(MapEvent.CLICK, ({ selection }) => {
+map.events.on(MapEvent.CLICK, ({ kind, selection }) => {
+  if (kind !== 'feature') return;
   scatter.setSelection(selection);
   histogram.setSelection(selection);
 });
-map.events.on(MapEvent.HOVER, ({ selection, source }) => {
+map.events.on(MapEvent.HOVER, ({ kind, selection, source }) => {
+  if (kind !== 'feature') return;
   if (source !== 'pointer') return;
   scatter.setHover(selection);
   histogram.setHover(selection);
@@ -728,8 +755,9 @@ const plot = new AutkPlot(document.querySelector('#plotBody')!, {
 });
 
 map.updateRenderInfo('neighborhoods', { isHover: true });
-map.events.on(MapEvent.CLICK, ({ selection }) => plot.setSelection(selection));
-map.events.on(MapEvent.HOVER, ({ selection, source }) => {
+map.events.on(MapEvent.CLICK, ({ kind, selection }) => { if (kind === 'feature') plot.setSelection(selection); });
+map.events.on(MapEvent.HOVER, ({ kind, selection, source }) => {
+  if (kind !== 'feature') return;
   if (source === 'pointer') plot.setHover(selection);
 });
 ${selectionLink}

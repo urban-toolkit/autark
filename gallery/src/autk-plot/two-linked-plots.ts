@@ -39,11 +39,13 @@ async function main(): Promise<void> {
     const highlight = (selection: AutkId[]) => map.setSelection(LAYER, selection);
 
     map.updateRenderInfo(LAYER, { isHover: true });
-    map.events.on(MapEvent.CLICK, ({ selection }) => {
+    map.events.on(MapEvent.CLICK, ({ kind, selection }) => {
+        if (kind !== 'feature') return;
         scatter.setSelection(selection);
         histogram.setSelection(selection);
     });
-    map.events.on(MapEvent.HOVER, ({ selection, source }) => {
+    map.events.on(MapEvent.HOVER, ({ kind, selection, source }) => {
+        if (kind !== 'feature') return;
         if (source !== 'pointer') return;
         scatter.setHover(selection);
         histogram.setHover(selection);

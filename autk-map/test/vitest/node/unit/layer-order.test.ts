@@ -94,7 +94,7 @@ function drawn(map: AutkMap): string[] {
         }
     }
     const renderer = { start: vi.fn(), beginMainRenderPass: () => ({ end: vi.fn() }), finish: vi.fn() };
-    const picking = { consumePendingPick: () => null, resolvePickingReadback: vi.fn() };
+    const picking = { consumePendingPick: () => null, resolvePickingReadback: vi.fn(), resolveTilePick: vi.fn() };
     new FlatMapRenderPath(renderer as never, {} as never, map.layerManager, picking as never).renderFrame();
     return calls;
 }

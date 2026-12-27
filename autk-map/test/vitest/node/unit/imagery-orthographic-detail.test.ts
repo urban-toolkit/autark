@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mat4, vec4 } from 'gl-matrix';
 import { Camera } from '@urban-toolkit/autk-core';
 import { selectAdaptiveTiles } from '../../../../src/tile-selection';
-import type { TileSelection } from '../../../../src/tile-selection';
+import type { TileCoverage } from '../../../../src/tile-selection';
 import { crsToLonLat, lonLatToCrs } from '@urban-toolkit/autk-core';
 import { lonLatToTileCoord, tileLonLatBounds } from '../../../../src/tile-index';
 import { resolveTileSource } from '../../../../src/tile-source';
@@ -57,7 +57,7 @@ function groundOf(camera: Camera) {
 }
 
 /** The tiles of a selection that hold a ground point. */
-function tilesHolding(selection: TileSelection, [x, y]: readonly [number, number]) {
+function tilesHolding(selection: TileCoverage, [x, y]: readonly [number, number]) {
     const [lon, lat] = crsToLonLat(CRS, x + ORIGIN[0], y + ORIGIN[1]);
     return selection.tiles.filter((tile) => {
         const coord = lonLatToTileCoord(lon, lat, tile.z);
@@ -75,7 +75,7 @@ function insidePolygon(polygon: ReadonlyArray<readonly [number, number]>, [x, y]
 }
 
 /** One zoom for every tile, every tile over the view's box, and every point of the view in exactly one tile. */
-function expectOneZoomOver(selection: TileSelection, { box: [minX, minY, maxX, maxY], points }: ReturnType<typeof groundOf>) {
+function expectOneZoomOver(selection: TileCoverage, { box: [minX, minY, maxX, maxY], points }: ReturnType<typeof groundOf>) {
     expect(new Set(selection.tiles.map((tile) => tile.z))).toEqual(new Set([selection.z]));
     for (const tile of selection.tiles) {
         const { west, south, east, north } = tileLonLatBounds(tile);

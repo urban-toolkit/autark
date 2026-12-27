@@ -8,9 +8,13 @@
  * holes while the camera moves. The selection and the geometry live in pure
  * modules (`tile-selection`, `tile-frame`); this class only connects them to the
  * map camera and the GPU.
+ *
+ * People can also select tiles, like the features of other layers. A pick takes
+ * the tile the view draws under the pointer, and the selection holds the tiles
+ * of one zoom, `pickZoom`, inside it (`tile-set`, `tile-marks`).
  */
 
-import { Camera, DEFAULT_WORKSPACE_CRS, type ColorMapConfig } from '@urban-toolkit/autk-core';
+import { Camera, DEFAULT_WORKSPACE_CRS, isSupportedCrs, WEB_MERCATOR_MAX_LAT, type ColorMapConfig } from '@urban-toolkit/autk-core';
 
 import type { TileCredit } from './attribution';
 import { Layer } from './layer';
@@ -22,15 +26,18 @@ import { buildTileFrame } from './tile-frame';
 import type { FrameTile, TileFrame } from './tile-frame';
 import { fetchTileImage, TileLoadError } from './tile-loader';
 import { applyTileTheme } from './tile-theme';
-import { isSupportedCrs } from '@urban-toolkit/autk-core';
 import { DEFAULT_MAX_TILES, selectAdaptiveTiles, selectTiles } from './tile-selection';
-import { tileKey, type TileIndex } from './tile-index';
+import { MAX_TILE_ZOOM, isValidTile, lonLatToTileCoord, tileKey, type TileIndex } from './tile-index';
+import { buildTileMarks } from './tile-marks';
+import { PipelineTileMarks } from './pipeline-tile-marks';
 import type { TerrainImageryDetail, TileSelectionOptions } from './tile-selection';
+import { MAX_SELECTED_TILES, TileSet, type TileSelection } from './tile-set';
 import { resolveTileSource } from './tile-source';
 import type { ResolvedTileSource, TileSource } from './tile-source';
 import { COLOR_STYLE_BYTES, packColorStyle, tileColorMap, validateBand } from './raster-bands';
 import type { BandTileSource, RasterColorStyle } from './raster-bands';
 import { TileStore } from './tile-store';
+import { groundLonLat } from './tile-view';
 
 /** Options for a {@link TileLayer}. */
 export interface TileLayerOptions extends TileSelectionOptions {
@@ -44,9 +51,22 @@ export interface TileLayerOptions extends TileSelectionOptions {
     maxCachedTiles?: number;
     /** Upper bound on the raw numeric tile textures held by this layer. */
     maxCacheBytes?: number;
+    /** Zoom whose tiles can be selected, from 0 to 30. Defaults to the source's finest zoom. */
+    pickZoom?: number;
 }
 
-/** A snapshot of what a {@link TileLayer} is doing. Reading it changes nothing and asks for no frame. */
+/** What a position on the canvas points at in a tile layer. */
+export interface TilePick {
+    /** The tile a pick there takes: the one the view draws, or the tile of `pickZoom` around it when the view is closer. */
+    tile: TileIndex;
+    /** The tile of `pickZoom` right under the position. */
+    hit: TileIndex;
+}
+
+/**
+ * A snapshot of what a {@link TileLayer} is doing. Reading it changes nothing and asks for no frame.
+ * Here the selection means the tiles chosen to draw the last frame, not those that people select.
+ */
 export interface TileLayerStats {
     /** Whether the layer is drawn. A hidden layer does no work. */
     visible: boolean;
@@ -133,13 +153,21 @@ export class TileLayer extends Layer {
     /** A tile came that no frame has taken yet, so the last frame may still draw a coarser one in its place. */
     private _hasUndrawnTiles = false;
     private _selection: SelectionSummary = NO_SELECTION;
-    private _previousAdaptiveTiles: readonly TileIndex[] = [];
+    /** The tiles the last frame drew, whether or not their images had loaded. */
+    private _drawnTiles: readonly TileIndex[] = [];
+
+    private _selected: TileSet;
+    private _hovered: TileSet;
+    /** Built when a tile is first selected or hovered. */
+    private _marksPipeline: PipelineTileMarks | null = null;
+    private _marksAreDirty = true;
+    private _onTerrain = false;
 
     /**
      * Creates a tile layer. GPU resources are created later, by {@link createPipeline}.
      *
      * @param layerInfo - Layer identity and order.
-     * @param layerRenderInfo - Initial render state; only `opacity` and `isSkip` apply.
+     * @param layerRenderInfo - Initial render state; only `opacity`, `isSkip`, `isClick` and `isHover` apply.
      * @param options - Source and tuning.
      * @param getOrigin - Reads the map origin when drawing. Returns `undefined` until the map has one.
      * @throws If the source is invalid or the CRS is not supported.
@@ -172,6 +200,10 @@ export class TileLayer extends Layer {
         if (options.maxDistanceInHeights !== undefined && (!Number.isFinite(options.maxDistanceInHeights) || options.maxDistanceInHeights <= 0)) {
             throw new Error('Tile maxDistanceInHeights must be positive and finite.');
         }
+        const { pickZoom = this._source.maxZoom } = options;
+        if (!Number.isInteger(pickZoom) || pickZoom < 0 || pickZoom > MAX_TILE_ZOOM) {
+            throw new Error(`Tile pickZoom must be an integer from 0 to ${MAX_TILE_ZOOM}.`);
+        }
         if (layerRenderInfo.opacity !== undefined && (!Number.isFinite(layerRenderInfo.opacity) || layerRenderInfo.opacity < 0 || layerRenderInfo.opacity > 1)) {
             throw new Error('Tile opacity must be between 0 and 1.');
         }
@@ -192,6 +224,8 @@ export class TileLayer extends Layer {
         }
         this._options = options;
         this._getOrigin = getOrigin;
+        this._selected = new TileSet(pickZoom);
+        this._hovered = new TileSet(pickZoom);
     }
 
     /** The resolved tile source. */
@@ -282,6 +316,139 @@ export class TileLayer extends Layer {
         }
     }
 
+    /** Tiles can be picked on a flat map, not on terrain. */
+    override get supportsPicking(): boolean { return !this._onTerrain; }
+
+    /** Tiles can be selected and hovered on a flat map, not on terrain. */
+    override get supportsHighlight(): boolean { return !this._onTerrain; }
+
+    /** Zoom whose tiles can be selected. */
+    get pickZoom(): number { return this._selected.zoom; }
+
+    override get hasSelection(): boolean { return this._selected.size > 0; }
+
+    get selectedTiles(): TileSelection { return this._selected.snapshot(); }
+    get hoveredTiles(): TileSelection { return this._hovered.snapshot(); }
+
+    /** Replace a selection atomically. Only the empty array is shared with component operations. */
+    override setSelection(input: readonly number[] | readonly TileIndex[] | TileSelection): void {
+        const selected = this.tilesOf(input);
+        if (!selected || this._selected.equals(selected)) return;
+        this._selected = selected;
+        this.markTilesDirty();
+    }
+
+    /**
+     * Selects every tile of `pickZoom` inside a tile, or drops them all when they are all selected.
+     *
+     * @param tile - A tile no finer than `pickZoom`.
+     * @returns Whether the selection changed. It does not, with a warning, when it would hold too many tiles.
+     */
+    toggleTile(tile: TileIndex): boolean {
+        if (this._onTerrain || !isValidTile(tile) || tile.z > this.pickZoom) return false;
+        const included = this._selected.part(tile) !== true;
+        if (!this.canHold(this._selected.sizeWith(tile, included))) return false;
+        this._selected.fill(tile, included);
+        this.markTilesDirty();
+        return true;
+    }
+
+    /** Return whether the hovered area changed. */
+    setTileHover(input: readonly TileIndex[] | TileSelection): boolean {
+        const hovered = this.tilesOf(input);
+        if (!hovered || this._hovered.equals(hovered)) return false;
+        this._hovered = hovered;
+        this.markTilesDirty();
+        return true;
+    }
+
+    /**
+     * Hovers every tile of `pickZoom` inside a tile: the ones a pick there takes.
+     *
+     * @param tile - A tile no finer than `pickZoom`, or `null` for none. One that a pick would refuse, because the
+     *   selection would hold too many tiles, hovers none.
+     * @returns Whether the hovered tiles changed. They do not when {@link setTileHover} hovered the same ones before.
+     */
+    setHoveredTile(tile: TileIndex | null): boolean {
+        if (this._onTerrain || (tile && (!isValidTile(tile) || tile.z > this.pickZoom))) return false;
+        const next = tile && this._selected.sizeWith(tile, true) <= MAX_SELECTED_TILES ? tile : null;
+        if (next ? this._hovered.holdsOnly(next) : this._hovered.size === 0) return false;
+        this._hovered = new TileSet(this.pickZoom);
+        if (next) this._hovered.fill(next, true);
+        this.markTilesDirty();
+        return true;
+    }
+
+    /**
+     * Finds the tiles at a position on the canvas, as the last frame drew them.
+     *
+     * @param camera - Camera of that frame.
+     * @param x - CSS pixels from the left edge of the canvas.
+     * @param y - CSS pixels from its top edge.
+     * @returns The tiles, or `null` where the view draws none, such as above the horizon of a tilted view.
+     */
+    pickAt(camera: Camera, x: number, y: number): TilePick | null {
+        const renderer = this._renderer;
+        const origin = this._getOrigin();
+        if (!renderer || !origin || this._onTerrain || this.layerRenderInfo.isSkip
+            || x < 0 || y < 0 || x >= renderer.cssWidth || y >= renderer.cssHeight) return null;
+        const point = groundLonLat(camera, x / renderer.cssWidth, 1 - y / renderer.cssHeight, origin, this._crs);
+        // Past the north and south edges of the grid, lonLatToTileCoord answers with the tile at the edge.
+        if (!point || Math.abs(point[1]) > WEB_MERCATOR_MAX_LAT) return null;
+        const at = lonLatToTileCoord(point[0], point[1], 0);
+        const tileAt = (z: number): TileIndex => ({
+            z, x: Math.floor(at.x * 2 ** z), y: Math.floor(at.y * 2 ** z),
+        });
+        const drawn = this._drawnTiles.find(tile => sameTile(tile, tileAt(tile.z)));
+        return drawn ? { tile: tileAt(Math.min(drawn.z, this.pickZoom)), hit: tileAt(this.pickZoom) } : null;
+    }
+
+    /**
+     * Tells the layer whether the map has terrain. Tiles cannot be selected on it, so the layer gives up Click,
+     * Hover and its selection.
+     *
+     * @param onTerrain - Whether the map has terrain.
+     */
+    setOnTerrain(onTerrain: boolean): void {
+        if (onTerrain) {
+            this.setSelection([]);
+            this.setTileHover([]);
+            this.updateLayerRenderInfo({ isClick: false, isHover: false, pickedComps: undefined });
+        }
+        this._onTerrain = onTerrain;
+    }
+
+    /**
+     * Whether so many tiles can be selected, or hovered, at once. Logs a warning when they cannot.
+     *
+     * @param count - Number of tiles of `pickZoom`.
+     */
+    private canHold(count: number): boolean {
+        if (count <= MAX_SELECTED_TILES) return true;
+        console.warn(`Layer '${this._layerInfo.id}': at most ${MAX_SELECTED_TILES} tiles of zoom ${this.pickZoom} can be selected or hovered at once, so nothing changed.`);
+        return false;
+    }
+
+    /** Reuse compact blocks when forwarding an event. Reject a malformed batch as a whole. */
+    private tilesOf(input: readonly number[] | readonly TileIndex[] | TileSelection): TileSet | null {
+        if (this._onTerrain || !input || typeof input !== 'object') return null;
+        const snapshot = 'blocks' in input;
+        if (snapshot && (input.zoom !== this.pickZoom || typeof input.blocks !== 'function')) return null;
+        if (!snapshot && !Array.isArray(input)) return null;
+        const tiles = new TileSet(this.pickZoom);
+        for (const tile of snapshot ? input.blocks() : input) {
+            if (!tile || typeof tile !== 'object' || !isValidTile(tile) || tile.z > this.pickZoom) return null;
+            if (!this.canHold(tiles.sizeWith(tile, true))) return null;
+            tiles.fill(tile, true);
+        }
+        return tiles;
+    }
+
+    private markTilesDirty(): void {
+        this._marksAreDirty = true;
+        this.notifyChange();
+    }
+
     createPipeline(renderer: Renderer): void {
         this._renderer = renderer;
         if (this._colorStyle) {
@@ -364,7 +531,7 @@ export class TileLayer extends Layer {
         this._frame = this._underlayFrame = EMPTY_FRAME;
         this._selection = NO_SELECTION;
         this._hasUndrawnTiles = false;
-        this._previousAdaptiveTiles = this._previousUnderlayTiles = [];
+        this._drawnTiles = this._previousUnderlayTiles = [];
         this._store?.update([]);
         this._store?.endFrame();
     }
@@ -389,9 +556,11 @@ export class TileLayer extends Layer {
             maxTiles: Math.min(this._options.maxTiles ?? DEFAULT_MAX_TILES, Math.max(1, Math.floor(this._capacity / (terrain ? 2 : 1)))),
         };
         const selection = adaptive
-            ? selectAdaptiveTiles(view, this._source, options, this._previousAdaptiveTiles, terrain)
+            ? selectAdaptiveTiles(view, this._source, options, this._drawnTiles, terrain)
             : selectTiles(view, this._source, options);
-        this._previousAdaptiveTiles = adaptive ? selection?.tiles ?? [] : [];
+        const tiles = selection?.tiles ?? [];
+        this._marksAreDirty ||= !holdSameTiles(tiles, this._drawnTiles);
+        this._drawnTiles = tiles;
         const underlay = terrain && this._capacity !== 1
             ? selectAdaptiveTiles({ ...view, camera: terrain.camera, viewport: terrain.viewport },
                 this._source, options, this._previousUnderlayTiles)
@@ -441,9 +610,29 @@ export class TileLayer extends Layer {
         if (this._renderInfoIsDirty) {
             pipeline.updateColorUniforms(this);
             this._underlayPipeline?.updateColorUniforms(this);
+            this._marksPipeline?.updateColorUniforms(this);
             this._renderInfoIsDirty = false;
         }
         pipeline.renderFrame(camera, passEncoder, this._frame);
+        this.renderMarks(camera, passEncoder);
+    }
+
+    /** Draws the selected and hovered tiles, also where no image has loaded yet. A layer without any builds nothing. */
+    private renderMarks(camera: Camera, passEncoder: GPURenderPassEncoder): void {
+        const origin = this._getOrigin();
+        if (!this._renderer || !origin || this._selected.size + this._hovered.size === 0) return;
+        if (!this._marksPipeline) {
+            const pipeline = new PipelineTileMarks(this._renderer);
+            try { pipeline.build(this); }
+            catch (error) { pipeline.destroy(); throw error; }
+            this._marksPipeline = pipeline;
+        }
+        if (this._marksAreDirty) {
+            this._marksPipeline.setMarks(buildTileMarks(
+                this._drawnTiles, this._selected, this._hovered, this._crs, [origin[0]!, origin[1]!]));
+            this._marksAreDirty = false;
+        }
+        this._marksPipeline.renderMarks(camera, passEncoder);
     }
 
     /** Paints the flat imagery behind the terrain mesh with independent per-draw GPU buffers. */
@@ -464,10 +653,23 @@ export class TileLayer extends Layer {
         this._frame = this._underlayFrame = EMPTY_FRAME;
         this._underlayPipeline?.destroy();
         this._underlayPipeline = null;
+        this._marksPipeline?.destroy();
+        this._marksPipeline = null;
         this._pipeline?.destroy();
         this._pipeline = null;
         this._colorStyleBuffer?.destroy();
         this._colorStyleBuffer = undefined;
         this._renderer = null;
     }
+}
+
+function sameTile(a: TileIndex, b: TileIndex): boolean {
+    return a.z === b.z && a.x === b.x && a.y === b.y;
+}
+
+/** Whether two lists without repeats hold the same tiles, in any order: a tilted view lists its tiles in another one as it moves. */
+function holdSameTiles(a: readonly TileIndex[], b: readonly TileIndex[]): boolean {
+    if (a.length !== b.length) return false;
+    const keys = new Set(a.map(tile => tileKey('', tile)));
+    return b.every(tile => keys.has(tileKey('', tile)));
 }

@@ -115,7 +115,16 @@ async function runWebGpuCases() {
         near((await pixels())(1, 0), [128, 0, 128, 255], 'Shared scale midpoint');
         map.updateRasterBand('cog', { band: 1 });
         near((await pixels())(3, 3), [255, 0, 0, 255], 'Shared scale on the second band');
+        map.controls.layers.setInteraction('cog', true, true);
+        map.setSelection('cog', [target]);
+        expect((await pixels())(1, 1)[3]).toBeGreaterThan(0);
+        expect(map.controls.legend.getState()?.labels.map(Number)).toEqual([0, 200]);
+        map.updateRasterBand('cog', { band: 0 });
+        expect(layer.selectedTiles.has(target)).toBe(true);
         map.setRasterColorStyle('cog', step);
+        expect(layer.selectedTiles.has(target)).toBe(true);
+        map.setSelection('cog', []);
+        near((await pixels())(1, 1), [0, 0, 0, 0], 'Clearing restores NoData');
         expect(map.controls.legend.getState()).toBeNull();
         assert(requests === loaded, 'Recoloring requested data');
 

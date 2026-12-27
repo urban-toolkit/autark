@@ -98,7 +98,8 @@ async function main(): Promise<void> {
     map.fitBounds();
 
     // Picking toggles ids, so repeated clicks accumulate a selection.
-    map.events.on(MapEvent.CLICK, ({ selection, layerId }) => {
+    map.events.on(MapEvent.CLICK, ({ kind, selection, layerId }) => {
+        if (kind !== 'feature') return;
         if (layerId === LAYER) summarize(buildings, selection);
     });
     document.querySelector('#clear-selection')!.addEventListener('click', () => {

@@ -347,7 +347,8 @@ for (const terrain of [false, true]) {
             map.camera.resize(128, 128);
             map.camera.update();
             const clicked = new Promise<number[]>(resolve => {
-                const listener = ({ selection }: MapEventData) => {
+                const listener = ({ kind, selection }: MapEventData) => {
+                    if (kind !== 'feature') return;
                     map.events.off(MapEvent.CLICK, listener);
                     resolve(selection);
                 };
@@ -405,7 +406,8 @@ test('hover and click reuse the picking pass until the scene changes', mapCase(a
         flat.renderFrame(true);
         await device.queue.onSubmittedWorkDone();
         const click = (id: string) => new Promise<number[]>(resolve => {
-            const listener = ({ selection }: { selection: number[] }) => {
+            const listener = ({ kind, selection }: MapEventData) => {
+                if (kind !== 'feature') return;
                 map.events.off(MapEvent.CLICK, listener);
                 resolve(selection);
             };
@@ -464,9 +466,11 @@ test('hover, tooltip, selection and hidden features preserve IDs across missing 
         map.queueHover(64, 64, 64, 64);
         flat.renderFrame(true);
     });
+    if (hover.kind !== 'feature') throw new Error('Expected a feature hover');
     assert(hover.selection.join() === '43' && document.querySelector('[role="tooltip"]')?.textContent === '43',
         'Hover and tooltip must identify C');
     const hit = await pickCenter();
+    if (hit.kind !== 'feature') throw new Error('Expected a feature click');
     assert(hit.hit === 43 && hit.selection.join() === '43', 'Component 1 must select C');
     map.setSkipped('abc', hit.selection);
     assert(!document.querySelector('[role="tooltip"]') && sprites.skippedVertices.join() === '0,1', 'Hide only C and clear hover');
@@ -504,7 +508,7 @@ test('interaction modes and tooltips on a scaled canvas', mapCase(async scene =>
     map.setSelection('lower', [map.getFeatureIds('lower')[0]]);
     map.setTooltip('buildings', id => `<Building ${id}>`);
     const hovered: number[][] = [];
-    map.events.on(MapEvent.HOVER, ({ selection }) => hovered.push(selection));
+    map.events.on(MapEvent.HOVER, ({ kind, selection }) => { if (kind === 'feature') hovered.push(selection); });
     const rect = canvas.getBoundingClientRect();
     const x = rect.left + rect.width * 0.55;
     const y = rect.top + rect.height * 0.55;

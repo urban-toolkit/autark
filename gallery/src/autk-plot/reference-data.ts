@@ -74,7 +74,8 @@ export async function taxiMap(zoneData: TaxiZones, selectable: number[], pick: (
         map.destroy();
         return undefined;
     }
-    map.events.on(MapEvent.CLICK, ({ layerId, selection }) => {
+    map.events.on(MapEvent.CLICK, ({ kind, layerId, selection }) => {
+        if (kind !== 'feature') return;
         if (layerId !== 'choices') return;
         const changed = selection.find(id => !active.includes(id)) ?? active.find(id => !selection.includes(id));
         const zone = changed === undefined ? undefined : byId.get(changed);

@@ -233,7 +233,8 @@ export class UrbanPulseMap implements MapAdapter {
     }
 
     public onSelection(handler: (ids: AutkId[]) => void): void {
-        this.map.events.on(MapEvent.CLICK, ({ layerId, selection }) => {
+        this.map.events.on(MapEvent.CLICK, ({ kind, layerId, selection }) => {
+            if (kind !== 'feature') return;
             if (layerId === PULSE_LAYER_ID) {
                 handler(selection);
             }
@@ -241,7 +242,8 @@ export class UrbanPulseMap implements MapAdapter {
     }
 
     public onHover(handler: (ids: AutkId[]) => void): void {
-        this.map.events.on(MapEvent.HOVER, ({ layerId, selection, source }) => {
+        this.map.events.on(MapEvent.HOVER, ({ kind, layerId, selection, source }) => {
+            if (kind !== 'feature') return;
             if (source !== 'pointer') return;
             if (layerId === PULSE_LAYER_ID) {
                 handler(selection);

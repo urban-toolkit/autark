@@ -145,7 +145,8 @@ async function main(): Promise<void> {
         updateReadout();
     });
 
-    map.events.on(MapEvent.CLICK, ({ selection }) => {
+    map.events.on(MapEvent.CLICK, ({ kind, selection }) => {
+        if (kind !== 'feature') return;
         view.update({ sel: selection, brush: null, brushed: null, box: null }, { history: 'push', source: 'map' });
     });
 

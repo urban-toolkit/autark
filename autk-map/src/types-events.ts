@@ -12,9 +12,9 @@
  * Event names emitted by the map interaction bus.
  */
 export enum MapEvent {
-  /** Selection after the configured picking gesture on the active pick layer. */
+  /** Selection after the configured picking gesture on the active pick layer, or empty when the layer menu clears it. */
   CLICK = 'click',
-  /** One hovered session feature ID, or an empty selection when hover clears. */
+  /** One hovered session feature ID, the tiles a pick would take on a tile layer, or an empty selection when hover clears. */
   HOVER = 'hover',
   /** Named selection group added, switched, removed, or edited (places/flows/name/color). */
   NAMED_SELECTION = 'namedSelection',
@@ -42,31 +42,32 @@ export enum MouseStatus {
   DRAG = 'mouseDrag',
 }
 
+import type { TileIndex } from './tile-index';
+import type { TileSelection } from './tile-set';
 import type { AutkId, CameraProjection, NamedSelection, SelectionData, StyleChange } from '@urban-toolkit/autk-core';
 
-/**
- * Payload emitted for feature picking and hover events.
- *
- * The payload extends the shared selection data shape with the identifier of
- * the layer that produced the hit results.
- */
-export interface MapEventData extends SelectionData<AutkId> {
-    /** Identifier of the layer that emitted the event. */
+/** Input to setSelection and setHover. An empty array clears either kind. */
+export type MapSelectionInput = readonly AutkId[] | readonly TileIndex[] | TileSelection;
+
+interface FeaturePick extends SelectionData<AutkId> {
+    kind: 'feature';
     layerId: string;
-    /**
-     * Where a HOVER event came from: pointer movement or `setHover`.
-     * Consumers that mirror pointer hover should ignore `api` echoes.
-     */
-    source?: 'pointer' | 'api';
 }
 
-/** The pick and resulting selection emitted by the active click layer. */
-export interface MapClickEventData extends MapEventData {
-    /** Pointer gesture when the map is configured with `pickOn: 'both'`. */
-    gesture?: MapPickGesture;
-    /** Session feature ID hit by that gesture. `null` means it hit no feature. */
-    hit?: AutkId | null;
+interface TilePickData {
+    kind: 'tile';
+    layerId: string;
+    selection: TileSelection;
 }
+
+/** Hover state. Ignore API echoes when mirroring pointer interactions. */
+export type MapEventData = (FeaturePick | TilePickData) & { source?: 'pointer' | 'api' };
+
+/** Hit is the exact item under the pointer, even when a click toggles a whole block. */
+export type MapClickEventData = (
+    | (FeaturePick & { hit: AutkId | null })
+    | (TilePickData & { hit: TileIndex | null })
+) & { gesture?: MapPickGesture };
 
 /**
  * Payload emitted when named selection groups or their contents change on the map.

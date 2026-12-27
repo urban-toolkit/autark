@@ -4,7 +4,7 @@ import type { FeatureCollection, Point } from 'geojson';
 import { applyCollectionChanges, ensureAutkIds, reprojectFeatureCollection, type AutkId } from '@urban-toolkit/autk-core';
 import { isVectorFeatureCollection, type AutkDb } from '@urban-toolkit/autk-db';
 import type { AutkComputeEngine, ComputeGpgpu, ComputeRender, RenderPipelineParams, RaycastResult } from '@urban-toolkit/autk-compute';
-import type { AutkMap } from '@urban-toolkit/autk-map';
+import { MapEvent, type AutkMap, type TileSelection } from '@urban-toolkit/autk-map';
 import type { AutkPlot } from '@urban-toolkit/autk-plot';
 
 // Compile this consumer against the built packages. No database, canvas or GPU is needed.
@@ -40,6 +40,20 @@ export async function consumer(
     ];
     plot.setSelection(ids);
     map.setSelection('buildings', plot.selection);
+    map.events.on(MapEvent.CLICK, event => {
+        if (event.kind === 'feature') {
+            plot.setSelection(event.selection);
+            if (event.hit !== null) plot.setSelection([event.hit]);
+        } else {
+            const snapshot: TileSelection = event.selection;
+            if (event.hit) map.setHover('imagery', [event.hit]);
+            map.setSelection('temperature', snapshot);
+            // @ts-expect-error A tile snapshot cannot identify vector features.
+            plot.setSelection(snapshot);
+            // @ts-expect-error A tile address cannot identify a vector feature.
+            if (event.hit) plot.setSelection([event.hit]);
+        }
+    });
     const point = reprojectFeatureCollection(ensureAutkIds(raw), 'EPSG:4326', 'EPSG:3395').features[0];
     const geometry: Point = point.geometry;
     if (rays.collection) {

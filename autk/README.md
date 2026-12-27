@@ -59,7 +59,7 @@ const plot = new AutkPlot(document.querySelector<HTMLElement>('#plot')!, {
   attributes: { axis: ['trips', 'delay'] },
   events: [PlotEvent.CLICK],
 });
-map.events.on(MapEvent.CLICK, ({ selection }) => plot.setSelection(selection));
+map.events.on(MapEvent.CLICK, ({ kind, selection }) => { if (kind === 'feature') plot.setSelection(selection); });
 plot.events.on(PlotEvent.CLICK, ({ selection }) => map.setSelection('Stops', selection));
 
 const first = [source.features[0].autkId];

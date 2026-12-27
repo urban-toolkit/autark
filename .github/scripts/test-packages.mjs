@@ -48,8 +48,8 @@ try {
         import type { CategoricalRgbPalette as UmbrellaPalette } from '@urban-toolkit/autk/db';
         import type { RenderViewSampling, RenderAggregation, ViewOrigin, CameraSample, GpuPipeline } from '@urban-toolkit/autk-compute';
         import type { RenderViewSampling as UmbrellaSampling, RenderAggregation as UmbrellaAggregation } from '@urban-toolkit/autk/compute';
-        import type { AutkMap, MapClickEventData, TileStoreStats, TileLayer, TileLayerOptions, TileSelectionOptions, TerrainImageryDetail } from '@urban-toolkit/autk-map';
-        import type { TileStoreStats as UmbrellaTileStoreStats, TileLayerOptions as UmbrellaTileLayerOptions } from '@urban-toolkit/autk/map';
+        import type { AutkMap, MapClickEventData, TileSelection, TileStoreStats, TileLayer, TileLayerOptions, TileSelectionOptions, TerrainImageryDetail } from '@urban-toolkit/autk-map';
+        import type { TileStoreStats as UmbrellaTileStoreStats, TileSelection as UmbrellaTileSelection, TileLayerOptions as UmbrellaTileLayerOptions } from '@urban-toolkit/autk/map';
         import type { AutkPlot, AxisTickOptions, Interval, OnAxis, ReduceBucketsOptions, ScaleChannel, ResolvePlotDomain } from '@urban-toolkit/autk-plot';
         import type { AxisTickOptions as UmbrellaAxisTickOptions, ResolvePlotDomain as UmbrellaResolvePlotDomain } from '@urban-toolkit/autk/plot';
         import type { Choices, Codec, Current, UrlBrowser } from '@urban-toolkit/autk-ui';
@@ -68,6 +68,15 @@ try {
             Choices<{ a: Codec<string> }>, UmbrellaChoices<{ a: Codec<string> }>, Current, UrlBrowser, UmbrellaUrlBrowser, ButtonOptions<'a', { a: string }>,
         ];
         export function checkFeatureIdentity(map: AutkMap, plot: AutkPlot, event: MapClickEventData) {
+            if (event.kind === 'tile') {
+                const tiles: TileSelection = event.selection;
+                const shared: UmbrellaTileSelection = tiles;
+                map.setSelection(event.layerId, shared);
+                if (event.hit) map.setHover(event.layerId, [event.hit]);
+                // @ts-expect-error A tile selection cannot identify vector features in Plot.
+                plot.setSelection(tiles);
+                return;
+            }
             const ids: AutkId[] = event.selection;
             plot.setSelection(ids);
             map.setSelection(event.layerId, plot.selection);

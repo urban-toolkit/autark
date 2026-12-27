@@ -25,8 +25,9 @@ async function main(): Promise<void> {
     });
 
     map.updateRenderInfo('neighborhoods', { isHover: true });
-    map.events.on(MapEvent.CLICK, ({ selection }) => plot.setSelection(selection));
-    map.events.on(MapEvent.HOVER, ({ selection, source }) => {
+    map.events.on(MapEvent.CLICK, ({ kind, selection }) => { if (kind === 'feature') plot.setSelection(selection); });
+    map.events.on(MapEvent.HOVER, ({ kind, selection, source }) => {
+        if (kind !== 'feature') return;
         if (source === 'pointer') plot.setHover(selection);
     });
     plot.events.on(PlotEvent.CLICK, ({ selection }) => map.setSelection('neighborhoods', selection));

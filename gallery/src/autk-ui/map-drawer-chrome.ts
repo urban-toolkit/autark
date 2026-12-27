@@ -93,7 +93,8 @@ async function main(): Promise<void> {
         view.set('cam', readCameraPose(map), { history: 'replace', source: 'map' });
     });
 
-    map.events.on(MapEvent.CLICK, ({ selection }) => {
+    map.events.on(MapEvent.CLICK, ({ kind, selection }) => {
+        if (kind !== 'feature') return;
         view.set('sel', selection, { history: 'push', source: 'map' });
     });
 

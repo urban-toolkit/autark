@@ -95,11 +95,13 @@ async function main(): Promise<void> {
         if (e.phase !== 'end' || e.source !== 'pointer') return;
         view.set('cam', readCameraPose(map), { history: 'replace', source: 'map' });
     });
-    map.events.on(MapEvent.CLICK, ({ selection: ids }) => {
+    map.events.on(MapEvent.CLICK, ({ kind, selection: ids }) => {
+        if (kind !== 'feature') return;
         selection.publish(ids, 'map');
         view.update({ sel: ids, brush: null, brushed: null, box: null }, { history: 'push', source: 'map' });
     });
-    map.events.on(MapEvent.HOVER, ({ selection: ids, source }) => {
+    map.events.on(MapEvent.HOVER, ({ kind, selection: ids, source }) => {
+        if (kind !== 'feature') return;
         if (source === 'pointer') hover.publish(ids, 'map');
     });
     plot.events.on(PlotEvent.BRUSH, (e) => {

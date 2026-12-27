@@ -49,7 +49,8 @@ export class NiteroiMap {
     }
 
     public onSelection(onSelection: (ids: AutkId[]) => void): void {
-        this.map.events.on(MapEvent.CLICK, ({ selection, layerId }) => {
+        this.map.events.on(MapEvent.CLICK, ({ kind, selection, layerId }) => {
+            if (kind !== 'feature') return;
             if (layerId === ROADS_LAYER) onSelection(selection);
         });
     }

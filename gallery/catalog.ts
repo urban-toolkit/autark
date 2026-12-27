@@ -31,7 +31,7 @@ export const sections: { id: ModuleId; description: string }[] = [
 /** Warn about external data services, not toolkit initialization or bundled/local datasets. */
 export function externalServices(example: GalleryExample): string[] {
     const services: string[] = [];
-    if (['B01', 'B02', 'T02', 'T03'].includes(example.id)) services.push('imagery tile providers');
+    if (['B01', 'B02', 'B05', 'T02', 'T03'].includes(example.id)) services.push('imagery tile providers');
     if (['T01', 'T02', 'T03'].includes(example.id)) services.push('Mapzen elevation tiles on AWS');
     return services;
 }
@@ -51,6 +51,8 @@ export const examples: GalleryExample[] = [
     { id: 'S03', title: 'Apply map style presets', description: 'Compare Google, Apple, OSM, Light, and Dark built-in map style presets over Venice.', path: 'src/autk-map/map-styles.html', modules: ['autk-map', 'autk-db'], tryIt: 'Switch between the five built-in style presets.' },
     { id: 'S04', title: 'Adjust layer render properties', description: 'Change opacity, outlines, and render styling of individual layers without reloading data.', path: 'src/autk-map/layer-opacity.html', modules: ['autk-map', 'autk-db'], tryIt: 'Try both sliders, then toggle Show district borders to compare the polygons with and without outlines.' },
     { id: 'B04', title: 'Numeric GeoTIFF tiles', description: 'Explore three bands of a GeoTIFF and color their values on the GPU.', path: 'src/autk-map/numeric-tiles.html', modules: ['autk-map'], tryIt: 'Switch bands and palettes, then click a pixel to read the original values in all three bands.', topics: 'COG raster bands identify' },
+    { id: 'B05', title: 'Select imagery tiles', description: 'Select imagery in Niterói on a fixed tile grid.', path: 'src/autk-map/select-imagery.html', modules: ['autk-map'], tryIt: 'Select a block, zoom in to remove one tile, then clear and restore the selection.', sources: ['src/autk-map/select-tiles.ts'] },
+    { id: 'B06', title: 'Select numeric raster tiles', description: 'Keep a spatial selection while switching GeoTIFF bands.', path: 'src/autk-map/select-raster.html', modules: ['autk-map'], tryIt: 'Select a region, switch bands and click the same block to deselect it.', sources: ['src/autk-map/select-tiles.ts'] },
     { id: 'B01', title: 'Imagery', description: 'Choose an imagery tile provider and explore a basemap without loading vector data.', path: 'src/autk-map/tiles-basemap.html', modules: ['autk-map'], tryIt: 'Switch providers, tilt the camera, and toggle imagery visibility.', sources: ['src/autk-map/tiles-example.ts'] },
     { id: 'B02', title: 'Imagery + vectors', description: 'Overlay a local OpenStreetMap PBF city directly on top of a streamed imagery basemap.', path: 'src/autk-map/osm-layers-pbf-imagery.html', modules: ['autk-map', 'autk-db'], tryIt: 'Use the layer menu to compare vector features with the imagery beneath them.', sources: ['src/autk-map/osm-layers-pbf-basemap.ts', 'src/autk-map/osm-layers-pbf-example.ts'] },
     { id: 'T02', title: 'Imagery + terrain', description: 'Combine streamed satellite imagery and 3D elevation tiles without vector prerequisites.', path: 'src/autk-map/terrain-tiles.html', modules: ['autk-map'], tryIt: 'Compare the overview and tilted views, then change the imagery provider.', sources: ['src/autk-map/terrain-example.ts', 'src/autk-map/tiles-example.ts'] },

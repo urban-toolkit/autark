@@ -36,6 +36,8 @@ export class SpriteLayer extends Layer {
         return this._components;
     }
 
+    override get hasSelection(): boolean { return !!this._highlightedIds?.size; }
+
     get highlightedIds(): number[] {
         return Array.from(this._highlightedIds);
     }

@@ -137,6 +137,8 @@ export abstract class VectorLayer extends Layer {
         return this._components;
     }
 
+    override get hasSelection(): boolean { return !!this._highlightedIds?.size; }
+
     /** Highlighted component ids as an array snapshot. */
     get highlightedIds(): number[] {
         return Array.from(this._highlightedIds);

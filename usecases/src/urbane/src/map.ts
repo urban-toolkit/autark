@@ -183,7 +183,7 @@ export class UrbaneMap {
 
   // Exploration views share session IDs, even when the table and map use different orders.
   public onSelection(onSelection: (level: string, ids: AutkId[]) => void): void {
-    this.map.events.on(MapEvent.CLICK, ({ layerId, selection }) => onSelection(layerId, selection));
+    this.map.events.on(MapEvent.CLICK, ({ kind, layerId, selection }) => { if (kind === 'feature') onSelection(layerId, selection); });
   }
 
   public impactBuilding(id: AutkId) {

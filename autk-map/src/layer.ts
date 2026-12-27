@@ -81,6 +81,9 @@ export abstract class Layer {
      */
     get supportsHighlight(): boolean { return false; }
 
+    /** Whether an interaction change would clear a selection. */
+    get hasSelection(): boolean { return false; }
+
     /** Whether scalar/thematic coloring and its legend apply to the current payload. */
     get supportsColorMap(): boolean { return true; }
 

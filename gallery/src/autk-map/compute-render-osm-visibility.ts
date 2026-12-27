@@ -70,7 +70,8 @@ export class ComputeRenderOsmVisibility {
     }
 
     protected updateMapListeners(): void {
-        this.map.events.on(MapEvent.CLICK, async ({ selection, layerId }) => {
+        this.map.events.on(MapEvent.CLICK, async ({ kind, selection, layerId }) => {
+            if (kind !== 'feature') return;
             if (layerId !== 'table_osm_buildings') return;
 
             if (selection.length === 0) {

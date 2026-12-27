@@ -20,6 +20,8 @@ Upgrade the Autark packages you use together. The table compares the public APIs
 | Raw Map meshes could expose component numbers through picking. | Supply an `autkId` on every component for feature interactions. For unassociated meshes, use `setComponentSelection` and `setSkippedComponents`. |
 | Compute viewpoints and camera samples used `collectionIndex`. Render aggregation used the row position when no object key was supplied. | Read `autkId` on viewpoints and samples. Default render object keys now use the session ID within the layer. Keep `objectIdProperty` for explicit domain keys. |
 | Plot provenance shares were keyed by source position. `checkProvenance` and `checkProvenanceReport` took a feature count. | Read `shares?.[id]` using the session ID. Pass `getFeatureIds(collection)` as the first argument to either validator. Custom transforms should preserve all contributing IDs. |
+| Map click and hover listeners assumed an array of session IDs. | **Breaking.** Check `event.kind === 'feature'` before forwarding `event.selection` to Plot. For `'tile'`, use the immutable `TileSelection` and XYZ addresses. Clicks always include `hit` (or `null`). |
+| The layer menu cleared selections without an event. Giving Click to a layer also cleared the highlights of all the others. | Expect `MapEvent.CLICK` with an empty `selection` for the layer that lost Click, also from `map.controls.layers.setInteraction()`. With `pickOn: 'both'` this event has no `gesture`. Highlights that code sets on layers without Click now stay. |
 | Numeric brush axes stored data bounds in `range`. | Rename `range` to `domain` in X and Y event handlers and saved brush data. Keep the values unchanged. Pixel coordinates and categorical `keys` keep their meanings. |
 
 **Saved selections.** A 5.0.0 row number can be recovered only with the original collection order. A component number also requires the original mapping from geometry to feature. Recover the stable domain key from that source, then resolve it against the newly loaded data. Clear the selection if the mapping is unavailable. Never interpret an old position as a session ID.
@@ -57,8 +59,8 @@ Assign IDs before cloning a source. When Map and Plot share the same identified 
 ```ts
 import { MapEvent } from '@urban-toolkit/autk-map'
 
-map.events.on(MapEvent.CLICK, ({ layerId, selection }) => {
-  if (layerId === 'lots') plot.setSelection(selection)
+map.events.on(MapEvent.CLICK, ({ kind, layerId, selection }) => {
+  if (kind === 'feature' && layerId === 'lots') plot.setSelection(selection)
 })
 ```
 
@@ -209,6 +211,26 @@ Pass `wms()`, `arcgisImage()` or `arcgisMap()` to `map.loadTiles` as the source.
 Double-click remains the default for picking. Use `pickOn: 'click'` for a single click or tap. A pick on any part of a multipart building now identifies the whole building. When the clicks move to another layer, what is selected on the first can stay lit: `map.updateRenderInfo('roads', { isClick: true }, { keepSelection: true })`.
 
 `map.controls.layers`, `legend` and `selection` expose state, commands and subscriptions even with `showUi: false`. Native controls and custom panels can share a model. `RegionDrawer.setBoundary` keeps a completed area visible while drawing its replacement. On flat maps, `boundaryPlacement: 'ground'` puts its dashed outline and vertices below buildings. [Map guide](../autk-map/README.md)
+
+### Select imagery and numeric tiles
+
+Use `pickZoom` with `loadTiles` to select a fixed grid through camera and style changes.
+The map uses the same click, hover and control APIs for features and tiles. Check the
+event kind before using the selection. For example, two layers at the same selection zoom
+can share a region without enumerating its tiles.
+
+```ts
+map.updateRenderInfo('imagery', { isClick: true, isHover: true })
+map.events.on(MapEvent.CLICK, event => {
+  if (event.kind === 'tile' && event.layerId === 'imagery') {
+    map.setSelection('temperature', event.selection)
+  }
+})
+```
+
+Save a tile selection as its zoom and an array from `selection.blocks()`. Restore it with
+`setSelection` at that zoom. Existing saved feature keys need no conversion.
+[Tile selection and limits](../autk-map/README.md#selecting-tiles)
 
 ## autk-plot
 

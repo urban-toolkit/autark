@@ -45,7 +45,9 @@ export class MapControlState {
 
     activate(layer: Layer | null) {
         if (!layer || this.resolve(layer.layerInfo.id) !== layer) return;
-        if (!this.explicit) this.active = layer;
+        // Keep the data legend when picking imagery without a color scale.
+        if (!this.explicit && layer.supportsColorMap) this.active = layer;
+        // This also takes Click, and the selection, from the layer that had it.
         this.map.updateRenderInfo(layer.layerInfo.id, { renderInfo: { isClick: true } });
         this.legendChanges.emit();
     }
@@ -59,10 +61,13 @@ export class MapControlState {
         setInteraction: (id: string, hover: boolean, click: boolean) => {
             const layer = this.resolve(id);
             if (!layer?.supportsHighlight) return;
+            const previous = this.map.activeClickLayer;
+            const hadSelection = previous?.hasSelection;
             this.map.updateRenderInfo(id, { renderInfo: { isHover: hover } });
             if (click && !layer.layerRenderInfo.isClick) this.activate(layer);
             else if (!click && layer.layerRenderInfo.isClick)
                 this.map.updateRenderInfo(id, { renderInfo: { isClick: false } });
+            if (previous && hadSelection && !previous.hasSelection) this.map.reportSelectionClear(previous);
         },
         toggleLegend: (id: string) => {
             const layer = this.resolve(id);
