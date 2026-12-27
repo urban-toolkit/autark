@@ -36,6 +36,8 @@ export type {
     MapSelectionDrawingOptions,
     MapUiConfig,
     SetViewParams,
+    /** Geographic view returned by `AutkMap.getView`. */
+    MapView,
     TooltipProvider,
     LoadTerrainParams,
     TerrainRasterSource,

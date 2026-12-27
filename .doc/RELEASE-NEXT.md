@@ -139,6 +139,10 @@ Existing `assetBaseUrl`, custom bundles and CDN configurations continue to work.
 
 ## autk-map
 
+### Save and animate a geographic view
+
+Pass `bearing` and `pitch` in degrees to `setView()` or `flyTo()`. Save the current [geographic view](../autk-map/README.md#save-and-animate-a-geographic-view) with `getView()` and pass it back to either method. The projection stays separate. Existing calls without angles still look straight down with north at the top.
+
 ### Navigate and draw by touch
 
 For devices with a touchscreen and a mouse, set [`pickOn: 'tap-or-double-click'`](../autk-map/README.md#picking-and-hover). Urbane uses this option to accept one finger tap or a mouse double-click on the same map. Existing gesture settings and the double-click default are unchanged.

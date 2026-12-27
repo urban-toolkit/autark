@@ -36,6 +36,14 @@ Duplicating the value in a second store makes one control stale after the
 other changes. Applications own choices that span independent modules.
 See [controls and map state](.doc/RELEASE-NEXT.md#add-controls-without-duplicating-map-state).
 
+### Let camera listeners replace a flight
+
+A [camera event](autk-map/src/map.ts) listener can synchronously set a view,
+start a flight, or destroy the map. Copy the destination and register the
+flight before dispatch. Check ownership before scheduling or applying another
+frame so the earlier flight cannot overwrite the listener's choice.
+See the [flight tests](autk-map/test/vitest/node/unit/map-view.test.ts).
+
 ### Separate tile addresses from image coordinates
 
 Map selects tiles on the Web Mercator grid. WMS and ArcGIS ImageServer can

@@ -196,6 +196,30 @@ subsequent layers use that origin. The workspace CRS itself is fixed by the map 
 Gallery: `gallery/src/autk-map/standalone-geographic-geojson-vis.html` loads the existing
 longitude/latitude Manhattan neighborhood dataset without `AutkDb` or manual reprojection.
 
+#### Save and animate a geographic view
+
+Use `bearing` for the clockwise angle from north and `pitch` for the tilt from straight down.
+Both default to zero degrees. Pitch must be at least 0 and less than 90 degrees.
+
+```ts
+const saved = map.getView();
+await map.flyTo({
+  center: { latitude: 40.7061, longitude: -73.9969 },
+  zoom: 15, bearing: 30, pitch: 55,
+}, { duration: 800 });
+if (saved) map.setView(saved);
+```
+
+`getView()` returns a `MapView` with the center, zoom, bearing, and pitch. The center is where
+the camera points on the plane at `z = 0`, even over terrain. Store the projection separately
+if you need to restore it. The result is `null` without an origin or a sized viewport, with
+fixed orthographic bounds, or when the camera cannot describe a supported geographic view.
+
+`flyTo()` accepts the same destination as `setView()` and turns through the shorter angle.
+It takes 300 ms by default. A duration of zero or a missing starting view makes the change
+immediate. A navigation gesture or another view operation interrupts the flight. The promise
+resolves on arrival or interruption.
+
 ### On-demand rendering
 
 `map.draw()` now renders once and then only when something changes. Camera navigation and
@@ -394,6 +418,7 @@ The new line path removes CPU polygon buffering/triangulation, but carries addit
 * `activeClickLayer`: Returns the layer currently configured for clicking.
 * `loadCollection(id, params)`: Loads a GeoJSON or raster-derived collection as a map layer.
 * `loadMesh(id, params)` loads prebuilt geometry. For feature interactions, give every component its owner's `autkId`. Components of a multipart feature share an ID. A mesh without IDs supports only component operations and emits no feature picks.
+* [`setView(view)`, `getView()`, and `flyTo(view, { duration })`](#save-and-animate-a-geographic-view) set, read, or animate the geographic view.
 * `loadTiles(id, params)`: Loads a tile basemap from a URL template or a preset (`TILE_SOURCES`).
 * `getTileStats(id)`, `renderStats`: Read-only statistics of a tile layer and of rendered frames; neither triggers rendering.
 * `updateThematic(id, params)`: Updates layer values from a GeoJSON property path.

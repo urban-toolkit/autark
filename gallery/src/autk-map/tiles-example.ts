@@ -12,7 +12,6 @@ export class TilesBasemap {
     // Compatibility hooks for legacy combined examples until their catalog migration is complete.
     protected showStatistics = false;
     protected showOpacity = false;
-    private overview!: { target: number[]; eye: number[]; near: number; far: number };
     private timer?: ReturnType<typeof setInterval>;
 
     public async run(canvas: HTMLCanvasElement): Promise<void> {
@@ -22,18 +21,14 @@ export class TilesBasemap {
         this.map.setView({ center: this.center, zoom: this.zoom });
         this.changeSource();
         await this.initializeView();
-        const { lookAt: target, eye, near, far } = this.map.camera.saveState();
-        this.overview = { target, eye, near, far };
+        const overview = this.map.getView() ?? { center: this.center, zoom: this.zoom };
         this.map.draw();
         document.querySelector('#source-select')!.addEventListener('change', () => this.changeSource());
         document.querySelector('#view-overview')!.addEventListener('click', () => {
-            this.map.camera.resetCamera([0, 1, 0], this.overview.target, this.overview.eye, this.overview.far, this.overview.near);
+            this.map.setView(overview);
         });
         document.querySelector('#view-tilted')!.addEventListener('click', () => {
-            const { target, eye, near, far } = this.overview;
-            const distance = eye[2] - target[2];
-            this.map.camera.resetCamera([0, Math.cos(1), Math.sin(1)], target,
-                [target[0], target[1] - distance * Math.sin(1), target[2] + distance * Math.cos(1)], far, near);
+            void this.map.flyTo({ ...overview, pitch: 180 / Math.PI });
         });
         document.querySelector('#show-tiles')!.addEventListener('change', event => {
             this.map.updateRenderInfo('imagery', { isSkip: !(event.target as HTMLInputElement).checked });
