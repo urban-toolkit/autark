@@ -11,3 +11,14 @@ python gallery/scripts/prepare-nyc-collisions.py
 ```
 
 The script uses only the Python standard library, fixes the date window and random seed, and prints the source row count and resulting date range.
+
+## Map background
+
+[NYC Department of City Planning borough boundaries](https://data.cityofnewyork.us/d/gthc-hcne) provide the shoreline and borough outlines. The gallery uses a simplified WGS84 copy retrieved on December 26, 2026. To regenerate it from the current release, run these commands from the repository root after installing the workspace dependencies.
+
+```sh
+curl -fsSL https://data.cityofnewyork.us/resource/gthc-hcne.geojson -o /tmp/nyc-boroughs.geojson
+node gallery/scripts/prepare-nyc-boroughs.mjs /tmp/nyc-boroughs.geojson
+```
+
+The boundaries are for display only. Grouping uses the borough reported in the CSV. The map omits 25 reports with coordinates (0, 0). The aggregate includes all 1,000 reports, including 25 without a recorded borough. Several reports can share a location.

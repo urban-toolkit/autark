@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DB09 · Explore Manhattan taxi flows — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="../autk-plot/taxi-gallery.css" />
+    <style>
+        .taxi-flows .flow-swatch { display: inline-flex; align-items: center; gap: 6px; }
+        .taxi-flows .flow-dot { width: 9px; height: 9px; border-radius: 50%; }
+        .taxi-flows .flow-sql { margin-top: 16px; font-size: 13px; }
+        .taxi-flows .flow-sql summary { cursor: pointer; color: var(--accent); }
+        .taxi-flows .flow-sql code {
+            display: block;
+            margin-top: 10px;
+            padding: 14px 16px;
+            border-radius: 8px;
+            background: var(--surface);
+            font-size: 12px;
+            line-height: 1.6;
+            overflow-wrap: anywhere;
+        }
+        @media (max-width: 400px) {
+            .taxi-flows #app .plot-body { padding-inline: 8px; }
+        }
+    </style>
+</head>
+<body class="gallery-example gallery-chart taxi-study taxi-airports taxi-flows">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-db/">Database guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Analytics</p>
+            <h1 id="example-title">Explore Manhattan taxi flows</h1>
+            <p class="description">Draw regions and flow arrows over Manhattan to query 2015 NYC taxi trips with SQL.</p>
+        </section>
+        <div id="app" class="example-workspace chart-workspace taxi-workspace">
+            <section class="map-panel" aria-labelledby="taxi-map-title">
+                <div class="panel-header">
+                    <h2 id="taxi-map-title">Taxi flows</h2>
+                    <p id="map-status" class="map-status" role="status" data-example-status>Loading map…</p>
+                </div>
+                <div class="map-stage" aria-busy="true">
+                    <canvas aria-label="Manhattan map showing drawn regions, directional flow arrows, blue pickup points, and orange dropoff points" aria-describedby="map-help"></canvas>
+                </div>
+                <div class="panel-footer" id="map-help">
+                    <span class="flow-swatch"><span class="flow-dot" style="background: #3451b2;"></span>Pickups</span>
+                    <span class="flow-swatch"><span class="flow-dot" style="background: #b45309;"></span>Drop-offs</span>
+                    <span>Draw regions and connect them with arrows</span>
+                </div>
+            </section>
+            <div class="taxi-analysis">
+                <section class="details-panel" aria-labelledby="hourly-title">
+                    <div class="panel-header">
+                        <h2 id="hourly-title">Trips by pickup hour</h2>
+                        <p id="trip-summary" class="map-status" role="status">Loading trips…</p>
+                    </div>
+                    <div id="hourly-plot" class="plot-body"></div>
+                    <p id="hourly-status" class="data-note" role="status">Drag across hours to filter trips</p>
+                </section>
+                <section class="details-panel" aria-labelledby="duration-title">
+                    <div class="panel-header">
+                        <h2 id="duration-title">Trip duration and fare</h2>
+                        <p id="fare-summary" class="map-status" role="status">—</p>
+                    </div>
+                    <div id="duration-plot" class="plot-body"></div>
+                    <p id="duration-status" class="data-note" role="status">Loading trips…</p>
+                </section>
+            </div>
+        </div>
+        <details class="flow-sql">
+            <summary>Map selection SQL</summary>
+            <code id="sql-preview">Loading selection…</code>
+        </details>
+        <p class="taxi-method">15,000 Manhattan Yellow Taxi GPS trips sampled from <a href="https://data.cityofnewyork.us/Transportation/2015-Yellow-Taxi-Trip-Data/2yzn-sicd">NYC Open Data (2015 TLC)</a>. Inspired by <a href="https://visualdslab.com/papers/TaxiVis/">TaxiVis</a>: regions and directional arrows are stored in <code>NamedSelection</code> and compiled to DuckDB SQL via <code>selectionSql</code>.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./db09.ts"></script>
+</body>
+</html>

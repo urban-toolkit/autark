@@ -183,6 +183,14 @@ The option applies to numeric axes that generate their tick positions:
 
 Compact scatterplots, bar charts, and line charts request fewer numeric ticks by default. Other plots keep their existing defaults unless you supply a count. Category and bucket axes, fixed tick positions, and plots without standard X/Y axes (such as parallel coordinates) are unchanged. Registered plots using the `axisX` and `axisY` helpers also honor count overrides on eligible numeric axes; use the drawing context's `format` helper to read the configured format.
 
+Scatterplot and bubble chart tooltips honor explicit `ticks.x.format` and `ticks.y.format` settings.
+When `ticks.x.label` hides a bar tick, its tooltip still shows the category key.
+
+Point tooltips in line and area charts use decimals for values below one (such as `0.3`) and compact SI notation for larger values (such as `1.5k`).
+Use `labels.seriesPoint` to format the tooltip independently of the axis ticks.
+The callback receives the original `bucket` key, the reduced numeric `value` and the optional `series` name.
+For example, `seriesPoint: ({ value }) => value.toFixed(1) + ' min'` displays minutes to one decimal place.
+
 For bar, line, and area charts, `ticks.x.label` receives the raw category or bucket key and overrides the default label and numeric format. Return `''` to leave a bar tick unlabeled or to omit a line or area tick. For example, `ticks: { x: { label: key => key === '2024-03-02' ? 'Launch day' : '' } }` labels only the launch bucket. Without a callback, date and timestamp buckets use short UTC labels such as `Mar 2`; timestamp spans of four days or less also show the hour, such as `Mar 2 06h`. Month and year buckets retain their keys. Labels do not change the data or selection keys.
 
 Parallel coordinates keep `null` and `undefined` axis values as gaps in a row's path, rather than placing them at zero. Missing values are excluded from the numeric domain and identified as **No data** in the tooltip.
@@ -256,6 +264,11 @@ const selected = getFeatures(collection, plot.selection);
 ```
 
 A filtered view can receive the entire selection. Only IDs present in that view are selected.
+
+By default, clicking a mark after `setSelection` toggles it among all marks reached by the incoming IDs.
+Set `replaceLinkedSelectionOnClick: true` to start a fresh selection with that first click. Grouped series already start fresh.
+For example, highlighting one trip in a histogram from a scatterplot and then clicking a different hour selects just that hour's trips.
+Further clicks toggle whole marks until another view replaces the selection.
 
 A mark shows a selection from another view in one of three highlight modes: `boolean` (the whole mark), `subset` (the default: the mark drawn again with the value of the selected subset, through the plot's own encoding) or custom (a preset: `glyph`, `trace`, `members`, or a function of the plot). For a plain D3 chart, the channel of the subset render is inferred from the geometry of its marks (a least-squares fit, R² ≥ 0.99 over at least three distinct values); when no channel is proven, a preset stands in. `provenance: { highlight: 'boolean' }` in a configuration gives any plot the whole-mark highlight.
 

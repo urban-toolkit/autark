@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MAP16 · Numeric GeoTIFF tiles — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+</head>
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header"><nav class="navigation" aria-label="Main navigation">
+        <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+        <a class="guide-link" href="https://autarkjs.org/autk-map/">Map guide ↗</a>
+    </nav></header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html">← All examples</a>
+        <section class="introduction">
+            <p class="eyebrow">Imagery and terrain</p>
+            <h1>Numeric GeoTIFF tiles</h1>
+            <p class="description">Explore three bands of a GeoTIFF and color their values on the GPU.</p>
+        </section>
+        <div class="controls" role="group" aria-label="Raster controls">
+            <label>Band <select id="tile-band">
+                <option value="0">1 · Red</option><option value="1">2 · Green</option><option value="2">3 · Blue</option>
+            </select></label>
+            <label>Palette <select id="tile-palette">
+                <option value="viridis">Viridis</option><option value="magma">Magma</option>
+            </select></label>
+            <button id="sample-center">Read map center</button>
+        </div>
+        <section class="map-panel">
+            <div class="panel-header"><h2>Band intensity · 0–255</h2>
+                <p id="map-status" class="map-status" role="status" data-example-status>Loading map…</p>
+            </div>
+            <div class="map-stage" aria-busy="true">
+                <canvas aria-label="Numeric GeoTIFF" aria-describedby="sample-values"></canvas>
+            </div>
+            <output id="sample-values" class="panel-footer">Click the map to read all three bands at full resolution.</output>
+        </section>
+    </main>
+    <script type="module" src="./map16.ts"></script>
+</body>
+</html>

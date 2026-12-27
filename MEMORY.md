@@ -138,6 +138,10 @@ Two views that assign IDs independently can appear correct until one changes
 order. Forward the top-level `feature.autkId` unchanged for the same entity.
 Zero is valid. A conversion to a 32-bit integer can silently alias two IDs.
 See the [cross-module regression](test/vitest/browser/integration/db-compute-views.webgpu.ts).
+[COMPUTE09](gallery/src/autk-compute/compute09.ts) keeps the [citywide trip clusters](gallery/src/autk-compute/mobility.ts)
+fixed when comparing neighborhoods. Group trip IDs by pickup or drop-off
+neighborhood and use the same pickup hour for both views so the comparison
+changes only the spatial grouping.
 
 ### Restore a saved analysis by meaning
 
@@ -146,6 +150,12 @@ load can assign different values. Persist a stable domain key such as a parcel
 code, then resolve it to the current session ID when restoring a bookmark.
 Keep a source key distinct from an ID even when both happen to be numeric.
 See [identity across views](.doc/RELEASE-NEXT.md#carry-identity-across-views).
+
+[COMPUTE16](gallery/src/autk-compute/pharmacy-routes.ts) resolves street links
+by OSM node key once per session. Share the identified network across both
+scenarios and follow predecessor IDs along the original street geometry.
+Tracing from an intersection back to a facility assumes bidirectional links.
+For directed networks, reverse the links before computing access to facilities.
 
 ### Decide whether a query creates entities
 
@@ -165,6 +175,12 @@ hover temporarily covers the selected share without changing the IDs.
 Match overlays by mark provenance so the selection survives a redraw or
 a change of hover target. See the [Map](autk-map/README.md) and
 [Plot](autk-plot/test/vitest/browser/dom/bar-category-color.browser.ts) checks.
+
+When a linked view highlights part of a histogram bar, the next click normally
+toggles whole marks. Use `replaceLinkedSelectionOnClick: true` for a fresh
+selection so unrelated trips in a partially highlighted hour stay out.
+See [PLOT12](gallery/src/autk-plot/plot12.ts) and its
+[selection test](gallery/test/playwright/e2e/plot-examples.spec.ts).
 
 ### Keep asynchronous inputs consistent
 
@@ -209,12 +225,76 @@ the calculation before writing a label. The visible explanation and runnable
 program should use the same definition.
 See [workspace coordinates](.doc/RELEASE-NEXT.md#use-one-projected-workspace).
 
+[COMPUTE01](gallery/src/autk-compute/compute01.ts) uses the same local
+metric projection in DB and Map. [Compute packs geometry as float32](autk-compute/src/workspace/stdlib/data/geometry-encoding.ts).
+Large absolute coordinates can round away short edges before WGSL computes
+their lengths. For local measurements, choose a nearby origin before upload
+and compare the GPU results with double-precision lengths in that projection.
+For [sight lines](gallery/src/autk-compute/sight-lines.ts), use the same
+[projected import](gallery/src/autk-compute/downtown.ts) for live and copied
+data. Rounding before reprojection can change a grazing hit. Exclude the
+target building so its own walls cannot count as obstructions.
+
+[COMPUTE15](gallery/src/autk-compute/compute15.ts) samples each raster cell
+at its center, starting in the southwest. [Map's texture coordinates](autk-core/src/triangulator-raster.ts)
+put the first row at the southern edge. Use the same convention when querying
+the grid so a north-up display and the point under the cursor agree.
+
+[COMPUTE12](gallery/src/autk-compute/compute12.ts) casts finite rays to
+[verified shoreline vertices](gallery/scripts/prepare-waterfront.mjs).
+Count each building once per ray. Several buildings can block the same view,
+so use `blockedCount` for the overall fraction and check `truncated` before
+ranking. [COMPUTE06](gallery/src/autk-compute/compute06.ts) uses directional
+shadow maps for shade duration.
+
+[COMPUTE02](gallery/src/autk-compute/compute02.ts) uses `pitchDeg: 90` for an
+upward image. [Directions count samples](autk-compute/src/pipelines/render/viewpoint.ts).
+Report visible pixels within the field of view. A hemispherical sky view
+factor would require different sampling and weighting.
+For horizontal views, missing ground can inflate sky visibility.
+[COMPUTE03](gallery/src/autk-compute/window-scene.ts) cuts water and parks out
+of neutral ground to avoid competing surfaces. The [copy](gallery/scripts/prepare-window-scene.mjs)
+uses the same scene with fresh session IDs and computes its own scores.
+
 ### Keep the analytical population explicit
 
 A sample can omit the only record that satisfies a predicate. When the user
 asks about the full population, run the predicate against the full layer.
 An empty ID filter matches nothing. Omitting the filter selects all records.
 See [DB filtering](autk-db/README.md#filter-stored-vector-features).
+
+For proximity joins, check that the first spatial table's workspace extent
+keeps every candidate within the search radius. [PLOT07](gallery/src/autk-plot/plot07.ts)
+lost a nearby street when reports set the bounds. It now loads each reference
+layer first in a separate workspace. [Daily reference counts](gallery/test/playwright/e2e/plot-examples.spec.ts)
+check both joins against the full source files.
+
+For [COMPUTE10](gallery/src/autk-compute/trips.ts), a seeded split by source
+trip key keeps the same rides in the test set after reordering. Compare
+models on those rides and filter predictions without refitting. Mean signed
+error can hide large misses in opposite directions, so the [map](gallery/src/autk-compute/compute10.ts)
+pairs local bias with mean absolute error.
+[COMPUTE17](gallery/src/autk-compute/calibration.ts) keeps the Manhattan Brier
+scores fixed when filtering by neighborhood. Calibration compares the mean
+prediction in each interval with its observed rate. A single trip's residual
+cannot establish calibration. See the [linked views](gallery/src/autk-compute/compute17.ts).
+
+[COMPUTE11](gallery/src/autk-compute/compute11.ts) keeps each window’s ID
+and contributing trip IDs through plotting. For overlapping sets, compute
+coverage from the intersection of trip IDs divided by the receiving window’s
+trip count. A ratio of mean durations cannot recover membership. See the
+[shared-trip checks](gallery/test/playwright/e2e/compute.spec.ts).
+
+[COMPUTE13](gallery/src/autk-compute/compute13.ts) compares normalized hourly
+profiles with one reference at a time. Multiplying by that single transposed
+vector gives one score per feature, so `gpu.readById` can link scores to
+polygons without relying on matrix row order. The [browser test](gallery/test/playwright/e2e/compute.spec.ts)
+reverses the polygons and checks the rankings against the original reports.
+
+[COMPUTE14](gallery/src/autk-compute/compute14.ts) keeps isolated cells in
+global Moran’s I with zero spatial lag. Their neighbor mean is undefined,
+so omit only their scatterplot dots. Use the same adjacency graph for the
+map outlines, cell means and test. See the [PySAL comparison](gallery/test/vitest/browser/integration/compute-inputs.webgpu.ts).
 
 ### Preserve the meaning of a brush
 
@@ -240,6 +320,27 @@ separates analytical correctness, authoring effort and runtime cost.
 
 ## Gallery
 
+Use [autark-gallery](.agents/skills/autark-gallery/SKILL.md) to plan coverage,
+create a lesson or review an example. The [focused browser check](gallery/test/playwright/e2e/lesson.spec.ts)
+runs the displayed program independently because a working page can hide
+a missing import or a dependency on a page control.
+
+### Keep Gallery addresses stable
+
+Give each example the next two-digit number in its primary module in the
+[catalog](gallery/catalog.ts). For example, MAP01 uses
+`src/autk-map/map01.html` and `map01.ts`. Keep IDs stable when changing titles
+or ordering so bookmarks and documentation continue to work. The
+[previous addresses](gallery/previous-pages.ts) only cover the migration.
+
+### Use real data in every Gallery example
+
+Never build a Gallery example with toy, invented or synthetic data. Use a real
+dataset or a documented subset that preserves the source's meaning. Cite the
+source so readers can verify the data and apply the lesson to their own work.
+Review existing examples individually. See how [MAP03](gallery/src/autk-map/map03.html)
+credits the original storm bulletin and the basemap separately.
+
 ### Teach one capability in a recognizable analysis
 
 Choose a visually interesting example that already works without Autark UI.
@@ -248,11 +349,16 @@ so readers can compare the two pages and see exactly what changed.
 A standalone widget demonstration loses this context. A complete new dashboard
 makes the individual capability hard to identify.
 
+Use the default Map style and load the study footprint as `surface` below
+`parks` and `water` so the land ends at the data boundary. The `light` preset
+gives background and surface the same color. See [COMPUTE16](gallery/src/autk-compute/compute16.ts)
+and its [rendered color check](gallery/test/playwright/e2e/compute.spec.ts).
+
 ### Preserve the original lesson
 
-D01 loads GeoJSON layers. U13 adds loading feedback and a retry action to
-that same task. Retrying must request the same geometry. D01 should still work
-without the addition. U02 similarly adds a way to clear a linked selection
+MAP01 loads GeoJSON layers. UI13 adds loading feedback and a retry action to
+that same task. Retrying must request the same geometry. MAP01 should still work
+without the addition. UI02 similarly adds a way to clear a linked selection
 on the original scatterplot.
 The [Gallery implementation](https://github.com/urban-toolkit/autark/commit/38e213f894a5c17e2efb56168aaa0f4f9e86aec8)
 is a reference for these pairings. Check the local [catalog](gallery/catalog.ts)
@@ -262,8 +368,12 @@ before assuming a revision contains them.
 
 Keep the visualization and controls in place. Below them, preserve this order.
 
-1. **API in focus** with a brief explanation and the essential calls.
-2. **Minimal runnable example** collapsed by default, with setup and cleanup.
+1. [API in focus](gallery/code.ts) highlights the single API call at the heart
+   of the lesson. Assume setup and inputs are available. For example, MAP05
+   shows `map.setSkipped` with feature IDs to hide them and with `[]` to restore them.
+2. [Minimal runnable example](gallery/source.ts) is collapsed by default.
+   Include only what a reader needs to run that operation independently
+   and observe its result, including required setup and cleanup.
 3. **Related examples** with the original example first for a UI addition.
 4. The shared footer.
 
@@ -271,16 +381,48 @@ The UI lesson tests at `38e213f8` limit the focus excerpt to four lines.
 Keep long setup code in the runnable example. Avoid changing shared page
 layout to accommodate a single lesson.
 
+For a free map position, [COMPUTE07](gallery/src/autk-compute/compute07.ts)
+uses `screenToLonLat` with canvas-relative CSS pixels. Observe pointer gestures
+in capture phase because [map navigation](autk-map/src/events-mouse.ts)
+consumes them. Verify that dragging leaves the viewpoint unchanged.
+For [linked group selection](gallery/src/autk-compute/compute08.ts), use
+`pickOn: 'both'` to read `hit` from [click events](autk-map/src/types-events.ts).
+The resulting selection can omit the clicked point if the group was already
+highlighted. Restore the group from its `sourceAutkIds` and the visible IDs.
+
 ### Verify what readers copy
 
-A working page can rely on imports, helpers or cleanup missing from its
-displayed program. Run the copied example independently and exercise its
-main interaction. A09 exposed this risk when querying taxi flows in both
-directions. In A05, switch inputs and switch back to catch duplicate map
-legends and attribution. Check the [review](.doc/GALLERY-REVIEW.md) against
-the current code before treating an old finding as open.
+Outside `autk-ui` lessons, keep page-specific controls, panel logic and UI
+instructions out of both blocks. Use literal parameter values and include
+rendering hosts or native interactions only when the capability requires them.
+Readers should be able to try the API without recreating the Gallery interface.
+
+For Plot, highlight a distinct operation in each lesson. For example,
+[PLOT03 and PLOT06](gallery/code.ts) show partial selection and restoring
+a brush in data units. Keep the constructor in the runnable program when
+another call is the focus. Create the rendering host in the runnable
+program. Keep a map only when
+linking to it is the lesson, as in PLOT09. The [standalone checks](gallery/test/playwright/e2e/plot-examples.spec.ts)
+exercise the displayed code on a blank page so missing data preparation
+or a dependency on Gallery markup is visible.
+
+Exercise the main interaction as well as startup. In DB09, query taxi flows
+in both directions. In COMPUTE01, switch inputs and switch back to catch
+duplicate map legends and attribution. When a selection starts GPU work,
+ignore late results and errors after the selection changes or clears.
+Delay a result in the [COMPUTE04 test](gallery/test/playwright/e2e/compute.spec.ts)
+to verify that the map still reflects the latest selection. Check the
+[review](.doc/GALLERY-REVIEW.md) against the current code before treating
+an old finding as open.
 
 ## Testing
+
+### Refresh the built-in Plot templates
+
+After changing a built-in plot or transform, run `node usecases/scripts/lab-templates.mjs`
+so Try It Yourself uses the same code as the library. The
+[template test](usecases/test/vitest/node/unit/provenance/lab-templates.test.ts)
+compares the generated module with the package sources.
 
 ### Keep iteration feedback proportional to the edit
 

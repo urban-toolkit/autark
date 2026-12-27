@@ -1,9 +1,9 @@
 import { test, expect } from '../test';
 
-for (const name of ['select-imagery', 'select-raster']) {
+for (const name of ['map17', 'map18']) {
     test(`${name} toggles and restores tiles without fetching more data`, async ({ page }) => {
         let requests = 0;
-        if (name === 'select-imagery') {
+        if (name === 'map17') {
             await page.route('https://server.arcgisonline.com/**', route => {
                 requests++;
                 return route.fulfill({ contentType: 'image/png', body: Buffer.from(
@@ -25,7 +25,7 @@ for (const name of ['select-imagery', 'select-raster']) {
         await expect(output).toHaveText('0 tiles selected');
         await page.locator('#restore-tiles').click();
         await expect(output).toHaveText(count);
-        if (name === 'select-raster') await page.locator('#tile-band').selectOption('2');
+        if (name === 'map18') await page.locator('#tile-band').selectOption('2');
         await canvas.click();
         await expect(output).toHaveText('0 tiles selected');
         expect(requests).toBe(loaded);

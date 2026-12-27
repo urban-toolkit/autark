@@ -28,31 +28,42 @@ export function points(coordinates: number[][]): FeatureCollection<Point> {
     };
 }
 
-export async function downtown(signal: AbortSignal) {
+type ContextLayer = 'surface' | 'parks' | 'water';
+
+export async function loadDistrict(workspace?: string, context: ContextLayer[] = []) {
     const db = new AutkDb();
-    const map = new AutkMap(document.querySelector('canvas')!, { crs, showUi: false });
-    signal.addEventListener('abort', () => map.destroy());
     async function layer(name: string) {
         const collection = await db.getLayer('district_' + name);
         if (!isVectorFeatureCollection(collection)) throw new Error('Expected vector ' + name);
-        return reprojectFeatureCollection(collection, db.getWorkspaceConfiguration().crs, crs);
+        const source = db.getWorkspaceConfiguration().crs;
+        return source === crs ? collection : reprojectFeatureCollection(collection, source, crs);
     }
     async function load() {
         await db.init({ duckdbBundles });
+        if (workspace) await db.setWorkspace(workspace, { crs, precisionGrid: 0.01 });
         await db.loadOsm({
             pbfFileUrl: import.meta.env.BASE_URL + 'data/lower_mnt.osm.pbf',
             queryArea: { bbox: [-74.019, 40.7, -74.003, 40.714] },
             outputTableName: 'district',
-            autoLoadLayers: { layers: ['roads', 'buildings'] },
+            autoLoadLayers: { layers: [...context, 'roads', 'buildings'] },
         });
-        return { buildings: await layer('buildings'), roads: await layer('roads') };
+        const background = [];
+        for (const type of context) background.push({ type, collection: await layer(type) });
+        return { background, buildings: await layer('buildings'), roads: await layer('roads') };
     }
-    const { buildings, roads } = await load().finally(() => db.destroy());
+    return load().finally(() => db.destroy());
+}
+
+export async function downtown(signal: AbortSignal, options: { workspace?: string; pickOn?: 'click'; context?: ContextLayer[] } = {}) {
+    const map = new AutkMap(document.querySelector('canvas')!, { crs, showUi: false, pickOn: options.pickOn });
+    signal.addEventListener('abort', () => map.destroy());
+    const { background, buildings, roads } = await loadDistrict(options.workspace, options.context);
     signal.throwIfAborted();
     const byId = indexFeatures(buildings);
     const layers = [{ id: 'blocks', type: 'buildings' as const, collection: buildings }];
     const coordinateOrigin = lonLatToCrs(crs, -74.011, 40.707);
     await map.init();
+    for (const layer of background) map.loadCollection(layer.type, layer);
     map.loadCollection('roads', { type: 'roads', collection: roads });
     map.updateRenderInfo('roads', { color: { r: 219, g: 226, b: 231, alpha: 1 }, polylinesWidth: 7 });
     map.loadCollection('blocks', layers[0]);

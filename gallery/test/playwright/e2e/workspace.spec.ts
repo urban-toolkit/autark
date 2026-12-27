@@ -1,9 +1,9 @@
 import { test, expect } from '../test';
 
-for (const name of ['move-panels', 'map-controls']) {
+for (const name of ['ui19', 'ui20']) {
     test(name, async ({ page }) => {
         await page.goto('/gallery/src/autk-ui/' + name + '.html');
-        if (name === 'move-panels') {
+        if (name === 'ui19') {
             const menu = page.getByLabel('Move District summary');
             const notes = page.locator('textarea');
             await notes.fill('Keep me');

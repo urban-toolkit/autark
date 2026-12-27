@@ -13,7 +13,7 @@ it('type-checks the standalone UI examples and the linked touch charts lesson', 
     expect(source, id).toBeDefined();
     files.set(resolve('gallery', `${id}.ts`), source!);
   }
-  files.set(resolve('gallery', 'P13.ts'), exampleSource('P13', {}));
+  files.set(resolve('gallery', 'PLOT13.ts'), exampleSource('PLOT13', {}));
   const options: ts.CompilerOptions = {
     target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.ESNext,
@@ -47,7 +47,7 @@ it('type-checks the standalone UI examples and the linked touch charts lesson', 
     ts.forEachChild(node, visit);
   }
   for (const file of files.keys()) {
-    if (file !== resolve('gallery', 'P13.ts')) visit(program.getSourceFile(file)!);
+    if (file !== resolve('gallery', 'PLOT13.ts')) visit(program.getSourceFile(file)!);
   }
   expect(Object.keys(dom).filter((name) => name !== 'switch' && !covered.has(name))).toEqual([]);
   const diagnostics = ts.getPreEmitDiagnostics(program);

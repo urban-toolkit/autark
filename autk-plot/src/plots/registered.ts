@@ -82,6 +82,8 @@ export type PlotDrawContext = {
     visibleRows?: (includes: (row: AutkDatum) => boolean) => AutkDatum[];
     /** Optional custom label for a category or bucket on the X axis. */
     xTickLabel?: (key: string) => string;
+    /** Optional tooltip formatter for a series point. */
+    seriesPointLabel?: NonNullable<PlotConfig['labels']>['seriesPoint'];
     /** Overrides the annotation mapping inferred from a standard axis. */
     setAnnotationAxis?: (side: 'x' | 'y', axis: PlotAnnotationAxis) => void;
     /** Publishes a lookup for series-point annotations, including when there are no matching marks. */
@@ -658,6 +660,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
         this.definition = definition;
         this._seriesField = config.attributes?.series;
         this._ticks = config.ticks;
+        this._seriesPointLabel = config.labels?.seriesPoint;
         this._scales = config.scales;
         this._defaultNumericInterpolator = definition.defaultNumericInterpolator ?? this._defaultNumericInterpolator;
         this._colorProperty = definition.color ?? 'fill';
@@ -871,6 +874,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
                 return false;
             }),
             xTickLabel: this._ticks?.x?.label,
+            seriesPointLabel: this._seriesPointLabel,
             setBrushScale: (side, scale, dimension) => this.setBrushScale(side, scale, dimension),
             value: (row, index = 0) => valueAtPath(row, fields[index]),
             color: row => this.getMarkColor(row),
@@ -1189,6 +1193,7 @@ export class RegisteredPlot extends PlotBaseInteractive {
     /** Margins of the configuration: each render starts from them. */
     private _configuredMargins: PlotMargins | undefined;
     private readonly _ticks: PlotConfig['ticks'];
+    private readonly _seriesPointLabel: PlotDrawContext['seriesPointLabel'];
     private readonly _scales: PlotConfig['scales'];
     private readonly _brushAxes = new Map<string, BrushAxis>();
 

@@ -455,7 +455,7 @@ const result = await engine.run({
 console.log([result.metrics.moranI, result.metrics.pValue]); // => [0.4,0.08]
 ```
 
-There were 79 qualifying shuffles. Adding the observed assignment gives 80 / 1,000. Enumerating all 24 possible assignments gives 2 / 24, or about 0.0833. See the independent checks and the [Manhattan taxi study](../gallery/src/autk-compute/moran.html).
+There were 79 qualifying shuffles. Adding the observed assignment gives 80 / 1,000. Enumerating all 24 possible assignments gives 2 / 24, or about 0.0833. See the independent checks and the [Manhattan taxi study](../gallery/src/autk-compute/compute14.html).
 
 ### Scaling, density and prediction
 
@@ -506,7 +506,7 @@ console.log(model.data.coefficients[0]); // => 1.5
 
 #### 101. Predict a binary class
 
-For a probability of class 1, set `parameters: { output: 'probability' }`. The example checks training predictions. The [long trip study](../gallery/src/autk-compute/long-trips.ts) evaluates held-out predictions with a custom scoring algorithm.
+For a probability of class 1, set `parameters: { output: 'probability' }`. The example checks training predictions. The [long trip study](../gallery/src/autk-compute/compute17.ts) evaluates held-out predictions with a custom scoring algorithm.
 
 ```ts
 const collection = { ...sites, features: sites.features.map(f => ({
@@ -551,7 +551,7 @@ console.log([column(result.collection, 'distance'), column(result.collection, 'p
 
 #### 103. Find the closest of two sources
 
-Making 13 a second source cuts the travel cost to 14 from 6 to 3. See the [clinic access study](../gallery/src/autk-compute/access.ts) for a complete route reconstruction.
+Making 13 a second source cuts the travel cost to 14 from 6 to 3. See the [pharmacy access study](../gallery/src/autk-compute/pharmacy-routes.ts) for a complete route reconstruction.
 
 ```ts
 const result = await engine.run({

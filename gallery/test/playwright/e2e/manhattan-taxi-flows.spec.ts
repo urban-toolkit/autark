@@ -7,8 +7,35 @@ import { expect, test } from '../test';
 
 type Point = [number, number];
 
-test('A09 copied program queries hourly trips for drawn flows in either direction', async ({ page, request }, info) => {
-    await page.goto('/gallery/src/autk-map/manhattan-taxi-flows.html');
+test('DB09 keeps panel text visible and exposes the full map predicate', async ({ page }) => {
+    await page.goto('/gallery/src/autk-db/db09.html');
+    await expect(page.locator('#duration-status')).toHaveText('Trips in selected flows · 338 of 15,000', { timeout: 30000 });
+    await expect(page.locator('#app h2')).toHaveText(['Taxi flows', 'Trips by pickup hour', 'Trip duration and fare']);
+    await expect(page.locator('#app')).not.toContainText('Autk Plot');
+    const sql = page.locator('#sql-preview');
+    await expect(sql).toBeHidden();
+    await page.locator('.flow-sql summary').click();
+    await expect(sql).toContainText('"pickup_lon"');
+    await expect(sql).toContainText('"dropoff_lat"');
+    await expect(sql).not.toContainText('…');
+    for (const width of [1200, 901, 390, 320]) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect.poll(() => page.locator('.panel-header, .panel-footer, .data-note, #sql-preview').evaluateAll(elements =>
+            elements.every(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1))).toBe(true);
+    }
+    const hourly = page.locator('#hourly-plot');
+    await hourly.scrollIntoViewIfNeeded();
+    const brush = (await hourly.locator('.overlay').boundingBox())!;
+    await page.mouse.move(brush.x + brush.width * 0.3, brush.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(brush.x + brush.width * 0.5, brush.y + 40, { steps: 8 });
+    await page.mouse.up();
+    await expect(page.locator('#hourly-status')).toHaveText(/:00–.*trips/);
+    await expect(page.locator('#duration-status')).not.toContainText('338 of 15,000');
+});
+
+test('DB09 copied program queries hourly trips for drawn flows in either direction', async ({ page, request }, info) => {
+    await page.goto('/gallery/src/autk-db/db09.html');
     await expect(page.locator('[data-example-status]')).toHaveAttribute('data-state', 'ready', { timeout: 30000 });
     await page.locator('details.example-source summary').click();
     const code = page.locator('details.example-source code');

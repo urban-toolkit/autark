@@ -72,6 +72,11 @@ export type PlotConfig = {
     preserveBrushOnResize?: boolean | 'data';
     /** Legacy captures the whole chart. Scroll permits native touch scrolling. Brush captures only brush hosts. */
     touchMode?: 'legacy' | 'scroll' | 'brush';
+    /**
+     * Start a fresh local selection on the first mark click after setSelection.
+     * Further clicks toggle marks as usual. Grouped series already do this by default.
+     */
+    replaceLinkedSelectionOnClick?: boolean;
     /** Plot height in pixels. Defaults to `500`. */
     height?: number;
     /** Display labels for axes and title. */
@@ -80,6 +85,8 @@ export type PlotConfig = {
         title?: string;
         /** Labels for each axis. */
         axis?: string[];
+        /** Tooltip for a line or area point, using the original bucket key and reduced value. */
+        seriesPoint?: (point: { series?: string; bucket: string; value: number }) => string;
     };
     /**
      * Feature property names to map to visual channels. With a transform that

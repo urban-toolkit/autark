@@ -1,11 +1,14 @@
-.noise-story .noise-method { margin: 16px 0 26px; font-size: 13px; color: #425765; }
-.noise-story .details-panel > .panel-header { background: #eef5f6; }
-.noise-story .details-panel > .plot-body { padding: 8px; }
+.noise-story .noise-method { margin: 16px 0 26px; font-size: 13px; line-height: 1.6; color: var(--muted); }
+.noise-story .noise-method a { color: var(--accent); }
+.noise-story .details-panel > .data-note {
+    display: grid;
+    align-content: center;
+    line-height: 18px;
+    white-space: normal;
+}
+#noiseTimeline text[data-annotation-id] { paint-order: stroke; stroke: white; stroke-width: 3px; }
 /* A brush range already signals selection. D3 removes its width when cleared. */
 #noiseTimeline:not(:has(.autkBrush > .selection[width])):has(.autkPartialSeries, .autkMark.autkSeriesSelected)
     :is(.autk-line, circle.autkMark:not(.autkSeriesSelected)) {
     opacity: 0.25;
-}
-@media (min-width: 901px) {
-    .gallery-example.noise-story #app.chart-workspace { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }

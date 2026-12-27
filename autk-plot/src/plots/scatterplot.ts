@@ -64,8 +64,12 @@ export const scatterplot: PlotDefinition = {
  * @returns The tooltip text of a row.
  */
 export function pointTitle(context: PlotDrawContext, count: number): (row: AutkDatum) => string {
-    const { fields, value, axisLabels } = context;
-    return row => fields.slice(0, count).map((field, i) => `${axisLabels[i] ?? field}: ${d3.format('~s')(Number(value(row, i)) || 0)}`).join('\n');
+    const { fields, value, axisLabels, format, hasFormat } = context;
+    const columns = fields.slice(0, count).map((field, i) => ({
+        label: axisLabels[i] ?? field,
+        display: hasFormat(i) ? format(i) : d3.format('~s'),
+    }));
+    return row => columns.map(({ label, display }, i) => `${label}: ${display(Number(value(row, i)) || 0)}`).join('\n');
 }
 
 /**

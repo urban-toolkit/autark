@@ -127,6 +127,6 @@ export const barchart: PlotDefinition = {
             .attr('height', row => Math.abs(baseline - y(amount(row))))
             .style('stroke', '#2f2f2f')
             .append('title')
-            .text(row => `${displayLabel(label(row))}: ${d3.format('~s')(amount(row))}`);
+            .text(row => `${displayLabel(label(row)) || label(row)}: ${d3.format('~s')(amount(row))}`);
     },
 };

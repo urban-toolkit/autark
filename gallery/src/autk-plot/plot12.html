@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PLOT12 · Fit trends in scatterplots — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="./taxi-gallery.css" />
+</head>
+<body class="gallery-example gallery-chart taxi-study taxi-route">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-plot/">Chart guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Plots</p>
+            <h1 id="example-title">Fit trends in scatterplots</h1>
+            <p class="description">Compare fare trends and centroids for weekday and weekend trips.</p>
+        </section>
+        <div id="app" class="example-workspace chart-workspace taxi-workspace">
+            <section class="map-panel" aria-labelledby="taxi-map-title">
+                <div class="panel-header">
+                    <h2 id="taxi-map-title">Taxi route</h2>
+                    <p id="taxi-map-status" class="map-status" role="status">Loading map…</p>
+                </div>
+                <div class="route-controls">
+                    <div class="route-stop" data-stop="pickup">
+                        <button type="button" data-step="-1" aria-label="Previous pickup zone">←</button>
+                        <button type="button" class="route-target" aria-pressed="true">
+                            Pickup<span id="taxi-pickup">Loading…</span>
+                        </button>
+                        <button type="button" data-step="1" aria-label="Next pickup zone">→</button>
+                    </div>
+                    <div class="route-stop" data-stop="destination">
+                        <button type="button" data-step="-1" aria-label="Previous drop-off zone">←</button>
+                        <button type="button" class="route-target" aria-pressed="false">
+                            Drop-off<span id="taxi-destination">Loading…</span>
+                        </button>
+                        <button type="button" data-step="1" aria-label="Next drop-off zone">→</button>
+                    </div>
+                </div>
+                <div class="map-stage"><canvas id="taxi-map" aria-label="New York City taxi zones and selected route"></canvas></div>
+                <div class="panel-footer" id="route-help">Choose pickup or drop-off, then click a zone</div>
+            </section>
+            <div class="taxi-analysis">
+                <section class="details-panel" aria-labelledby="taxi-comparison-title">
+                    <div class="panel-header">
+                        <h2 id="taxi-comparison-title">Trip duration and fare</h2>
+                        <p id="taxi-route-status" class="map-status" role="status" data-example-status>Loading trips…</p>
+                    </div>
+                    <div class="taxi-cohorts">
+                        <div><h3>Weekdays <span id="weekday-count"></span></h3><div id="taxi-weekday" class="plot-body"></div></div>
+                        <div><h3>Weekends <span id="weekend-count"></span></h3><div id="taxi-weekend" class="plot-body"></div></div>
+                    </div>
+                    <p class="data-note">Click a trip or drag to highlight pickup hours</p>
+                </section>
+                <section class="details-panel" aria-labelledby="taxi-hour-title">
+                    <div class="panel-header">
+                        <h2 id="taxi-hour-title">Trips by pickup hour</h2>
+                        <p id="taxi-sample-status" class="map-status" role="status"></p>
+                    </div>
+                    <div id="taxi-hourly" class="plot-body"></div>
+                    <p class="data-note">Click a bar to select trips in both groups</p>
+                </section>
+            </div>
+        </div>
+        <p class="taxi-method">January 2024 yellow taxi trips from <a href="https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page">NYC TLC</a>, filtered to 1–120 minutes and a metered fare above $0 and at most $300. Each scatterplot shows up to 400 sampled trips on the same scales. Each ring marks the mean duration and fare for its group. The dashed line shows the linear fit. The map connects zones without tracing individual trips. Inspired by <a href="https://visualdslab.com/papers/TaxiVis/">TaxiVis</a>.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./plot12.ts"></script>
+</body>
+</html>

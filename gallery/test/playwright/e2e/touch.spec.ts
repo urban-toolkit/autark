@@ -2,8 +2,8 @@ import { test, expect } from '../test';
 
 test.use({ hasTouch: true });
 
-test('U06 records a two-finger turn with a stationary center and constant distance', async ({ page }) => {
-    await page.goto('/gallery/src/autk-ui/grid-workspace.html');
+test('UI06 records a two-finger turn with a stationary center and constant distance', async ({ page }) => {
+    await page.goto('/gallery/src/autk-ui/ui06.html');
     await expect(page.locator('#grid-host .autkBrush').first()).toBeAttached();
     const canvas = page.locator('#grid-host canvas').first();
     await canvas.scrollIntoViewIfNeeded();
@@ -18,9 +18,9 @@ test('U06 records a two-finger turn with a stationary center and constant distan
     await expect.poll(() => new URLSearchParams(new URL(page.url()).hash.slice(1)).get('cam')).toBeTruthy();
 });
 
-test('P13 exposes the lesson and keeps a brush when returning to Scroll', async ({ page }) => {
+test('PLOT13 exposes the lesson and keeps a brush when returning to Scroll', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 740 });
-    await page.goto('/gallery/src/autk-plot/touch-charts.html');
+    await page.goto('/gallery/src/autk-plot/plot13.html');
     await expect(page.locator('[data-example-status]')).toHaveAttribute('data-state', 'ready');
     await expect(page.locator('.example-learning h2').first()).toHaveText('API in focus');
     await page.getByText('Minimal runnable example').click();

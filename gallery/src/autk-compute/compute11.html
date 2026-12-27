@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>COMPUTE11 · Compute with overlapping feature sets — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <style>
+        #main #app.example-workspace { grid-template-columns: minmax(0, 1fr) minmax(420px, 1.12fr); }
+        #app .details-panel { grid-template-columns: minmax(0, 1fr); }
+        #app .map-stage { min-height: 355px; flex: 1; overflow: hidden; }
+        #app .map-stage canvas { width: 100%; }
+        #main .controls label { flex-wrap: wrap; }
+        #destination { max-width: min(220px, 84vw); }
+        .geography { display: flex; flex-direction: column; min-width: 0; }
+        .place { position: absolute; transform: translate(-50%, -50%); font-size: 12px; font-weight: 700;
+            color: #172d47; -webkit-text-stroke: 3px white; paint-order: stroke fill; pointer-events: none; }
+        .analysis { min-width: 0; }
+        #chart svg { display: block; }
+        #chart .autkMark { cursor: pointer; }
+        #app .panel-footer, #app .data-note { display: grid; align-content: center; white-space: normal; line-height: 18px; }
+        #ranking, #comparison { padding: 14px 18px; border-top: 1px solid var(--border);
+            font-size: 12px; font-variant-numeric: tabular-nums; }
+        #ranking header, .rank { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; }
+        #ranking header { margin-bottom: 9px; }
+        #ranking header span, .rank span, #parts span, #windows span { color: var(--muted); }
+        .rank { line-height: 23px; }
+        .rank b { min-width: 60px; }
+        .rank strong { text-align: right; min-width: 58px; }
+        #windows { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        #windows label { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px; }
+        #windows select { min-width: 0; width: 100%; font-size: 12px; padding: 5px 6px; }
+        #windows label b { color: var(--accent); }
+        #windows span { grid-column: 1 / -1; text-align: center; }
+        #strip { margin: 16px 0 10px; height: 8px; display: flex; border-radius: 4px; overflow: hidden; }
+        #strip i:nth-child(1) { background: #126778; }
+        #strip i:nth-child(2) { background: #5dade2; }
+        #strip i:nth-child(3) { background: #9060ad; }
+        #parts { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; }
+        #parts div { display: grid; gap: 4px; }
+        #parts div + div { border-left: 1px solid var(--border); }
+        #parts strong { font-size: 19px; letter-spacing: -.02em; }
+        .example-note a { color: var(--accent); }
+        @media (max-width: 900px) {
+            #main #app.example-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; gap: 20px; }
+            #app.example-workspace > .map-panel, #app.example-workspace > .details-panel { grid-row: auto; grid-template-rows: auto 1fr auto; margin: 0; }
+            #app .map-stage { min-height: clamp(310px, 82vw, 470px); }
+        }
+        @media (max-width: 460px) {
+            #ranking, #comparison { padding: 12px 9px; }
+            #windows { gap: 6px; }
+            #windows label { gap: 5px; }
+            #windows select { padding-inline: 2px 18px; font-size: 11px; background-position: right 4px center; }
+            #windows span, .rank, #parts b { font-size: 11px; }
+            #app .panel-header { gap: 0 5px; }
+        }
+    </style>
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-compute/">Compute guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Analytics</p>
+            <h1 id="example-title">Compute with overlapping feature sets</h1>
+            <p class="description">Explore how taxi trips contribute to multiple departure windows.</p>
+        </section>
+        <div class="controls">
+            <label>Origin <select id="airport" disabled><option value="132">JFK</option><option value="138">LaGuardia</option></select></label>
+            <label>Destination <select id="destination" disabled><option value="">All Midtown zones</option></select></label>
+            <label>Window <select id="span" disabled><option value="3">3 hours</option><option value="1">1 hour</option><option value="6">6 hours</option></select></label>
+            <label>Days <select id="days" disabled><option>All days</option><option>Weekdays</option><option>Weekends</option></select></label>
+        </div>
+        <div id="app" class="example-workspace">
+            <section class="map-panel" aria-labelledby="map-title">
+                <div class="panel-header">
+                    <h2 id="map-title">Airport to Midtown</h2>
+                    <span class="map-status" data-example-status role="status">Loading trips…</span>
+                </div>
+                <div class="geography">
+                    <div class="map-stage">
+                        <canvas id="taxi-map" aria-label="Select an airport or Midtown drop-off zone"></canvas>
+                        <div class="map-actions"><button id="zoom">Zoom to Midtown</button></div>
+                    </div>
+                    <div id="ranking">
+                        <header><b>Mean travel time</b><span>30+ trips per window</span></header>
+                        <div id="longest" class="rank"></div>
+                        <div id="shortest" class="rank"></div>
+                    </div>
+                </div>
+                <div class="panel-footer" id="map-hint">Click an airport or a Midtown zone to filter trips.</div>
+            </section>
+            <section class="details-panel" aria-labelledby="plot-title">
+                <div class="panel-header">
+                    <h2 id="plot-title">Departure windows</h2>
+                    <span class="map-status">Blue fill shows trips also in A</span>
+                </div>
+                <div class="analysis">
+                    <div id="chart" aria-label="Mean travel time by start hour"></div>
+                    <div id="comparison">
+                        <div id="windows">
+                            <label><b>A</b><select id="first" aria-label="Window A"></select><span id="first-info"></span></label>
+                            <label><b>B</b><select id="second" aria-label="Window B"></select><span id="second-info"></span></label>
+                        </div>
+                        <div id="strip" aria-hidden="true"><i class="only-a"></i><i class="shared"></i><i class="only-b"></i></div>
+                        <div id="parts" aria-live="polite">
+                            <div id="only-a"><b>Trips only in A</b><strong></strong><span></span></div>
+                            <div id="shared"><b>Shared trips</b><strong></strong><span></span></div>
+                            <div id="only-b"><b>Trips only in B</b><strong></strong><span></span></div>
+                        </div>
+                    </div>
+                </div>
+                <p class="data-note" id="hint"></p>
+            </section>
+        </div>
+        <p class="example-note"><a href="https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page">NYC TLC</a> · January 2024 yellow taxis to six Midtown zones.
+            Trips last 1–120 minutes and have positive fares up to $300. Windows group pickups by local time and can cross midnight.
+            Day filters apply to each pickup. Gray bars have fewer than 30 trips. Gaps indicate empty windows. The strip counts each trip in A or B once.
+            Lines connect zone centers and do not trace actual routes.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./compute11.ts"></script>
+</body>
+</html>

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MAP03 · Render mixed geometries — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <style>
+        .storm-key, .storm-controls { margin: 12px 0; padding: 8px 0; border-block: 1px solid var(--border); }
+        .storm-key > div, .wind-key, .wind-key span { display: flex; align-items: center; gap: 10px; }
+        .storm-key > div { min-height: 28px; }
+        .storm-key span { margin-left: auto; font-size: 12px; color: var(--muted); }
+        .storm-key i, .wind-key i { background: var(--ink); width: 20px; height: 4px; border-radius: 2px; }
+        .storm-key .dot { width: 10px; height: 10px; border-radius: 50%; margin: 0 5px; }
+        .wind-key { gap: 20px; }
+        .wind-key i { width: 14px; height: 14px; opacity: .8; }
+        .details-panel summary, .details-panel label { cursor: pointer; }
+        .details-panel summary, .data-note a { color: var(--accent); }
+        .details-panel summary { padding-top: 6px; }
+        .gallery-example .details-panel > .data-note { line-height: 18px; }
+        @media (min-width: 901px) { .details-panel details { min-height: 96px; } }
+        .data-note a:hover { text-decoration: underline; }
+        @media (max-width: 600px) { .gallery-example .map-stage { min-height: 260px; } }
+    </style>
+</head>
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-map/">Map guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Data loading</p>
+            <h1 id="example-title">Render mixed geometries</h1>
+            <p class="description">Layer points, lines and polygons from one GeoJSON file.</p>
+        </section>
+        <div class="workspace">
+            <section class="map-panel" aria-labelledby="map-title">
+                <div class="panel-header">
+                    <h2 id="map-title">Oct 10, 2024 · 21:00 UTC</h2>
+                    <p id="map-status" class="map-status" role="status" data-example-status>Loading map…</p>
+                </div>
+                <div class="map-stage" aria-busy="true">
+                    <canvas aria-label="Hurricane Milton crossing Florida into the Atlantic" aria-describedby="map-help"></canvas>
+                </div>
+                <div class="panel-footer" id="map-help"></div>
+            </section>
+            <aside class="details-panel" aria-labelledby="details-title">
+                <div class="panel-header">
+                    <h2 id="details-title">One mixed GeoJSON</h2>
+                    <span><strong id="total">…</strong> features</span>
+                </div>
+                <div class="details-body">
+                    <h3>Where does the forecast begin?</h3>
+                    <p class="selection-help">The blue dot marks Hurricane Milton’s position at the time of the bulletin. The teal cone shows uncertainty in the forecast track.</p>
+                    <div class="storm-key">
+                        <div><i style="--ink:#1e42bd" class="dot"></i>Storm position <span><b id="points">…</b> point</span></div>
+                        <div><i style="--ink:#182e54"></i>Recorded <span><b id="recorded">…</b> segments</span></div>
+                        <div><i style="--ink:#006d70"></i>Forecast <span><b id="forecast">…</b> segments</span></div>
+                    </div>
+                    <p class="selection-label">Wind zones · km/h</p>
+                    <div class="wind-key">
+                        <span><i style="--ink:#ffcb51"></i>60</span>
+                        <span><i style="--ink:#ff841f"></i>90</span>
+                        <span><i style="--ink:#e7364c"></i>120</span>
+                    </div>
+                    <div class="storm-controls">
+                        <label class="opacity-border"><input type="checkbox" id="show-forecast" checked disabled />Forecast track and cone</label>
+                        <label class="opacity-border"><input type="checkbox" id="show-times" disabled />Time markers</label>
+                    </div>
+                    <p class="selection-help">The <b id="lines">…</b> lines form one track.</p>
+                    <details open>
+                        <summary><b id="polygons">…</b> polygons</summary>
+                        <p class="selection-help">3 wind zones, 1 cone and <b id="markers">…</b> time markers. Each purple dot marks the center of a timestamp polygon.</p>
+                    </details>
+                </div>
+                <p class="data-note">
+                    <a href="https://www.gdacs.org/report.aspx?eventid=1001111&amp;episodeid=23&amp;eventtype=TC" title="Global Disaster Awareness and Coordination System">GDACS</a> · NOAA ·
+                    <a href="https://www.gdacs.org/gdacsapi/api/polygons/getgeometry?eventtype=TC&amp;eventid=1001111&amp;episodeid=23">Source GeoJSON</a><br />
+                    Land from <a href="https://www.naturalearthdata.com/downloads/50m-physical-vectors/50m-land/">Natural Earth</a>
+                </p>
+            </aside>
+        </div>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./map03.ts"></script>
+</body>
+</html>

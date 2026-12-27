@@ -28,13 +28,6 @@ for (const section of sections) {
         card.dataset.id = example.id;
         const link = document.createElement('a');
         link.href = example.path;
-        const preview = document.createElement('img');
-        preview.src = `previews/${example.id.toLowerCase()}.png`;
-        preview.alt = '';
-        preview.loading = 'lazy';
-        preview.className = 'card-preview';
-        preview.hidden = true;
-        preview.addEventListener('load', () => { preview.hidden = false; });
         const title = document.createElement('h3'); title.textContent = example.title;
         const description = document.createElement('p'); description.textContent = example.description;
         const labels = document.createElement('div'); labels.className = 'module-labels';
@@ -50,7 +43,14 @@ for (const section of sections) {
             const notice = document.createElement('span'); notice.className = 'service-label';
             notice.textContent = 'Uses external services'; notice.title = services.join('; '); labels.append(notice);
         }
-        link.append(preview, title, description, labels);
+        const code = document.createElement('span');
+        code.className = 'example-code';
+        code.style.setProperty('--module-color', modules[section.id].color);
+        code.textContent = example.id;
+        const footer = document.createElement('div');
+        footer.className = 'card-footer';
+        footer.append(labels, code);
+        link.append(title, description, footer);
         card.append(link);
         group.querySelector('ul')!.append(card);
     }
@@ -64,7 +64,8 @@ function updateExamples(): void {
     let visible = 0;
     for (const example of examples) {
         const text = `${example.title} ${example.description} ${example.tryIt} ${example.topics ?? ''} ${example.modules.join(' ')}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-        const matches = (moduleFilter === 'all' || example.modules[0] === moduleFilter) && terms.every(term => text.includes(term));
+        const matches = (moduleFilter === 'all' || example.modules[0] === moduleFilter) && terms.every(term =>
+            example.id.toLowerCase().startsWith(term) || example.previousId?.toLowerCase() === term || text.includes(term));
         container.querySelector<HTMLElement>(`[data-id="${example.id}"]`)!.hidden = !matches;
         if (matches) visible++;
     }

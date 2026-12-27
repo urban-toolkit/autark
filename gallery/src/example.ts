@@ -1,3 +1,4 @@
+import '../example-code.css';
 import { examples, modules, externalServices } from '../catalog';
 import { exampleCode } from '../code';
 import { exampleSource } from '../source';
@@ -23,7 +24,7 @@ if (example) {
         guide.href = `https://autarkjs.org/${primary}/`;
         guide.innerHTML = `${modules[primary].label} guide <span aria-hidden="true">↗</span>`;
     }
-    document.title = `Autark — ${example.title}`;
+    document.title = `${example.id} · ${example.title} — Autark`;
     const introduction = document.querySelector<HTMLElement>('.introduction');
     if (introduction) {
         introduction.querySelector('h1')!.textContent = example.title;
@@ -34,6 +35,11 @@ if (example) {
             const label = document.createElement('span'); label.className = 'example-module';
             label.style.setProperty('--module-color', modules[id].color); label.textContent = modules[id].label; labels.append(label);
         }
+        const code = document.createElement('span');
+        code.className = 'example-code';
+        code.style.setProperty('--module-color', modules[primary].color);
+        code.textContent = example.id;
+        labels.append(code);
         introduction.append(labels);
     }
     const back = document.querySelector<HTMLAnchorElement>('.back-link');
@@ -51,14 +57,13 @@ if (example) {
     }
     const learning = document.createElement('section'); learning.className = 'example-learning';
     const title = document.createElement('h2'); title.textContent = 'API in focus';
-    const completeSource = example.path.startsWith('src/autk-compute/');
     const context = document.createElement('p');
     context.textContent = example.tryIt;
     const pre = document.createElement('pre'); pre.className = 'task-code';
     const code = document.createElement('code'); pre.append(code);
     const details = document.createElement('details'); details.className = 'example-source';
     const summary = document.createElement('summary');
-    summary.textContent = completeSource ? 'Complete runnable example' : 'Minimal runnable example';
+    summary.textContent = 'Minimal runnable example';
     const full = document.createElement('pre'); const content = document.createElement('code');
     full.append(content); details.append(summary, full);
     const currentState = () => {
@@ -94,7 +99,7 @@ if (example) {
     if (related.length) {
         const heading = document.createElement('h2'); heading.textContent = 'Related examples'; learning.append(heading);
         const list = document.createElement('ul');
-        for (const item of related) { const li = document.createElement('li'); const link = document.createElement('a'); link.href = new URL(`../../${item.path}`, location.href).href; link.textContent = item.title; li.append(link); list.append(li); }
+        for (const item of related) { const li = document.createElement('li'); const link = document.createElement('a'); link.href = new URL(`../../${item.path}`, location.href).href; link.textContent = `${item.id} · ${item.title}`; li.append(link); list.append(li); }
         learning.append(list);
     }
     main.insertBefore(learning, main.querySelector('.page-footer'));

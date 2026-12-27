@@ -1,0 +1,13 @@
+.example-code {
+    --code-ink: color-mix(in srgb, var(--module-color) 60%, black);
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    padding: 4px 8px;
+    border: 1px solid color-mix(in srgb, var(--module-color) 34%, white);
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--module-color) 10%, white);
+    color: var(--code-ink);
+    font: 600 11px/14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    letter-spacing: .045em;
+}

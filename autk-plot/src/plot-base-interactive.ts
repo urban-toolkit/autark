@@ -115,6 +115,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
     private readonly brushing = new Set<string>();
     private pendingTouchMode?: NonNullable<PlotConfig['touchMode']>;
     private pendingResize = false;
+    private readonly _replaceLinkedSelectionOnClick: boolean;
 
     /**
      * Brush combine mode for multi-brush interactions.
@@ -136,6 +137,7 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
         this._enabledEvents = config.events ?? [];
         this.touchMode = config.touchMode ?? 'legacy';
         this._preserveBrushOnResize = config.preserveBrushOnResize ?? false;
+        this._replaceLinkedSelectionOnClick = config.replaceLinkedSelectionOnClick ?? false;
         this._selectionProjection = this.resolveSelectionProjection(config.transform, config.topK ? othersLabelOf(config.topK) !== null : false);
         this._pathView = config.provenance?.path === true || config.provenance?.path === 'open';
         this._pathOpen = config.provenance?.path === 'open';
@@ -1088,9 +1090,11 @@ export abstract class PlotBaseInteractive extends PlotBaseData {
     /** Adds or removes a row from the local selection and emits CLICK. */
     private toggleMarkSelection(d: unknown): void {
         if (d == null || typeof d !== 'object') return;
-        // Grouped plots start a local selection with the actual hit, not with
-        // all the marks inferred from an incoming feature/series selection.
-        if (this._seriesByRowId && this._selectionOrigin === 'external') this._selectedMarkDatums.clear();
+        // Linked highlights can cover just part of a mark. Expanding them into
+        // whole marks on the first local click would select unrelated features.
+        if (this._selectionOrigin === 'external' && (this._seriesByRowId || this._replaceLinkedSelectionOnClick)) {
+            this._selectedMarkDatums.clear();
+        }
         if (this._selectedMarkDatums.has(d as object)) {
             this._selectedMarkDatums.delete(d as object);
         } else {

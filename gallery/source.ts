@@ -1,12 +1,8 @@
-import { computeSource } from './src/autk-compute/lessons';
+import touchChartsSource from './src/autk-plot/touch-charts.ts?raw';
+import { weights, windowRenderCode } from './src/autk-compute/view-score';
+import { berlinColoring } from './src/autk-map/berlin-colors';
 import { exampleCode } from './code';
 import { uiExampleSource } from './src/autk-ui/example-source';
-import { ROAD_LENGTH_WGSL } from './src/autk-map/road-length';
-import referenceDataSource from './src/autk-plot/reference-data.ts?raw';
-import touchChartsSource from './src/autk-plot/touch-charts.ts?raw';
-import noiseStorySource from './src/autk-plot/scatterplot-series.ts?raw';
-import airportsStorySource from './src/autk-plot/bubble-annotations.ts?raw';
-import routeStorySource from './src/autk-plot/grouped-bars.ts?raw';
 
 /**
  * Minimal runnable programs shown under "Minimal runnable example".
@@ -17,10 +13,49 @@ export function exampleSource(id: string, state: Record<string, string>): string
     if (uiSource !== undefined) return uiSource;
     const provider = state['source-select'] || 'osmLight';
     const variant = state.variant;
-    const lesson = computeSource(id);
-    if (lesson) return lesson;
     switch (id) {
-        case 'D01': {
+        case 'MAP16': return `import { ColorMapDomainStrategy, ColorMapInterpolator } from '@urban-toolkit/autk-core';
+import { AutkMap, createCogTileSource } from '@urban-toolkit/autk-map';
+
+const map = new AutkMap(document.querySelector('canvas')!);
+await map.init();
+map.setView({ center: { longitude: -77.76, latitude: 24.56 }, zoom: 8 });
+${exampleCode(id, state)}
+map.draw();
+const values = await source.identify(-77.76, 24.56);
+console.log(values);`;
+        case 'MAP17': return `import { AutkMap, MapEvent, TILE_SOURCES } from '@urban-toolkit/autk-map';
+
+const map = new AutkMap(document.querySelector('canvas')!, { pickOn: 'click' });
+await map.init();
+map.setView({ center: { latitude: -22.9, longitude: -43.1 }, zoom: 13 });
+const source = TILE_SOURCES.esriWorldImagery;
+${exampleCode(id, state)}
+map.draw();`;
+        case 'MAP18': return `import { ColorMapDomainStrategy, ColorMapInterpolator } from '@urban-toolkit/autk-core';
+import { AutkMap, createCogTileSource, MapEvent } from '@urban-toolkit/autk-map';
+
+const map = new AutkMap(document.querySelector('canvas')!, { pickOn: 'click' });
+await map.init();
+map.setView({ center: { latitude: 24.56, longitude: -77.76 }, zoom: 8 });
+const source = await createCogTileSource({ url: '/data/rgb-imagery.tif', attribution: 'Autark sample' });
+${exampleCode(id, state)}
+map.updateColorMap('image', { colorMap: {
+  interpolator: ColorMapInterpolator.SEQ_VIRIDIS,
+  domainSpec: { type: ColorMapDomainStrategy.USER, params: [0, 255] },
+} });
+map.updateRenderInfo('image', { isColorMap: true });
+map.updateRasterBand('image', { band: ${state['tile-band'] || '0'} });
+map.draw();`;
+        case 'PLOT13': return `${touchChartsSource}
+const host = document.createElement('div');
+host.className = 'autk-ui-root';
+document.body.append(host);
+const dispose = mountTouchCharts(host);
+window.addEventListener('pagehide', event => {
+    if (!event.persisted) dispose();
+});`;
+        case 'MAP01': {
             const [layer, file, type, style] = variant === 'lines'
                 ? ['neighborhood-boundaries', 'mnt_neigh_boundaries', ", type: 'polylines'", 'polylinesWidth: 120']
                 : variant === 'points'
@@ -36,7 +71,7 @@ map.loadCollection('${layer}', { collection${type} });${style ? `\nmap.updateRen
 map.fitBounds();
 map.draw();`;
         }
-        case 'D02': return `import { AutkMap } from '@urban-toolkit/autk-map';
+        case 'MAP02': return `import { AutkMap } from '@urban-toolkit/autk-map';
 
 const map = new AutkMap(document.querySelector('canvas')!, { crs: '${state.crs || 'EPSG:3395'}' });
 await map.init();
@@ -46,7 +81,7 @@ map.setView({ center: { latitude: 41.855, longitude: -87.665 }, zoom: 11 });
 const collection = await fetch('/data/chi-community-areas.geojson').then(response => response.json());
 map.loadCollection('community-areas', { collection, sourceCrs: 'EPSG:4326' });
 map.draw();`;
-        case 'D03': {
+        case 'DB01': {
             const { workspace, table, file, input } = D03_CITIES[state.workspace || 'paris'] ?? D03_CITIES.paris!;
             const load = input === 'url'
                 ? `await db.loadGeojson({ geojsonFileUrl: '/data/${file}', outputTableName: '${table}' });`
@@ -69,7 +104,7 @@ map.loadCollection('${table}', { collection: await db.getLayer('${table}') });
 map.fitBounds();
 map.draw();`;
         }
-        case 'D04': return `${DB_MAP}
+        case 'DB02': return `${DB_MAP}
 // CSV + WKT: boroughs first, so they set the workspace extent.
 await db.loadCsv({ csvFileUrl: '/data/london-boroughs.csv',
   outputTableName: 'boroughs', geometryColumns: { wktColumnName: 'wkt' } });
@@ -86,15 +121,29 @@ for (const { name, type } of db.getLayersMetadata()) {
 }
 map.fitBounds();
 map.draw();`;
-        case 'D07': return `${DB_MAP}
-await db.loadGeojson({
-  geojsonFileUrl: '/data/market-district.geojson',
-  outputTableName: 'district', sourceCrs: 'EPSG:3395',
-});
-${exampleCode(id, state)}
+        case 'MAP03': return `import { ensureAutkIds, isFeatureCollection } from '@urban-toolkit/autk-core';
+import { AutkMap } from '@urban-toolkit/autk-map';
+
+const response = await fetch('/data/milton-2024-10-10.geojson');
+const data = await response.json();
+if (!isFeatureCollection(data)) throw new Error('Expected a GeoJSON FeatureCollection.');
+const storm = ensureAutkIds(data);
+const points = storm.features.filter(f => f.geometry.type === 'Point');
+const lines = storm.features.filter(f => f.geometry.type === 'LineString');
+const polygons = storm.features.filter(f => f.geometry.type === 'Polygon');
+
+const map = new AutkMap(document.querySelector('canvas')!);
+window.addEventListener('pagehide', () => map.destroy(), { once: true });
+await map.init();
+const sourceCrs = 'EPSG:4326';
+map.loadCollection('areas', { collection: { ...storm, features: polygons }, type: 'polygons', sourceCrs });
+map.loadCollection('track', { collection: { ...storm, features: lines }, type: 'polylines', sourceCrs });
+map.loadCollection('position', { collection: { ...storm, features: points }, type: 'points', sourceCrs });
+map.updateRenderInfo('track', { polylinesWidth: 32000, color: { r: 0, g: 100, b: 95, alpha: 1 } });
+map.updateRenderInfo('position', { pointSize: 68000, color: { r: 30, g: 66, b: 189, alpha: 1 } });
 map.fitBounds();
 map.draw();`;
-        case 'D06': return `${DB_MAP}
+        case 'DB04': return `${DB_MAP}
 await db.loadOsm({
   pbfFileUrl: '/data/monaco.osm.pbf',
   queryArea: ${variant === 'place' || variant === 'tags' ? "{ geocodeArea: 'Monaco', areas: ['Monaco'] }" : '{ bbox: [7.405, 43.720, 7.445, 43.7525] }'},${variant === 'tags' ? "\n  tagSets: [{ name: 'cafes', type: 'points', tags: [{ key: 'amenity', value: 'cafe' }] }]," : ''}
@@ -106,104 +155,119 @@ for (const { name, type } of db.getLayersMetadata()) {
 }
 map.fitBounds();
 map.draw();`;
-        case 'I01': return `${DB_MAP_EVENTS}
-await db.loadOsm({
-  pbfFileUrl: '/data/lower_mnt.osm.pbf',
-  queryArea: { bbox: [-74.019, 40.700, -74.003, 40.714] },
-  autoLoadLayers: { layers: ['surface', 'buildings'] },
-});
-const buildings = await db.getLayer('table_osm_buildings');
-for (const { name, type } of db.getLayersMetadata()) {
-  map.loadCollection(name, { collection: name === 'table_osm_buildings'
-    ? buildings : await db.getLayer(name), type });
-}
-map.updateRenderInfo('table_osm_buildings', { isClick: true });
-map.fitBounds();
-
-map.events.on(MapEvent.CLICK, ({ kind, selection, layerId }) => {
-  if (kind !== 'feature') return;
-  if (layerId !== 'table_osm_buildings') return;
-  const picked = getFeatures(buildings, selection);
-  const heights = picked.map(feature => Number(feature.properties?.height) || 0);
-  console.log(picked.length, 'selected; tallest', Math.max(0, ...heights));
-});
-map.draw();`;
-        case 'I02': return `${DB_MAP_EVENTS}
-await db.loadOsm({
-  pbfFileUrl: '/data/boston-harbor.osm.pbf',
-  queryArea: { bbox: [-71.090, 42.340, -71.035, 42.377] },
-  autoLoadLayers: { layers: ['surface', 'parks', 'water', 'roads', 'buildings'] },
-});
-
-for (const { name, type } of db.getLayersMetadata()) {
-  map.loadCollection(name, { collection: await db.getLayer(name), type });
-}
-map.updateRenderInfo('table_osm_buildings', { isClick: true });
-map.fitBounds();
-
-const hidden = new Set<number>();
-map.events.on(MapEvent.CLICK, ({ kind, selection }) => {
-  if (kind !== 'feature') return;
-  for (const id of selection) hidden.add(id);
-  map.setSkipped('table_osm_buildings', [...hidden]);
-});
-// map.setSkipped('table_osm_buildings', []) restores every hidden building.
-map.draw();`;
-        case 'I03': return `import { AutkDb } from '@urban-toolkit/autk-db';
-// In vite.config.ts, add autarkDbAssets() from '@urban-toolkit/autk-db/vite' to plugins.
+        case 'MAP04': return `import { getFeatures } from '@urban-toolkit/autk-core';
+import { AutkDb } from '@urban-toolkit/autk-db';
+import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
+// Add autarkDbAssets() from '@urban-toolkit/autk-db/vite' to your Vite plugins.
 import { duckdbBundles } from 'virtual:autark-db-assets';
-import { AutkMap } from '@urban-toolkit/autk-map';
-import { computeOrigin, lonLatToCrs } from '@urban-toolkit/autk-core';
 
 const db = new AutkDb();
 await db.init({ duckdbBundles });
 await db.loadOsm({
   pbfFileUrl: '/data/lower_mnt.osm.pbf',
   queryArea: { bbox: [-74.019, 40.700, -74.003, 40.714] },
-  autoLoadLayers: { layers: ['surface', 'roads', 'buildings'] },
+  autoLoadLayers: { layers: ['buildings'] },
 });
+const buildings = await db.getLayer('table_osm_buildings');
+await db.destroy();
+
+const map = new AutkMap(document.querySelector('canvas')!, { pickOn: 'click' });
+window.addEventListener('pagehide', () => map.destroy(), { once: true });
+await map.init();
+map.loadCollection('buildings', { collection: buildings, type: 'buildings' });
+map.updateRenderInfo('buildings', { isClick: true });
+${exampleCode(id, state)}
+map.fitBounds();
+map.draw();`;
+        case 'MAP05': return `import type { AutkId } from '@urban-toolkit/autk-core';
+import { AutkDb } from '@urban-toolkit/autk-db';
+import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
+// Add autarkDbAssets() from '@urban-toolkit/autk-db/vite' to your Vite plugins.
+import { duckdbBundles } from 'virtual:autark-db-assets';
+
+const db = new AutkDb();
+await db.init({ duckdbBundles });
+await db.loadOsm({
+  pbfFileUrl: '/data/boston-harbor.osm.pbf',
+  queryArea: { bbox: [-71.090, 42.340, -71.035, 42.377] },
+  autoLoadLayers: { layers: ['buildings'] },
+});
+const buildings = await db.getLayer('table_osm_buildings');
+await db.destroy();
+
+const map = new AutkMap(document.querySelector('canvas')!, { pickOn: 'click' });
+window.addEventListener('pagehide', () => map.destroy(), { once: true });
+await map.init();
+map.loadCollection('buildings', { collection: buildings, type: 'buildings' });
+map.updateRenderInfo('buildings', { isClick: true });
+map.fitBounds();
+
+// Click buildings to hide them. Click empty space to restore all.
+const hidden = new Set<AutkId>();
+map.events.on(MapEvent.CLICK, ({ kind, selection }) => {
+    if (kind !== 'feature') return;
+  if (selection.length === 0) hidden.clear();
+  for (const id of selection) hidden.add(id);
+  map.setSkipped('buildings', [...hidden]);
+  map.setSelection('buildings', []);
+});
+map.draw();`;
+        case 'MAP06': return `import { AutkMap } from '@urban-toolkit/autk-map';
+
 const map = new AutkMap(document.querySelector('canvas')!);
 await map.init();
-for (const { name, type } of db.getLayersMetadata()) {
-  map.loadCollection(name, { collection: await db.getLayer(name), type });
-}
+const response = await fetch('/data/mnt_neighs_proj.geojson');
+map.loadCollection('neighborhoods', { collection: await response.json() });
 map.fitBounds();
 map.draw();
 
-// Two points on the route, in map coordinates.
-const origin = computeOrigin(await db.getLayer('table_osm_roads'));
-const start = lonLatToCrs(map.workspaceCrs, -74.010, 40.707).map((v, i) => v - origin[i]);
-const end = lonLatToCrs(map.workspaceCrs, -74.005, 40.710).map((v, i) => v - origin[i]);
+// Zoom in 2× over two seconds.
+const [x, y, height] = map.camera.getEye();
+const lookAt = map.camera.getLookAt();
+const start = performance.now();
+function zoom(time: number) {
+  const t = Math.min((time - start) / 2000, 1);
+  const eye = [x, y, height * (1 - t / 2)];
+  map.camera.resetCamera([0, 1, 0], lookAt, eye);
+  if (t < 1) requestAnimationFrame(zoom);
+}
+requestAnimationFrame(zoom);
+window.addEventListener('pagehide', () => map.destroy(), { once: true });`;
+        case 'MAP07': {
+            const { property, domain } = berlinColoring(variant);
+            const categories = domain?.map(name => `'${name}'`) ?? [];
+            let setup = '';
+            if (property === 'bezirk') {
+                const lines = [];
+                for (let i = 0; i < categories.length; i += 4) lines.push(categories.slice(i, i + 4).join(', '));
+                setup = `const categories = [\n  ${lines.join(',\n  ')}\n];\n`;
+            } else if (property === 'size_class') {
+                setup = `const categories = [${categories.join(', ')}];
+const quarters = ortsteile.features.map(f => f.properties!);
+const areas = quarters.map(q => q.area_km2).sort((a, b) => a - b);
+for (const quarter of quarters) {
+  const rank = areas.indexOf(quarter.area_km2);
+  quarter.size_class = categories[Math.floor(rank * categories.length / areas.length)];
+}
+`;
+            }
+            return `import { ColorMapDomainStrategy, ColorMapInterpolator, isFeatureCollection } from '@urban-toolkit/autk-core';
+import { AutkMap } from '@urban-toolkit/autk-map';
 
-// Drive the camera from start to end in 8 seconds.
-const began = performance.now();
-const step = (time: number) => {
-  const t = Math.min((time - began) / 8000, 1);
-  const x = start[0] + (end[0] - start[0]) * t;
-  const y = start[1] + (end[1] - start[1]) * t;
-  map.camera.resetCamera([0, 0, 1], [x + 45, y, 15], [x, y, 12]);
-  map.requestRender();
-  if (t < 1) requestAnimationFrame(step);
-};
-requestAnimationFrame(step);`;
-        case 'S01': return `${DB_MAP.replace("import { AutkMap }", "import { ColorMapDomainStrategy, ColorMapInterpolator } from '@urban-toolkit/autk-core';\nimport { AutkMap }")}
-await db.loadGeojson({ geojsonFileUrl: '/data/berlin-ortsteile.geojson', outputTableName: 'ortsteile' });
-const ortsteile = await db.getLayer('ortsteile');
-map.loadCollection('ortsteile', { collection: ortsteile });
-${variant === 'category' ? `const bezirke = [...new Set(ortsteile.features.map(feature => feature.properties?.bezirk))];
-map.updateColorMap('ortsteile', { colorMap: {
-  interpolator: ColorMapInterpolator.CAT_PAIRED,
-  domainSpec: { type: ColorMapDomainStrategy.USER, params: bezirke },
-} });
-map.updateThematic('ortsteile', { collection: ortsteile, property: 'properties.bezirk' });` : `map.updateColorMap('ortsteile', { colorMap: {
-  interpolator: ColorMapInterpolator.${variant === 'diverging' ? 'DIV_RED_BLUE' : 'SEQ_BLUES'},
-  domainSpec: { type: ColorMapDomainStrategy.PERCENTILE },
-} });
-map.updateThematic('ortsteile', { collection: ortsteile, property: 'properties.area_km2' });`}
+const response = await fetch('/data/berlin-ortsteile.geojson');
+const ortsteile = await response.json();
+if (!isFeatureCollection(ortsteile)) throw new Error('Expected a GeoJSON FeatureCollection.');
+${setup}
+const map = new AutkMap(document.querySelector('canvas')!);
+window.addEventListener('pagehide', () => map.destroy(), { once: true });
+await map.init();
+map.loadCollection('ortsteile', { collection: ortsteile, sourceCrs: 'EPSG:4326' });
+${exampleCode(id, state)}
 map.updateRenderInfo('ortsteile', { isColorMap: true });
 map.fitBounds();
 map.draw();`;
-        case 'S03': return `import { AutkDb } from '@urban-toolkit/autk-db';
+        }
+        case 'MAP08': return `import { AutkDb } from '@urban-toolkit/autk-db';
 // In vite.config.ts, add autarkDbAssets() from '@urban-toolkit/autk-db/vite' to plugins.
 import { duckdbBundles } from 'virtual:autark-db-assets';
 import { AutkMap } from '@urban-toolkit/autk-map';
@@ -224,7 +288,7 @@ for (const { name, type } of db.getLayersMetadata()) {
 }
 map.fitBounds();
 map.draw();`;
-        case 'S04': return `${DB_MAP}
+        case 'MAP09': return `${DB_MAP}
 await db.loadOsm({
   pbfFileUrl: '/data/salzburg.osm.pbf',
   queryArea: { bbox: [13.030, 47.790, 13.065, 47.815] },
@@ -243,59 +307,47 @@ map.updateRenderInfo('salzburg-districts', {
 });
 map.fitBounds();
 map.draw();`;
-        case 'B05': return `import { AutkMap, MapEvent, TILE_SOURCES } from '@urban-toolkit/autk-map';
-
-const map = new AutkMap(document.querySelector('canvas')!, { pickOn: 'click' });
-await map.init();
-map.setView({ center: { latitude: -22.9, longitude: -43.1 }, zoom: 13 });
-const source = TILE_SOURCES.esriWorldImagery;
-${exampleCode(id, state)}
-map.draw();`;
-        case 'B06': return `import { ColorMapDomainStrategy, ColorMapInterpolator } from '@urban-toolkit/autk-core';
-import { AutkMap, createCogTileSource, MapEvent } from '@urban-toolkit/autk-map';
-
-const map = new AutkMap(document.querySelector('canvas')!, { pickOn: 'click' });
-await map.init();
-map.setView({ center: { latitude: 24.56, longitude: -77.76 }, zoom: 8 });
-const source = await createCogTileSource({ url: '/data/rgb-imagery.tif', attribution: 'Autark sample' });
-${exampleCode(id, state)}
-map.updateColorMap('image', { colorMap: {
-  interpolator: ColorMapInterpolator.SEQ_VIRIDIS,
-  domainSpec: { type: ColorMapDomainStrategy.USER, params: [0, 255] },
-} });
-map.updateRenderInfo('image', { isColorMap: true });
-map.updateRasterBand('image', { band: ${state['tile-band'] || '0'} });
-map.draw();`;
-        case 'B04': return `import { ColorMapDomainStrategy, ColorMapInterpolator } from '@urban-toolkit/autk-core';
-import { AutkMap, createCogTileSource } from '@urban-toolkit/autk-map';
-
-const map = new AutkMap(document.querySelector('canvas')!);
-await map.init();
-map.setView({ center: { longitude: -77.76, latitude: 24.56 }, zoom: 8 });
-${exampleCode(id, state)}
-map.draw();
-const values = await source.identify(-77.76, 24.56);
-console.log(values);`;
-        case 'B01': return `${TILES}
+        case 'MAP10': return `${TILES}
 map.setView({ center: { latitude: -22.9, longitude: -43.1 }, zoom: 13 });
 map.loadTiles('imagery', { source: TILE_SOURCES.${provider} });
 map.draw();`;
-        case 'B02': return `${DB_TILES}
+        case 'MAP11':
+        case 'MAP13':
+        case 'MAP14':
+        case 'MAP15': {
+            const imports = ['AutkMap'];
+            if (id === 'MAP11' || id === 'MAP13') imports.push('TILE_SOURCES');
+            if (id === 'MAP13' || id === 'MAP14') imports.push('TERRAIN_TILE_SOURCES');
+            const localTerrain = id === 'MAP15' ? `
+await db.loadGeoTiff({
+  geotiffFileUrl: '/data/niteroi-elevation.tif',
+  sourceCrs: 'EPSG:3395',
+  outputTableName: 'elevation',
+});
+const elevation = await db.getRaster('elevation');` : '';
+            return `import { AutkDb } from '@urban-toolkit/autk-db';
+import { ${imports.join(', ')} } from '@urban-toolkit/autk-map';
+// Add autarkDbAssets() from '@urban-toolkit/autk-db/vite' to your Vite plugins.
+import { duckdbBundles } from 'virtual:autark-db-assets';
+
+const db = new AutkDb();
+await db.init({ duckdbBundles });
 await db.loadOsm({
   pbfFileUrl: '/data/niteroi.osm.pbf',
   queryArea: { bbox: [-43.14, -22.97, -43.03, -22.85] },
-  autoLoadLayers: { layers: ['surface', 'parks', 'water', 'roads', 'buildings'] },
+  autoLoadLayers: { layers: ['parks'] },
 });
+const parks = await db.getLayer('table_osm_parks');${localTerrain}
+await db.destroy();
 
+const map = new AutkMap(document.querySelector('canvas')!);
+window.addEventListener('pagehide', () => map.destroy(), { once: true });
+await map.init();
 map.setView({ center: { latitude: -22.9, longitude: -43.1 }, zoom: 13 });
-map.loadTiles('imagery', { source: TILE_SOURCES.osmLight });
-for (const { name, type } of db.getLayersMetadata()) {
-  map.loadCollection(name, { collection: await db.getLayer(name), type });
-}
-// An opaque surface would cover the imagery beneath the vectors.
-map.updateRenderInfo('table_osm_surface', { isSkip: true });
+${exampleCode(id, state)}
 map.draw();`;
-        case 'B03': return variant === 'rgb' ? `${DB_MAP}
+        }
+        case 'DB03': return variant === 'rgb' ? `${DB_MAP}
 await db.loadGeoTiff({
   geotiffFileUrl: '/data/lisbon-corine-2018-rgb.tif',
   sourceCrs: 'EPSG:4326',
@@ -326,127 +378,138 @@ map.updateColorMap('population', { colorMap: {
 map.updateRenderInfo('population', { isColorMap: true });
 map.fitBounds();
 map.draw();`;
-        case 'T01': return `${DB_TERRAIN_ONLY}
-await db.loadOsm({
-  pbfFileUrl: '/data/niteroi.osm.pbf',
-  queryArea: { bbox: [-43.14, -22.97, -43.03, -22.85] },
-  autoLoadLayers: { layers: ['surface', 'parks', 'water', 'roads', 'buildings'] },
-});
-
-map.setView({ center: { latitude: -22.9, longitude: -43.1 }, zoom: 13 });
-for (const { name, type } of db.getLayersMetadata()) {
-  map.loadCollection(name, { collection: await db.getLayer(name), type });
-}
-map.loadTerrain({ source: TERRAIN_TILE_SOURCES.awsTerrarium });
-map.draw();`;
-        case 'T02': return `${TILES}
+        case 'MAP12': return `${TILES}
 map.setView({ center: { latitude: -22.9, longitude: -43.1 }, zoom: 13 });
 map.loadTiles('imagery', { source: TILE_SOURCES.${provider} });
 map.loadTerrain({ source: TERRAIN_TILE_SOURCES.awsTerrarium });
 map.draw();`
             .replace("import { AutkMap, TILE_SOURCES }", "import { AutkMap, TERRAIN_TILE_SOURCES, TILE_SOURCES }");
-        case 'T03': return `${DB_TERRAIN}
-await db.loadOsm({
-  pbfFileUrl: '/data/niteroi.osm.pbf',
-  queryArea: { bbox: [-43.14, -22.97, -43.03, -22.85] },
-  autoLoadLayers: { layers: ['surface', 'parks', 'water', 'roads', 'buildings'] },
-});
+        case 'PLOT01': return `import { AutkPlot } from '@urban-toolkit/autk-plot';
+import type { FeatureCollection } from 'geojson';
 
-map.setView({ center: { latitude: -22.9, longitude: -43.1 }, zoom: 13 });
-map.loadTiles('imagery', { source: TILE_SOURCES.osmLight });
-for (const { name, type } of db.getLayersMetadata()) {
-  map.loadCollection(name, { collection: await db.getLayer(name), type });
+const collection: FeatureCollection = await fetch('/data/mnt_neighs_proj.geojson').then(r => r.json());
+const total = collection.features.reduce((sum, f) => sum + f.properties!.shape_area, 0);
+for (const { properties } of collection.features) {
+  properties!.areaShare = 100 * properties!.shape_area / total;
 }
-map.updateRenderInfo('table_osm_surface', { isSkip: true });
-map.loadTerrain({ source: TERRAIN_TILE_SOURCES.awsTerrarium });
-map.draw();`;
-        case 'T04': return `${DB_MAP}
-await db.loadGeoTiff({
-  geotiffFileUrl: '/data/niteroi-elevation.tif',
-  sourceCrs: 'EPSG:3395',
-  outputTableName: 'elevation',
-});
-map.setView({ center: { latitude: -22.9, longitude: -43.1 }, zoom: 13 });
-map.loadTerrain({ source: { collection: await db.getRaster('elevation'), property: 'band_1' } });
-map.draw();`;
-        case 'P10': return noiseStorySource
-            .replace("import { onExampleDispose, runExample } from '../example';\n", '')
-            .replace('void runExample(async () => onExampleDispose(await main()), true);', 'await main();');
-        case 'P13': return `${touchChartsSource}
-const host = document.createElement('div');
-host.className = 'autk-ui-root';
-document.body.append(host);
-const dispose = mountTouchCharts(host);
-window.addEventListener('pagehide', event => {
-    if (!event.persisted) dispose();
-});`;
-        case 'P11':
-        case 'P12': {
-            const chart = id === 'P11' ? airportsStorySource : routeStorySource;
-            const body = chart.replace(/^import .* from '\.\.?\/.*';\n/gm, '')
-                .replace('void runExample(async () => onExampleDispose(await main()), true);', 'await main();');
-            const helpers = referenceDataSource.replace("import { lonLatToCrs } from '@urban-toolkit/autk-core';", "import { ColorMapDomainStrategy, lonLatToCrs } from '@urban-toolkit/autk-core';");
-            return `${helpers}\n${body.replace("import { ColorMapDomainStrategy } from '@urban-toolkit/autk-core';\n", '')}`;
-        }
-        case 'P01': return plot('barchart', "{ axis: ['ntaname', 'shape_area'] }", 'CLICK');
-        case 'P02': return plot('scatterplot', "{ axis: ['shape_area', 'shape_leng'] }", 'BRUSH');
-        case 'P03': return plot('barchart', "{ axis: ['shape_area', '@transform'] }", 'BRUSH_X', "{ preset: 'binning-1d', options: { bins: 10 } }");
-        case 'P04': return plot('heatmatrix', "{ axis: ['shape_area', 'shape_leng'], color: '@transform' }", 'CLICK', "{ preset: 'binning-2d' }");
-        case 'P05': return plot('table', "{ axis: ['ntaname', 'shape_area', 'shape_leng'] }", 'CLICK', "{ preset: 'sort', options: { direction: 'asc' } }");
-        case 'P06': return plot('parallel-coordinates', "{ axis: ['shape_area', 'shape_leng', 'cdta2020'] }", 'BRUSH_Y');
-        case 'P07': return plot('linechart', "{ axis: ['sjoin.collect.noise', '@transform'] }", 'BRUSH_X',
-            "{ preset: 'binning-events', options: { timestamp: 'date', resolution: 'day', reducer: 'count' } }", variant === 'roads' ? 'roads' : 'neighborhoods');
-        case 'P08': return plot('boxplot', "{ axis: ['cdta2020', 'shape_area', '@transform'] }", 'CLICK', "{ preset: 'box-stats' }");
-        case 'P09': return `import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
-import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
 
-const collection = await fetch('/data/mnt_neighs_proj.geojson').then(response => response.json());
-const map = new AutkMap(document.querySelector('canvas')!);
+const host = document.body.appendChild(document.createElement('div'));
+${exampleCode(id, state)}`;
+        case 'PLOT02':
+        case 'PLOT08': return `${neighborhoodPlot(id)}
+${exampleCode(id, state)}`;
+        case 'PLOT03': return `import { ensureAutkIds } from '@urban-toolkit/autk-core';
+${neighborhoodPlot(id)}
+const neighborhoodIds = ensureAutkIds(collection).features
+  .filter(f => f.properties!.cdta2020 === 'MN06')
+  .map(f => f.autkId);
+
+const histogram = new AutkPlot(host, {
+  type: 'barchart', collection, attributes: { axis: ['areaKm2', '@transform'] },
+  transform: { preset: 'binning-1d' },
+  labels: { axis: ['Area (km²)', 'Number of neighborhoods'] },
+  ticks: { x: { label: (range: string) => range.replace('-', '–') } },
+});
+${exampleCode(id, state)}`;
+        case 'PLOT04': return `${neighborhoodPlot(id)}
+const plot = new AutkPlot(host, {
+  type: 'heatmatrix', collection, events: [PlotEvent.CLICK],
+  attributes: { axis: ['areaKm2', 'perimeterKm'], color: '@transform' },
+  transform: { preset: 'binning-2d' },
+  labels: { axis: ['Area (km²)', 'Perimeter (km)'] },
+});
+${exampleCode(id, state)}`;
+        case 'PLOT05': return `import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
+${neighborhoodSource(id)}
+
+const labels = { axis: ['Neighborhood', 'Area (km²)', 'Perimeter (km)'] };
+const style = { columnFormats: { areaKm2: '.2f', perimeterKm: '.2f' } };
+const host = document.body.appendChild(document.createElement('div'));
+${exampleCode(id, state)}`;
+        case 'PLOT06': return `${neighborhoodPlot(id)}
+const plot = new AutkPlot(host, {
+  type: 'parallel-coordinates', collection, events: [PlotEvent.BRUSH_Y],
+  attributes: { axis: ['areaKm2', 'perimeterKm', 'cdta2020'] },
+  labels: { axis: ['Area (km²)', 'Perimeter (km)', 'District (CDTA)'] },
+});
+${exampleCode(id, state)}`;
+        case 'PLOT07': return `${NOISE_REPORTS}
+const collection: FeatureCollection<null> = {
+  type: 'FeatureCollection',
+  features: reports.map(({ date }) => {
+    const [month, day, year] = date.slice(0, 10).split('/');
+    const events = [{ timestamp: [year, month, day].join('-') }];
+    return { type: 'Feature', geometry: null, properties: { events } };
+  }),
+};
+${exampleCode(id, state)}`;
+        case 'PLOT09': return `import { AutkMap } from '@urban-toolkit/autk-map';
+import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
+${neighborhoodSource(id)}
+
+const map = new AutkMap(document.body.appendChild(document.createElement('canvas')));
 await map.init();
 map.loadCollection('neighborhoods', { collection });
-map.updateRenderInfo('neighborhoods', { isClick: true, isHover: true });
 map.fitBounds();
 map.draw();
 
-const scatter = new AutkPlot(document.querySelector('#plotScatter')!, {
-  type: 'scatterplot', collection, attributes: { axis: ['shape_area', 'shape_leng'] },
-  events: [PlotEvent.CLICK, PlotEvent.HOVER],
+const host = () => document.body.appendChild(document.createElement('div'));
+const scatter = new AutkPlot(host(), {
+  type: 'scatterplot', collection, attributes: { axis: ['areaKm2', 'perimeterKm'] },
+  labels: { axis: ['Area (km²)', 'Perimeter (km)'] },
+  events: [PlotEvent.BRUSH], height: 300,
 });
-const histogram = new AutkPlot(document.querySelector('#plotHistogram')!, {
-  type: 'barchart', collection, attributes: { axis: ['shape_area', '@transform'] },
-  transform: { preset: 'binning-1d', options: { bins: 10 } },
-  events: [PlotEvent.CLICK, PlotEvent.HOVER],
+const histogram = new AutkPlot(host(), {
+  type: 'barchart', collection, attributes: { axis: ['areaKm2', '@transform'] },
+  labels: { axis: ['Area (km²)', 'Neighborhoods'] },
+  ticks: { x: { label: (range: string) => range.replace('-', '–') } },
+  transform: { preset: 'binning-1d', options: { bins: 9 } }, height: 360,
 });
+${exampleCode(id, state)}`;
+        case 'PLOT10': return `import { AutkPlot } from '@urban-toolkit/autk-plot';
 
-scatter.events.on(PlotEvent.CLICK, ({ selection }) => {
-  map.setSelection('neighborhoods', selection);
-  histogram.setSelection(selection);
+// Each day has 24 hourly counts of noise reports.
+const collection = await fetch('/data/manhattan-noise-hourly.geojson').then(r => r.json());
+const host = document.body.appendChild(document.createElement('div'));
+const plot = new AutkPlot(host, {
+  type: 'linechart', collection, attributes: { axis: ['hourly'], series: 'group' },
+  transform: { preset: 'reduce-series', options: { reducer: 'avg' } },
+  labels: { axis: ['Hour of day', 'Reports per day'] },
 });
-scatter.events.on(PlotEvent.HOVER, ({ selection }) => {
-  map.setHover('neighborhoods', selection);
-  histogram.setHover(selection);
-});
-histogram.events.on(PlotEvent.CLICK, ({ selection }) => {
-  map.setSelection('neighborhoods', selection);
-  scatter.setSelection(selection);
-});
-histogram.events.on(PlotEvent.HOVER, ({ selection }) => {
-  map.setHover('neighborhoods', selection);
-  scatter.setHover(selection);
-});
+${exampleCode(id, state)}`;
+        case 'PLOT11': return `import { AutkPlot } from '@urban-toolkit/autk-plot';
 
-map.events.on(MapEvent.CLICK, ({ kind, selection }) => {
-  if (kind !== 'feature') return;
-  scatter.setSelection(selection);
-  histogram.setSelection(selection);
+const midtownCenter = await fetch('/data/taxi-midtown-center.geojson').then(r => r.json());
+const midtownEast = await fetch('/data/taxi-midtown-east.geojson').then(r => r.json());
+const host = document.body.appendChild(document.createElement('div'));
+const plot = new AutkPlot(host, {
+  type: 'barchart', collection: midtownCenter,
+  attributes: { axis: ['minutes', 'share'], series: 'airport' },
+  labels: { axis: ['Trip duration (min)', 'Share of trips'] },
 });
-map.events.on(MapEvent.HOVER, ({ kind, selection, source }) => {
-  if (kind !== 'feature') return;
-  if (source !== 'pointer') return;
-  scatter.setHover(selection);
-  histogram.setHover(selection);
-});`;
-        case 'A01': return `${DB_MAP}
+setTimeout(() => {
+  ${exampleCode(id, state)}
+}, 2000);`;
+        case 'PLOT12': return `${TAXI_TRIPS}
+const route = trips.filter(t => t.pickup === '237' && t.dropoff === '230');
+const scales = { x: { domain: [0, 120] }, y: { domain: [0, 80] } } as const;
+for (const weekend of ['0', '1']) {
+  const group = weekend === '0' ? 'Weekday' : 'Weekend';
+  const host = document.body.appendChild(document.createElement('div'));
+  const collection: FeatureCollection<null> = {
+    type: 'FeatureCollection',
+    features: route.filter(t => t.weekend === weekend).map(t => ({
+      type: 'Feature', geometry: null, properties: { minutes: +t.seconds / 60, fare: +t.cents / 100 },
+    })),
+  };
+  const plot = new AutkPlot(host, {
+    type: 'scatterplot', collection, scales,
+    labels: { title: group, axis: ['Trip duration (min)', 'Fare (USD)'] },
+    attributes: { axis: ['minutes', 'fare'] },
+  });
+  ${exampleCode(id, state).replace(/\n/g, '\n  ')}
+}`;
+        case 'DB05': return `${DB_MAP}
 await db.loadGeojson({ geojsonFileUrl: '/data/mnt_neighs.geojson', outputTableName: 'neighborhoods' });
 await db.loadCsv({ csvFileUrl: '/data/noise.csv', outputTableName: 'noise', geometryColumns: true });
 
@@ -465,34 +528,34 @@ map.updateThematic('neighborhoods', {
 map.updateRenderInfo('neighborhoods', { isColorMap: true });
 map.fitBounds();
 map.draw();`;
-        case 'A02': return `${DB_MAP}
+        case 'DB06': return `${DB_MAP}
 await db.loadGeojson({ geojsonFileUrl: '/data/mnt_neighs.geojson', outputTableName: 'neighborhoods' });
 for (const table of ['noise', 'parking']) {
   await db.loadCsv({ csvFileUrl: \`/data/\${table}.csv\`, outputTableName: table, geometryColumns: true });
-  await db.spatialQuery({
-    tableRootName: 'neighborhoods',
-    tableJoinName: table,
-    groupBy: [{ column: 'Unique Key', aggregateFn: 'count' }],
-  });
 }
+${exampleCode(id, state)}
 
 const neighborhoods = await db.getLayer('neighborhoods');
+await db.destroy();
+console.table(neighborhoods.features.map(f => ({
+  neighborhood: f.properties?.ntaname, ...f.properties?.sjoin.count,
+})));
+
 map.loadCollection('neighborhoods', { collection: neighborhoods });
-const complaint = document.querySelector<HTMLSelectElement>('#select')!;
-const updateThematic = () => map.updateThematic('neighborhoods', {
+map.updateThematic('neighborhoods', {
   collection: neighborhoods,
-  property: \`properties.sjoin.count.\${complaint.value}\`,
+  property: 'properties.sjoin.count.noise',
 });
-updateThematic();
 map.updateRenderInfo('neighborhoods', { isColorMap: true });
-complaint.addEventListener('change', updateThematic);
 map.fitBounds();
 map.draw();`;
-        case 'A03': return `${DB_MAP}
+        case 'DB07': {
+            const layer = variant === 'buildings' ? 'buildings' : 'roads';
+            return `${DB_MAP}
 await db.loadOsm({
   pbfFileUrl: '/data/lower_mnt.osm.pbf',
   queryArea: { bbox: [-74.019, 40.700, -74.003, 40.714] },
-  autoLoadLayers: { layers: ['surface', 'roads', 'buildings'] },
+  autoLoadLayers: { layers: ['${layer}'] },
 });
 await db.loadCsv({
   csvFileUrl: '/data/noise_manhattan_clean.csv',
@@ -504,18 +567,20 @@ await db.loadCsv({
 ${exampleCode(id, state)}
 
 const nearby = await db.getLayer(target);
-map.loadCollection(target, { collection: nearby, type: ${variant === 'buildings' ? "'buildings'" : "'roads'"} });
+map.loadCollection(target, { collection: nearby, type: '${layer}' });
 map.updateThematic(target, { collection: nearby, property: 'properties.sjoin.count.noise' });
 map.updateRenderInfo(target, { isColorMap: true });
 map.loadCollection('noise', { collection: await db.getLayer('noise'), type: 'points' });
 map.updateRenderInfo('noise', { pointSize: 12, color: { r: 46, g: 65, b: 116, alpha: 1 } });
 map.fitBounds();
 map.draw();`;
-        case 'A04': return `${DB_MAP}
+        }
+        case 'DB08': return `${DB_MAP}
+// Use the OSM boundary to set the heatmap extent.
 await db.loadOsm({
   pbfFileUrl: '/data/lower_mnt.osm.pbf',
   queryArea: { bbox: [-74.019, 40.700, -74.003, 40.714] },
-  autoLoadLayers: { layers: ['surface', 'parks', 'water', 'roads'] },
+  autoLoadLayers: { layers: ['surface'] },
 });
 await db.loadCsv({
   csvFileUrl: '/data/noise_manhattan_clean.csv',
@@ -524,110 +589,315 @@ await db.loadCsv({
   sourceCrs: 'EPSG:4326',
 });
 
-map.loadCollection('noise', { collection: await db.getLayer('noise'), type: 'points' });
-map.updateRenderInfo('noise', { pointSize: 12, color: { r: 46, g: 65, b: 116, alpha: 1 } });
 ${exampleCode(id, state)}
+
+const heatmap = await db.getRaster('heatmap');
+await db.destroy();
+map.loadCollection('heatmap', { collection: heatmap, type: 'raster', property: 'band_1' });
+map.updateRenderInfo('heatmap', { isColorMap: true });
 map.fitBounds();
 map.draw();`;
-        case 'A05': return `${DB_MAP.replace("import { AutkMap }", "import { ComputeGpgpu } from '@urban-toolkit/autk-compute';\nimport { AutkMap }")}
-${variant === 'roads' ? `await db.loadOsm({
-  pbfFileUrl: '/data/lower_mnt.osm.pbf',
-  queryArea: { bbox: [-74.019, 40.700, -74.003, 40.714] },
-  autoLoadLayers: { layers: ['roads'] },
-});
-const layer = 'table_osm_roads';` : `await db.loadGeojson({ geojsonFileUrl: '/data/mnt_neighs.geojson', outputTableName: 'neighborhoods' });
-const layer = 'neighborhoods';`}
+        case 'COMPUTE01': return `import { ComputeGpgpu } from '@urban-toolkit/autk-compute';
 
-const result = await new ComputeGpgpu().run({
-  collection: await db.getLayer(layer),
-  variableMapping: ${variant === 'roads' ? "{ road: 'geometry' }" : "{ x: 'shape_area', y: 'shape_leng' }"},
-  resultField: 'result',
-  wgslBody: ${variant === 'roads' ? `\`\n${ROAD_LENGTH_WGSL}\n\`` : "'return (4 * 3.1415927 * x) / (y * y);'"},
-});
+const collection = await fetch('/data/mnt_neighs.geojson').then(r => r.json());
+${exampleCode(id, state)}
 
-map.loadCollection(layer, { collection: result${variant === 'roads' ? ", type: 'roads'" : ''} });
-map.updateThematic(layer, { collection: result, property: 'properties.compute.result' });
-map.updateRenderInfo(layer, { isColorMap: true });
-map.fitBounds();
-map.draw();`;
-        case 'A06': return `${DB_MAP.replace("import { AutkMap }", "import { ComputeRender } from '@urban-toolkit/autk-compute';\nimport { AutkMap }")}
+console.table(result.features.map(({ properties }) => ({
+  neighborhood: properties!.ntaname,
+  compactness: properties!.compute.compactness,
+})));`;
+        case 'COMPUTE02': return `import { ComputeRender } from '@urban-toolkit/autk-compute';
+import { AutkDb, isVectorFeatureCollection } from '@urban-toolkit/autk-db';
+// Add autarkDbAssets() from '@urban-toolkit/autk-db/vite' to your Vite plugins.
+import { duckdbBundles } from 'virtual:autark-db-assets';
+
+const db = new AutkDb();
+await db.init({ duckdbBundles });
+await db.setWorkspace('downtown', { crs: 'EPSG:32618', precisionGrid: 0.01 });
 await db.loadOsm({
   pbfFileUrl: '/data/lower_mnt.osm.pbf',
   queryArea: { bbox: [-74.019, 40.700, -74.003, 40.714] },
-  autoLoadLayers: { layers: ['surface', 'roads', 'buildings'] },
+  autoLoadLayers: { layers: ['roads', 'buildings'] },
 });
-for (const { name, type } of db.getLayersMetadata()) {
-  map.loadCollection(name, { collection: await db.getLayer(name), type });
-}
-map.fitBounds();
-
-const result = await new ComputeRender().run({
-  layers: [{
-    id: 'table_osm_buildings',
-    collection: await db.getLayer('table_osm_buildings'),
-    type: 'buildings',
-  }],
-  viewpoints: { collection: await db.getLayer('table_osm_roads'), sampling: { directions: 1 } },
-  aggregation: { type: 'classes', includeBackground: true, backgroundLayerType: 'sky' },
-});
-map.updateThematic('table_osm_roads', {
-  collection: result, property: 'properties.compute.render.classes.sky',
-});
-map.updateRenderInfo('table_osm_roads', { isColorMap: true });
-map.draw();`;
-        case 'A07': return `${DB_MAP.replace("import { AutkMap }", "import { ComputeRender } from '@urban-toolkit/autk-compute';\nimport { AutkMap }")}
-await db.loadOsm({
-  pbfFileUrl: '/data/lower_mnt.osm.pbf',
-  queryArea: { bbox: [-74.019, 40.700, -74.003, 40.714] },
-  autoLoadLayers: { layers: ['surface', 'parks', 'water', 'buildings'] },
-});
-for (const { name, type } of db.getLayersMetadata()) {
-  map.loadCollection(name, { collection: await db.getLayer(name), type });
-}
-map.fitBounds();
-
-// Three buildings are enough to show the window viewpoints.
+const roads = await db.getLayer('table_osm_roads');
 const buildings = await db.getLayer('table_osm_buildings');
-const picked = { ...buildings, features: buildings.features.slice(0, 3) };
-const result = await new ComputeRender().run({
-  layers: [
-    { id: 'table_osm_parks', collection: await db.getLayer('table_osm_parks'), type: 'parks' },
-    { id: 'table_osm_water', collection: await db.getLayer('table_osm_water'), type: 'water' },
-  ],
-  viewpoints: { collection: picked, strategy: { type: 'building-windows', floors: 3 } },
-  aggregation: { type: 'classes', includeBackground: true, backgroundLayerType: 'sky' },
-  tileSize: 32,
-});
-const sky = result.features.map(feature => Number(feature.properties?.compute?.render?.classes?.sky) || 0);
-console.log(sky.length, 'windows; max sky exposure', Math.max(0, ...sky));
-map.draw();`;
-        case 'A08': return `${DB_MAP.replace("import { AutkMap }", "import { ComputeRender } from '@urban-toolkit/autk-compute';\nimport { AutkMap }")}
-await db.loadOsm({
-  pbfFileUrl: '/data/lower_mnt.osm.pbf',
-  queryArea: { bbox: [-74.019, 40.700, -74.003, 40.714] },
-  autoLoadLayers: { layers: ['surface', 'roads', 'buildings'] },
-});
-for (const { name, type } of db.getLayersMetadata()) {
-  map.loadCollection(name, { collection: await db.getLayer(name), type });
+await db.destroy();
+if (!isVectorFeatureCollection(roads) || !isVectorFeatureCollection(buildings)) {
+  throw new Error('Expected vector roads and buildings.');
 }
-map.fitBounds();
 
-const result = await new ComputeRender().run({
-  layers: [{
-    id: 'table_osm_buildings',
-    collection: await db.getLayer('table_osm_buildings'),
-    type: 'buildings',
-  }],
-  viewpoints: { collection: await db.getLayer('table_osm_roads'), sampling: { directions: 8 } },
-  aggregation: { type: 'objects' },
-  tileSize: 64,
+${exampleCode(id, state)}
+console.table(result.features.map(road => ({
+  osmWay: road.id, street: road.properties!.name,
+  skyPercent: 100 * road.properties!.compute.render.classes.sky,
+})));`;
+        case 'COMPUTE03': return `import { ComputeRender, type RenderLayer } from '@urban-toolkit/autk-compute';
+import type { FeatureCollection } from 'geojson';
+
+// Battery Maritime Building, neighbors, parks, water and ground in UTM 18N.
+const { building, scene }: { building: FeatureCollection; scene: RenderLayer[] } =
+  await fetch('/data/battery-maritime.json').then(response => response.json());
+
+${windowRenderCode('runnable')}
+console.table(result.features.map(f => {
+  const { water, parks, sky } = f.properties!.compute.render.classes;
+  return { window: f.autkId, water, parks, sky, score: ${weights.water} * water + ${weights.parks} * parks + ${weights.sky} * sky };
+}));`;
+        case 'COMPUTE04': return `import { ComputeRender, type RenderLayer, type RenderObjectMetric } from '@urban-toolkit/autk-compute';
+import { computeGeometryCentroid } from '@urban-toolkit/autk-core';
+import type { FeatureCollection, Point } from 'geojson';
+
+// Look out from the Battery Maritime Building at its roof height in UTM 18N.
+const data: { building: FeatureCollection; scene: RenderLayer[] } =
+  await fetch('/data/battery-maritime.json').then(response => response.json());
+const scene = data.scene.filter(layer => layer.type === 'buildings');
+const [x, y] = computeGeometryCentroid(data.building.features[0].geometry)!;
+const viewpoints: FeatureCollection<Point> = {
+  type: 'FeatureCollection',
+  features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [x, y, 29] } }],
+};
+
+${exampleCode(id, state)}
+const objects: Record<string, RenderObjectMetric> = result.features[0].properties!.compute.render.objects;
+console.table(Object.values(objects), ['autkId', 'sampleRatio']);`;
+        case 'COMPUTE05': return `import { ComputeRaycast, type RaySceneInput } from '@urban-toolkit/autk-compute';
+import type { FeatureCollection, Point } from 'geojson';
+
+// From Church Street to the roof of One World Trade Center, in UTM 18N meters.
+const data: { scene: RaySceneInput; origins: FeatureCollection<Point>; target: [number, number, number] } =
+  await fetch('/data/church-street.json').then(response => response.json());
+const { origins, target } = data;
+const scene = await new ComputeRaycast().prepare(data.scene);
+try {
+  ${exampleCode(id, state).split('\n').join('\n  ')}
+  const [observer] = result.collection.features;
+  console.log(result.hitById(observer.autkId)?.distance ?? 'Clear');
+} finally {
+  await scene.dispose();
+}`;
+        case 'COMPUTE06': return `import { ComputeRender, type FeatureDirectionalInput, type Vector3 } from '@urban-toolkit/autk-compute';
+
+// Fletcher Street in UTM 18N. Each June solstice direction represents 15 minutes.
+const { scene: input, sunDirections }: { scene: FeatureDirectionalInput; sunDirections: Vector3[] } =
+  await fetch('/data/fletcher-street.json').then(response => response.json());
+const scene = await new ComputeRender().prepare(input);
+try {
+  ${exampleCode(id, state).split('\n').join('\n  ')}
+  const [{ count, longestRun }] = result.byId.values();
+  console.log({ totalMinutes: count * 15, longestMinutes: longestRun * 15 });
+} finally {
+  await scene.dispose();
+}`;
+        case 'COMPUTE07': return `import { ComputeRender, type RenderLayer, type RenderObjectMetric } from '@urban-toolkit/autk-compute';
+import type { FeatureCollection } from 'geojson';
+
+// One point on Fletcher Street and nearby buildings in UTM 18N.
+const { scene }: { scene: { layers: RenderLayer[]; receivers: FeatureCollection } } =
+  await fetch('/data/fletcher-street.json').then(response => response.json());
+const { layers, receivers } = scene;
+const viewpoints = { collection: receivers, sampling: { directions: 8 } };
+const render = new ComputeRender();
+${exampleCode(id, state)}
+const objects: Record<string, RenderObjectMetric> = result.features[0].properties!.compute.render.objects;
+console.table(Object.values(objects).map(({ autkId, coverage }) => ({ autkId, ...coverage })));`;
+        case 'COMPUTE08': return `import { AutkComputeEngine } from '@urban-toolkit/autk-compute';
+import { csvParse } from 'd3-dsv';
+import type { FeatureCollection } from 'geojson';
+
+const rows = csvParse(await fetch('/data/nyc-collisions-sample.csv').then(r => r.text()));
+const collection: FeatureCollection<null> = {
+  type: 'FeatureCollection',
+  features: rows.map(row => ({
+    type: 'Feature', geometry: null,
+    properties: { borough: row.borough || 'Unknown', injured: Number(row.number_of_persons_injured) },
+  })),
+};
+const engine = new AutkComputeEngine();
+const input = {
+  collection, variableMapping: { injured: 'injured' },
+  wgslBody: 'return injured;', reduction: 'sum' as const, resultField: 'injured',
+};
+const groups = await engine.gpgpuPipeline({ ...input, scope: { type: 'group', groupBy: 'borough' } });
+const total = await engine.gpgpuPipeline({ ...input, scope: { type: 'collection' } });
+for (const { properties } of groups.features) console.log(properties!.borough, properties!.compute.injured);
+console.log('Total', total.features[0].properties!.compute.injured);`;
+        case 'COMPUTE17': return `import { AutkComputeEngine } from '@urban-toolkit/autk-compute';
+import { lonLatToCrs } from '@urban-toolkit/autk-core';
+import { csvParse } from 'd3-dsv';
+
+const csv = await fetch('/data/manhattan-taxi-trips.csv').then(r => r.text());
+const rides = csvParse(csv, r => {
+  const [x, y] = lonLatToCrs('EPSG:32618', +r.pickup_lon, +r.pickup_lat);
+  const [u, v] = lonLatToCrs('EPSG:32618', +r.dropoff_lon, +r.dropoff_lat);
+  const km = Math.hypot(x - u, y - v) / 1000;
+  return { type: 'Feature' as const, geometry: null, properties: { km, long: Number(+r.duration_sec >= 900) } };
 });
-// Each viewpoint reports every sampled building under compute.render.objects.
-const samples = result.features.reduce((count, feature) =>
-  count + Object.keys(feature.properties?.compute?.render?.objects ?? {}).length, 0);
-console.log(samples, 'building samples from', result.features.length, 'road viewpoints');
-map.draw();`;
-        case 'A09': return `import { AutkDb, selectionSql, type TableLayout } from '@urban-toolkit/autk-db';
+const training = { type: 'FeatureCollection' as const, features: rides.slice(5) };
+const testing = { type: 'FeatureCollection' as const, features: rides.slice(0, 5) };
+const engine = new AutkComputeEngine();
+${exampleCode(id, state)}
+const predictions = await model.predict(testing);
+console.table(predictions.features.map(({ properties: p }) => ({
+  km: p!.km, probability: p!.compute.probability, actual: p!.long,
+})));`;
+        case 'COMPUTE16': return `import { AutkComputeEngine } from '@urban-toolkit/autk-compute';
+import { ensureAutkIds } from '@urban-toolkit/autk-core';
+import type { FeatureCollection, Point } from 'geojson';
+
+type Node = { key: string; pharmacy: number; links: { to: string; meters: number }[] };
+const network: FeatureCollection<Point, Node> = await fetch('/data/salzburg-junctions.geojson').then(r => r.json());
+const collection = ensureAutkIds(network);
+const ids = new Map(collection.features.map(f => [f.properties.key, f.autkId]));
+const neighbors = new Map(collection.features.map(f => [
+  f.autkId, f.properties.links.map(link => ({ id: ids.get(link.to)!, weight: link.meters })),
+]));
+
+const engine = new AutkComputeEngine();
+${exampleCode(id, state)}
+const junction = result.collection.features.find(f => f.properties!.key === 'n13051436943')!;
+console.log('Meters to nearest pharmacy', junction.properties!.compute.distance);`;
+        case 'COMPUTE15': return `import { csvParse } from 'd3-dsv';
+import { lonLatToCrs } from '@urban-toolkit/autk-core';
+import { GpuWorkspace } from '@urban-toolkit/autk-compute';
+
+const csv = await fetch('/data/manhattan-taxi-trips.csv').then(r => r.text());
+const pickups = csvParse(csv).flatMap(trip => {
+  const [x, y] = lonLatToCrs('EPSG:32618', +trip.pickup_lon, +trip.pickup_lat);
+  return [x - 582000, y - 4505000]; // Local meters in UTM zone 18N
+});
+
+await GpuWorkspace.run(async gpu => {
+  const samples = await gpu.upload(new Float32Array(pickups), 2);
+  const queries = await gpu.upload(new Float32Array(pickups.slice(0, 4)), 2);
+  ${exampleCode(id, state)}
+  console.log('Density per km² at the first two pickups', Array.from(await gpu.read(density), v => v * 1e6));
+});`;
+        case 'COMPUTE14': return `import { AutkComputeEngine } from '@urban-toolkit/autk-compute';
+import { ensureAutkIds } from '@urban-toolkit/autk-core';
+import type { FeatureCollection, Polygon } from 'geojson';
+
+// Manhattan taxi pickup cells with at least ten positive fares.
+type Cell = { x: number; y: number; fare: number };
+const grid: FeatureCollection<Polygon, Cell> = await fetch('/data/taxi-grid.geojson').then(r => r.json());
+const collection = ensureAutkIds(grid);
+const neighbors = new Map(collection.features.map(({ autkId, properties: a }) => {
+  const adjacent = collection.features.filter(({ properties: b }) =>
+    Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1);
+  return [autkId, adjacent.map(f => f.autkId)];
+}));
+
+const engine = new AutkComputeEngine();
+${exampleCode(id, state)}
+console.log('Global Moran’s I', result.metrics.moranI);`;
+        case 'COMPUTE13': return `import { GpuWorkspace } from '@urban-toolkit/autk-compute';
+
+// NYC 311 illegal parking reports by local hour, January 1–10, 2025.
+const hours: Record<string, number[]> = await fetch('/data/parking-hours.json').then(r => r.json());
+function unit(zip: string) {
+  const norm = Math.hypot(...hours[zip]);
+  return hours[zip].map(n => n / norm);
+}
+
+await GpuWorkspace.run(async gpu => {
+  const reference = await gpu.upload(unit('11205'), 24);
+  const profiles = await gpu.upload([...unit('11373'), ...unit('11225')], 24);
+  ${exampleCode(id, state).split('\n').join('\n  ')}
+  console.log('11373 and 11225 vs 11205', Array.from(await gpu.read(similarities)));
+});`;
+        case 'COMPUTE12': return `import { ComputeRaycast, GpuWorkspace, type RenderLayer, type Vector3 } from '@urban-toolkit/autk-compute';
+import type { FeatureCollection, Point } from 'geojson';
+
+// Fletcher Street to the East River shoreline, in UTM 18N meters.
+const { layers, origins, target }: { layers: RenderLayer[]; origins: FeatureCollection<Point>; target: Vector3 } =
+  await fetch('/data/waterfront.json').then(r => r.json());
+const scene = await new ComputeRaycast().prepare({ layers, coordinateOrigin: [target[0], target[1]] });
+try {
+  await GpuWorkspace.run(async gpu => {
+    const query = { type: 'all', distinctBy: 'feature', maxHits: 32 } as const;
+    ${exampleCode(id, state).split('\n').join('\n    ')}
+    if (totals.truncated) throw new Error('Increase maxHits.');
+    console.table(totals.features.filter(f => f.value > 0));
+  });
+} finally {
+  await scene.dispose();
+}`;
+        case 'COMPUTE11': return `import { AutkComputeEngine } from '@urban-toolkit/autk-compute';
+import { ensureAutkIds } from '@urban-toolkit/autk-core';
+import { csvParse } from 'd3-dsv';
+
+const csv = await fetch('/data/taxi-gallery-trips.csv').then(r => r.text());
+const trips = ensureAutkIds({
+  type: 'FeatureCollection',
+  features: csvParse(csv, r => r.pickup === '132' ? {
+    type: 'Feature' as const, geometry: null,
+    properties: { hour: +r.hour, minutes: +r.seconds / 60 },
+  } : null),
+});
+const windows = ensureAutkIds({
+  type: 'FeatureCollection',
+  features: [6, 7].map(start => ({ type: 'Feature' as const, geometry: null, properties: { start } })),
+});
+const members = new Map(windows.features.map(({ autkId, properties: { start } }) => [
+  autkId, trips.features.filter(t => t.properties.hour >= start && t.properties.hour < start + 3)
+    .map(t => t.autkId),
+]));
+
+const engine = new AutkComputeEngine();
+const result = await engine.gpgpuPipeline({
+  collection: windows, variableMapping: {},
+  scope: { type: 'feature-set', set: { collection: trips, variableMapping: { duration: 'minutes' }, members } },
+  wgslBody: \`var sum = 0.0;
+    for (var i = 0u; i < setSize; i++) { sum += durationAt(i); }
+    return sum / f32(setSize);\`,
+  resultField: 'meanMinutes',
+});
+console.table(result.features.map(f => ({
+  start: f.properties!.start, meanMinutes: f.properties!.compute.meanMinutes,
+})));`;
+        case 'COMPUTE10': return `import { AutkComputeEngine } from '@urban-toolkit/autk-compute';
+import { csvParse } from 'd3-dsv';
+import type { FeatureCollection } from 'geojson';
+
+const csv = await fetch('/data/manhattan-taxi-trips.csv').then(r => r.text());
+const rides = csvParse(csv, r => +r.fare_usd > 0 ? {
+  type: 'Feature' as const, geometry: null,
+  properties: { minutes: +r.duration_sec / 60, fare: +r.fare_usd },
+} : null);
+const training: FeatureCollection<null> = { type: 'FeatureCollection', features: rides.slice(5) };
+const testing: FeatureCollection<null> = { type: 'FeatureCollection', features: rides.slice(0, 5) };
+
+const engine = new AutkComputeEngine();
+const model = await engine.fit({
+  algorithm: 'linear-regression', collection: training,
+  attributes: ['minutes'], target: 'fare', resultField: 'estimate',
+});
+const predictions = await model.predict(testing);
+console.table(predictions.features.map(({ properties: p }) => ({
+  fare: p!.fare, estimate: p!.compute.estimate,
+})));`;
+        case 'COMPUTE09': return `import { AutkComputeEngine } from '@urban-toolkit/autk-compute';
+import { csvParse } from 'd3-dsv';
+import type { FeatureCollection } from 'geojson';
+
+const rows = csvParse(await fetch('/data/manhattan-taxi-trips.csv').then(r => r.text()));
+const collection: FeatureCollection<null> = {
+  type: 'FeatureCollection',
+  features: rows.filter(row => +row.fare_usd > 0).map(row => ({
+    type: 'Feature', geometry: null,
+    properties: { minutes: +row.duration_sec / 60, fare: +row.fare_usd },
+  })),
+};
+const engine = new AutkComputeEngine();
+const pipeline = engine.pipeline([
+  { algorithm: 'standardize' },
+  { algorithm: 'kmeans', parameters: { k: 4, seed: 42 }, resultField: 'cluster' },
+]);
+const model = await pipeline.fit({ collection, attributes: ['minutes', 'fare'] });
+const trips = await model.predict(collection);
+console.table(trips.features.slice(0, 10).map(({ properties: p }) => ({
+  minutes: p!.minutes, fare: p!.fare, cluster: p!.compute.cluster,
+})));`;
+        case 'DB09': return `import { AutkDb, selectionSql, type TableLayout } from '@urban-toolkit/autk-db';
 // In vite.config.ts, add autarkDbAssets() from '@urban-toolkit/autk-db/vite' to plugins.
 import { duckdbBundles } from 'virtual:autark-db-assets';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
@@ -679,8 +949,6 @@ const map = new AutkMap(document.querySelector('canvas')!);
 await map.init();
 `;
 
-const DB_MAP_EVENTS = DB_MAP.replace("import { AutkMap }", "import { MapEvent, AutkMap }");
-
 const D03_CITIES: Record<string, { workspace: string; table: string; file: string; input: 'url' | 'object' }> = {
     paris: { workspace: 'paris', table: 'arrondissements', file: 'paris-arrondissements.geojson', input: 'url' },
     new_york: { workspace: 'new_york', table: 'neighborhoods', file: 'mnt_neighs.geojson', input: 'object' },
@@ -693,73 +961,33 @@ const map = new AutkMap(document.querySelector('canvas')!);
 await map.init();
 `;
 
-const DB_TILES = `import { AutkDb } from '@urban-toolkit/autk-db';
-// In vite.config.ts, add autarkDbAssets() from '@urban-toolkit/autk-db/vite' to plugins.
-import { duckdbBundles } from 'virtual:autark-db-assets';
-import { AutkMap, TILE_SOURCES } from '@urban-toolkit/autk-map';
+function neighborhoodPlot(id: string): string {
+    const events = id === 'PLOT04' || id === 'PLOT06' ? ', PlotEvent' : '';
+    return `import { AutkPlot${events} } from '@urban-toolkit/autk-plot';
+${neighborhoodSource(id)}
 
-const db = new AutkDb();
-await db.init({ duckdbBundles });
-
-const map = new AutkMap(document.querySelector('canvas')!);
-await map.init();
-`;
-
-const DB_TERRAIN_ONLY = `import { AutkDb } from '@urban-toolkit/autk-db';
-// In vite.config.ts, add autarkDbAssets() from '@urban-toolkit/autk-db/vite' to plugins.
-import { duckdbBundles } from 'virtual:autark-db-assets';
-import { AutkMap, TERRAIN_TILE_SOURCES } from '@urban-toolkit/autk-map';
-
-const db = new AutkDb();
-await db.init({ duckdbBundles });
-
-const map = new AutkMap(document.querySelector('canvas')!);
-await map.init();
-`;
-
-const DB_TERRAIN = `import { AutkDb } from '@urban-toolkit/autk-db';
-// In vite.config.ts, add autarkDbAssets() from '@urban-toolkit/autk-db/vite' to plugins.
-import { duckdbBundles } from 'virtual:autark-db-assets';
-import { AutkMap, TILE_SOURCES, TERRAIN_TILE_SOURCES } from '@urban-toolkit/autk-map';
-
-const db = new AutkDb();
-await db.init({ duckdbBundles });
-
-const map = new AutkMap(document.querySelector('canvas')!);
-await map.init();
-`;
-
-function plot(type: string, attributes: string, event: string, transform?: string, layer = 'neighborhoods'): string {
-    const brush = event !== 'CLICK';
-    const events = (brush ? [event, 'HOVER'] : ['CLICK', 'HOVER']).map(name => `PlotEvent.${name}`).join(', ');
-    const selectionLink = brush
-        ? `plot.events.on(PlotEvent.${event}, ({ selection }) => map.setSelection('${layer}', selection));`
-        : `plot.events.on(PlotEvent.CLICK, ({ selection }) => map.setSelection('${layer}', selection));`;
-    return `import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
-import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
-
-const collection = await fetch('/data/mnt_neighs_proj.geojson').then(response => response.json());
-
-const map = new AutkMap(document.querySelector('canvas')!);
-await map.init();
-map.loadCollection('neighborhoods', { collection });
-map.updateRenderInfo('neighborhoods', { isClick: true });
-map.fitBounds();
-map.draw();
-
-const plot = new AutkPlot(document.querySelector('#plotBody')!, {
-  type: '${type}',
-  collection,
-  attributes: ${attributes},${transform ? `\n  transform: ${transform},` : ''}
-  events: [${events}],
-});
-
-map.updateRenderInfo('neighborhoods', { isHover: true });
-map.events.on(MapEvent.CLICK, ({ kind, selection }) => { if (kind === 'feature') plot.setSelection(selection); });
-map.events.on(MapEvent.HOVER, ({ kind, selection, source }) => {
-  if (kind !== 'feature') return;
-  if (source === 'pointer') plot.setHover(selection);
-});
-${selectionLink}
-plot.events.on(PlotEvent.HOVER, ({ selection }) => map.setHover('${layer}', selection));`;
+const host = document.body.appendChild(document.createElement('div'));`;
 }
+
+function neighborhoodSource(id: string): string {
+    const perimeter = id === 'PLOT03' || id === 'PLOT08' ? '' : '\n  properties!.perimeterKm = properties!.shape_leng * kmPerSurveyFoot;';
+    return `import type { FeatureCollection } from 'geojson';
+
+const collection: FeatureCollection = await fetch('/data/mnt_neighs_proj.geojson').then(r => r.json());
+const kmPerSurveyFoot = (1200 / 3937) / 1000;
+for (const { properties } of collection.features) {
+  properties!.areaKm2 = properties!.shape_area * kmPerSurveyFoot ** 2;${perimeter}
+}`;
+}
+
+const PLOT_CSV = `import { AutkPlot } from '@urban-toolkit/autk-plot';
+import { csvParse } from 'd3-dsv';
+import type { FeatureCollection } from 'geojson';
+`;
+
+const NOISE_REPORTS = `${PLOT_CSV}
+const reports = csvParse(await fetch('/data/noise_manhattan_clean.csv').then(r => r.text()));
+const host = document.body.appendChild(document.createElement('div'));`;
+
+const TAXI_TRIPS = `${PLOT_CSV}
+const trips = csvParse(await fetch('/data/taxi-gallery-trips.csv').then(r => r.text()));`;

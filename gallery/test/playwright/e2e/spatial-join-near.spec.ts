@@ -1,7 +1,7 @@
 import { test, expect } from '../test';
 
-test('A03 compares centroid and geometry distances for roads and buildings', async ({ page }) => {
-    await page.goto('/gallery/src/autk-map/spatial-join-near.html');
+test('DB07 compares centroid and geometry distances for roads and buildings', async ({ page }) => {
+    await page.goto('/gallery/src/autk-db/db07.html');
     await expect(page.locator('[data-example-status]')).toHaveAttribute('data-state', 'ready', { timeout: 30000 });
     const target = page.getByLabel('Join near');
     const measure = page.getByLabel('Measure', { exact: true });
@@ -12,10 +12,13 @@ test('A03 compares centroid and geometry distances for roads and buildings', asy
     const legend = page.locator('[id^="autkMapLegend-"]');
     await page.locator('details.example-source summary').click();
 
+    const program = page.locator('details.example-source code');
+
     async function check(layer: string, useCentroid: boolean) {
         await expect(measure).toBeEnabled();
         await expect(legend).toContainText(`table_osm_${layer}`);
-        for (const code of [page.locator('.task-code'), page.locator('details.example-source code')]) {
+        await expect(program).toContainText(`autoLoadLayers: { layers: ['${layer}'] }`);
+        for (const code of [page.locator('.task-code'), program]) {
             await expect(code).toContainText(`table_osm_${layer}`);
             await expect(code).toContainText(`near: { distance: 200, useCentroid: ${useCentroid} }`);
         }

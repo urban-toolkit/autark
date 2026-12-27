@@ -123,7 +123,7 @@ Workspace models expire with their callback. Use `engine.fit` for portable model
 
 Use `batchSize` on descriptive statistics, scalers and independent fitted predictions to bound the number of rows handled together. For a stream of dense chunks, `gpu.summarizeBatches(chunks, cols)` computes one global summary. Check `gpu.memory` for live and peak matrix bytes.
 
-For graph algorithms, key `weights.neighbors` by session ID. A shortest-path result includes `properties.compute.predecessor` with the previous feature's ID, the source's own ID or `null` for unreachable destinations. The [clinic example](../gallery/src/autk-compute/access.ts) follows these IDs to draw the route.
+For graph algorithms, key `weights.neighbors` by session ID. A shortest-path result includes `properties.compute.predecessor` with the previous feature's ID, the source's own ID or `null` for unreachable destinations. The [pharmacy example](../gallery/src/autk-compute/pharmacy-routes.ts) follows these IDs to draw the route.
 
 ### Return feature references from custom algorithms
 
@@ -183,7 +183,7 @@ Compute assigns missing IDs on the shared source before dispatch. For linked vie
 
 Algorithm results, model predictions, feature formulas and rendered viewpoints expose typed `feature.autkId` values. Pass those IDs directly to Map or Plot. An aggregate receives a new ID and lists contributing IDs in `properties.sourceAutkIds`.
 
-For object visibility, each `RenderObjectMetric` in `properties.compute.render.objects` includes `layerId`, `autkId` and `objectId`. Use `autkId` for linked selections. The string `objectId` carries the configured domain key or defaults to the string form of the session ID. GPU object results list the available objects in `result.objects`. Request a channel with `await result.objectMetric({ layerId, autkId }, 'sampleRatio')`. With tile-pixel coverage enabled, `'coverage'` and `'visiblePixels'` are also available. For class aggregation, choose a name from `result.classes` and call `await result.classShare(name)`. Read the returned channel with `gpu.readById` and use `result.sampleCounts.get(viewpointId)` for the number of samples. Call `result.dispose()` to release internal buffers early. Extracted channels remain usable in the workspace. See the [skyline example](../gallery/src/autk-compute/skyline.ts).
+For object visibility, each `RenderObjectMetric` in `properties.compute.render.objects` includes `layerId`, `autkId` and `objectId`. Use `autkId` for linked selections. The string `objectId` carries the configured domain key or defaults to the string form of the session ID. GPU object results list the available objects in `result.objects`. Request a channel with `await result.objectMetric({ layerId, autkId }, 'sampleRatio')`. With tile-pixel coverage enabled, `'coverage'` and `'visiblePixels'` are also available. For class aggregation, choose a name from `result.classes` and call `await result.classShare(name)`. Read the returned channel with `gpu.readById` and use `result.sampleCounts.get(viewpointId)` for the number of samples. Call `result.dispose()` to release internal buffers early. Extracted channels remain usable in the workspace. See the [skyline example](../gallery/src/autk-compute/compute07.ts).
 
 ### Camera samples and render batches
 
@@ -193,7 +193,7 @@ For class and object visibility, `ComputeRender` places each sample in its own t
 
 ### Directional measurements and pixels
 
-For Point receivers, pass optional normals as a `ReadonlyMap<AutkId, Vector3>`. After `scene.run(options)`, use `result.byId.get(id)` to read the count, longest run, prefix and suffix for that receiver. A single direction includes `blocked`. Request `output: 'masks'` to include a per-receiver `mask` in sample order. To combine consecutive batches with the same receiver IDs, use `await engine.reduceFeatureRuns([morning, afternoon])`. It counts uninterrupted runs across the boundary even if the maps have different iteration orders. See the [sunlight example](../gallery/src/autk-compute/sunlight.ts).
+For Point receivers, pass optional normals as a `ReadonlyMap<AutkId, Vector3>`. After `scene.run(options)`, use `result.byId.get(id)` to read the count, longest run, prefix and suffix for that receiver. A single direction includes `blocked`. Request `output: 'masks'` to include a per-receiver `mask` in sample order. To combine consecutive batches with the same receiver IDs, use `await engine.reduceFeatureRuns([morning, afternoon])`. It counts uninterrupted runs across the boundary even if the maps have different iteration orders. See the [sunlight example](../gallery/src/autk-compute/compute06.ts).
 
 For layer-backed camera pixels, request `output: ['feature']`. Use `pixels.featureAt(y * pixels.width + x)` to get `{ layerId, autkId }` or `undefined` for the background. Pixel coordinates begin at the upper left. In a GPU workspace, `const featureAt = await pixels.readFeatures()` downloads that channel on demand. The lookup remains usable after the workspace closes.
 
@@ -245,7 +245,7 @@ try {
 }
 ```
 
-`blockedCount` counts rays that hit at least one feature. Each entry of `features` reports `{ layerId, autkId, value }`, including zero counts. See the [caster example](../gallery/src/autk-compute/casters.ts) for multiple batches.
+`blockedCount` counts rays that hit at least one feature. Each entry of `features` reports `{ layerId, autkId, value }`, including zero counts. See the [waterfront example](../gallery/src/autk-compute/compute12.ts) for ray casting across multiple targets.
 
 For triangulated buildings, pass a layer with `{ id, triangles }`. Each triangle contains its building's `autkId` and three XYZ `vertices`. Multiple triangles may share the same ID. Hits and counts use the same feature API as GeoJSON layers.
 

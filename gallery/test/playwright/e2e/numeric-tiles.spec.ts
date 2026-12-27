@@ -1,11 +1,11 @@
 import { test, expect } from '../test';
 
-test('B04 reads the GeoTIFF by range and recolors cached bands', async ({ page }) => {
+test('MAP16 reads the GeoTIFF by range and recolors cached bands', async ({ page }) => {
     const reads: string[] = [];
     page.on('request', request => {
         if (request.url().endsWith('rgb-imagery.tif')) reads.push(request.headers().range ?? '');
     });
-    await page.goto('/gallery/src/autk-map/numeric-tiles.html');
+    await page.goto('/gallery/src/autk-map/map16.html');
     await expect(page.locator('#map-status')).toHaveText('Interactive map', { timeout: 20000 });
     expect(reads.length).toBeGreaterThan(0);
     expect(reads.every(range => range.startsWith('bytes='))).toBe(true);

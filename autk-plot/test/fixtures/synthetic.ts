@@ -34,7 +34,7 @@ export function withSyntheticSeries(collection: Collection): Collection {
 
 /**
  * Attaches deterministic event arrays at the nested path used by
- * `gallery/src/autk-plot/temporal-events-click.ts` (`sjoin.collect.noise`).
+ * `gallery/src/autk-plot/plot07.ts` (`sjoin.collect.noise`).
  *
  * Feature `i` gets `1 + i % 4` events in 2024, five months apart.
  */

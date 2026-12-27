@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MAP04 · Select features — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+</head>
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-map/">Map guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Basic map features</p>
+            <h1 id="example-title">Select features</h1>
+            <p class="description">Select buildings to compare reported and estimated heights.</p>
+        </section>
+        <div class="workspace">
+            <section class="map-panel" aria-labelledby="map-title">
+                <div class="panel-header">
+                    <h2 id="map-title">Lower Manhattan</h2>
+                    <p id="map-status" class="map-status" role="status" data-example-status>Loading map…</p>
+                </div>
+                <div class="map-stage" aria-busy="true">
+                    <canvas aria-label="Interactive map of Lower Manhattan buildings" aria-describedby="map-help"></canvas>
+                </div>
+                <div class="panel-footer" id="map-help"><span>Click to add or remove a building · Scroll to zoom</span></div>
+            </section>
+            <aside class="details-panel" aria-labelledby="details-title">
+                <div class="panel-header">
+                    <h2 id="details-title">Selection</h2>
+                </div>
+                <div class="details-body">
+                    <p class="selection-label">Building heights</p>
+                    <h3 id="info-title" aria-live="polite" aria-atomic="true">No buildings selected</h3>
+                    <p class="selection-help" id="info-help">Each height uses the tallest valid part. Estimates use floor counts.</p>
+                    <dl class="metric-list">
+                        <div><dt>Reported</dt><dd id="agg-reported">0</dd></div>
+                        <div><dt>Estimated</dt><dd id="agg-estimated">0</dd></div>
+                        <div><dt>Tallest</dt><dd id="agg-tallest">—</dd></div>
+                        <div><dt>Average</dt><dd id="agg-average">—</dd></div>
+                    </dl>
+                    <div class="selection-actions">
+                        <div><button type="button" id="clear-selection" disabled>Clear selection</button></div>
+                    </div>
+                </div>
+                <p class="data-note data-note-centered" id="selection-status">No selection</p>
+            </aside>
+        </div>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./map04.ts"></script>
+</body>
+</html>

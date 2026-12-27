@@ -20,7 +20,7 @@
 import * as d3 from 'd3';
 
 import type { PlotConfig } from '../api';
-import { numberOfKey } from '../number-format';
+import { defaultTickFormat, numberOfKey } from '../number-format';
 import { PlotStyle } from '../plot-style';
 import type { AutkDatum } from '../types-plot';
 
@@ -176,7 +176,9 @@ function drawSeries(context: PlotDrawContext, filled: boolean): { highlight: Par
             .attr('cy', row => y(amount(row)))
             .attr('r', radius)
             .append('title')
-            .text(row => `${seriesGroups ? `${input.key} · ` : ''}${label(bucket(row))}: ${d3.format('~s')(amount(row))}`);
+            .text(row => context.seriesPointLabel?.({
+                series: seriesGroups ? input.key : undefined, bucket: bucket(row), value: amount(row),
+            }) ?? `${seriesGroups ? `${input.key} · ` : ''}${label(bucket(row))}: ${defaultTickFormat(amount(row))}`);
     }
 
     group.selectAll('text.autk-empty')

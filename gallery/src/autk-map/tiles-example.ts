@@ -30,9 +30,6 @@ export class TilesBasemap {
         document.querySelector('#view-tilted')!.addEventListener('click', () => {
             void this.map.flyTo({ ...overview, pitch: 180 / Math.PI });
         });
-        document.querySelector('#show-tiles')!.addEventListener('change', event => {
-            this.map.updateRenderInfo('imagery', { isSkip: !(event.target as HTMLInputElement).checked });
-        });
         this.updatePanel();
         this.timer = setInterval(() => this.updatePanel(), 250);
         window.addEventListener('pagehide', () => this.dispose(), { once: true });

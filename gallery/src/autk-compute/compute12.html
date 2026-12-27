@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>COMPUTE12 · Which buildings block waterfront views? — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="./study.css" />
+    <style>
+        @media (min-width: 901px) {
+            .gallery-example #app.example-workspace { grid-template-columns: minmax(0, 1fr) 350px; }
+        }
+        @media (max-width: 900px) {
+            .gallery-example #app.example-workspace { grid-template-columns: minmax(0, 1fr); }
+        }
+        .key, #scale { font-size: 12px; color: var(--muted); }
+        .key::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #1055c3; margin-right: 6px; }
+        #ramp { height: 9px; margin: 5px 0; }
+        #max { float: right; }
+        #ranking { width: 100%; border-spacing: 0; text-align: right; margin-top: 10px; }
+        #ranking :is(th, td) { padding: 5px; border-bottom: 1px solid var(--border); }
+        #ranking :is(th, td):first-child { text-align: left; }
+        #ranking th { color: var(--muted); white-space: nowrap; font-weight: 550; }
+        #ranking th[aria-sort] { color: #15485b; }
+        #ranking th[aria-sort]::after { content: ' ↓'; }
+        #ranking button { text-align: left; width: 100%; min-height: 28px; padding: 0; color: inherit; border: none; background: transparent; overflow-wrap: anywhere; }
+        #ranking tbody tr { cursor: pointer; }
+        #ranking tbody tr:hover { background: var(--surface); }
+        #ranking tr:has([aria-pressed="true"]) { background: #f1edfc; box-shadow: inset 3px 0 #6531ce; }
+        #results .reading { margin: 14px 0 8px; padding: 0; }
+        @media (max-width: 420px) {
+            .gallery-example #app .map-stage { min-height: 110vw; }
+            #results { padding-inline: 10px; }
+            #ranking, #ranking button { font-size: 12px; }
+            #ranking :is(th, td) { padding-inline: 3px; }
+        }
+    </style>
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-compute/">Compute guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Analytics</p>
+            <h1 id="example-title">Which buildings block waterfront views?</h1>
+            <p class="description">Use ray casting to rank buildings along sight lines from Lower Manhattan streets to the shore.</p>
+        </section>
+        <div class="controls">
+            <label>Waterfront <select id="shore" disabled><option>East River</option><option>Hudson River</option><option>The Battery</option></select></label>
+            <label>Rank by <select id="rule" disabled><option>All blockers</option><option>First blocker</option></select></label>
+        </div>
+        <div id="app" class="example-workspace">
+            <section class="map-panel" aria-label="Waterfront views">
+                <div class="panel-header"><h2>Ray casting</h2><span class="key">Shore targets</span></div>
+                <div class="map-stage"><canvas aria-label="Buildings colored by share of rays blocked"></canvas></div>
+                <div class="panel-footer"><span data-example-status role="status">Loading street points…</span></div>
+            </section>
+            <aside class="details-panel">
+                <div class="panel-header"><h2>Top blockers</h2></div>
+                <div id="results" aria-live="polite">
+                    <strong></strong>
+                    <p>of rays hit at least one building</p>
+                    <div id="scale"><span id="scale-title"></span><div id="ramp"></div>0%<span id="max"></span></div>
+                    <table id="ranking">
+                        <thead><tr><th>Building</th><th data-key="first">First</th><th data-key="all">All</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                    <p class="reading">First counts the nearest building on each ray. All counts every distinct building along it, so shares can add up to more than 100%.</p>
+                </div>
+                <div class="data-note">Select a row to highlight a building.</div>
+            </aside>
+        </div>
+        <p class="credit">© OpenStreetMap contributors · Rays run from unevenly spaced points 1.5 m above named streets to five shoreline points at ground level. Ray casting uses flat terrain and skips building parts without valid heights. <a href="./compute06.html">COMPUTE06</a> uses shadow mapping to measure shade.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./compute12.ts"></script>
+</body>
+</html>

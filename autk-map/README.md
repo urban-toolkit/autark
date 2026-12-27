@@ -206,7 +206,7 @@ coordinate system. Use `AutkDb` to prepare raster inputs.
 The first collection, `setView()`, imagery, or terrain establishes the shared origin;
 subsequent layers use that origin. The workspace CRS itself is fixed by the map constructor. Use `setView({ center, zoom })` before loading imagery or streamed terrain on an empty map.
 
-Gallery: `gallery/src/autk-map/standalone-geographic-geojson-vis.html` loads the existing
+Gallery: `gallery/src/autk-map/map02.html` loads the existing
 longitude/latitude Manhattan neighborhood dataset without `AutkDb` or manual reprojection.
 
 #### Save and animate a geographic view
@@ -416,7 +416,7 @@ The existing `TILE_SOURCES.esriWorldLightGray` preset uses the legacy World Ligh
 
 ### Numeric raster tiles
 
-Use [B04](../gallery/src/autk-map/numeric-tiles.ts) to explore the three channels of the bundled GeoTIFF.
+Use [MAP16](../gallery/src/autk-map/map16.ts) to explore the three channels of the bundled GeoTIFF.
 For a large remote grid, use a north-up Cloud Optimized GeoTIFF (COG) with overviews. The server
 must support HTTP byte ranges and allow cross-origin reads when the page and file have different origins.
 Map loads `geotiff` on first use in the ES build. The UMD bundle includes the reader.
@@ -478,8 +478,8 @@ map.setRasterColorStyle('flood', {
 
 ### Selecting tiles
 
-Try [B05](../gallery/src/autk-map/select-imagery.html) with imagery or
-[B06](../gallery/src/autk-map/select-raster.html) with a local GeoTIFF. Both use the
+Try [MAP17](../gallery/src/autk-map/map17.html) with imagery or
+[MAP18](../gallery/src/autk-map/map18.html) with a local GeoTIFF. Both use the
 Web Mercator XYZ grid, including when a service supplies an image in another CRS.
 
 ```ts
@@ -728,7 +728,7 @@ Validation requests parent references even when only one terrain level is render
 
 Terrain options are validated before starting requests. The requested windows may need at most 4096 tiles. `idle` means no requests, retries, or composition remain; `complete` separately indicates height coverage, and `failedTiles` reports current request failures. A scene can be idle with partial coverage instead of loading forever. Missing elevation uses coarser data where available and zero otherwise.
 
-`composeBudgetMs` is checked between four-row batches, including initial sampling. Published windows remain intact until a replacement finishes; camera movement cancels obsolete scratch grids. A batch, GPU submission, or other frame work can still exceed the requested time, so this is not a frame-time guarantee. Diagnostics include scratch-window memory and retained tile snapshots. Provider terms, data resolution, vertical datums, and available GPU memory still apply. See [the terrain gallery](../gallery/src/autk-map/terrain-tiles.html).
+`composeBudgetMs` is checked between four-row batches, including initial sampling. Published windows remain intact until a replacement finishes; camera movement cancels obsolete scratch grids. A batch, GPU submission, or other frame work can still exceed the requested time, so this is not a frame-time guarantee. Diagnostics include scratch-window memory and retained tile snapshots. Provider terms, data resolution, vertical datums, and available GPU memory still apply. See [the terrain gallery](../gallery/src/autk-map/map12.html).
 
 ## Picking 3D layers
 
