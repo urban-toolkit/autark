@@ -499,6 +499,12 @@ A raster layer draws one band of a GeoTIFF-derived collection through the layer 
 map.loadCollection('elevation', { collection, type: 'raster', property: 'band_1' });
 ```
 
+Map takes a snapshot of the scalar band and its category names on `loadCollection()` or `updateRaster()`.
+You can reuse the input buffer immediately. Call `updateRaster()` again to display new values.
+Changing the palette before drawing reuses the snapshot. Map computes the pixels on the first
+RGBA read and caches them until the next band or palette change. Numeric bands with up to
+65,536 distinct values reuse colors for repeated samples. Percentiles still count every valid cell.
+
 Use the same `updateColorMap()` configuration for scalar rasters and vector thematic layers. A categorical interpolator maps values by their position in the domain, not by their numeric magnitude. Specify an ordered `USER` domain to keep colors stable across layers and data updates:
 
 ```ts

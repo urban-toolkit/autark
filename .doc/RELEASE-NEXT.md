@@ -139,6 +139,10 @@ Existing `assetBaseUrl`, custom bundles and CDN configurations continue to work.
 
 ## autk-map
 
+### Set the raster palette before drawing
+
+[Scalar rasters](../autk-map/README.md#raster-layers) now compute colors on the first RGBA read. Loading a band and immediately changing its palette colors the cells once. Map keeps a copy of the samples, so applications can reuse their input buffers. Call `updateRaster()` to publish changes to the band.
+
 ### Save and animate a geographic view
 
 Pass `bearing` and `pitch` in degrees to `setView()` or `flyTo()`. Save the current [geographic view](../autk-map/README.md#save-and-animate-a-geographic-view) with `getView()` and pass it back to either method. The projection stays separate. Existing calls without angles still look straight down with north at the top.

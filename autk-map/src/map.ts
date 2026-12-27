@@ -1574,6 +1574,8 @@ export class AutkMap {
         rasterLayer.setCategoryNames(Array.isArray(categories) && categories.every((value: unknown) => typeof value === 'string')
             ? categories : undefined);
         const resolvedDomain = rasterLayer.resolveColorDomain(rasterValues, config);
+        if (transferFunction) rasterLayer.setTransferFunction(transferFunction);
+        rasterLayer.loadRaster(rasterValues);
 
         layer.updateLayerRenderInfo({
             colormap: {
@@ -1582,11 +1584,6 @@ export class AutkMap {
                 computedLabels: ColorMap.computeLabels(resolvedDomain),
             },
         });
-        if (transferFunction) {
-            rasterLayer.setTransferFunction(transferFunction);
-        }
-
-        rasterLayer.loadRaster(rasterValues);
         rasterLayer.makeLayerDataDirty();
         this._ui.refreshLegend(layer);
         this._ui.refreshLayerList();

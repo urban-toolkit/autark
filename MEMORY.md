@@ -61,6 +61,13 @@ Multiplying after filtering darkens the edges of transparent tiles and NoData
 cells. The shader applies layer opacity once. See the [tile](autk-map/test/vitest/browser/rendering/tiles.webgpu.ts)
 and [raster](autk-map/test/vitest/browser/rendering/raster-rgb.webgpu.ts) pixel checks.
 
+### Keep raster colors consistent with the legend
+
+[Map](autk-map/src/layer-raster.ts) defers scalar coloring until the first RGBA
+read. Capture the band and category names on load so callers can reuse their
+buffers. Repeated values can share colors, but their frequencies matter for
+[percentiles](autk-map/test/vitest/node/unit/raster-layer-colors.test.ts).
+
 ### Release a DuckDB worker where startup can stall
 
 A terminated DuckDB worker can leave its last request pending. Race cancellation

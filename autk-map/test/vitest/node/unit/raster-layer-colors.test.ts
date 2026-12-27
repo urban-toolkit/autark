@@ -89,7 +89,7 @@ function loadedLayer(
         computedDomain,
       },
     },
-    { geometry: [], components: [], rasterResX: WIDTH, rasterResY: HEIGHT },
+    { geometry: [], components: [], rasterResX: WIDTH, rasterResY: values.length / WIDTH },
   );
   if (transferFunction) layer.setTransferFunction(transferFunction);
   layer.loadRaster(values);
@@ -114,6 +114,10 @@ describe('raster layer colors', () => {
     ['spectral, reversed and centered on zero', ramp(), ColorMapInterpolator.DIV_SPECTRAL, [7.5, 0, -3], undefined],
     ['viridis with a linear, gamma-shaped opacity', ramp(), ColorMapInterpolator.SEQ_VIRIDIS,
       minMax(ramp(), ColorMapInterpolator.SEQ_VIRIDIS), { mode: 'linear', opacityMin: 0.2, opacityMax: 0.9, gamma: 2 }],
+    ['linear opacity limited to the active range', ramp(), ColorMapInterpolator.SEQ_GREYS,
+      [-2, 3], { mode: 'linear' }],
+    ['linear opacity outside an empty active range', ramp(), ColorMapInterpolator.SEQ_GREYS,
+      [10, 20], { mode: 'linear' }],
     ['magma with near-zero opacity', ramp(), ColorMapInterpolator.SEQ_MAGMA,
       minMax(ramp(), ColorMapInterpolator.SEQ_MAGMA), { mode: 'near-zero', zeroCenter: 1 }],
   ];
@@ -133,6 +137,7 @@ describe('raster layer colors', () => {
       opacity: 1,
       colormap: { config: { interpolator: ColorMapInterpolator.SEQ_REDS, domainSpec: { type: ColorMapDomainStrategy.MIN_MAX } } },
     }, { geometry: [], components: [], rasterResX: 6, rasterResY: 1, raster: values });
+    const loaded = layer.rasterValues;
     const map = Object.assign(Object.create(AutkMap.prototype) as AutkMap, {
       _layerManager: { searchByLayerId: () => layer },
       _ui: { refreshLegend: vi.fn() },
@@ -148,7 +153,7 @@ describe('raster layer colors', () => {
       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     ]);
     map.updateColorMap('cover', { colorMap: { type: 'categorical', colors: ['#00ff00'] } });
-    expect(layer.rasterValues).toBe(values);
+    expect(layer.rasterValues).toBe(loaded);
     expect([...layer.rasterData.slice(0, 12)]).toEqual([0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255]);
     map.updateColorMap('cover', { colorMap: { interpolator: ColorMapInterpolator.CAT_SET1 } });
     expect(layer.layerRenderInfo.colormap.config.colors).toBeUndefined();
@@ -218,15 +223,129 @@ describe('raster layer colors', () => {
     expect(actual.findIndex((value, index) => value !== expected[index])).toBe(-1);
   });
 
+  it('keeps the loaded band, legend and colors together when the application reuses its buffer', () => {
+    const values = ramp();
+    const original = values.slice();
+    const layer = loadedLayer(new Float32Array(WIDTH * HEIGHT), ColorMapInterpolator.SEQ_GREYS);
+    const map = Object.assign(Object.create(AutkMap.prototype) as AutkMap, {
+      _layerManager: { searchByLayerId: () => layer },
+      _ui: { refreshLegend: vi.fn(), refreshLayerList: vi.fn() },
+    });
+    const collection = { type: 'FeatureCollection' as const, features: [
+      { type: 'Feature' as const, geometry: null, properties: { rain: values } },
+    ] };
+    map.updateRaster('raster', { collection, property: 'rain' });
+    const domain = minMax(original, ColorMapInterpolator.SEQ_GREYS);
+    values.fill(NaN);
+    expect(layer.layerRenderInfo.colormap.computedDomain).toEqual(domain);
+    expect(bytesOf(layer.rasterData)).toEqual(bytesOf(perCellRgba(original, ColorMapInterpolator.SEQ_GREYS, domain)));
+
+    const snapshot = layer.rasterValues;
+    map.updateColorMap('raster', { colorMap: { interpolator: ColorMapInterpolator.SEQ_VIRIDIS } });
+    expect(layer.rasterValues).toBe(snapshot);
+    expect(layer.layerRenderInfo.colormap.computedDomain).toEqual(domain);
+    expect(bytesOf(layer.rasterData)).toEqual(bytesOf(perCellRgba(original, ColorMapInterpolator.SEQ_VIRIDIS, domain)));
+
+    map.updateRaster('raster', { collection, property: 'rain' });
+    expect(layer.rasterData.every(channel => channel === 0)).toBe(true);
+  });
+
+  it('retains category names until deferred coloring finishes', () => {
+    const layer = loadedLayer(new Float32Array(WIDTH * HEIGHT), ColorMapInterpolator.CAT_SET1, ['Water', 'Forest']);
+    const names = ['Water', 'Forest'];
+    layer.setCategoryNames(names);
+    names.reverse();
+    const first = ColorMap.getColorArray(ColorMapInterpolator.CAT_SET1, 2, ['Water', 'Forest'])[0];
+    expect([...layer.rasterData.slice(0, 4)]).toEqual([first.r, first.g, first.b, 255]);
+  });
+
+  it('discards pending scalar colors when an RGBA image replaces the band', () => {
+    const layer = loadedLayer(ramp(), ColorMapInterpolator.SEQ_GREYS);
+    const rgba = new Float32Array(WIDTH * HEIGHT * 4).fill(125);
+    layer.loadRaster(rgba);
+    rgba.fill(0);
+    expect(layer.rasterData.every(channel => channel === 125)).toBe(true);
+  });
+
+  it('works out the color of a repeated value once', () => {
+    const values = Float32Array.from({ length: WIDTH * HEIGHT }, (_, i) => (i % 5 === 4 ? NaN : [40, 0, 200, 40][i % 5]));
+    const expected = perCellRgba(values, ColorMapInterpolator.SEQ_GREYS, [0, 200]);
+    const colored: number[] = [];
+    const build = ColorMap.getColorFunction.bind(ColorMap);
+    vi.spyOn(ColorMap, 'getColorFunction').mockImplementation((...args) => {
+      const colorOf = build(...args);
+      return (value) => {
+        colored.push(value);
+        return colorOf(value);
+      };
+    });
+
+    const layer = loadedLayer(values, ColorMapInterpolator.SEQ_GREYS, [0, 200]);
+
+    expect(bytesOf(layer.rasterData)).toEqual(bytesOf(expected));
+    expect(colored.sort((a, b) => a - b)).toEqual([0, 40, 200]);
+  });
+
+  it('colors a raster with more values than a 16-bit band can hold as one call per cell did', () => {
+    const values = Float32Array.from({ length: 2 ** 16 + WIDTH }, (_, i) => (i === 3 ? NaN : i / 8));
+    const domain = minMax(values, ColorMapInterpolator.SEQ_GREYS);
+
+    const expected = perCellRgba(values, ColorMapInterpolator.SEQ_GREYS, domain);
+
+    const { rasterData } = loadedLayer(values, ColorMapInterpolator.SEQ_GREYS, domain);
+
+    expect(rasterData).toHaveLength(expected.length);
+    expect(rasterData.findIndex((channel, i) => channel !== expected[i])).toBe(-1);
+  });
+
+  it('finds the range of a raster from each of its values once, and percentiles from every cell', () => {
+    const values = new Float32Array([5, 5, 5, 5, 5, 5, 5, 200, NaN, 1]);
+    const layer = loadedLayer(ramp(), ColorMapInterpolator.SEQ_GREYS);
+    const resolve = vi.spyOn(ColorMap, 'resolveDomainFromData');
+
+    expect(layer.resolveColorDomain(values, {
+      interpolator: ColorMapInterpolator.SEQ_GREYS, domainSpec: { type: ColorMapDomainStrategy.MIN_MAX },
+    })).toEqual([1, 200]);
+    expect(resolve.mock.lastCall?.[0]).toEqual([5, 200, 1]);
+
+    expect(layer.resolveColorDomain(values, {
+      interpolator: ColorMapInterpolator.SEQ_GREYS, domainSpec: { type: ColorMapDomainStrategy.PERCENTILE, params: [25, 50] },
+    })).toEqual([5, 5]);
+    expect(resolve.mock.lastCall?.[0]).toBe(values);
+  });
+
   it('builds the color scale once per raster, not once per cell', () => {
     const values = ramp();
     const domain = minMax(values, ColorMapInterpolator.SEQ_VIRIDIS);
     const builds = vi.spyOn(ColorMap as any, 'buildInterpolator');
 
     const layer = loadedLayer(values, ColorMapInterpolator.SEQ_VIRIDIS, domain);
+    expect(layer.rasterData).toBe(layer.rasterData);
     expect(builds).toHaveBeenCalledTimes(1);
 
     layer.loadRaster(values);
+    expect(layer.rasterData).toBe(layer.rasterData);
     expect(builds).toHaveBeenCalledTimes(2);
+  });
+
+  it('colors a raster that gets its color map before it is drawn once, in those colors', () => {
+    const values = ramp();
+    const layer = loadedLayer(new Float32Array(WIDTH * HEIGHT), ColorMapInterpolator.SEQ_REDS);
+    const map = Object.assign(Object.create(AutkMap.prototype) as AutkMap, {
+      _layerManager: { searchByLayerId: () => layer },
+      _ui: { refreshLegend: vi.fn(), refreshLayerList: vi.fn() },
+    });
+    const builds = vi.spyOn(ColorMap as any, 'buildInterpolator');
+
+    map.updateRaster('raster', {
+      collection: { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: null, properties: { rain: values } }] },
+      property: 'rain',
+    });
+    map.updateColorMap('raster', { colorMap: { interpolator: ColorMapInterpolator.SEQ_VIRIDIS } });
+    expect(builds).not.toHaveBeenCalled();
+
+    const drawn = bytesOf(layer.rasterData);
+    expect(builds).toHaveBeenCalledTimes(1);
+    expect(drawn).toEqual(bytesOf(perCellRgba(values, ColorMapInterpolator.SEQ_VIRIDIS, minMax(values, ColorMapInterpolator.SEQ_VIRIDIS))));
   });
 });

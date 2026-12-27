@@ -94,6 +94,13 @@ async function runWebGpuCases() {
         map.updateRaster('image', { collection: source, property: 'scalar', transferFunction: { mode: 'linear' } });
         map.updateRenderInfo('image', { isColorMap: true });
         const scalar = await pixels();
+        const reusable = Float32Array.from({ length: 16 }, (_, i) => i);
+        source.features[0].properties!.temporary = reusable;
+        map.updateRaster('image', { collection: source, property: 'temporary' });
+        reusable.fill(NaN);
+        same(scalar, await pixels(), 'Reusing the input buffer changed the pending scalar upload');
+        checks.push('scalar pixels survive input buffer reuse before the first upload');
+
         const legend = mapLegend(canvas.parentElement!);
         assert(legend.style.visibility === 'visible', 'Scalar legend is missing');
         map.updateRaster('image', { collection: source, property: ['r', 'g', 'b'] });
