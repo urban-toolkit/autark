@@ -1,4 +1,5 @@
 import type { UrbaneApp } from './app';
+import { PICK_ACTION } from './config';
 import { setupCsv } from './ui/csv';
 import { setupIndicators } from './ui/indicators';
 import { setupProposal } from './ui/proposal';
@@ -22,10 +23,12 @@ export function initUi(app: UrbaneApp): () => void {
   const inspector = setupInspector(view, () => !app.drawingFootprint, (mobile) => {
     if (app.drawingFootprint) return mobile ? 'Finish at start.' : 'Draw the footprint. Tap the first point to finish.';
     if (app.scenario) return mobile ? 'Edit and run analysis.' : 'Define the building design and compute its impact.';
-    if (app.currentLevel === 'neighborhoods') {
-      return mobile ? 'Select a neighborhood.' : 'Explore the map and charts to select a neighborhood that fits your goals.';
-    }
-    return mobile ? 'Select a building.' : 'Compare buildings across the views to select a development site.';
+    const feature = app.currentLevel === 'neighborhoods' ? 'neighborhood' : 'building';
+    const action = `${PICK_ACTION} a ${feature}`;
+    if (mobile) return `${action}.`;
+    return app.currentLevel === 'neighborhoods'
+      ? `${action} on the map, or select one in the charts or table.`
+      : `${action} to select a development site.`;
   });
   const { thematic, refresh: refreshIndicators, dispose: disposeIndicators } = setupIndicators(app, view, act);
   const refreshCsv = setupCsv(app, act, refresh);

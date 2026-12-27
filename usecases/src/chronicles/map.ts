@@ -62,6 +62,7 @@ export class ChroniclesMap {
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.map = new AutkMap(canvas, {
       pickOn: 'both',
+      touchOrbit: 'twist',
       showUi: { menu: false, selection: false, legend: false },
     });
   }

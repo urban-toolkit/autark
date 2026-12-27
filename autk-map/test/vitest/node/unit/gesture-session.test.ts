@@ -21,7 +21,7 @@ function nextFrame() {
     run?.();
 }
 
-function setup(orbit: 'centroid' | 'off' | 'twist' = 'centroid') {
+function setup(orbit: 'centroid' | 'off' | 'twist' = 'centroid', pickOn: 'click' | 'tap-or-double-click' = 'click') {
     const captured = new Set<number>();
     const canvas = {
         focus: vi.fn(),
@@ -42,7 +42,7 @@ function setup(orbit: 'centroid' | 'off' | 'twist' = 'centroid') {
         requestPickingFrame: pick,
         emitCameraEvent: emit,
     };
-    const input = new MouseEvents(map as never, 'click', orbit);
+    const input = new MouseEvents(map as never, pickOn, orbit);
     function send(
         type: string,
         pointerId = 1,
@@ -66,12 +66,38 @@ function setup(orbit: 'centroid' | 'off' | 'twist' = 'centroid') {
         } as unknown as PointerEvent;
         if (type === 'pointerdown') input.pointerDown(event);
         else if (type === 'pointermove') input.pointerMove(event);
+        else if (type === 'dblclick') input.mouseDoubleClick(event);
         else input.pointerUp(event);
     }
     return { send, camera, pick, emit, captured, input };
 }
 
 describe('navigation sessions', () => {
+    it('picks once per tap or mouse double-click as the active pointer changes', () => {
+        const { send, pick } = setup('centroid', 'tap-or-double-click');
+        const press = (pointer: string) => {
+            send('pointerdown', 1, 50, pointer);
+            send('pointerup', 1, 50, pointer);
+        };
+        press('touch');
+        send('dblclick');
+        expect(pick).toHaveBeenCalledTimes(1);
+        for (const pointer of ['mouse', 'pen']) {
+            pick.mockClear();
+            press(pointer);
+            press(pointer);
+            expect(pick).not.toHaveBeenCalled();
+            send('dblclick', 1, 50, pointer);
+            expect(pick).toHaveBeenCalledOnce();
+        }
+        press('touch');
+        expect(pick).toHaveBeenCalledTimes(2);
+        send('pointerdown');
+        send('pointercancel');
+        send('dblclick');
+        expect(pick).toHaveBeenCalledTimes(2);
+    });
+
     it('keeps jitter inside tap tolerance and rejects a long hold or distant release', () => {
         const { send, pick, camera } = setup();
         send('pointerdown');

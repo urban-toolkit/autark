@@ -11,6 +11,9 @@ import {
   scoreDirections,
   type ScoreSettings,
   DATASETS,
+  OSM_LAYERS,
+  PBF_STEPS,
+  STARTUP,
   SCORE_RADIUS_MAP_UNITS,
   DEFAULT_SKY_WEIGHT,
   DEFAULT_WEIGHTS,
@@ -84,33 +87,36 @@ export class UrbaneApp {
     return this.session?.drawingFootprint ?? false;
   }
 
+  public get loadSteps(): number {
+    return Object.keys(STARTUP).length + Object.keys(PBF_STEPS).length + OSM_LAYERS.length + this.datasets.length;
+  }
+
   public async init(args: {
     canvas: HTMLCanvasElement;
     legendContainer?: HTMLElement;
     plotDivParallel: HTMLElement;
     plotDivTable: HTMLElement;
-    onProgress: (message: string, note?: string) => void;
+    onProgress: (message: string) => void;
   }): Promise<void> {
-    args.onProgress('Initializing spatial database…');
+    args.onProgress(STARTUP.database);
     await this.data.init();
-    args.onProgress('Loading Manhattan data…', 'Buildings, neighborhoods, and urban indicators.');
-    await this.data.loadBaseData(this.datasets);
+    await this.data.loadBaseData(this.datasets, args.onProgress);
 
     // Segmentation changes the population. Replace the roads before DB computes neighborhood averages.
-    args.onProgress('Computing road sky exposure…', 'Sampling sky visibility along 125 m road segments.');
+    args.onProgress(STARTUP.exposure);
     this.allBuildings = await this.data.getVectorLayer('table_osm_buildings');
     const { crs } = this.data.db.getWorkspaceConfiguration();
     const roadNetwork = segmentRoadNetwork(await this.data.getVectorLayer('table_osm_roads'), crs);
     const roadsWithSky = await computeRoadSkyView(this.allBuildings, roadNetwork, undefined, crs);
     this.baselineRoads = roadsWithSky;
     await this.data.updateLayer('table_osm_roads', roadsWithSky);
-    args.onProgress('Joining sky exposure to neighborhoods…');
+    args.onProgress(STARTUP.join);
     await this.data.joinNeighborhoodSkyExposure();
-    args.onProgress('Computing neighborhood scores…');
+    args.onProgress(STARTUP.scores);
     this.neighborhoods = await this.scorePopulation(await this.data.getVectorLayer('neighborhoods'));
 
     // Both views receive the same scored collection and therefore share feature identities.
-    args.onProgress('Initializing map and charts…');
+    args.onProgress(STARTUP.views);
     this.map = new UrbaneMap(args.canvas, args.legendContainer, crs);
     await this.map.init(
       this.data.getLayersMetadata(),

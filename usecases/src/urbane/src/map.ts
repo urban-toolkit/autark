@@ -51,7 +51,12 @@ export class UrbaneMap {
 
   public constructor(canvas: HTMLCanvasElement, legendContainer?: HTMLElement, crs?: string) {
     this.canvas = canvas;
-    this.map = new AutkMap(canvas, { crs, showUi: false });
+    this.map = new AutkMap(canvas, {
+      crs,
+      showUi: false,
+      pickOn: 'tap-or-double-click',
+      touchOrbit: 'twist',
+    });
     if (legendContainer) {
       const legend = legendPanel(this.map.controls.legend);
       legendContainer.append(legend.element);

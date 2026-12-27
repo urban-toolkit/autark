@@ -7,6 +7,9 @@ import { buildingId } from './compute-impact';
 import {
   MANHATTAN_AREA,
   MANHATTAN_PBF,
+  OSM_LAYERS,
+  PBF_STEPS,
+  STARTUP,
   ROAD_IMPACT_RADIUS_METERS,
   VIEW_RANGE_MAP_UNITS,
 } from './config';
@@ -63,27 +66,38 @@ export class UrbaneData {
     await initializeUseCaseDb(this.db);
   }
 
-  public async loadBaseData(datasets: string[]): Promise<void> {
+  /** Report each operation before it starts so a failed download or query keeps its label. */
+  public async loadBaseData(datasets: string[], onProgress: (message: string) => void = () => {}): Promise<void> {
     await this.db.loadOsm({
+      onProgress: (phase, layer) => {
+        if (phase === 'loading-layer') {
+          if (layer) onProgress(`Building the ${layer} layer…`);
+        } else if (phase !== 'querying-osm-server') {
+          onProgress(PBF_STEPS[phase]);
+        }
+      },
       pbfFileUrl: `${URL}data/${MANHATTAN_PBF}`,
       queryArea: MANHATTAN_AREA,
       outputTableName: 'table_osm',
       autoLoadLayers: {
-        layers: ['surface', 'parks', 'water', 'roads', 'buildings'],
+        layers: [...OSM_LAYERS],
       },
     });
 
+    onProgress(STARTUP.neighborhoods);
     await this.db.loadGeojson({
       geojsonFileUrl: `${URL}data/mnt_neighs.geojson`,
       outputTableName: 'neighborhoods',
     });
 
+    onProgress(STARTUP.buildings);
     await this.db.spatialQuery({
       tableRootName: 'table_osm_buildings',
       tableJoinName: 'neighborhoods',
     });
 
     for (const dataset of datasets) {
+      onProgress(`Adding ${dataset.replace(/_/g, ' ')} data…`);
       await this.db.loadCsv({
         csvFileUrl: `${URL}data/${dataset}_manhattan_clean.csv`,
         outputTableName: dataset,

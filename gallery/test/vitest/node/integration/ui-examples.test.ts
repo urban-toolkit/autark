@@ -2,16 +2,18 @@ import { resolve } from 'node:path';
 import ts from 'typescript';
 import { expect, it } from 'vitest';
 import * as dom from '@urban-toolkit/autk-ui/dom';
+import { exampleSource } from '../../../../source';
 import { examples } from '../../../../catalog';
 import { uiExampleSource } from '../../../../src/autk-ui/example-source';
 
-it('type-checks the standalone TypeScript shown for every UI gallery example', () => {
+it('type-checks the standalone UI examples and the linked touch charts lesson', () => {
   const files = new Map<string, string>();
   for (const { id } of examples.filter((example) => example.modules[0] === 'autk-ui')) {
     const source = uiExampleSource(id);
     expect(source, id).toBeDefined();
     files.set(resolve('gallery', `${id}.ts`), source!);
   }
+  files.set(resolve('gallery', 'P13.ts'), exampleSource('P13', {}));
   const options: ts.CompilerOptions = {
     target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.ESNext,
@@ -44,7 +46,9 @@ it('type-checks the standalone TypeScript shown for every UI gallery example', (
     }
     ts.forEachChild(node, visit);
   }
-  for (const file of files.keys()) visit(program.getSourceFile(file)!);
+  for (const file of files.keys()) {
+    if (file !== resolve('gallery', 'P13.ts')) visit(program.getSourceFile(file)!);
+  }
   expect(Object.keys(dom).filter((name) => name !== 'switch' && !covered.has(name))).toEqual([]);
   const diagnostics = ts.getPreEmitDiagnostics(program);
   expect(diagnostics.map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))).toEqual([]);

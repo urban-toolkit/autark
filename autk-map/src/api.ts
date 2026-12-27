@@ -63,8 +63,11 @@ export interface MapOptions {
     touchOrbit?: 'centroid' | 'twist' | 'off';
     /** Fixed color for automatically created selections and drawing previews; omitted uses the selection palette. */
     selectionColor?: string;
-    /** Feature picking gesture. `'both'` reports the gesture and hit on each pick. Defaults to double-click. */
-    pickOn?: 'click' | 'double-click' | 'both';
+    /**
+     * Defaults to double-click. Use 'tap-or-double-click' for a single touch tap
+     * and a mouse or pen double-click. 'both' reports the gesture and hit on each pick.
+     */
+    pickOn?: 'click' | 'double-click' | 'both' | 'tap-or-double-click';
     /** Supply app-specific behavior for drawing gestures while retaining the native toolbar. */
     selectionDrawing?: MapSelectionDrawingOptions;
     /**

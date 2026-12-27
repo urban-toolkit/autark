@@ -1,11 +1,11 @@
 import { UrbaneApp } from './src/app';
 import { initUi } from './src/ui';
-import { loadingOverlay } from '@urban-toolkit/autk-ui/dom';
+import { startupOverlay } from './src/ui/startup';
 
 async function main(): Promise<void> {
-  const loading = loadingOverlay({ title: 'Preparing Manhattan', fullViewport: true });
-  document.getElementById('loading-overlay')!.replaceWith(loading.element);
   const app = new UrbaneApp();
+  const loading = startupOverlay(app.loadSteps);
+  document.getElementById('loading-overlay')!.replaceWith(loading.element);
   try {
     const canvas = document.querySelector('canvas');
     const plotTable = document.querySelector('#plotBodyTable') as HTMLElement;
@@ -20,7 +20,7 @@ async function main(): Promise<void> {
       legendContainer: document.getElementById('legendSlot')!,
       plotDivParallel: plotPcoords,
       plotDivTable: plotTable,
-      onProgress: loading.setState,
+      onProgress: loading.onProgress,
     });
 
     const disposeUi = initUi(app);
@@ -34,7 +34,7 @@ async function main(): Promise<void> {
   } catch (error) {
     app.destroy();
     console.error(error);
-    loading.showError('Failed to load the Urbane case study.', 'Please verify the dataset paths and reload the page.');
+    loading.showError(error);
   }
 }
 

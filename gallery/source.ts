@@ -3,6 +3,7 @@ import { exampleCode } from './code';
 import { uiExampleSource } from './src/autk-ui/example-source';
 import { ROAD_LENGTH_WGSL } from './src/autk-map/road-length';
 import referenceDataSource from './src/autk-plot/reference-data.ts?raw';
+import touchChartsSource from './src/autk-plot/touch-charts.ts?raw';
 import noiseStorySource from './src/autk-plot/scatterplot-series.ts?raw';
 import airportsStorySource from './src/autk-plot/bubble-annotations.ts?raw';
 import routeStorySource from './src/autk-plot/grouped-bars.ts?raw';
@@ -336,6 +337,14 @@ map.draw();`;
         case 'P10': return noiseStorySource
             .replace("import { onExampleDispose, runExample } from '../example';\n", '')
             .replace('void runExample(async () => onExampleDispose(await main()), true);', 'await main();');
+        case 'P13': return `${touchChartsSource}
+const host = document.createElement('div');
+host.className = 'autk-ui-root';
+document.body.append(host);
+const dispose = mountTouchCharts(host);
+window.addEventListener('pagehide', event => {
+    if (!event.persisted) dispose();
+});`;
         case 'P11':
         case 'P12': {
             const chart = id === 'P11' ? airportsStorySource : routeStorySource;

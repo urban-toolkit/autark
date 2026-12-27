@@ -106,8 +106,12 @@ await map.init();
 ### Picking and hover
 
 `MapEvent.CLICK` uses double-click picking by default. To pick with a single click or tap, pass
-`pickOn: 'click'` to the `AutkMap` constructor. Panning and drawing gestures do not trigger
-single-click picking. `MapEvent.HOVER` uses the same `{ layerId, selection, source }` payload: one session ID
+`pickOn: 'click'` to the `AutkMap` constructor. For a touchscreen used alongside a mouse, set
+`pickOn: 'tap-or-double-click'`. One finger tap selects a feature. A mouse or pen requires a
+double-click, even when touch is the primary input. The map uses the pointer that started the
+gesture. Panning and drawing gestures do not trigger single-click picking.
+
+`MapEvent.HOVER` uses the same `{ layerId, selection, source }` payload: one session ID
 on a hit or `[]` on clear. `source` is `pointer` for pointer movement and `api` for
 `setHover`; listeners that mirror pointer hover should ignore `api` echoes. Hover leaves the click selection intact. Configure
 its target with `map.updateRenderInfo(layerId, { isHover: true })`. Click and hover can
@@ -581,7 +585,7 @@ Clicks and taps follow the visible building surfaces on flat maps and terrain. I
 
 ## Touch navigation and drawing
 
-A touch on the map can select a feature when `pickOn` includes clicks. A second contact disqualifies the tap. Pinch recognition accumulates approximately 5% relative scale change. A recognized gesture stays active until the contact pair changes. The remaining finger can continue panning without jumping.
+A tap can select a feature with `pickOn` set to `'click'`, `'both'` or `'tap-or-double-click'`. A second contact disqualifies the tap. Pinch recognition accumulates approximately 5% relative scale change. A recognized gesture stays active until the contact pair changes. The remaining finger can continue panning without jumping.
 
 - `touchOrbit: 'centroid'` is the default. Move two fingers together to orbit.
 - `touchOrbit: 'twist'` turns the map around the fingers after about five degrees of twist, and pitches it after eight CSS pixels of parallel vertical motion. Pinch and twist can combine. The second motion joins after about ten degrees of turn or 10% scale change.

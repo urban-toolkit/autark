@@ -1,7 +1,10 @@
+import type { LayerType } from '@urban-toolkit/autk-core';
+import type { LoadingPhase } from '@urban-toolkit/autk-db';
 import type { CsvIndicator } from './data';
 
 // Data sources, distance units and initial weights for Manhattan.
 export type UrbaneLevel = 'neighborhoods' | 'active_buildings';
+export const PICK_ACTION = 'Tap or double-click';
 export const DATASETS = ['arrest', 'new_building', 'noise', 'restaurants', 'school', 'subway', 'tree'];
 export const DEFAULT_SKY_WEIGHT = 1 / (DATASETS.length + 1);
 export const DEFAULT_WEIGHTS = DATASETS.map(() => DEFAULT_SKY_WEIGHT);
@@ -15,6 +18,25 @@ export const ROAD_IMPACT_RADIUS_METERS = 300;
 // Exact boundary=administrative names in the completed local PBF.
 export const MANHATTAN_AREA = { geocodeArea: 'New York', areas: ['Manhattan'] };
 export const MANHATTAN_PBF = 'mnt-administrative-geocode-coastlines.osm.pbf';
+
+// The local PBF path skips the Overpass request and reports one step per layer.
+export const OSM_LAYERS = ['surface', 'parks', 'water', 'roads', 'buildings'] as const satisfies readonly LayerType[];
+export const PBF_STEPS = {
+  'downloading-osm-data': 'Downloading the Manhattan map…',
+  'processing-osm-data': 'Reading streets and buildings…',
+  'processing-boundaries': 'Finding the Manhattan boundary…',
+  'clipping-layers': 'Trimming layers to Manhattan…',
+} satisfies Record<Exclude<LoadingPhase, 'querying-osm-server' | 'loading-layer'>, string>;
+
+export const STARTUP = {
+  database: 'Initializing spatial database…',
+  neighborhoods: 'Loading neighborhoods…',
+  buildings: 'Matching buildings to neighborhoods…',
+  exposure: 'Computing road sky exposure…',
+  join: 'Joining sky exposure to neighborhoods…',
+  scores: 'Computing neighborhood scores…',
+  views: 'Initializing map and charts…',
+};
 
 // Shared property paths and display order for the map, charts and scoring pipeline.
 export const SCORE_FIELD = 'compute.score';

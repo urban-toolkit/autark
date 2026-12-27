@@ -141,6 +141,8 @@ Existing `assetBaseUrl`, custom bundles and CDN configurations continue to work.
 
 ### Navigate and draw by touch
 
+For devices with a touchscreen and a mouse, set [`pickOn: 'tap-or-double-click'`](../autk-map/README.md#picking-and-hover). Urbane uses this option to accept one finger tap or a mouse double-click on the same map. Existing gesture settings and the double-click default are unchanged.
+
 Use [two-finger gestures](../autk-map/README.md#touch-navigation-and-drawing) to zoom and orbit. Set `touchOrbit` to `'twist'` for rotation around the fingers or `'off'` for pinch zoom alone. The built-in selection toolbar can finish or cancel a polygon. Deleting a region or arrow requires a confirmed tap.
 
 Clicks and taps on buildings now respect other 3D layers. A building hidden behind another roof no longer receives the pick.
@@ -195,6 +197,8 @@ Double-click remains the default for picking. Use `pickOn: 'click'` for a single
 ## autk-plot
 
 ### Scroll a page with interactive charts
+
+Try [P13](../gallery/src/autk-plot/touch-charts.html) to brush one of three linked charts with a finger. Switch back to Scroll to move the page while keeping the selection.
 
 Choose [`touchMode`](../autk-plot/README.md#touch-and-resizing) to allow page scrolling throughout the chart or outside its brush areas. The default preserves existing touch behavior. A canceled brush restores the previous selection and its shares. With automatic width, use `preserveBrushOnResize: 'data'` to keep supported brushes aligned with the same data values.
 

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Autark — Brush charts by touch</title>
+    <link rel="stylesheet" href="../../example.css" />
+</head>
+<body class="gallery-example gallery-chart">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-plot/">Chart guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Plots</p>
+            <h1 id="example-title">Brush charts by touch</h1>
+            <p class="description">Compare traffic on 40 simulated streets.</p>
+        </section>
+        <p data-example-status role="status"></p>
+        <div id="touch-charts" class="autk-ui-root"></div>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module">
+        import { onExampleDispose, runExample } from '../example';
+        import { mountTouchCharts } from './touch-charts';
+
+        void runExample(async () => {
+            onExampleDispose(mountTouchCharts(document.getElementById('touch-charts')));
+            document.querySelector('[data-example-status]').textContent =
+                'Choose Brush and drag across a chart or along a parallel axis. Choose Scroll to move the page again.';
+        }, true);
+    </script>
+</body>
+</html>

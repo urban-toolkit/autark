@@ -9,6 +9,7 @@
  * listeners are attached at the document level.
  */
 
+import type { MapOptions } from './api';
 import type { MapCamera } from './map-camera';
 import { MouseStatus, type MapPickGesture } from './types-events';
 import { AutkMap } from './map';
@@ -89,6 +90,8 @@ export class MouseEvents {
     private readonly onHoverLeave = () => this.endHover();
     private _cameraMovedDuringDrag = false;
     private _pickPointer: number | null = null;
+    /** A compatibility dblclick is a MouseEvent and can lack the original pointer type. */
+    private lastPressWasTouch = false;
     private _wheelEndTimer: ReturnType<typeof setTimeout> | null = null;
     private static readonly WHEEL_END_DELAY_MS = 180;
 
@@ -98,7 +101,7 @@ export class MouseEvents {
      * @param map Map instance whose camera navigation and picking behavior are controlled by pointer input.
      * @param pickOn Gesture that triggers feature picking.
      */
-    constructor(map: AutkMap, private readonly pickOn: MapPickGesture | 'both' = 'double-click',
+    constructor(map: AutkMap, private readonly pickOn: NonNullable<MapOptions['pickOn']> = 'double-click',
         private readonly touchOrbit: 'centroid' | 'twist' | 'off' = 'centroid') {
         this._map = map;
         this._lastPoint = [0, 0];
@@ -241,6 +244,7 @@ export class MouseEvents {
 
         if (this.owner && (this.owner.type !== 'touch' || event.pointerType !== 'touch' ||
             this._activePointers.size >= 2 || this._activePointers.has(event.pointerId))) return;
+        this.lastPressWasTouch = event.pointerType === 'touch';
         if (this._wheelEndTimer !== null) this.cancelGesture();
         this._map.canvas.focus({ preventScroll: true });
 
@@ -252,7 +256,8 @@ export class MouseEvents {
                 this.pendingDelete = this._map.prepareSelectionDelete(event);
             }
             this.owner ??= { id: event.pointerId, type: event.pointerType, startMs: event.timeStamp ?? 0 };
-            const canPick = this.pickOn !== 'double-click' && event.button === 0 && !this._activePointers.size &&
+            const single = this.pickOn === 'tap-or-double-click' ? this.lastPressWasTouch : this.pickOn !== 'double-click';
+            const canPick = single && event.button === 0 && !this._activePointers.size &&
                 this._map.selectionTool === 'none';
             this._pickPointer = canPick ? event.pointerId : null;
             if (event.pointerType === 'touch') this.endHover();
@@ -485,6 +490,7 @@ export class MouseEvents {
         event.preventDefault();
         event.stopPropagation();
 
+        if (this.pickOn === 'tap-or-double-click' && this.lastPressWasTouch) return;
         this.pickAt(event, 'double-click');
     }
 

@@ -193,10 +193,11 @@ for normalized bounds. Keep the original query bounds when the visible
 brush clips to the chart. Expensive work can wait for the end of the gesture.
 See [restoring a brush](autk-plot/README.md#restoring-a-brush).
 
-A touch on another control can precede a brush. Track the brush by its own
-contact and save the selection origin, IDs, shares and extents before D3
-changes them. [Cancellation tests](autk-plot/test/vitest/browser/dom/touch-lifecycle.browser.ts)
-check that linked views receive the original state on cancellation.
+Track a brush by its [own contact](autk-plot/test/vitest/browser/dom/touch-lifecycle.browser.ts).
+Cancellation restores the prior origin, IDs, shares and extents. Replaying
+unchanged IDs with `setSelection` clears a peer's local brush. For links that
+share IDs alone, skip that write and keep Clear explicit. See the [P13
+regression test](gallery/test/vitest/browser/integration/touch-charts.browser.ts).
 
 ### Separate proposed APIs from available ones
 

@@ -96,15 +96,15 @@ it('keeps the inspector stable while scrolling the impact result list', async ()
     const guide = document.querySelector<HTMLElement>('#mapGuideText')!;
     expect(document.getElementById('toggleGuide')).toBeNull();
     expect(document.querySelector('.workflow-steps [aria-current] .step-number')!.textContent).toBe('1');
-    expect(guide.textContent).toContain('Explore the map and charts');
+    expect(guide.textContent).toContain('Tap or double-click a neighborhood');
     app.selectedNeighIds.push(0);
     app.onChange();
-    expect(guide.textContent).toContain('select a neighborhood');
+    expect(guide.textContent).toContain('Tap or double-click a neighborhood');
     app.currentLevel = 'active_buildings';
     app.selectedBuildingIds = [];
     app.onChange();
     expect(document.querySelector('.workflow-steps [aria-current] .step-number')!.textContent).toBe('2');
-    expect(guide.textContent).toContain('Compare buildings across the views');
+    expect(guide.textContent).toContain('Tap or double-click a building');
     document.getElementById('csvTab')!.click();
     await checkExpansion();
     const bottom = drawer.querySelector<HTMLElement>('[data-edge="bottom"]')!;

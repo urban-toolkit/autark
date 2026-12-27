@@ -54,6 +54,38 @@ describe('Urbane operation state', () => {
         return app;
     }
 
+    it('reports the complete Manhattan startup sequence including actual OSM layers', async () => {
+        const { UrbaneData } = await vi.importActual<typeof import('../../../../../src/urbane/src/db')>(
+            '../../../../../src/urbane/src/db',
+        );
+        const data = new UrbaneData();
+        const db = {
+            loadOsm: async ({ onProgress, autoLoadLayers }: Parameters<typeof data.db.loadOsm>[0]) => {
+                onProgress!('downloading-osm-data');
+                onProgress!('processing-osm-data');
+                onProgress!('processing-boundaries');
+                for (const layer of autoLoadLayers.layers) onProgress!('loading-layer', layer);
+                onProgress!('clipping-layers');
+            },
+            loadGeojson: vi.fn(), spatialQuery: vi.fn(), loadCsv: vi.fn(),
+        };
+        Object.assign(data, { db });
+        mocks.urbaneData.loadBaseData.mockImplementationOnce(data.loadBaseData.bind(data));
+        const app = await init();
+        const messages = onProgress.mock.calls.map(([message]) => message);
+        expect(messages).toHaveLength(app.loadSteps);
+        expect(app.loadSteps).toBe(23);
+        expect(messages.slice(0, 12)).toEqual([
+            'Initializing spatial database…', 'Downloading the Manhattan map…', 'Reading streets and buildings…',
+            'Finding the Manhattan boundary…', 'Building the surface layer…', 'Building the parks layer…',
+            'Building the water layer…', 'Building the roads layer…', 'Building the buildings layer…',
+            'Trimming layers to Manhattan…', 'Loading neighborhoods…', 'Matching buildings to neighborhoods…',
+        ]);
+        expect(db.loadCsv).toHaveBeenCalledTimes(7);
+        expect(messages.slice(-4)).toEqual(['Computing road sky exposure…', 'Joining sky exposure to neighborhoods…',
+            'Computing neighborhood scores…', 'Initializing map and charts…']);
+    });
+
     it('links the active map layer, axes and controls without feeding style changes back to their source', async () => {
         const app = await init();
         app.onChange = vi.fn();

@@ -170,6 +170,10 @@ timeline.events.on(PlotEvent.BRUSH_X, ({ extent }) => {
   const selected = x?.kind === 'categorical' ? new Set(x.keys.map(key => hourBuckets.indexOf(key))) : null;
   showHours(selected && new Map(groups.map(id => [id, selected])));
 });`;
+        case 'P13': return `const plot = new AutkPlot(host, {
+  ...config, collection, width: 'auto', touchMode: 'scroll', preserveBrushOnResize: 'data',
+});
+view.onChange(({ mode }) => plot.setTouchMode(mode));`;
         case 'P12': return `// Use the same numeric domains in both cohorts for a fair comparison.
 const weekday = new AutkPlot(weekdayHost, {
   type: 'scatterplot', collection: weekdayTrips, scales: bounds,
