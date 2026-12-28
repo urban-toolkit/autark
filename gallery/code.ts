@@ -17,8 +17,9 @@ export function exampleCode(id: string, state: Record<string, string>): string {
         case 'MAP16': return `map.updateRasterBand(layer, { band: ${state['tile-band'] || '3'} });
 map.updateRenderInfo(layer, { opacity: ${state.opacity || '0.85'} });
 const values = await source.identify(-73.9665, 40.7812);`;
-        case 'MAP17':
-        case 'MAP18': return `map.loadTiles('image', { source, pickZoom: ${id === 'MAP17' ? 15 : 10} });
+        case 'MAP17': return `map.loadTiles('image', { source, pickZoom: 15 });
+map.updateRenderInfo('image', { isClick: true, isHover: true });`;
+        case 'MAP18': return `map.loadTiles('image', { source, pickZoom: 10 });
 map.updateRenderInfo('image', { isClick: true, isHover: true });
 map.events.on(MapEvent.CLICK, event => {
   if (event.kind === 'tile') console.log(event.selection.size, event.hit);

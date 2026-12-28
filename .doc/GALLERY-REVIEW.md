@@ -1,17 +1,17 @@
 # Autark gallery review
 
-December 28, 2026 · MAP01 through MAP16 complete
+December 28, 2026 · MAP01 through MAP17 complete
 
-**54 of 78 examples marked Done.** The [inventory](#example-inventory) marks all DB and Compute examples as complete. The 24 remaining examples are MAP17, MAP18, PLOT13 and UI01 through UI21.
+**55 of 78 examples marked Done.** The [inventory](#example-inventory) marks all DB and Compute examples as complete. The 23 remaining examples are MAP18, PLOT13 and UI01 through UI21.
 
 The baseline is the [upcoming release](RELEASE-NEXT.md), the public workspace exports and their tests. The review separates the live page, the short **API in focus** excerpt and the longer **runnable example**. Short excerpts may assume local variables. A runnable program should work with its stated data, host elements and Vite setup. It can omit secondary features while still teaching the main operation.
 
 | Primary module | Keep | Clarify | Fix | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Map | 2 | 0 | 0 | 2 |
+| Map | 1 | 0 | 0 | 1 |
 | Plot | 0 | 1 | 0 | 1 |
 | UI | 15 | 5 | 1 | 21 |
-| **Total** | **17** | **6** | **1** | **24** |
+| **Total** | **16** | **6** | **1** | **23** |
 
 Each remaining lesson has one recommendation based on its most important finding. **Keep** means its main operation fits the current contract. **Clarify** covers wording, units and teaching improvements. **Fix** covers a wrong result, a broken sample or a concrete mismatch with the advertised operation.
 
@@ -79,7 +79,7 @@ The first module in the [catalog](../gallery/catalog.ts) determines each example
 | COMPUTE16 · Find the nearest pharmacy | [TypeScript](../gallery/src/autk-compute/compute16.ts) | [Open](http://localhost:5173/src/autk-compute/compute16.html) | ✅ Done | Compare paths to two pharmacies across 3,261 Salzburg junctions. A simulated footbridge closure changes the nearest pharmacy at 39 junctions. The minimal program reports one network distance. |
 | COMPUTE17 · Predict long taxi rides | [TypeScript](../gallery/src/autk-compute/compute17.ts) | [Open](http://localhost:5173/src/autk-compute/compute17.html) | ✅ Done | Select a calibration bubble to map its pickups or a neighborhood to compare its rates with Manhattan. Predictions retain trip IDs and attributes. The minimal program predicts five probabilities. |
 
-### autk-map · 16 of 18 done
+### autk-map · 17 of 18 done
 
 | Example | Code | Live example | Decision | Assessment |
 | --- | --- | --- | --- | --- |
@@ -99,7 +99,7 @@ The first module in the [catalog](../gallery/catalog.ts) determines each example
 | MAP14 · Show vectors on streamed terrain | [TypeScript](../gallery/src/autk-map/map14.ts) · [osm-layers-pbf-basemap.ts](../gallery/src/autk-map/osm-layers-pbf-basemap.ts) · [osm-layers-pbf-example.ts](../gallery/src/autk-map/osm-layers-pbf-example.ts) | [Open](http://localhost:5173/src/autk-map/map14.html) | ✅ Done | The excerpt and runnable example show Niterói parks on streamed terrain without loading imagery. |
 | MAP15 · Show vectors on local terrain | [TypeScript](../gallery/src/autk-map/map15.ts) | [Open](http://localhost:5173/src/autk-map/map15.html) | ✅ Done | The excerpt and runnable example show Niterói parks on terrain from the local elevation GeoTIFF. |
 | MAP16 · Explore satellite image bands | [TypeScript](../gallery/src/autk-map/map16.ts) | [Open](http://localhost:5173/src/autk-map/map16.html) | ✅ Done | Compare four Sentinel-2 bands above Manhattan. The [browser test](../gallery/test/playwright/e2e/numeric-tiles.spec.ts) checks the original pixel values, cached band changes and the blend over parks and water. |
-| MAP17 · Select imagery tiles | [TypeScript](../gallery/src/autk-map/map17.ts) | [Open](http://localhost:5173/src/autk-map/map17.html) | Keep | Select imagery on a fixed tile grid. |
+| MAP17 · Select imagery tiles | [TypeScript](../gallery/src/autk-map/map17.ts) | [Open](http://localhost:5173/src/autk-map/map17.html) | ✅ Done | Save a region in Niterói, zoom in to remove one tile and restore the saved region. The [browser test](../gallery/test/playwright/e2e/select-tiles.spec.ts) checks the fixed zoom-15 grid at 1× and 2× display densities. |
 | MAP18 · Select numeric raster tiles | [TypeScript](../gallery/src/autk-map/map18.ts) | [Open](http://localhost:5173/src/autk-map/map18.html) | Keep | Preserve a tile selection across raster bands. |
 
 ### autk-plot · 12 of 13 done

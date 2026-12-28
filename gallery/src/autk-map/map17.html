@@ -5,6 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>MAP17 · Select imagery tiles — Autark</title>
     <link rel="stylesheet" href="../../example.css" />
+    <style>
+        .gallery-example .metric-list > div { grid-template-columns: 1fr auto; }
+        #tile-actions { display: grid; grid-template-columns: 1fr 1fr; }
+        #save-tiles { grid-column: 1 / -1; }
+        #tile-actions button { padding-inline: 4px; }
+        #save-tiles:enabled { background: var(--accent); color: white; }
+        #tile-actions button:enabled { cursor: pointer; }
+        #tile-actions button:enabled:hover { box-shadow: 0 0 0 2px #3451b21a; }
+    </style>
 </head>
 <body class="gallery-example">
     <a class="skip-link" href="#main">Skip to example</a>
@@ -17,21 +26,45 @@
         <section class="introduction">
             <p class="eyebrow">Imagery and terrain</p>
             <h1>Select imagery tiles</h1>
-            <p class="description">Select imagery in Niterói on a fixed tile grid.</p>
+            <p class="description">Define a region of interest in Niterói and refine its boundaries as you zoom in.</p>
         </section>
-        <div class="controls" role="group" aria-label="Tile selection controls">
-            <button id="clear-tiles" disabled>Clear selection</button>
-            <button id="restore-tiles" disabled>Restore selection</button>
+        <div class="workspace">
+            <section class="map-panel" aria-labelledby="map-title">
+                <div class="panel-header">
+                    <h2 id="map-title">Niterói</h2>
+                    <p id="map-status" class="map-status" role="status" data-example-status>Loading map…</p>
+                </div>
+                <div class="map-stage" aria-busy="true">
+                    <canvas aria-label="Select imagery tiles in Niterói" aria-describedby="map-help click-size"></canvas>
+                </div>
+                <div class="panel-footer" id="map-help"><span>Click to fill or remove a block · Zoom in to refine</span></div>
+            </section>
+            <aside class="details-panel" aria-labelledby="selection-title">
+                <div class="panel-header"><h2 id="selection-title">Tile selection</h2></div>
+                <div class="details-body">
+                    <h3><output id="tile-count">0 tiles selected</output></h3>
+                    <p class="selection-help" id="click-size">Waiting for imagery…</p>
+                    <dl class="metric-list">
+                        <div><dt>Selection zoom</dt><dd id="selection-zoom">—</dd></div>
+                        <div><dt>Imagery zoom</dt><dd id="imagery-zoom">—</dd></div>
+                        <div><dt>Compact blocks</dt><dd id="block-count">0</dd></div>
+                        <div><dt>Last tile (z/x/y)</dt><dd id="last-tile">—</dd></div>
+                    </dl>
+                    <p class="selection-help">Four selected tiles with the same parent merge into one block.</p>
+                    <label class="opacity-border"><input type="checkbox" id="show-grid" checked disabled />Show selection grid</label>
+                    <span id="grid-hint" hidden>Zoom in to see the grid.</span>
+                    <div class="selection-actions">
+                        <div id="tile-actions">
+                            <button type="button" id="save-tiles" disabled>Save selection</button>
+                            <button type="button" id="restore-tiles" disabled>Restore selection</button>
+                            <button type="button" id="clear-tiles" disabled>Clear selection</button>
+                        </div>
+                    </div>
+                </div>
+                <p class="data-note data-note-centered" role="status" id="saved-status">No saved selection</p>
+            </aside>
         </div>
-        <section class="map-panel">
-            <div class="panel-header"><h2>Niterói · Selection zoom 15</h2>
-                <p id="map-status" class="map-status" role="status" data-example-status>Loading map…</p>
-            </div>
-            <div class="map-stage" aria-busy="true">
-                <canvas aria-label="Select imagery tiles" aria-describedby="tile-count"></canvas>
-            </div>
-            <output id="tile-count" class="panel-footer">0 tiles selected</output>
-        </section>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
     </main>
     <script type="module" src="./map17.ts"></script>
 </body>

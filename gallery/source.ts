@@ -46,7 +46,12 @@ await map.init();
 map.setView({ center: { latitude: -22.9, longitude: -43.1 }, zoom: 13 });
 const source = TILE_SOURCES.esriWorldImagery;
 ${exampleCode(id, state)}
-map.draw();`;
+map.events.on(MapEvent.CLICK, event => {
+  if (event.kind !== 'tile' || event.layerId !== 'image') return;
+  console.log(event.selection.size, event.hit);
+});
+map.draw();
+window.addEventListener('pagehide', () => map.destroy(), { once: true });`;
         case 'MAP18': return `import { ColorMapDomainStrategy, ColorMapInterpolator } from '@urban-toolkit/autk-core';
 import { AutkMap, createCogTileSource, MapEvent } from '@urban-toolkit/autk-map';
 

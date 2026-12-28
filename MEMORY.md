@@ -52,6 +52,9 @@ texture coordinates, including when a cached parent covers the tile. Changing
 the URL alone can shift imagery even when the corners line up. See the
 [service options](autk-map/README.md#wms-servers-and-arcgis-image-services)
 and [high-latitude pixel check](autk-map/test/vitest/browser/rendering/tiles.webgpu.ts).
+Use `getTileStats(id).zoom` to explain the size of a picked block. The same
+camera view can render different tile levels at different display densities
+while `pickZoom` stays fixed. See [MAP17 at 1× and 2×](gallery/test/playwright/e2e/select-tiles.spec.ts).
 
 ### Narrow map events before linking views
 
