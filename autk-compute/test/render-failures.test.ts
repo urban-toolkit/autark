@@ -40,13 +40,15 @@ function fakeDevice({ failAllocation = 0, failUpload = 0, failRead = false,
         resources.push(resource);
         return resource;
     };
+    const drawn = { setViewport: vi.fn(), drawIndexed: vi.fn(), dispatchWorkgroups: vi.fn() };
     const pass = () => ({
         setPipeline: (pipeline: { invalid?: boolean }) => { if (pipeline.invalid) report('invalid cached pipeline'); },
-        setViewport: vi.fn(), setScissorRect: vi.fn(), setBindGroup: vi.fn(), setVertexBuffer: vi.fn(),
-        setIndexBuffer: vi.fn(), drawIndexed: vi.fn(), dispatchWorkgroups: vi.fn(), end: vi.fn(),
+        setScissorRect: vi.fn(), setBindGroup: vi.fn(), setVertexBuffer: vi.fn(),
+        setIndexBuffer: vi.fn(), end: vi.fn(), ...drawn,
     });
+    const beginRenderPass = vi.fn((_descriptor: { colorAttachments: { loadOp: string }[] }) => pass());
     return {
-        resources, scopes, uncaptured,
+        resources, scopes, uncaptured, beginRenderPass, ...drawn,
         limits: { maxTextureDimension2D: 32, maxBufferSize: 65536, maxStorageBufferBindingSize: 65536,
             maxComputeWorkgroupsPerDimension: 65535, minUniformBufferOffsetAlignment: 256 },
         pushErrorScope: vi.fn((filter: Filter) => { scopes.push({ filter, error: null }); }),
@@ -64,10 +66,11 @@ function fakeDevice({ failAllocation = 0, failUpload = 0, failRead = false,
         createRenderPipeline: vi.fn(() => ({ invalid: failGpu('pipeline') })),
         createComputePipeline: () => ({}),
         createBindGroupLayout: () => ({}), createPipelineLayout: () => ({}), createBindGroup: () => ({}),
-        createCommandEncoder: () => ({ beginRenderPass: pass, beginComputePass: pass, copyBufferToBuffer: vi.fn(), finish: () => ({}) }),
+        createCommandEncoder: () => ({ beginRenderPass, beginComputePass: pass, copyBufferToBuffer: vi.fn(), finish: () => ({}) }),
         queue: {
             writeBuffer: () => { if (++uploads === failUpload) throw new Error('injected upload failure'); },
             submit: vi.fn(() => { failGpu('submit'); }),
+            onSubmittedWorkDone: vi.fn(async () => {}),
         },
     };
 }
@@ -115,6 +118,52 @@ describe.each(['objects', 'classes'] as const)('%s render failure cleanup', type
         const render = new ComputeRender();
         vi.spyOn(render as any, 'getDevice').mockResolvedValue(device);
         await expect(render.run({ ...params, aggregation: { type } })).rejects.toThrow('injected read failure');
+        for (const resource of device.resources) expect(resource.destroy).toHaveBeenCalledTimes(1);
+        expect(device.scopes).toEqual([]);
+    });
+});
+
+describe('render submission size', () => {
+    /** Five samples of one batch, over a scene of so many triangles. */
+    function fiveSamples(triangles: number, device = fakeDevice()) {
+        device.limits.maxTextureDimension2D = 8192;
+        const render = new ComputeRender();
+        vi.spyOn(render as any, 'getDevice').mockResolvedValue(device);
+        vi.spyOn(render as any, 'uploadMergedLayerToGpu').mockImplementation((_device, mesh: any) =>
+            mesh.layerIndex ? [] : [{ indexCount: triangles * 3 }]);
+        return { device, run: () => render.run({ ...params, viewpoints: { ...params.viewpoints, collection: {
+            type: 'FeatureCollection', features: [0, 1, 2, 3, 4].map(x => ({
+                type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [x, 0, 20] },
+            })),
+        } } }) };
+    }
+
+    it.each([[1, 1], [20_000_000, 1], [33_333_334, 3], [100_000_001, 5]])('draws samples of %i triangles in %i submissions, each sample in its own tile', async (triangles, submissions) => {
+        const { device, run } = fiveSamples(triangles);
+        await run();
+        expect(device.queue.submit).toHaveBeenCalledTimes(submissions);
+        expect(device.queue.onSubmittedWorkDone).toHaveBeenCalledTimes(submissions - 1);
+        expect(device.drawIndexed).toHaveBeenCalledTimes(5);
+        // A tile's place in the texture decides which pixels an edge takes, so it is the same whatever the submissions.
+        expect(device.setViewport.mock.calls).toEqual([[0, 0], [32, 0], [64, 0], [0, 32], [32, 32]].map(([x, y]) => [x, y, 32, 32, 0, 1]));
+        expect(device.beginRenderPass.mock.calls.map(([{ colorAttachments }]) => colorAttachments[0].loadOp))
+            .toEqual(['clear', ...Array(submissions - 1).fill('load')]);
+        expect(device.dispatchWorkgroups.mock.calls).toEqual([[4, 4, 5]]);
+    });
+
+    it('stays within the draws that WebGPU allows a pass, and draws at least one sample', () => {
+        const samples = (...triangles: number[]) =>
+            new ComputeRender()['samplesPerSubmission'](triangles.map(count => ({ indexCount: count * 3 }) as any));
+        expect(samples(...Array(4000).fill(1))).toBe(12_500);
+        expect(samples(100_000_001)).toBe(1);
+        expect(samples()).toBe(Infinity);
+    });
+
+    it('stops at a submission that fails, and destroys every resource', async () => {
+        const { device, run } = fiveSamples(100_000_001, fakeDevice({ gpuFailure: 'submit' }));
+        device.queue.submit.mockImplementationOnce(() => {});
+        await expect(run()).rejects.toThrow('ComputeRender: GPU validation error: injected submit failure');
+        expect(device.queue.submit).toHaveBeenCalledTimes(2);
         for (const resource of device.resources) expect(resource.destroy).toHaveBeenCalledTimes(1);
         expect(device.scopes).toEqual([]);
     });

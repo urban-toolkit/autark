@@ -53,6 +53,11 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     let objectIndex = objectCode - 1u;
 
     if (params.flags & 2u) != 0u && objectIndex < params.objectCount {
-        atomicStore(&objectResults[ti * params.objectCount + objectIndex], 1u);
+        let slot = ti * params.objectCount + objectIndex;
+        if (params.flags & 8u) != 0u {
+            atomicAdd(&objectResults[slot], 1u);
+        } else {
+            atomicStore(&objectResults[slot], 1u);
+        }
     }
 }

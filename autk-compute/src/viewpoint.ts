@@ -126,9 +126,9 @@ export function expandCameraSamples(
 /**
  * Resolves a viewpoints configuration into a collection and camera samples.
  *
- * @param viewpoints Viewpoints collection, strategy, and sampling controls.
+ * @param viewpoints Viewpoints collection with a strategy and sampling controls, or with the samples themselves.
  * @returns Resolved collection, samples, and optional building-window layout.
- * @throws Never throws.
+ * @throws If `samples` stands beside `strategy` or `sampling`, or if a sample names no feature or has no direction.
  * @example
  * const resolved = resolveRenderViewpoints({
  *   collection: fc,
@@ -140,6 +140,14 @@ export function resolveRenderViewpoints(
     viewpoints: RenderViewpoints,
 ): ResolvedRenderViewpoints {
     const collection = viewpoints.collection;
+    if (viewpoints.samples) {
+        if (viewpoints.strategy || viewpoints.sampling) {
+            throw new Error('ComputeRender: viewpoints.samples takes the place of strategy and sampling, so leave both out.');
+        }
+        checkCameraSamples(viewpoints.samples, collection.features.length);
+        return { collection, samples: viewpoints.samples };
+    }
+
     const strategy: RenderViewpointStrategy = viewpoints.strategy ?? { type: 'centroid' };
     const sampling: RenderViewSampling = viewpoints.sampling ?? {};
 
@@ -239,6 +247,19 @@ function buildBuildingWindowCameraSamples(windows: BuildingWindowLayoutEntry[]):
     });
 
     return samples;
+}
+
+/** Rejects a sample whose pixels would count for another row, or for which a camera has no view. */
+function checkCameraSamples(samples: CameraSample[], rowCount: number): void {
+    samples.forEach(({ collectionIndex, eye, lookAt }, i) => {
+        if (!Number.isInteger(collectionIndex) || collectionIndex < 0 || collectionIndex >= rowCount) {
+            throw new Error(`ComputeRender: viewpoints.samples[${i}] has collectionIndex ${collectionIndex}, but the collection has ${rowCount} feature(s).`);
+        }
+        const finite = eye.length === 3 && lookAt.length === 3 && [...eye, ...lookAt].every(Number.isFinite);
+        if (!finite || eye.every((value, axis) => Math.abs(value - lookAt[axis]) < 1e-6)) {
+            throw new Error(`ComputeRender: viewpoints.samples[${i}] needs an eye and a lookAt of three finite numbers each, apart from each other.`);
+        }
+    });
 }
 
 /** Rotates a vector around the Z axis in the XY plane. */

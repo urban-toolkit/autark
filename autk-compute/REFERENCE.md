@@ -68,9 +68,39 @@ For actual GPU regression tests, run `npm run test:webgpu --workspace=@urban-too
 ### Pipeline capabilities
 
 * GPGPU inputs can use `variableMapping`, `attributeArrays`, `attributeMatrices`, `uniforms`, `uniformArrays`, and `uniformMatrices`.
-* Render aggregation supports `classes` for semantic layer shares and `objects` for per-object visibility.
-* Render layers use `id`, `collection`, `type`, and optional `objectIdProperty` values.
-* Viewpoints can be derived using strategies such as centroids or building windows, with configurable direction sampling.
+* Render aggregation supports `classes` for semantic layer shares and `objects` for per-object visibility. With `coverage: 'tile-pixels'`, each visible object also gets `coverage: { visiblePixels, totalPixels, fraction }`, over all samples of the viewpoint.
+* Render layers use `id`, `collection`, `type`, and optional `objectIdProperty` values. An optional `countAs` names the class that a layer's pixels count under in `classes` aggregation, in place of its `type`. Layers of one class add up.
+* Viewpoints can be derived using strategies such as centroids or building windows, with configurable direction sampling, or their camera samples can be given.
+
+### Camera samples of your own
+
+`viewpoints.samples` takes the place of `strategy` and `sampling` when each feature looks its own way:
+
+```ts
+const result = await compute.renderPipeline({
+  layers: [
+    { id: 'buildings', type: 'buildings', collection: buildings },
+    { id: 'crowns', type: 'buildings', countAs: 'tree', collection: crowns },
+  ],
+  viewpoints: {
+    collection: windows,
+    samples: windows.features.map(({ geometry, properties }, collectionIndex) => {
+      const [x, y, z] = geometry.coordinates;
+      const [dx, dy, dz] = properties.normal;
+      return { collectionIndex, eye: [x, y, z], lookAt: [x + dx, y + dy, z + dz] };
+    }),
+  },
+  aggregation: { type: 'classes', includeBackground: true, backgroundLayerType: 'sky' },
+});
+```
+
+`collectionIndex` is the feature that a sample counts for. A feature can have any number of samples, or none, which gives a `sampleCount` of 0. Samples beside `strategy` or `sampling`, a `collectionIndex` outside the collection, and an `eye` and `lookAt` that are not two separate points of three finite numbers reject before GPU work. Without a `coordinateOrigin`, a collection that has no geometry takes the place of its first sample as the origin.
+
+### Batches and submissions
+
+The samples of a batch are drawn into tiles of one texture. Every sample draws the whole scene, so a batch is submitted in parts of up to 100 million triangles and 50 million draws, and at least one sample. Each part waits for the one before, which leaves the page and other GPU work a turn. The parts do not change a result, because every sample keeps its tile.
+
+The tile that a sample falls on can change its counts by a pixel. To compare two scenes to the pixel, give both the same samples in the same order, and the same `coordinateOrigin` and `tileSize`.
 
 ### Render geometry and map agreement
 
