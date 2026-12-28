@@ -41,7 +41,7 @@ async function runMainCases() {
     }
     await expectRefusal('directional-disposed', scene.run({ sampling: interval }), /disposed/);
 
-    // At z = 6 only the roof at 8 and the way that the last point faces are in between.
+    // Four points at z = 6: over a roof at 4, under one at 8, in the open, and in the open but facing down.
     const faces = await new ComputeRender().prepare({
         mesh: { positions: new Float32Array([...roof(0, 0, 4, 4, 4), ...roof(10, 0, 14, 4, 8)]) },
         receivers: new Float32Array([2, 2, 6, 12, 2, 6, 7, 2, 6, 8, 2, 6]), normals: new Float32Array([0, 0, 2, 0, 0, 2, 0, 0, 2, 0, 0, -2]),
@@ -80,7 +80,7 @@ async function runMainCases() {
 /**
  * Four hours of one afternoon on a made-up city, as main's shadows page recorded them on an Apple M1: a picture of
  * 4,096 x 4,096 for each of 16 directions, 2 m cells, and a point in the middle of each triangle of a wall or a roof.
- * The lab's NVIDIA cards give the same to the last answer, so nothing less is asked for.
+ * An RTX 3070, an RTX 4080, an H100 and an RTX PRO 6000 give the same to the last answer, so nothing less is asked for.
  */
 async function runRecordedCase() {
     const directions: Vector3[] = [

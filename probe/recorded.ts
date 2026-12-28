@@ -1,12 +1,13 @@
 // The recorded run of Autark's Shadow Accrual Maps page, through the calls that this branch brings to release 5.0.0.
 // Numbers are returned and nothing is thrown, so that one run says how close a graphics card comes, and where it does not.
 import { computeOrigin, TriangulatorBuildings } from '@urban-toolkit/autk-core';
-import { ComputeGpgpu, ComputeRaycast, ComputeRender, GpuWorkspace } from '../autk-compute/src/index';
-import { getSharedGpuDevice } from '../autk-compute/src/device-manager';
+import { ComputeGpgpu, ComputeRaycast, ComputeRender, GpuPipeline, GpuWorkspace } from './calls';
 import input from './input.json';
 import output from './output.json';
 import south from './output-south.json';
 import suns from './months-sun.json';
+
+const getSharedGpuDevice = () => new (class extends GpuPipeline { ask() { return this.getDevice(); } })().ask();
 
 type Vec = [number, number, number];
 type Points = { xyz: Float32Array; normals: Float32Array };

@@ -72,16 +72,28 @@ jobs:
           CHROME_BIN="$RUNNER_TEMP/compute-probe/chrome.sh" node autk-compute/test/run-webgpu.mjs | tee gpu.txt
           grep -q '"vendor": "nvidia"' gpu.txt
           grep -q '"recorded-casters-closest"' gpu.txt
-      - name: The whole recorded run
+      - name: The whole recorded run and a made-up town, from the sources and from the packed copy
         if: always()
         run: |
-          CHROME_BIN="$RUNNER_TEMP/compute-probe/chrome.sh" node autk-compute/test/run-webgpu.mjs /probe/recorded.ts > "$RUNNER_TEMP/compute-probe/result.txt"
-          node probe/check.mjs "$RUNNER_TEMP/compute-probe/result.txt" "$RUNNER_TEMP/compute-probe/recorded.json"
+          P="$RUNNER_TEMP/compute-probe"
+          export CHROME_BIN="$P/chrome.sh"
+          node autk-compute/test/run-webgpu.mjs /probe/recorded.ts > "$P/sources.txt"
+          node probe/check.mjs "$P/sources.txt"
+          echo "5ccc696caa6ef08a63cff09d2e21286ee9896efba0df2c2765a4910342bc2b9e  probe/curio.2.tgz" | sha256sum --check
+          mkdir -p probe/packed
+          tar -xzf probe/curio.2.tgz -C probe/packed
+          echo "export * from './packed/package/dist/autk-compute.js';" > probe/calls.ts
+          node autk-compute/test/run-webgpu.mjs /probe/recorded.ts > "$P/packed.txt"
+          node probe/check.mjs "$P/packed.txt" "$P/recorded.json"
+          node autk-compute/test/run-webgpu.mjs /probe/town.ts > "$P/town.txt"
+          cut -c1-200 "$P/town.txt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: recorded-${{ matrix.machine }}
-          path: ${{ runner.temp }}/compute-probe/recorded.json
+          path: |
+            ${{ runner.temp }}/compute-probe/recorded.json
+            ${{ runner.temp }}/compute-probe/town.txt
           retention-days: 7
       - name: 5.0.0-curio.1 beside this copy
         if: always()
@@ -92,7 +104,9 @@ jobs:
           mkdir -p "$SCRATCH/before"
           echo "c37ceec65eb6213203d7a8b7b85dfba736bf931761e2aa48217ff5407113081c  probe/curio.1.tgz" | sha256sum --check
           tar -xzf probe/curio.1.tgz -C "$SCRATCH/before"
-          export CORE="$PWD/autk-core/dist" V5="$SCRATCH/before/package/dist" NEXT="$PWD/autk-compute/dist"
+          mkdir -p "$SCRATCH/now"
+          tar -xzf probe/curio.2.tgz -C "$SCRATCH/now"
+          export CORE="$PWD/autk-core/dist" V5="$SCRATCH/before/package/dist" NEXT="$SCRATCH/now/package/dist"
           export CHROME_BIN="$SCRATCH/chrome.sh"
           unset CHROME_FLAGS
           node probe/drive.mjs same | tee same.txt
