@@ -60,12 +60,6 @@ export class GpuWorkspace extends GpuPipeline {
                 if (device !== this.device) throw new Error('GPU device changed.');
                 return this.buffer(matrix);
             },
-            transfer: (matrix: GpuMatrix, destination: GpuWorkspace) => {
-                destination.check();
-                if (destination.device !== this.device) throw new Error('GPU device changed.');
-                destination.buffers.set(matrix, this.buffer(matrix));
-                this.buffers.delete(matrix);
-            },
             close: () => {
                 this.closed = true;
                 for (const buffer of this.buffers.values()) buffer.destroy();
@@ -112,6 +106,7 @@ export class GpuWorkspace extends GpuPipeline {
         return handle;
     }
 
+    /** Upload row-major values. */
     async upload(data: Data, cols = 1): Promise<GpuMatrix> {
         this.check();
         return this.submitInErrorScopes(this.device, 'upload', () =>

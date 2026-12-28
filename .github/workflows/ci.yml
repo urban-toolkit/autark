@@ -1,6 +1,6 @@
 name: CI
 
-# A throwaway branch: the recorded run of the Shadow Accrual Maps page, through the calls for autk-compute 5.0.0-curio.2.
+# A throwaway branch: release 5.0.0 with the copies that Curio carries, autk-compute 5.0.0-curio.2 under test.
 on:
   push:
     branches: ['tmp/compute-5.0.0-curio.2*']
@@ -13,14 +13,44 @@ defaults:
     shell: bash
 
 jobs:
-  recorded:
-    name: Recorded run on ${{ matrix.machine }}
+  checks:
+    name: Lint, types, Node tests and packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.11.1
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm install --global npm@12.2.0
+      - run: npm ci
+      - run: npx eslint . --ignore-pattern probe
+      - run: make typecheck
+      - name: Node tests of Core and Compute
+        if: always()
+        run: npx vitest run autk-core/test autk-compute/test
+      - name: Package validation
+        if: always()
+        run: npm run validate:packages
+      # The repository checks no types in tests. The ones added here have to hold.
+      - name: Types of the new tests
+        if: always()
+        run: |
+          printf '{ "extends": "./tsconfig.json", "compilerOptions": { "types": ["@webgpu/types", "node"] }, "include": ["src", "test/directional*.ts", "test/raycast.test.ts", "test/device-manager.test.ts"] }' > autk-compute/tsconfig.tests.json
+          npx tsc --noEmit --skipLibCheck -p autk-compute/tsconfig.tests.json
+      - name: Unpacked by a consumer
+        if: always()
+        run: npm run pack:packages && npm run test:packages
+
+  gpu:
+    name: GPU cases, and 5.0.0-curio.1 beside this copy, on ${{ matrix.machine }}
     runs-on: [self-hosted, linux, gpu, '${{ matrix.machine }}']
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        # Four kinds of card carry the labels before these.
         machine: [arcade, utk, utk-desktop-01, utk-desktop-03]
     env:
       # autk-grammar's own flags for these machines.
@@ -31,17 +61,21 @@ jobs:
         with:
           node-version: 26.11.1
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: The recorded run
+      - run: npm run build --prefix autk-core && npm run build --prefix autk-compute
+      - name: GPU cases of autk-compute
         run: |
-          echo "$RUNNER_NAME"
           nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv || true
           mkdir -p "$RUNNER_TEMP/compute-probe"
           chrome=$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)
           printf '#!/bin/bash\nexec %s %s "$@"\n' "$chrome" "$CHROME_FLAGS" > "$RUNNER_TEMP/compute-probe/chrome.sh"
           chmod +x "$RUNNER_TEMP/compute-probe/chrome.sh"
+          CHROME_BIN="$RUNNER_TEMP/compute-probe/chrome.sh" node autk-compute/test/run-webgpu.mjs | tee gpu.txt
+          grep -q '"vendor": "nvidia"' gpu.txt
+          grep -q '"recorded-casters-closest"' gpu.txt
+      - name: The whole recorded run
+        if: always()
+        run: |
           CHROME_BIN="$RUNNER_TEMP/compute-probe/chrome.sh" node autk-compute/test/run-webgpu.mjs /probe/recorded.ts > "$RUNNER_TEMP/compute-probe/result.txt"
-          head -1 "$RUNNER_TEMP/compute-probe/result.txt"
-          grep -q '"vendor": "nvidia"' "$RUNNER_TEMP/compute-probe/result.txt"
           node probe/check.mjs "$RUNNER_TEMP/compute-probe/result.txt" "$RUNNER_TEMP/compute-probe/recorded.json"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -49,6 +83,24 @@ jobs:
           name: recorded-${{ matrix.machine }}
           path: ${{ runner.temp }}/compute-probe/recorded.json
           retention-days: 7
+      - name: 5.0.0-curio.1 beside this copy
+        if: always()
+        env:
+          LIMIT: 300
+        run: |
+          export SCRATCH="$RUNNER_TEMP/compute-probe"
+          mkdir -p "$SCRATCH/before"
+          echo "c37ceec65eb6213203d7a8b7b85dfba736bf931761e2aa48217ff5407113081c  probe/curio.1.tgz" | sha256sum --check
+          tar -xzf probe/curio.1.tgz -C "$SCRATCH/before"
+          export CORE="$PWD/autk-core/dist" V5="$SCRATCH/before/package/dist" NEXT="$PWD/autk-compute/dist"
+          export CHROME_BIN="$SCRATCH/chrome.sh"
+          unset CHROME_FLAGS
+          node probe/drive.mjs same | tee same.txt
+          node probe/drive.mjs same '{"job":37}' | tee same37.txt
+          node probe/drive.mjs batchesOfSamples | tee two.txt
+          node probe/drive.mjs gpgpu | tee gpgpu.txt
+          if grep -E '"off": ([1-9]|")' same.txt same37.txt two.txt gpgpu.txt; then echo "a result differs"; exit 1; fi
+          test "$(cat same.txt same37.txt two.txt gpgpu.txt | grep -c '"off": 0')" = 24
       - name: Leave nothing behind
         if: always()
         run: rm -rf "$RUNNER_TEMP/compute-probe"

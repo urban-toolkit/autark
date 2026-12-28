@@ -9,7 +9,7 @@ import shader from '../shaders/directional.wgsl?raw';
 
 /** Packed coordinates are local XYZ meters. */
 export interface DirectionalInput {
-    /** Default mode for prepareRender. */
+    /** The one mode of this version. */
     mode?: 'directional';
     mesh: { positions: Float32Array; indices?: Uint32Array };
     receivers?: Float32Array;
@@ -72,7 +72,8 @@ function pack(input: DirectionalInput) {
 
 /** Shared vertex and receiver buffers survive successive queries on the same snapshot. */
 export async function prepareScene(input: DirectionalInput): Promise<PreparedScene> {
-    const scene = new Scene(await getSharedGpuDevice(), pack(input));
+    const packed = pack(input);
+    const scene = new Scene(await getSharedGpuDevice(), packed);
     try {
         await scene.init();
         return scene;

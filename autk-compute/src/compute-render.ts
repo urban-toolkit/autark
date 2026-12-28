@@ -30,6 +30,8 @@ import type { RenderAggregation, RenderLayer, RenderPipelineParams } from './api
 
 import { GpuPipeline } from './compute-pipeline';
 
+import { prepareScene, type DirectionalInput, type PreparedScene } from './render/directional';
+
 import type {
     CachedCountPipeline,
     CachedRenderPipeline,
@@ -47,7 +49,6 @@ import {
 } from './viewpoint';
 
 import type { CameraSample } from './viewpoint';
-import { prepareScene, type DirectionalInput } from './render/directional';
 
 
 const ENCODED_LAYER_TYPE_BYTE_COUNT = 1;
@@ -73,8 +74,23 @@ const DEFAULT_POLYLINE_HALF_WIDTH = 6;
  * and object aggregation.
  */
 export class ComputeRender extends GpuPipeline {
-    /** Prepare stable geometry and receivers for orthographic directional measurements. */
-    prepare(input: DirectionalInput) {
+    /**
+     * Prepares triangles and points for pictures from far away, one for each direction toward a source such as the sun.
+     *
+     * A point is blocked when its picture shows something nearer the source than the point, or when the point faces away.
+     *
+     * @param input Triangles and points in local XYZ meters, and optionally the way each point faces.
+     * @returns The prepared scene. Reuse it for more directions, and dispose of it when finished.
+     * @throws If the triangles, points or normals are malformed, before any GPU work, or if they exceed the device's limits.
+     * @example
+     * const scene = await new ComputeRender().prepare({ mesh: { positions }, receivers });
+     * const { count, longestRun } = await scene.run({ sampling: { type: 'directions', directions } });
+     * await scene.dispose();
+     */
+    async prepare(input: DirectionalInput): Promise<PreparedScene> {
+        if (input.mode !== undefined && input.mode !== 'directional') {
+            throw new Error('ComputeRender: this version prepares directional scenes only.');
+        }
         return prepareScene(input);
     }
 

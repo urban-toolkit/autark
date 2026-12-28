@@ -60,6 +60,10 @@ For actual GPU regression tests, run `npm run test:webgpu --workspace=@urban-too
 * `renderPipeline(params)`: Renders layer views from sampled viewpoints and writes visibility metrics into `properties.compute.render`.
 * `ComputeGpgpu`: Lower-level GPGPU pipeline class used by the engine; its `run(params)` resolves and rejects as `gpgpuPipeline` does.
 * `ComputeRender`: Lower-level render-analysis pipeline class used by the engine. Render parameters accept an optional `coordinateOrigin: [x, y]` in the input CRS. Reuse one fixed origin when comparing scenes or viewpoint subsets so GPU mesh/camera rounding does not change simply because a subset has different bounds. When omitted, the origin is derived from the viewpoints as before.
+* `ComputeRender.prepare({ mesh, receivers, normals })`: Prepares triangles and points for pictures from given directions, as from the sun (see below).
+* `ComputeGpgpu.reduceRuns(masks, order)`: Counts, for each point, the steps of a sequence in which its mask is set, and the longest run of them.
+* `ComputeRaycast.prepare({ mesh })`: Prepares triangles for exact rays, which name the owner of what they meet.
+* `GpuWorkspace.run(async gpu => ...)`: Keeps matrices on the GPU between passes.
 * `generateViewOrigins(...)`: Builds camera origins from viewpoint collections.
 * `expandCameraSamples(...)`: Expands origins into directional camera samples.
 * `buildCameraMatrices(...)`: Builds camera matrices for render sampling.
@@ -101,6 +105,50 @@ const result = await compute.renderPipeline({
 The samples of a batch are drawn into tiles of one texture. Every sample draws the whole scene, so a batch is submitted in parts of up to 100 million triangles and 50 million draws, and at least one sample. Each part waits for the one before, which leaves the page and other GPU work a turn. The parts do not change a result, because every sample keeps its tile.
 
 The tile that a sample falls on can change its counts by a pixel. To compare two scenes to the pixel, give both the same samples in the same order, and the same `coordinateOrigin` and `tileSize`. In `objects` aggregation, a batch also gets smaller with the number of objects on a device with a small storage limit. Two scenes with different numbers of objects are sure to share their tiles only in requests of one batch: at most 16,384 samples of 64 pixels, and at most 33 million samples times objects.
+
+### Pictures from given directions
+
+`ComputeRender.prepare` tells which points have something in front of them, seen from far away in given directions, such as from the sun. A direction leads from the points toward the source. For each one the triangles are drawn into a picture of `resolution` texels a side (512 unless set), which is fitted to all the points and keeps what is nearest the source. A point is blocked when the picture holds something more than `biasMeters` (0.05 unless set) nearer than it. With `normals`, a point that faces away from the source is blocked too.
+
+```ts
+const scene = await new ComputeRender().prepare({
+  mesh: { positions }, // XYZ triangles in local meters, z up, with optional `indices`
+  receivers, // XYZ points, at most 4,194,240
+  normals, // optional, one for each point
+});
+try {
+  const { masks } = await scene.run({
+    sampling: { type: 'directions', directions }, resolution: 4096, biasMeters: 1, output: 'masks',
+  });
+  // The steps of two days, by the numbers of their directions. -1 ends a run, as a night does.
+  const { count, longestRun } = await new ComputeGpgpu().reduceRuns(masks!, [0, 1, 2, -1, 0, 3, 2]);
+} finally {
+  await scene.dispose();
+}
+```
+
+`run` gives for each point the `count` of directions in which it is blocked, the `longestRun` of them in a row, and the runs at the start and at the end (`prefix`, `suffix`). `output: 'masks'` adds the answers themselves, a byte for each point in each direction.
+
+The answers can stay on the GPU. Inside `GpuWorkspace.run`, `scene.runGpu(gpu, options)` gives a matrix with a row for each point: count, prefix, longest and suffix, then with `output: 'masks'` a bit for each direction, 32 to a column and the lowest first. `gpu.scatter({ inputs, outputs, rows, body })` runs WGSL for each `row`, with the inputs as the arrays `x0`, `x1`, ... and the outputs as the atomic `u32` arrays `out0`, `out1`, .... `gpu.read(matrix)` brings a result back. A workspace releases its matrices when its callback ends.
+
+`ComputeRaycast.prepare` finds what stands on a ray by exact intersection, and whose it is:
+
+```ts
+const rays = await new ComputeRaycast().prepare({ mesh: { positions, ownerIndices } }); // a number of yours for each triangle
+try {
+  const hits = await rays.run({
+    origins, sampling: { type: 'directions', directions }, query: { type: 'all', maxHits: 8, distinctBy: 'feature' },
+  });
+  const row = point * directions.length + direction;
+  for (let rank = 0; rank < hits.counts[row]; rank++) console.log(hits.hit(row, rank)!.ownerIndex);
+} finally {
+  await rays.dispose();
+}
+```
+
+`closest` keeps the nearest hit, and `any` the first one found. With `all`, `truncated[row]` says that a ray met more than `maxHits`: ask again with a higher limit.
+
+These calls have the names, the shaders and the answers of the ones on Autark's main, for triangles and numbered points alone. Main's layers, Point features, projective pictures and custom ray kernels are not in this version.
 
 ### Render geometry and map agreement
 
