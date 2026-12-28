@@ -14,13 +14,9 @@ export function exampleCode(id: string, state: Record<string, string>): string {
     const lesson = uiExcerpt(id);
     if (lesson) return lesson;
     switch (id) {
-        case 'MAP16': return `const source = await createCogTileSource({ url: '/data/rgb-imagery.tif', attribution: 'Autark sample' });
-map.loadTiles('image', { source });
-map.updateColorMap('image', { colorMap: {
-  interpolator: ColorMapInterpolator.${state['tile-palette'] === 'magma' ? 'SEQ_MAGMA' : 'SEQ_VIRIDIS'},
-  domainSpec: { type: ColorMapDomainStrategy.USER, params: [0, 255] },
-} });
-map.updateRasterBand('image', { band: ${state['tile-band'] || '0'} });`;
+        case 'MAP16': return `map.updateRasterBand(layer, { band: ${state['tile-band'] || '3'} });
+map.updateRenderInfo(layer, { opacity: ${state.opacity || '0.85'} });
+const values = await source.identify(-73.9665, 40.7812);`;
         case 'MAP17':
         case 'MAP18': return `map.loadTiles('image', { source, pickZoom: ${id === 'MAP17' ? 15 : 10} });
 map.updateRenderInfo('image', { isClick: true, isHover: true });

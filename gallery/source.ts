@@ -19,11 +19,26 @@ import { AutkMap, createCogTileSource } from '@urban-toolkit/autk-map';
 
 const map = new AutkMap(document.querySelector('canvas')!);
 await map.init();
-map.setView({ center: { longitude: -77.76, latitude: 24.56 }, zoom: 8 });
+map.setView({ center: { longitude: -73.9665, latitude: 40.7812 }, zoom: 13.5 });
+const land = await fetch('/data/nyc-boroughs.geojson').then(r => r.json());
+map.loadCollection('land', { collection: land, type: 'surface', sourceCrs: 'EPSG:4326' });
+
+// The server must support HTTP byte ranges. Output bands are B02, B03, B04 and B08.
+const source = await createCogTileSource({
+  url: '/data/manhattan-sentinel.tif', attribution: 'Contains modified Copernicus Sentinel data 2024',
+});
+const layer = 'Sentinel-2 · DN';
+map.loadTiles(layer, { source });
+map.setLayerOrder(['land', layer]);
+map.updateColorMap(layer, { colorMap: {
+  interpolator: ColorMapInterpolator.${state['tile-palette'] === 'magma' ? 'SEQ_MAGMA' : 'SEQ_VIRIDIS'},
+  domainSpec: { type: ColorMapDomainStrategy.USER, params: [0, 5500] },
+} });
+map.updateRenderInfo(layer, { isColorMap: true });
 ${exampleCode(id, state)}
 map.draw();
-const values = await source.identify(-77.76, 24.56);
-console.log(values);`;
+console.log(values); // Digital numbers at the initial center
+window.addEventListener('pagehide', () => map.destroy(), { once: true });`;
         case 'MAP17': return `import { AutkMap, MapEvent, TILE_SOURCES } from '@urban-toolkit/autk-map';
 
 const map = new AutkMap(document.querySelector('canvas')!, { pickOn: 'click' });

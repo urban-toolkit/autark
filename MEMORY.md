@@ -68,6 +68,10 @@ before selection. Reserve visible textures first, then use spare slots for
 ancestors. A count limit alone cannot bound a multi-band cache. Keep point
 queries on the [source](autk-map/src/cog-tile-source.ts) at full resolution.
 A visible subset cannot define a stable global [color domain](autk-map/README.md#numeric-raster-tiles).
+[MAP16](gallery/src/autk-map/map16.ts) keeps a fixed display range across
+bands and reports the original digital numbers, including values above the
+color limit. To reveal vectors through a raster, explicitly order the tiles
+above them before [testing opacity](gallery/test/playwright/e2e/numeric-tiles.spec.ts).
 
 ### Premultiply image colors before filtering
 

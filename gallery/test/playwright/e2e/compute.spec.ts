@@ -1,9 +1,8 @@
 import { writeFile } from 'node:fs/promises';
 import { relative, sep } from 'node:path';
-import type { Locator } from '@playwright/test';
 import { csvParse } from 'd3-dsv';
 import type { FeatureCollection } from 'geojson';
-import { expect, test } from '../test';
+import { expect, mapPixels, test } from '../test';
 import { examples } from '../../../catalog';
 
 const lessons = examples.filter((e) => e.modules[0] === 'autk-compute');
@@ -448,17 +447,6 @@ test('COMPUTE04 reports per-building sample ratios from the Battery Maritime Bui
     expect(hits.every(n => n > 0 && Math.abs(n - Math.round(n)) < 1e-8)).toBe(true);
     expect(Math.max(...hits)).toBeCloseTo(17);
 });
-
-async function mapPixels(canvas: Locator, locations: [number, number][]) {
-    const image = await canvas.screenshot({ scale: 'css' });
-    return canvas.page().evaluate(async ({ png, locations }) => {
-        const frame = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob());
-        const ctx = new OffscreenCanvas(frame.width, frame.height).getContext('2d')!;
-        ctx.drawImage(frame, 0, 0);
-        frame.close();
-        return locations.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data]);
-    }, { png: image.toString('base64'), locations });
-}
 
 test('COMPUTE05 traces clear, blocked and antenna-only views on a single click', async ({ page }) => {
     await page.goto('/gallery/src/autk-compute/compute05.html');

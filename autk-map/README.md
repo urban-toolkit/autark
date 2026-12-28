@@ -416,7 +416,13 @@ The existing `TILE_SOURCES.esriWorldLightGray` preset uses the legacy World Ligh
 
 ### Numeric raster tiles
 
-Use [MAP16](../gallery/src/autk-map/map16.ts) to explore the three channels of the bundled GeoTIFF.
+[MAP16](../gallery/src/autk-map/map16.ts) compares the blue, green, red and near-infrared bands
+of a [Sentinel-2 scene over Manhattan](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_18TWL_20240903_0_L2A).
+The [preparation script](../gallery/scripts/prepare-manhattan-sentinel.py) keeps the 10 m grid and stored digital numbers.
+Use `setLayerOrder` to put the image above the streets, parks and water, then
+`updateRenderInfo(id, { opacity: 0.5 })` to blend it with those layers. Reading a pixel
+with `source.identify` returns the same four values at any opacity.
+
 For a large remote grid, use a north-up Cloud Optimized GeoTIFF (COG) with overviews. The server
 must support HTTP byte ranges and allow cross-origin reads when the page and file have different origins.
 Map loads `geotiff` on first use in the ES build. The UMD bundle includes the reader.
