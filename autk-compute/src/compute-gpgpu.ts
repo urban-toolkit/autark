@@ -16,6 +16,7 @@ import {
 
 import { GpuPipeline } from './compute-pipeline';
 import { packGeometry } from './pack-geometry';
+import { GpuWorkspace } from './runtime/workspace';
 
 import type { GpgpuPipelineParams } from './api';
 
@@ -48,6 +49,47 @@ const INTERNAL_WGSL_SYMBOLS = new Set(['ArrayF32', 'OutputArray', 'AutkGeometryN
  * collection.
  */
 export class ComputeGpgpu extends GpuPipeline {
+    /** Count positive samples and longest uninterrupted runs in a repeated
+     * sequence of binary masks. A -1 index marks a break between intervals. */
+    async reduceRuns(masks: readonly Uint8Array[], order: readonly number[], signal?: AbortSignal) {
+        signal?.throwIfAborted();
+        const n = masks[0]?.length;
+        if (
+            !n ||
+            masks.some((m) => m.length !== n) ||
+            !order.length ||
+            order.some((i) => !Number.isInteger(i) || i < -1 || i >= masks.length)
+        )
+            throw new Error('Invalid mask dimensions or sequence.');
+        const cols = Math.ceil(masks.length / 32);
+        const count = new Uint32Array(n),
+            longestRun = new Uint32Array(n);
+        // Bound temporary storage even for long timelines and dense scenes.
+        const chunk = Math.max(1, Math.floor((8 * 1024 * 1024) / Math.max(4, cols)));
+        return GpuWorkspace.run(async (gpu) => {
+            const sequence = await gpu.upload(Uint32Array.from(order));
+            for (let start = 0; start < n; start += chunk) {
+                const rows = Math.min(chunk, n - start);
+                const packed = new Uint32Array(rows * cols);
+                masks.forEach((mask, j) => {
+                    const bit = 1 << (j & 31),
+                        word = j >>> 5;
+                    for (let r = 0; r < rows; r++) if (mask[start + r]) packed[r * cols + word] |= bit;
+                });
+                const bits = await gpu.upload(packed, cols);
+                const runs = await gpu.orderedRuns(bits, sequence);
+                const values = await gpu.read(runs);
+                for (let r = 0; r < rows; r++) {
+                    count[start + r] = values[r * 4];
+                    longestRun[start + r] = values[r * 4 + 2];
+                }
+                gpu.release(bits);
+                gpu.release(runs);
+            }
+            return { count, longestRun };
+        }, signal);
+    }
+
     /**
      * Executes a WGSL compute shader over a feature collection.
      *

@@ -10,6 +10,8 @@ import { FeatureCollection, Geometry } from 'geojson';
 
 import { LayerType } from '@urban-toolkit/autk-core';
 
+import type { CameraSample } from './viewpoint';
+
 // ── Render pipeline ───────────────────────────────────────────────────────────
 
 /**
@@ -24,6 +26,9 @@ export interface RenderLayer {
 
     /** Layer type used for triangulation and aggregation buckets. */
     type: LayerType;
+
+    /** Class that the layer's pixels count under in `classes` aggregation; layers of one class add up. Defaults to `type`. */
+    countAs?: string;
 
     /** Optional feature property used as a stable object identifier. */
     objectIdProperty?: string;
@@ -66,6 +71,12 @@ export interface RenderViewpoints {
 
     /** Camera sampling controls applied to each derived origin. */
     sampling?: RenderViewSampling;
+
+    /**
+     * The camera samples themselves, in place of `strategy` and `sampling`. Each names its feature by
+     * `collectionIndex`; a feature can have any number of them, or none.
+     */
+    samples?: CameraSample[];
 }
 
 /**
@@ -102,6 +113,9 @@ export type RenderAggregation =
     | {
         /** Aggregate per-object visibility metrics. */
         type: 'objects';
+
+        /** Include per-object visible pixel totals and their share of all sampled pixels. */
+        coverage?: 'tile-pixels';
     };
 
 /**

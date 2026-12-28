@@ -18,6 +18,15 @@ export { ComputeRender } from './compute-render';
 /** Shared GPU compute pipeline base class. */
 export { GpuPipeline } from './compute-pipeline';
 
+/** Directional pictures and rays, as Autark's main has them, over a triangle mesh and numbered points. */
+export type { PreparedScene, DirectionalInput, DirectionalOptions, DirectionalResult } from './render/directional';
+export type { DirectionSampling, Vector3 } from './render/projection';
+export { ComputeRaycast } from './raycast/raycast';
+export type { PreparedRayScene, RaySceneInput, RaycastOptions, RaycastResult, RayHit } from './raycast/raycast';
+export type { TriangleMesh as RayMesh } from './raycast/triangles';
+export { GpuWorkspace } from './runtime/workspace';
+export type { GpuMatrix } from './runtime/workspace';
+
 /** Viewpoint utilities. */
 export {
     generateViewOrigins,

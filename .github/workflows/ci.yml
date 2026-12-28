@@ -1,67 +1,54 @@
 name: CI
 
+# A throwaway branch: the recorded run of the Shadow Accrual Maps page, through the calls for autk-compute 5.0.0-curio.2.
 on:
-  pull_request:
-    branches: [main]
   push:
-    branches: [main]
+    branches: ['tmp/compute-5.0.0-curio.2*']
 
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  verify:
-    name: Lint, test, typecheck, build, and validate packages
-    runs-on: macos-latest
-    timeout-minutes: 30
-
+  recorded:
+    name: Recorded run on ${{ matrix.machine }}
+    runs-on: [self-hosted, linux, gpu, '${{ matrix.machine }}']
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Four kinds of card carry the labels before these.
+        machine: [arcade, utk, utk-desktop-01, utk-desktop-03]
+    env:
+      # autk-grammar's own flags for these machines.
+      CHROME_FLAGS: --no-sandbox --ignore-gpu-blocklist --enable-features=Vulkan --use-angle=vulkan --disable-vulkan-surface
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 26.11.1
-          cache: npm
-          cache-dependency-path: package-lock.json
-
-      - name: Pin npm
-        run: npm install --global npm@12.2.0
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Lint
-        run: make lint
-
-      # One Make invocation shares the build prerequisite between both targets.
-      - name: Build, test, and typecheck
-        run: make test typecheck
-
-      - name: Validate package artifacts
-        run: npm run validate:packages
-
-      - name: Pack packages
-        run: npm run pack:packages
-
-      - name: Test isolated npm consumers
-        run: npm run test:packages
-
-      - name: Setup minimum consumer Node
-        uses: actions/setup-node@v4
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: The recorded run
+        run: |
+          echo "$RUNNER_NAME"
+          nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv || true
+          mkdir -p "$RUNNER_TEMP/compute-probe"
+          chrome=$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)
+          printf '#!/bin/bash\nexec %s %s "$@"\n' "$chrome" "$CHROME_FLAGS" > "$RUNNER_TEMP/compute-probe/chrome.sh"
+          chmod +x "$RUNNER_TEMP/compute-probe/chrome.sh"
+          CHROME_BIN="$RUNNER_TEMP/compute-probe/chrome.sh" node autk-compute/test/run-webgpu.mjs /probe/recorded.ts > "$RUNNER_TEMP/compute-probe/result.txt"
+          head -1 "$RUNNER_TEMP/compute-probe/result.txt"
+          grep -q '"vendor": "nvidia"' "$RUNNER_TEMP/compute-probe/result.txt"
+          node probe/check.mjs "$RUNNER_TEMP/compute-probe/result.txt" "$RUNNER_TEMP/compute-probe/recorded.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          node-version: 22.14.0
-
-      - name: Test strict pnpm consumers on minimum Node
-        run: npm exec --yes --package=pnpm@12.4.2 -- node .github/scripts/test-packages.mjs --pnpm
-
-      - name: Upload tested release artifacts
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v4
-        with:
-          name: npm-packages-${{ github.run_id }}-${{ github.run_attempt }}
-          path: .cache/npm-release/
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 90
+          name: recorded-${{ matrix.machine }}
+          path: ${{ runner.temp }}/compute-probe/recorded.json
+          retention-days: 7
+      - name: Leave nothing behind
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/compute-probe"
