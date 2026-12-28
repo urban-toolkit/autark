@@ -23,6 +23,7 @@ import {
     TriangulatorPolygons,
     TriangulatorPolylines,
     computeOrigin,
+    resolveCollectionBounds,
 } from '@urban-toolkit/autk-core';
 
 import type { RenderAggregation, RenderLayer, RenderPipelineParams } from './api';
@@ -55,6 +56,10 @@ const MAX_ENCODED_OBJECT_ID_COUNT = (1 << (ENCODED_OBJECT_ID_BYTE_COUNT * 8)) - 
 const ENCODED_BYTE_MASK = 0xff;
 const OBJECT_VISIBILITY_COUNT_BYTES_PER_ENTRY = Uint32Array.BYTES_PER_ELEMENT;
 const MAX_CPU_OBJECT_VISIBILITY_ACCUMULATION_BYTES = 256 * 1024 * 1024;
+// Every sample draws the whole scene, and one long submission can hang a slower machine.
+const TARGET_TRIANGLES_PER_SUBMISSION = 100_000_000;
+// WebGPU's default maxDrawCount of a render pass.
+const MAX_DRAWS_PER_PASS = 50_000_000;
 // Half of autk-map's default 12-unit polyline width; guarded by cross-module parity tests.
 const DEFAULT_POLYLINE_HALF_WIDTH = 6;
 
@@ -77,7 +82,7 @@ export class ComputeRender extends GpuPipeline {
      *
      * @param params Render pipeline parameters.
      * @returns A copied collection with per-feature render metrics at `feature.properties.compute.render`.
-     * @throws If no layers are provided, `coordinateOrigin` is invalid, `tileSize` is not a positive integer multiple of 8, or layer/object limits are exceeded.
+     * @throws If no layers are provided, `coordinateOrigin` or `viewpoints.samples` is invalid, `tileSize` is not a positive integer multiple of 8, or layer/object limits are exceeded.
      * @throws If the GPU rejects setup or a render/count pass; the message includes the GPU error type and message.
      * @example
      * const render = new ComputeRender();
@@ -119,7 +124,10 @@ export class ComputeRender extends GpuPipeline {
             return this.applyAggregation(resolvedCollection, samples, metadata, new Uint32Array(0), new Uint32Array(0), tileSize);
         }
 
-        const origin = params.coordinateOrigin ?? computeOrigin(resolvedCollection);
+        // Given samples can belong to features without geometry, which have no origin of their own.
+        const origin: [number, number] = params.coordinateOrigin ?? (resolveCollectionBounds(resolvedCollection)
+            ? computeOrigin(resolvedCollection)
+            : [samples[0].eye[0], samples[0].eye[1]]);
         const layerMeshes = layers
             .map((layer, layerIndex) => this.triangulateLayer(layer, origin, layerIndex))
             .filter((entry): entry is LayerMeshData => entry !== null);
@@ -153,6 +161,7 @@ export class ComputeRender extends GpuPipeline {
                 );
                 return { draws, renderPipeline, camBGL, countPipeline, countBGL, idBGs };
             });
+            const submissionSize = this.samplesPerSubmission(draws);
 
             const rawClasses = metadata.includeClasses
                 ? new Uint32Array(resolvedCollection.features.length * metadata.layerTypes.length)
@@ -160,6 +169,7 @@ export class ComputeRender extends GpuPipeline {
             const objectVisibleCounts = metadata.includeObjects
                 ? new Uint32Array(resolvedCollection.features.length * metadata.objectKeys.length)
                 : new Uint32Array(0);
+            const objectPixels = metadata.flags & 8 ? new Float64Array(objectVisibleCounts.length) : undefined;
 
             for (let batchStart = 0; batchStart < sampleCount; batchStart += batchSize) {
                 const batchSamples = samples.slice(batchStart, Math.min(sampleCount, batchStart + batchSize));
@@ -170,7 +180,9 @@ export class ComputeRender extends GpuPipeline {
 
                 const batchResources: (GPUBuffer | GPUTexture)[] = [];
                 try {
-                    const { classStage, objectStage } = await this.submitInErrorScopes(device, 'ComputeRender', () => {
+                    const {
+                        tileView, depthView, camBG, countBG, countBuffers, classStage, objectStage,
+                    } = await this.submitInErrorScopes(device, 'ComputeRender', () => {
                         const tileTexture = this.createTileTexture(device, texSize);
                         batchResources.push(tileTexture);
                         const depthTexture = this.createDepthTexture(device, texSize);
@@ -195,22 +207,6 @@ export class ComputeRender extends GpuPipeline {
                             entries: [{ binding: 0, resource: { buffer: cameraBuf, offset: 0, size: 64 } }],
                         });
 
-                        const encoder = device.createCommandEncoder();
-                        this.encodeRenderPasses(
-                            encoder,
-                            batchCount,
-                            batchGridSize,
-                            tileSize,
-                            tileView,
-                            depthView,
-                            renderPipeline,
-                            camBG,
-                            cameraStride,
-                            draws,
-                            idBGs,
-                        );
-                        this.encodeCountPass(encoder, countPipeline, countBG, tileSize, batchCount);
-
                         const classStage = countBuffers.layerTypeSize > 0
                             ? this.createStagingBuffer(device, countBuffers.layerTypeSize)
                             : null;
@@ -220,15 +216,41 @@ export class ComputeRender extends GpuPipeline {
                             : null;
                         if (objectStage) batchResources.push(objectStage);
 
-                        if (classStage) {
-                            encoder.copyBufferToBuffer(countBuffers.layerTypeBuf, 0, classStage, 0, countBuffers.layerTypeSize);
-                        }
-                        if (objectStage) {
-                            encoder.copyBufferToBuffer(countBuffers.objectBuf, 0, objectStage, 0, countBuffers.objectSize);
-                        }
-                        device.queue.submit([encoder.finish()]);
-                        return { classStage, objectStage };
+                        return { tileView, depthView, camBG, countBG, countBuffers, classStage, objectStage };
                     });
+
+                    for (let first = 0; first < batchCount; first += submissionSize) {
+                        // One submission at a time leaves the page and the rest of its GPU work a turn.
+                        if (first > 0) await device.queue.onSubmittedWorkDone();
+                        const end = Math.min(batchCount, first + submissionSize);
+                        await this.submitInErrorScopes(device, 'ComputeRender', () => {
+                            const encoder = device.createCommandEncoder();
+                            this.encodeRenderPass(
+                                encoder,
+                                first,
+                                end,
+                                batchGridSize,
+                                tileSize,
+                                tileView,
+                                depthView,
+                                renderPipeline,
+                                camBG,
+                                cameraStride,
+                                draws,
+                                idBGs,
+                            );
+                            if (end === batchCount) {
+                                this.encodeCountPass(encoder, countPipeline, countBG, tileSize, batchCount);
+                                if (classStage) {
+                                    encoder.copyBufferToBuffer(countBuffers.layerTypeBuf, 0, classStage, 0, countBuffers.layerTypeSize);
+                                }
+                                if (objectStage) {
+                                    encoder.copyBufferToBuffer(countBuffers.objectBuf, 0, objectStage, 0, countBuffers.objectSize);
+                                }
+                            }
+                            device.queue.submit([encoder.finish()]);
+                        });
+                    }
 
                     const batchClasses = classStage
                         ? await this.mapReadBuffer(classStage, Uint32Array)
@@ -247,7 +269,8 @@ export class ComputeRender extends GpuPipeline {
                             objectVisibleCounts,
                             batchObjects,
                             batchSamples,
-                            metadata.objectKeys.length
+                            metadata.objectKeys.length,
+                            objectPixels
                         );
                     }
                 } finally {
@@ -255,7 +278,7 @@ export class ComputeRender extends GpuPipeline {
                 }
             }
 
-            return this.applyAggregation(resolvedCollection, samples, metadata, rawClasses, objectVisibleCounts, tileSize);
+            return this.applyAggregation(resolvedCollection, samples, metadata, rawClasses, objectVisibleCounts, tileSize, objectPixels);
         } catch (error) {
             // A rejected pipeline must not poison later runs on the shared device.
             this.renderPipelineCache.delete(device);
@@ -299,6 +322,18 @@ export class ComputeRender extends GpuPipeline {
     }
 
     /**
+     * Computes how many samples of a batch one submission draws.
+     *
+     * The batch keeps its size and its tiles. A tile's place in the texture
+     * decides which pixels an edge takes, so a smaller batch would move a
+     * result by a pixel.
+     */
+    private samplesPerSubmission(draws: GpuFeatureDraw[]): number {
+        const triangles = draws.reduce((sum, draw) => sum + draw.indexCount / 3, 0);
+        return Math.max(1, Math.floor(Math.min(TARGET_TRIANGLES_PER_SUBMISSION / triangles, MAX_DRAWS_PER_PASS / draws.length)));
+    }
+
+    /**
      * Ensures class aggregation fits within the device storage-buffer limit.
      *
      * Object aggregation is validated separately because it uses CPU-side
@@ -330,7 +365,8 @@ export class ComputeRender extends GpuPipeline {
         }
 
         const requiredBytes =
-            collectionCount * metadata.objectKeys.length * OBJECT_VISIBILITY_COUNT_BYTES_PER_ENTRY;
+            collectionCount * metadata.objectKeys.length *
+            (OBJECT_VISIBILITY_COUNT_BYTES_PER_ENTRY + (metadata.flags & 8 ? Float64Array.BYTES_PER_ELEMENT : 0));
         if (requiredBytes > MAX_CPU_OBJECT_VISIBILITY_ACCUMULATION_BYTES) {
             throw new Error(
                 `ComputeRender: object aggregation requires ${requiredBytes} bytes on the CPU, exceeding the supported accumulation limit of ${MAX_CPU_OBJECT_VISIBILITY_ACCUMULATION_BYTES} bytes.`
@@ -359,11 +395,12 @@ export class ComputeRender extends GpuPipeline {
         const seenLayerIds = includeObjects ? new Set<string>() : null;
 
         layers.forEach((layer) => {
-            let layerTypeIndex = layerTypeIndexById.get(layer.type);
+            const countAs = layer.countAs ?? layer.type;
+            let layerTypeIndex = layerTypeIndexById.get(countAs);
             if (layerTypeIndex === undefined) {
                 layerTypeIndex = layerTypes.length;
-                layerTypes.push(layer.type);
-                layerTypeIndexById.set(layer.type, layerTypeIndex);
+                layerTypes.push(countAs);
+                layerTypeIndexById.set(countAs, layerTypeIndex);
             }
 
             layerTypeIndexByLayer.push(layerTypeIndex);
@@ -423,6 +460,7 @@ export class ComputeRender extends GpuPipeline {
         if (includeClasses) flags |= 1;
         if (includeObjects) flags |= 2;
         if (includeBackgroundLayerType) flags |= 4;
+        if (aggregation.type === 'objects' && aggregation.coverage === 'tile-pixels') flags |= 8;
 
         if (includeObjects && objectKeys.length > MAX_ENCODED_OBJECT_ID_COUNT) {
             throw new Error(
@@ -922,14 +960,15 @@ export class ComputeRender extends GpuPipeline {
     }
 
     /**
-     * Encodes one render pass per sample into the tiled target texture.
+     * Encodes the samples of one submission into the tiled target texture.
      *
-     * Each sample writes into a viewport-scoped tile, reusing the same shared
-     * attachments across the batch.
+     * Each sample writes into its own viewport-scoped tile, so one render pass
+     * serves them all.
      */
-    private encodeRenderPasses(
+    private encodeRenderPass(
         encoder: GPUCommandEncoder,
-        sampleCount: number,
+        firstSample: number,
+        endSample: number,
         gridSize: number,
         tileSize: number,
         tileView: GPUTextureView,
@@ -940,26 +979,27 @@ export class ComputeRender extends GpuPipeline {
         draws: GpuFeatureDraw[],
         idBGs: GPUBindGroup[],
     ): void {
-        for (let i = 0; i < sampleCount; i++) {
+        const pass = encoder.beginRenderPass({
+            colorAttachments: [{
+                view: tileView,
+                loadOp: firstSample === 0 ? 'clear' : 'load',
+                storeOp: 'store',
+                clearValue: { r: 0, g: 0, b: 0, a: 0 },
+            }],
+            // No tile needs the depth of another.
+            depthStencilAttachment: {
+                view: depthView,
+                depthLoadOp: 'clear',
+                depthStoreOp: 'discard',
+                depthClearValue: 1,
+            },
+        });
+        pass.setPipeline(renderPipeline);
+
+        for (let i = firstSample; i < endSample; i++) {
             const col = i % gridSize;
             const row = Math.floor(i / gridSize);
 
-            const pass = encoder.beginRenderPass({
-                colorAttachments: [{
-                    view: tileView,
-                    loadOp: i === 0 ? 'clear' : 'load',
-                    storeOp: 'store',
-                    clearValue: { r: 0, g: 0, b: 0, a: 0 },
-                }],
-                depthStencilAttachment: {
-                    view: depthView,
-                    depthLoadOp: i === 0 ? 'clear' : 'load',
-                    depthStoreOp: 'store',
-                    depthClearValue: 1,
-                },
-            });
-
-            pass.setPipeline(renderPipeline);
             pass.setViewport(col * tileSize, row * tileSize, tileSize, tileSize, 0, 1);
             pass.setScissorRect(col * tileSize, row * tileSize, tileSize, tileSize);
             pass.setBindGroup(0, camBG, [i * cameraStride]);
@@ -971,9 +1011,9 @@ export class ComputeRender extends GpuPipeline {
                 pass.setIndexBuffer(draw.iBuf, 'uint32');
                 pass.drawIndexed(draw.indexCount);
             }
-
-            pass.end();
         }
+
+        pass.end();
     }
 
     /**
@@ -1008,6 +1048,7 @@ export class ComputeRender extends GpuPipeline {
         rawClasses: Uint32Array,
         objectVisibleCounts: Uint32Array,
         tileSize: number,
+        objectPixels?: Float64Array,
     ): FeatureCollection {
         const totalPixels = tileSize * tileSize;
         const sampleCounts = new Uint32Array(collection.features.length);
@@ -1039,10 +1080,16 @@ export class ComputeRender extends GpuPipeline {
                             objectVisibleCounts[collectionIndex * metadata.objectKeys.length + objectIndex] ?? 0;
 
                         if (visibleSamples > 0) {
-                            objects[metadata.objectKeys[objectIndex]] = {
+                            const metric: RenderObjectMetric = {
                                 visible: true,
                                 sampleRatio: sampleCount > 0 ? visibleSamples / sampleCount : 0,
                             };
+                            if (objectPixels) {
+                                const visiblePixels = objectPixels[collectionIndex * metadata.objectKeys.length + objectIndex];
+                                const pixels = totalPixels * sampleCount;
+                                metric.coverage = { visiblePixels, totalPixels: pixels, fraction: visiblePixels / pixels };
+                            }
+                            objects[metadata.objectKeys[objectIndex]] = metric;
                         }
                     }
                     render.objects = objects;
@@ -1073,6 +1120,7 @@ export class ComputeRender extends GpuPipeline {
         batchObjects: Uint32Array,
         batchSamples: CameraSample[],
         objectCount: number,
+        objectPixels?: Float64Array,
     ): void {
         for (let sampleIndex = 0; sampleIndex < batchSamples.length; sampleIndex++) {
             const collectionIndex = batchSamples[sampleIndex]?.collectionIndex;
@@ -1083,6 +1131,7 @@ export class ComputeRender extends GpuPipeline {
             for (let objectIndex = 0; objectIndex < objectCount; objectIndex++) {
                 if ((batchObjects[batchOffset + objectIndex] ?? 0) > 0) {
                     objectVisibleCounts[collectionOffset + objectIndex] += 1;
+                    if (objectPixels) objectPixels[collectionOffset + objectIndex] += batchObjects[batchOffset + objectIndex];
                 }
             }
         }
