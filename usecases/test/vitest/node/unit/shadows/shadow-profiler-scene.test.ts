@@ -69,6 +69,19 @@ describe('Chicago shadow scene', () => {
         expect(samples.every(sample => sample.area > 0)).toBe(true);
     });
 
+    it('keeps a raised floor as an occluder but samples only the roof and walls', () => {
+        const slab = building('slab', 10);
+        slab.properties!.min_height = 5;
+        slab.geometry.coordinates = [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]];
+        const { triangles } = prepareShadowScene({ type: 'FeatureCollection', features: [slab] }, 'EPSG:32616');
+        const floor = triangles.filter(t => t.vertices.every(v => v[2] === 5));
+        expect(floor).toHaveLength(2);
+        const samples = sampleBuildingSurfaces(triangles);
+        // A 100 m² roof and four 50 m² walls.
+        expect(samples.reduce((sum, sample) => sum + sample.area, 0)).toBeCloseTo(300);
+        expect(sampleBuildingSurfaces(floor)).toHaveLength(0);
+    });
+
     it('reports missing heights rather than inventing geometry', () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         try {

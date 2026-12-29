@@ -142,9 +142,11 @@ The complete export list lives in [`src/index.ts`](./src/index.ts).
 
 ## Building parts
 
-`normalizeBuildingFeature(feature)` wraps original geometry in a GeometryCollection and validates `properties.parts[].geometryIndex`; it does not union, repair or clone coordinates. Every part must include its `geometryIndex`. General height/base attributes are inherited unless a part supplies its own tags, including explicit zero.
+`normalizeBuildingFeature(feature)` wraps original geometry in a GeometryCollection and validates `properties.parts[].geometryIndex`; it does not union, repair or clone coordinates. Every part must include its `geometryIndex`.
 
-`TriangulatorBuildings` preserves building identity across its original parts. Window triangulation uses original roofs/rings and component-aware window IDs, not a convex hull.
+`resolveBuildingParts(feature)` resolves the wall top and base independently. A part inherits each group of tags unless it supplies a value in that group. Core skips `null`, `undefined`, empty strings and whitespace when choosing a tag. For example, `{ height: null, 'building:levels': 9, min_height: '' }` gives a wall from 0 to 30.6 m. An explicit zero counts as a value. A nonnumeric height such as `'unknown'` remains invalid.
+
+`TriangulatorBuildings` preserves building identity across its original parts. Raised parts have downward-facing floors in both `buildMesh` and `buildPackedMesh`. Window triangulation uses original roofs/rings and component-aware window IDs, not a convex hull.
 
 Tests from the repository root: `npm test -- autk-core/test` (CPU only).
 

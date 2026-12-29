@@ -1,6 +1,7 @@
 import type { AutkId } from './feature-identity';
 import type { Footprint } from './building-facades';
 import earcut from 'earcut';
+import { reverseCapWinding } from './triangulator-roofs';
 import type { LayerGeometry } from './types-mesh';
 
 /** Append local XYZ triangles in feature order, rebasing indices as each chunk ends. */
@@ -11,7 +12,6 @@ export class BuildingMeshWriter {
     private i = 0;
     private readonly xy: number[] = [];
     private readonly holes: number[] = [];
-    private readonly floor: number[] = [];
     private readonly legacy?: LayerGeometry[];
     private emittedPoints = 0;
     private emittedTriangles = 0;
@@ -60,8 +60,8 @@ export class BuildingMeshWriter {
     /** Reuse double-precision XY scratch space for flat roofs and optional floors. */
     writePart(autkId: AutkId, part: Footprint, origin: number[], flat: boolean) {
         const { rings, base, height: top, exposed } = part;
-        const { xy, holes, floor } = this;
-        xy.length = holes.length = floor.length = 0;
+        const { xy, holes } = this;
+        xy.length = holes.length = 0;
         for (let r = 0; r < rings.length; r++) {
             const ring = rings[r];
             const begin = xy.length / 2;
@@ -81,16 +81,10 @@ export class BuildingMeshWriter {
                 const a = ring[j], b = ring[(j + 1) % count];
                 area += (a[0] - origin[0]) * (b[1] - origin[1]) - (b[0] - origin[0]) * (a[1] - origin[1]);
             }
-            // Roof holes retain source order. Floors have CW exteriors and CCW holes.
             const reverseRoof = !r && area < 0;
-            const reverseFloor = r ? area < 0 : area > 0;
             for (let j = 0; j < count; j++) {
                 const roofPoint = ring[reverseRoof ? count - 1 - j : j];
                 xy.push(roofPoint[0] - origin[0], roofPoint[1] - origin[1]);
-                if (flat && base > 0) {
-                    const floorPoint = ring[reverseFloor ? count - 1 - j : j];
-                    floor.push(floorPoint[0] - origin[0], floorPoint[1] - origin[1]);
-                }
             }
             const reverse = r > 0 && area > 0;
             for (let j = 0; j < count; j++) {
@@ -108,8 +102,9 @@ export class BuildingMeshWriter {
         }
         if (this.i) this.finish(autkId);
         if (!flat) return;
-        if (base > 0) this.cap(autkId, floor, base);
-        this.cap(autkId, xy, top);
+        const triangles = earcut(xy, holes.length ? holes : undefined);
+        if (base > 0) this.cap(autkId, triangles, base, 'floor');
+        this.cap(autkId, triangles, top, 'roof');
     }
 
     private wall(x0: number, y0: number, x1: number, y1: number, base: number, top: number) {
@@ -126,12 +121,14 @@ export class BuildingMeshWriter {
         this.ids[this.i++] = v + 3;
     }
 
-    private cap(autkId: AutkId, xy: number[], height: number) {
+    private cap(autkId: AutkId, triangles: number[], height: number, side: 'floor' | 'roof') {
+        const { xy } = this;
         const start = this.p / 3;
-        const triangles = earcut(xy, this.holes.length ? this.holes : undefined);
+        const firstIndex = this.i;
         this.reserve(xy.length / 2 * 3, triangles.length);
         for (let j = 0; j < xy.length; j += 2) this.vertex(xy[j], xy[j + 1], height);
         for (const index of triangles) this.ids[this.i++] = start + index;
+        if (side === 'floor') reverseCapWinding(this.ids.subarray(firstIndex, this.i));
         this.finish(autkId);
     }
 

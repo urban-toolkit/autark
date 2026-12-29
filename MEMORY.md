@@ -193,6 +193,15 @@ See [Compute migration guidance](autk-compute/README.md#migrating-feature-workfl
 
 ## Analytical correctness
 
+### Keep building geometry and shadow samples consistent
+
+Use [Core's wall resolution](autk-core/src/building-feature.ts) before estimating
+heights so empty cells cannot hide measured levels or inherited values.
+Earcut normalizes winding. Reverse the emitted floor triangles in both mesh
+paths so the [shadow sampler](usecases/test/vitest/node/unit/shadows/shadow-profiler-scene.test.ts)
+keeps undersides out of the roof area. Check [signed normals](autk-core/test/vitest/node/unit/triangulator-buildings.test.ts)
+because matching mesh buffers alone can miss a shared orientation error.
+
 ### Bound render work by draws and triangles
 
 A camera sample draws the entire scene. Separate tiles can share a pass, but

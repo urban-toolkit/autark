@@ -70,7 +70,9 @@ Two independent loads of an unidentified file require explicit matching by a sta
 
 `applyCollectionChanges` takes a batch of property edits and returns a preview with a change summary. The application can discard the preview or persist the same edits through DB. A path such as `['compute', 'score']` addresses a nested value. Setting a value to `null` keeps the key. Unsetting it removes the key.
 
-Map, Compute and Urbane share building part and wall elevation rules. A part with four levels can override the building's 30 m height. At 3.4 m per level its wall top is 13.6 m. Applications still choose how to handle missing heights. [Core guide](../autk-core/README.md)
+Map, Compute and Urbane share building part and wall elevation rules. A part with four levels can override the building's 30 m height. At 3.4 m per level its wall top is 13.6 m. Empty height and base fields now leave other tags and inherited values available. Applications still choose how to handle missing heights. [Core guide](../autk-core/README.md#building-parts)
+
+Raised building parts now have downward-facing floors. Shadows keeps these triangles as occluders and excludes them from the area used to average shade over roofs and walls. Rebuild cached building meshes and rerun affected shadow analyses. Source data and saved selections require no changes.
 
 ## autk-db
 

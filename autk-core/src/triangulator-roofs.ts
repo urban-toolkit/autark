@@ -131,12 +131,20 @@ export function buildWalls(rings: Vec2[][], minH: number, maxH: number): MeshDat
 
 // ─── Flat roof ────────────────────────────────────────────────────────────────
 
+/** Earcut normalizes ring winding. Reverse the emitted triangles to face down. */
+export function reverseCapWinding(indices: number[] | Uint32Array): void {
+    for (let i = 0; i < indices.length; i += 3) {
+        const second = indices[i + 1];
+        indices[i + 1] = indices[i + 2];
+        indices[i + 2] = second;
+    }
+}
+
 /**
  * Builds a flat triangulated roof cap, including hole support.
  *
- * The cap follows the full footprint at a constant Z elevation. The outer
- * ring is enforced to CCW winding so earcut produces upward-facing triangles;
- * holes are preserved via hole-start offsets.
+ * The cap follows the full footprint at a constant Z elevation. Earcut
+ * produces upward-facing triangles and preserves holes via ring offsets.
  *
  * @param rings - Polygon rings in local planar coordinates.
  * @param height - Z elevation of the flat roof plane.
@@ -148,7 +156,7 @@ export function buildWalls(rings: Vec2[][], minH: number, maxH: number): MeshDat
  */
 export function flatRoof(rings: Vec2[][], height: number): MeshData {
     let outer = normalizeRing(rings[0]) as Vec2[];
-    // Enforce CCW so earcut produces outward-facing (upward) triangles.
+    // Keep vertex order consistent with the flat building mesh writer.
     if (computeRingArea(outer) < 0) outer = [...outer].reverse();
     const allVerts: Vec2[] = [...outer];
     const holeStarts: number[] = [];
@@ -165,10 +173,6 @@ export function flatRoof(rings: Vec2[][], height: number): MeshData {
 /**
  * Builds a flat downward-facing floor cap for floating building parts.
  *
- * The floor uses the same footprint topology as the roof cap but enforces CW
- * winding on the outer ring so earcut produces downward-facing (-Z) triangles.
- * Holes are reversed to CCW for correct punch-through.
- *
  * @param rings - Polygon rings in local planar coordinates.
  * @param height - Z elevation of the floor plane.
  * @returns Triangulated floor-cap mesh buffers.
@@ -178,22 +182,9 @@ export function flatRoof(rings: Vec2[][], height: number): MeshData {
  * // floor is a triangulated quad at z=5 facing downward
  */
 export function flatFloor(rings: Vec2[][], height: number): MeshData {
-    let outer = normalizeRing(rings[0]) as Vec2[];
-    // Enforce CW so earcut produces downward-facing (-Z) triangles.
-    if (computeRingArea(outer) > 0) outer = [...outer].reverse();
-    const allVerts: Vec2[] = [...outer];
-    const holeStarts: number[] = [];
-    for (let i = 1; i < rings.length; i++) {
-        holeStarts.push(allVerts.length);
-        // Holes inside CW outer ring must be CCW to punch correctly in earcut.
-        let hole = normalizeRing(rings[i]) as Vec2[];
-        if (computeRingArea(hole) < 0) hole = [...hole].reverse();
-        allVerts.push(...hole);
-    }
-    const flat2D = allVerts.flatMap(v => v);
-    const triIds = earcut(flat2D, holeStarts.length > 0 ? holeStarts : undefined);
-    const flatCoords = allVerts.flatMap(([x, y]) => [x, y, height]);
-    return { flatCoords, flatIds: triIds };
+    const floor = flatRoof(rings, height);
+    reverseCapWinding(floor.flatIds);
+    return floor;
 }
 
 // ─── Pyramid roof ─────────────────────────────────────────────────────────────

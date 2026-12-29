@@ -1,4 +1,4 @@
-import { normalizeBuildingFeature } from '@urban-toolkit/autk-core';
+import { normalizeBuildingFeature, resolveBuildingParts } from '@urban-toolkit/autk-core';
 import type { BuildingPartProperties } from '@urban-toolkit/autk-core';
 import type { FeatureCollection, Geometry } from 'geojson';
 
@@ -11,34 +11,6 @@ export const MANHATTAN_PBF = 'mnt-administrative-geocode-coastlines.osm.pbf';
 export const MANHATTAN_CENTER: [number, number] = [-73.9712, 40.7831];
 export const MANHATTAN_SHADOW_CRS = 'EPSG:32618';
 export const MANHATTAN_TIME_ZONE = 'America/New_York';
-
-const HEIGHT_KEYS = ['height', 'building:height', 'levels', 'building:levels'] as const;
-const MIN_KEYS = ['min_height', 'min_level', 'building:min_level'] as const;
-
-/** Resolve heights with the same tag precedence and floor height as TriangulatorBuildings. */
-function heights(props: Record<string, unknown>): [number, number] {
-    const number = (value: unknown) => {
-        const parsed = parseFloat(String(value));
-        return Number.isFinite(parsed) ? parsed : 0;
-    };
-    const top =
-        'height' in props
-            ? number(props.height)
-            : 'building:height' in props
-              ? number(props['building:height'])
-              : 'levels' in props
-                ? number(props.levels) * 3.4
-                : number(props['building:levels']) * 3.4;
-    const base =
-        'min_height' in props
-            ? number(props.min_height)
-            : 'min_level' in props && number(props.min_level) >= 0
-              ? number(props.min_level) * 3.4
-              : 'building:min_level' in props
-                ? number(props['building:min_level']) * 3.4
-                : 0;
-    return [base, top];
-}
 
 /**
  * Fill unusable part heights with reproducible bounded variation around the mean
@@ -53,24 +25,15 @@ export function fillMissingBuildingHeights(collection: FeatureCollection): {
     estimatedBuildings: number;
     estimatedParts: number;
 } {
-    const resolved = collection.features.map((feature) => {
-        const normalized = normalizeBuildingFeature(feature);
-        const { parts, ...root } = normalized.properties!;
-        const metadata = new Map((parts as BuildingPartProperties[]).map((part) => [part.geometryIndex, part]));
-        return normalized.geometry.geometries.map((_, geometryIndex) => {
-            const part = metadata.get(geometryIndex) ?? { geometryIndex };
-            const effective: Record<string, unknown> = { ...root, ...part };
-            for (const keys of [HEIGHT_KEYS, MIN_KEYS]) {
-                if (keys.some((key) => Object.prototype.hasOwnProperty.call(part, key))) {
-                    for (const key of keys) if (!Object.prototype.hasOwnProperty.call(part, key)) delete effective[key];
-                }
-            }
-            const [base, top] = heights(effective);
-            return { part, base, top, valid: top > base && top > 0 };
-        });
-    });
+    const resolved = collection.features.map(feature =>
+        resolveBuildingParts(feature).map(({ geometryIndex, wall, baseMeters }) => ({
+            geometryIndex,
+            base: baseMeters,
+            top: wall.status === 'valid' ? wall.topMeters : 0,
+        })),
+    );
     const measured = resolved.flatMap((parts) => {
-        const valid = parts.filter((part) => part.valid).map((part) => part.top);
+        const valid = parts.filter((part) => part.top > 0).map((part) => part.top);
         return valid.length ? [Math.max(...valid)] : [];
     });
     if (!measured.length)
@@ -91,17 +54,24 @@ export function fillMissingBuildingHeights(collection: FeatureCollection): {
     let estimatedParts = 0;
     const features = collection.features.map((feature, index) => {
         const parts = resolved[index];
-        if (parts.every((part) => part.valid)) return feature;
+        // A height estimate cannot repair an invalid base.
+        const needsEstimate = (part: typeof parts[number]) => part.top <= 0 && Number.isFinite(part.base);
+        if (!parts.some(needsEstimate)) return feature;
+        const metadata = new Map(
+            ((feature.properties?.parts ?? []) as BuildingPartProperties[]).map(part => [part.geometryIndex, part]),
+        );
+        const key = String(feature.properties?.building_id ?? feature.id ?? index);
+        const estimate = averageHeight + variation * (2 * uniform(key) - 1);
         estimatedBuildings++;
         return {
             ...feature,
             properties: {
                 ...feature.properties,
-                parts: parts.map(({ part, base, valid }) => {
-                    if (valid) return part;
+                parts: parts.map(resolvedPart => {
+                    const { geometryIndex, base } = resolvedPart;
+                    const part = metadata.get(geometryIndex) ?? { geometryIndex };
+                    if (!needsEstimate(resolvedPart)) return part;
                     estimatedParts++;
-                    const key = String(feature.properties?.building_id ?? feature.id ?? index);
-                    const estimate = averageHeight + variation * (2 * uniform(key) - 1);
                     return { ...part, height: base < estimate ? estimate : base + estimate };
                 }),
             },

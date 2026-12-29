@@ -29,6 +29,31 @@ describe('missing building heights', () => {
         expect(new Set(scene.triangles.map(triangle => triangle.sourceId))).toEqual(new Set(['measured', 'levels', 'missing', 'zero']));
     });
 
+    it('uses measured levels and inherited heights before estimating missing parts', () => {
+        const collection: FeatureCollection = { type: 'FeatureCollection', features: [
+            building('levels', { height: null, 'building:levels': 5, min_height: '' }),
+            building('inherited', { height: 23, parts: [{ geometryIndex: 0, height: '  ' }] }),
+            building('raised', { min_height: null, min_level: 10 }),
+        ] };
+        const result = fillMissingBuildingHeights(collection);
+        expect(result.averageHeight).toBe(20);
+        expect(result.estimatedParts).toBe(1);
+        expect(result.collection.features[0]).toBe(collection.features[0]);
+        expect(result.collection.features[1]).toBe(collection.features[1]);
+        expect(result.collection.features[2].properties?.parts[0].height).toBeGreaterThan(34);
+        expect(prepareShadowScene(result.collection, 'EPSG:4326').skippedBuildings).toBe(0);
+    });
+
+    it('excludes an invalid base from the mean and leaves it for geometry diagnostics', () => {
+        const invalid = building('invalid', { height: 40, min_height: 'bad', min_level: 2 });
+        const result = fillMissingBuildingHeights({ type: 'FeatureCollection', features: [
+            building('measured', { height: 20 }), invalid,
+        ] });
+        expect(result.averageHeight).toBe(20);
+        expect(result.estimatedParts).toBe(0);
+        expect(result.collection.features[1]).toBe(invalid);
+    });
+
     it('handles independent parts and an elevated minimum without replacing valid metadata', () => {
         const feature: Feature<Geometry> = { ...building('parts', { height: 15, parts: [
             { geometryIndex: 0, height: 25 }, { geometryIndex: 1, height: 0, min_height: 30 },

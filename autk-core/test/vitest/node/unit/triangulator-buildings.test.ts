@@ -1,7 +1,7 @@
 import type { FeatureCollection, Geometry, Polygon } from 'geojson';
 import { describe, expect, it, vi } from 'vitest';
 import { buildBuildingPartMesh } from '../../../../src/triangulator-roofs';
-import { TriangulatorBuildingWithWindows, TriangulatorBuildings } from '../../../../src';
+import { resolveBuildingParts, TriangulatorBuildingWithWindows, TriangulatorBuildings } from '../../../../src';
 
 const square = (x: number): Polygon => ({
   type: 'Polygon',
@@ -16,7 +16,7 @@ function buildings(geometries: Geometry[], properties: Record<string, unknown> =
 }
 
 // Vertical walls project to zero. For a ground-level building only the roof contributes.
-function projectedArea(meshes: ReturnType<typeof TriangulatorBuildings.buildMesh>[0], level?: number) {
+function projectedArea(meshes: ReturnType<typeof TriangulatorBuildings.buildMesh>[0], level?: number, facing?: 'up' | 'down') {
   let area = 0;
   for (const { position, indices } of meshes) {
     expect(position.every(Number.isFinite)).toBe(true);
@@ -24,8 +24,10 @@ function projectedArea(meshes: ReturnType<typeof TriangulatorBuildings.buildMesh
     for (let i = 0; i < indices!.length; i += 3) {
       const a = indices![i] * 3, b = indices![i + 1] * 3, c = indices![i + 2] * 3;
       if (level !== undefined && [a, b, c].some(index => position[index + 2] !== level)) continue;
-      area += Math.abs((position[b] - position[a]) * (position[c + 1] - position[a + 1])
-        - (position[c] - position[a]) * (position[b + 1] - position[a + 1])) / 2;
+      const crossZ = (position[b] - position[a]) * (position[c + 1] - position[a + 1])
+        - (position[c] - position[a]) * (position[b + 1] - position[a + 1]);
+      if (facing) expect(Math.sign(crossZ)).toBe(facing === 'up' ? 1 : -1);
+      area += Math.abs(crossZ) / 2;
     }
   }
   return area;
@@ -65,6 +67,40 @@ describe('building parts share one feature identity', () => {
   it('rejects building parts without explicit indices', () => {
     expect(() => TriangulatorBuildings.buildMesh(buildings([square(0)], { parts: [{ height: 10 }] }), [0, 0]))
       .toThrow(/geometryIndex/);
+  });
+
+  it.each([null, undefined, '', '  '])('skips empty height and base tags (%j) when resolving a wall', empty => {
+    const wall = (properties: Record<string, unknown>) =>
+      resolveBuildingParts(buildings([square(0)], properties).features[0])[0].wall;
+    expect(wall({ height: 20, min_height: empty })).toEqual({
+      status: 'valid', topMeters: 20, baseMeters: 0, topTag: 'height', baseTag: null,
+    });
+    expect(wall({ height: empty, 'building:levels': '9', min_height: empty, min_level: 2 })).toEqual({
+      status: 'valid', topMeters: expect.closeTo(30.6), baseMeters: 6.8,
+      topTag: 'building:levels', baseTag: 'min_level',
+    });
+    expect(wall({ height: empty, min_height: empty }).status).toBe('missing');
+  });
+
+  it('inherits empty part tags and overrides each wall elevation independently', () => {
+    const input = buildings([square(0), square(3), square(6), square(9)], {
+      height: 20, min_height: 5,
+      parts: [
+        { geometryIndex: 2, 'building:levels': null, min_height: 0, min_level: 2 },
+        { geometryIndex: 0, height: null, min_height: '  ' },
+        { geometryIndex: 1, height: '', levels: 3, min_level: undefined },
+        { geometryIndex: 3, height: 'bad', levels: 9 },
+      ],
+    });
+    const before = structuredClone(input);
+    const parts = resolveBuildingParts(input.features[0]);
+    expect(parts.map(part => part.wall)).toMatchObject([
+      { status: 'valid', topMeters: 20, baseMeters: 5 },
+      { status: 'valid', topTag: 'levels', topMeters: 10.2, baseMeters: 5 },
+      { status: 'valid', topMeters: 20, baseTag: 'min_height', baseMeters: 0 },
+      { status: 'invalid' },
+    ]);
+    expect(input).toEqual(before);
   });
 
   it('allows part levels to override a building height, without treating zero as missing', () => {
@@ -129,6 +165,23 @@ describe('building parts share one feature identity', () => {
 });
 
 describe('contiguous building geometry', () => {
+  it.each(['flat', 'pyramidal'])('orients the underside of a raised %s building downward', shape => {
+    const outer = [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]];
+    const hole = [[3, 3], [3, 7], [7, 7], [7, 3], [3, 3]];
+    const rings = shape === 'flat' ? [outer, hole] : [outer];
+    for (const coordinates of [rings, rings.map(ring => [...ring].reverse())]) {
+      const input = buildings([{ type: 'Polygon', coordinates }], {
+        height: 10, min_height: 5, 'roof:shape': shape, 'roof:height': 2,
+      });
+      const [meshes] = TriangulatorBuildings.buildMesh(input, [0, 0]);
+      const { geometry } = TriangulatorBuildings.buildPackedMesh(input, [0, 0]);
+      for (const output of [meshes, [geometry]]) {
+        expect(projectedArea(output, 5, 'down')).toBeCloseTo(shape === 'flat' ? 84 : 100);
+        if (shape === 'flat') expect(projectedArea(output, 10, 'up')).toBeCloseTo(84);
+      }
+    }
+  });
+
   it.each([0, 3])('keeps both caps and one set of duplicate walls with holes for base %i', base => {
     const outer = [[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]];
     const hole = [[2, 2], [4, 2], [4, 4], [2, 4], [2, 2]];

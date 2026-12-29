@@ -57,6 +57,14 @@ export function normalizeBuildingFeature(feature: Feature<Geometry | null>): Fea
     };
 }
 
+const FLOOR_METERS = 3.4;
+const TOP_TAGS = ['height', 'building:height', 'levels', 'building:levels'];
+const BASE_TAGS = ['min_height', 'min_level', 'building:min_level'];
+
+function hasTagValue(value: unknown): boolean {
+    return value != null && (typeof value !== 'string' || value.trim() !== '');
+}
+
 /**
  * Resolves original building components and their effective rendering attributes.
  * Parts inherit common attributes; alternative height/level tags override as a group.
@@ -71,15 +79,14 @@ export function getBuildingParts(feature: Feature<Geometry | null>): Array<{
     const { parts, ...buildingProps } = normalized.properties!;
     const byIndex = new Map<number, BuildingPartProperties>(parts.map((part: BuildingPartProperties) => [part.geometryIndex, part]));
     return normalized.geometry.geometries.map((geometry, geometryIndex) => {
-        const attributes = byIndex.get(geometryIndex) ?? {};
+        const attributes = byIndex.get(geometryIndex);
         const properties: Record<string, unknown> = { ...buildingProps, ...attributes };
-        for (const keys of [
-            ['height', 'building:height', 'levels', 'building:levels'],
-            ['min_height', 'min_level', 'building:min_level'],
-        ]) {
-            if (keys.some(key => Object.prototype.hasOwnProperty.call(attributes, key))) {
+        if (attributes) {
+            for (const keys of [TOP_TAGS, BASE_TAGS]) {
+                const source = keys.some(key => hasTagValue(attributes[key])) ? attributes : buildingProps;
                 for (const key of keys) {
-                    if (!Object.prototype.hasOwnProperty.call(attributes, key)) delete properties[key];
+                    if (key in source) properties[key] = source[key];
+                    else delete properties[key];
                 }
             }
         }
@@ -92,8 +99,6 @@ export type BuildingWall =
     | { status: 'valid'; baseMeters: number; topMeters: number; topTag: string; baseTag: string | null }
     | { status: 'missing' | 'invalid'; reason: string };
 
-const FLOOR_METERS = 3.4;
-
 function tagMeters(properties: Record<string, unknown>, key: string): number {
     const value = Number.parseFloat(String(properties[key]));
     return key.includes('level') ? value * FLOOR_METERS : value;
@@ -104,9 +109,9 @@ export function resolveBuildingParts(feature: Feature<Geometry | null>) {
     if (!isBuildingCandidate(feature)) return [];
     return getBuildingParts(feature).map(part => {
         const { properties } = part;
-        const topTag = ['height', 'building:height', 'levels', 'building:levels'].find(key => key in properties);
-        const baseTag = ['min_height', 'min_level', 'building:min_level'].find(key =>
-            key in properties && !(key === 'min_level' && tagMeters(properties, key) < 0)) ?? null;
+        const topTag = TOP_TAGS.find(key => hasTagValue(properties[key]));
+        const baseTag = BASE_TAGS.find(key =>
+            hasTagValue(properties[key]) && !(key === 'min_level' && tagMeters(properties, key) < 0)) ?? null;
         const baseMeters = baseTag ? tagMeters(properties, baseTag) : 0;
         const topMeters = topTag ? tagMeters(properties, topTag) : NaN;
         let wall: BuildingWall;

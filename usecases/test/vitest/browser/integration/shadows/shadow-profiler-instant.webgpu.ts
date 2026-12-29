@@ -41,7 +41,7 @@ async function runWebGpuCases() {
     const expected = traceInstantShadow(shiftedPoint, [1, 0, 1], tied);
     if (JSON.stringify(actual[0]) !== JSON.stringify(expected)) throw new Error('Rebasing or equal-distance source tie failed.');
     const scene = prepareShadowScene({ type: 'FeatureCollection', features: [{ type: 'Feature', id: 'chicago-building',
-        properties: { height: 30 }, geometry: { type: 'Polygon', coordinates: [[[-87.63, 41.88], [-87.6298, 41.88],
+        properties: { height: null, 'building:height': 30, min_height: 5 }, geometry: { type: 'Polygon', coordinates: [[[-87.63, 41.88], [-87.6298, 41.88],
             [-87.6298, 41.8802], [-87.63, 41.8802], [-87.63, 41.88]]] } }] }, 'EPSG:4326');
     const sun = solarPosition('2024-06-21T18:00:00Z', 41.88, -87.63);
     const altitude = sun.elevationDegrees * Math.PI / 180, azimuth = sun.azimuthDegrees * Math.PI / 180;
