@@ -6,11 +6,12 @@
  * them into sampled camera positions, and builds view-projection matrices.
  */
 
-import { FeatureCollection } from 'geojson';
+import { FeatureCollection, MultiPoint } from 'geojson';
 
 import {
     BuildingWindowLayoutEntry,
     Camera,
+    computeOrigin,
     ensureAutkIds,
     type IdentifiedCollection,
     type AutkId,
@@ -18,6 +19,7 @@ import {
     TriangulatorBuildingWithWindows,
 } from '@urban-toolkit/autk-core';
 
+import { featureRows } from '../../feature-snapshot';
 import type { RenderViewSampling, RenderViewpointStrategy, RenderViewpoints } from '../types';
 
 const BUILDING_WINDOW_DIRECTION_OFFSETS = [-30, 0, 30] as const;
@@ -31,7 +33,7 @@ export interface ViewOrigin {
     origin: [number, number, number];
 }
 
-/** Concrete camera sample resolved from a view origin. */
+/** Concrete camera sample resolved from a view origin or supplied by the caller. */
 export interface CameraSample {
     /** Session ID of the resolved viewpoint or generated window. */
     autkId: AutkId;
@@ -124,9 +126,9 @@ export function expandCameraSamples(origins: ViewOrigin[], viewSampling: RenderV
 /**
  * Resolves a viewpoints configuration into a collection and camera samples.
  *
- * @param viewpoints Viewpoints collection, strategy, and sampling controls.
+ * @param viewpoints Viewpoints collection with a strategy and sampling controls, or with camera samples.
  * @returns Resolved collection, samples, and optional building-window layout.
- * @throws Never throws.
+ * @throws If `samples` accompanies a strategy or sampling, names an unknown feature or has no view direction.
  * @example
  * const resolved = resolveRenderViewpoints({
  *   collection: fc,
@@ -136,6 +138,14 @@ export function expandCameraSamples(origins: ViewOrigin[], viewSampling: RenderV
  */
 export function resolveRenderViewpoints(viewpoints: RenderViewpoints): ResolvedRenderViewpoints {
     const collection = viewpoints.collection;
+    if (viewpoints.samples) {
+        if (viewpoints.strategy || viewpoints.sampling) {
+            throw new Error('ComputeRender: viewpoints.samples takes the place of strategy and sampling. Remove them or remove samples.');
+        }
+        const identified = ensureAutkIds(collection);
+        return { collection: identified, samples: captureSamples(viewpoints.samples, identified) };
+    }
+
     const strategy: RenderViewpointStrategy = viewpoints.strategy ?? { type: 'centroid' };
     const sampling: RenderViewSampling = viewpoints.sampling ?? {};
 
@@ -227,6 +237,32 @@ function buildBuildingWindowCameraSamples({ windows, collection }: ReturnType<ty
     });
 
     return samples;
+}
+
+/** Centers given cameras by their own positions. Their viewpoints may have no geometry. */
+export function eyeOrigin(samples: readonly CameraSample[]): [number, number] {
+    const geometry: MultiPoint = { type: 'MultiPoint', coordinates: samples.map((sample) => sample.eye) };
+    return computeOrigin({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry }] });
+}
+
+/** Checks the caller's samples and copies them, so a later edit cannot credit a pending view to another viewpoint. */
+function captureSamples(samples: readonly CameraSample[], collection: IdentifiedCollection<FeatureCollection>): CameraSample[] {
+    const rows = featureRows(collection.features);
+    return samples.map(({ autkId, eye, lookAt }, i) => {
+        if (!rows.has(autkId)) {
+            throw new Error(
+                `ComputeRender: viewpoints.samples[${i}] has autkId ${autkId}, which no feature of viewpoints.collection has. ` +
+                    'Call ensureAutkIds(collection) first and copy the autkId of a feature.',
+            );
+        }
+        const finite = [eye, lookAt].every((point) => point?.length === 3 && point.every(Number.isFinite));
+        if (!finite || eye.every((value, axis) => Math.abs(value - lookAt[axis]) < 1e-6)) {
+            throw new Error(
+                `ComputeRender: viewpoints.samples[${i}] needs an eye and a lookAt of three finite coordinates each, at different points.`,
+            );
+        }
+        return { autkId, eye: [...eye], lookAt: [...lookAt] };
+    });
 }
 
 /** Rotates a vector around the Z axis in the XY plane. */

@@ -210,6 +210,29 @@ A camera sample is one view of the scene from one position in one direction. For
 
 For class and object visibility, `ComputeRender` places each sample in its own tile and submits one render pass per batch. It chooses the batch size automatically from device limits and scene geometry. Each submission targets 100 million triangles. One sample may exceed that target, but the pass must stay within 50 million indexed draws. If even one sample exceeds the draw limit, rendering fails before encoding the pass. No application setting is required.
 
+### Give each viewpoint its own cameras
+
+A `sampling` points every viewpoint in the same directions. When each viewpoint looks its own way, pass `samples` in place of `strategy` and `sampling`. Here every photo faces its own compass bearing, in degrees clockwise from +Y.
+
+```ts
+import type { CameraSample } from '@urban-toolkit/autk-compute';
+import { ensureAutkIds } from '@urban-toolkit/autk-core';
+
+const viewers = ensureAutkIds(photos);
+const samples = viewers.features.map(({ autkId, geometry, properties }): CameraSample => {
+  const [x, y, z] = geometry.coordinates;
+  const angle = properties.bearing * Math.PI / 180;
+  return { autkId, eye: [x, y, z], lookAt: [x + Math.sin(angle), y + Math.cos(angle), z] };
+});
+const result = await engine.renderPipeline({
+  layers: [{ id: 'city', type: 'buildings', collection: buildings }],
+  viewpoints: { collection: viewers, samples },
+  aggregation: { type: 'classes', includeBackground: true, backgroundLayerType: 'sky' },
+});
+```
+
+Each sample counts for the viewpoint with its `autkId`. The result of a viewpoint covers all of its samples. A viewpoint without samples has a `sampleCount` of 0. Only the direction from `eye` to `lookAt` matters, so the two points must differ. To start from regular samples, call `expandCameraSamples(generateViewOrigins(collection), sampling)`.
+
 ### Directional measurements and pixels
 
 For Point receivers, pass optional normals as a `ReadonlyMap<AutkId, Vector3>`. After `scene.run(options)`, use `result.byId.get(id)` to read the count, longest run, prefix and suffix for that receiver. A single direction includes `blocked`. Request `output: 'masks'` to include a per-receiver `mask` in sample order. To combine consecutive batches with the same receiver IDs, use `await engine.reduceFeatureRuns([morning, afternoon])`. It counts uninterrupted runs across the boundary even if the maps have different iteration orders. See the [sunlight example](../gallery/src/autk-compute/sunlight.ts).

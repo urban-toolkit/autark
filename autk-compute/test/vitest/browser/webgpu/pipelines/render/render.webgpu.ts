@@ -1,9 +1,10 @@
+import { ensureAutkIds, type AutkId } from '@urban-toolkit/autk-core';
 import { expect, test } from 'vitest';
-import { GpuWorkspace, type RenderObjectMetric } from '../../../../../../src';
+import { expandCameraSamples, generateViewOrigins, GpuWorkspace, type CameraSample, type RenderObjectMetric } from '../../../../../../src';
 import { gpuCase } from '../../../../../../../test/fixtures/webgpu';
 import '../../../../../fixtures/gpu-errors';
 import { forkSamples, roadForks } from '../../../../../../../autk-core/test/fixtures/road-forks';
-import type { Feature, Geometry, Point } from 'geojson';
+import type { Feature, FeatureCollection, Geometry, Point } from 'geojson';
 import { ComputeRender } from '../../../../../../src/pipelines/render/render';
 import { getSharedGpuDevice } from '../../../../../../src/workspace/runtime/device-manager';
 import type { RenderLayer, RenderPipelineParams } from '../../../../../../src/pipelines/types';
@@ -220,5 +221,39 @@ test('layers of one type count as separate classes', gpuCase(async () => {
         expect(result.classes).toEqual(['building', 'tree', 'sky']);
         expect([...(await gpu.readById(await result.classShare('tree'))).values()]).toEqual([0.25]);
     });
+    return { status: 'passed' };
+}));
+
+test('given camera samples count for their own viewpoints', gpuCase(async () => {
+    // From 500 m up, a wall 1,000 m tall that starts straight ahead and ends 100 m east
+    // fills the right half of the view north and the left quarter of the view east.
+    const render = new ComputeRender();
+    const layers: RenderLayer[] = [{ id: 'wall', type: 'buildings', collection: block(0, 100, 1000) }];
+    const eye: CameraSample['eye'] = [0, 0, 500];
+    const look = (autkId: AutkId, bearing: number): CameraSample => {
+        const angle = bearing * Math.PI / 180;
+        return { autkId, eye: [...eye], lookAt: [eye[0] + Math.sin(angle), eye[1] + Math.cos(angle), eye[2]] };
+    };
+    const collection = ensureAutkIds<FeatureCollection>({ type: 'FeatureCollection', features: [6, 0, 2 ** 40 + 3, 5].map(autkId => ({
+        type: 'Feature', autkId, properties: {}, geometry: { type: 'Point', coordinates: eye },
+    })) });
+    const [none, north, east, around] = collection.features.map(feature => feature.autkId);
+    const samples = [look(around, 270), look(east, 90), look(around, 0), look(north, 0), look(around, 90), look(around, 180)];
+    const pending = render.run({ layers, viewpoints: { collection, samples }, aggregation: { type: 'classes' } });
+    samples.forEach(sample => { sample.autkId = none; });
+    expect((await pending).features.map(({ autkId, properties }) => [autkId, properties!.compute.render])).toEqual([
+        [none, { sampleCount: 0, classes: { buildings: 0 } }],
+        [north, { sampleCount: 1, classes: { buildings: 0.5 } }],
+        [east, { sampleCount: 1, classes: { buildings: 0.25 } }],
+        [around, { sampleCount: 4, classes: { buildings: 0.1875 } }],
+    ]);
+
+    // The samples of a sampling give its own result.
+    const sampling = { directions: 5, azimuthOffsetDeg: 17, pitchDeg: -8 };
+    const expanded = expandCameraSamples(generateViewOrigins(collection), sampling);
+    for (const aggregation of [{ type: 'classes', includeBackground: true }, { type: 'objects', coverage: 'tile-pixels' }] as const) {
+        expect(await render.run({ layers, viewpoints: { collection, samples: expanded }, aggregation }))
+            .toEqual(await render.run({ layers, viewpoints: { collection, sampling }, aggregation }));
+    }
     return { status: 'passed' };
 }));
