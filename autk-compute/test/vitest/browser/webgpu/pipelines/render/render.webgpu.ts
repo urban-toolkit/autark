@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { RenderObjectMetric } from '../../../../../../src';
+import { GpuWorkspace, type RenderObjectMetric } from '../../../../../../src';
 import { gpuCase } from '../../../../../../../test/fixtures/webgpu';
 import '../../../../../fixtures/gpu-errors';
 import { forkSamples, roadForks } from '../../../../../../../autk-core/test/fixtures/road-forks';
@@ -190,3 +190,35 @@ async function runWebGpuCases() {
 }
 
 test('render', gpuCase(runWebGpuCases));
+
+/** A block 50 m north of [0, 0], from west to east. */
+function block(west: number, east: number, height: number): RenderLayer['collection'] {
+    return { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { height }, geometry: {
+        type: 'Polygon', coordinates: [[[west, 50], [east, 50], [east, 60], [west, 60], [west, 50]]],
+    } }] };
+}
+
+test('layers of one type count as separate classes', gpuCase(async () => {
+    // Seen north from 50 m up, the tower fills the left half. The crown reaches the horizon and fills the lower right quarter.
+    const params = (tower?: string, crown?: string): RenderPipelineParams => ({
+        layers: [
+            { id: 'tower', type: 'buildings', countAs: tower, collection: block(-100, 0, 1000) },
+            { id: 'crown', type: 'buildings', countAs: crown, collection: block(0, 100, 50) },
+        ],
+        viewpoints: { collection: { type: 'FeatureCollection', features: [
+            { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [0, 0, 50] } },
+        ] }, sampling: { azimuthOffsetDeg: 90 } },
+        aggregation: { type: 'classes', includeBackground: true, backgroundLayerType: 'sky' },
+    });
+    const classes = async (tower?: string, crown?: string) =>
+        (await new ComputeRender().run(params(tower, crown))).features[0].properties!.compute.render.classes;
+    expect(await classes('building', 'tree')).toEqual({ building: 0.5, tree: 0.25, sky: 0.25 });
+    expect(await classes('city', 'city')).toEqual({ city: 0.75, sky: 0.25 });
+    expect(await classes()).toEqual({ buildings: 0.75, sky: 0.25 });
+    await GpuWorkspace.run(async gpu => {
+        const result = await gpu.renderPipeline(params('building', 'tree'));
+        expect(result.classes).toEqual(['building', 'tree', 'sky']);
+        expect([...(await gpu.readById(await result.classShare('tree'))).values()]).toEqual([0.25]);
+    });
+    return { status: 'passed' };
+}));

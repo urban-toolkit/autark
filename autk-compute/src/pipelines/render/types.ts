@@ -57,7 +57,7 @@ export interface LayerFeatureMeta {
 
 /** Aggregation metadata resolved for a render request. */
 export interface RenderMetadata {
-    /** Ordered layer-type names used by class aggregation. */
+    /** Ordered class names: the `countAs` or type of each layer, then the background. */
     layerTypes: string[];
 
     /** Ordered object keys used by object aggregation. */
@@ -156,6 +156,12 @@ export interface RenderLayer {
      */
     type?: LayerType;
 
+    /**
+     * Class of the layer's pixels in class aggregation. Layers of the same class add up.
+     * Object aggregation ignores it. Defaults to the layer type.
+     */
+    countAs?: string;
+
     /** Optional uniform full width for roads or polylines, in workspace units. */
     polylinesWidth?: number;
     /** Projected XY CRS for converting building height tags from meters to scene units.
@@ -229,7 +235,7 @@ export interface RenderCameraOptions {
  */
 export type RenderAggregation =
     | {
-          /** Aggregate pixels by layer type. */
+          /** Aggregate pixels by layer type or by the `countAs` of a layer. */
           type: 'classes';
 
           /** Count the transparent render background as an extra bucket. */
