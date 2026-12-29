@@ -35,7 +35,22 @@ For a new lesson add a focused test using the existing Playwright fixture.
 Follow [Plot](../../../../gallery/test/playwright/e2e/plot-examples.spec.ts)
 for chart interactions or [MAP06](../../../../gallery/test/playwright/e2e/camera.spec.ts)
 for inspecting a rendered map. Measure results after the interaction.
-Include a regression case for each corrected bug.
+Include a regression case for each corrected bug. Choose checks that match
+the interaction.
+
+- [Touch and linked views](../../../../gallery/test/playwright/e2e/touch.spec.ts).
+  Use touch input to tap an already highlighted shape, pan, brush, switch
+  back to scrolling and clear. Verify the tapped feature and its values,
+  the marks in the other view and the camera after a brush. A stable
+  landmark can reveal an unexpected camera move even when IDs are correct.
+  For a numeric brush, test a value just outside the bounds. A mark can
+  overlap the rectangle even when its value falls outside the query.
+  Check custom hosts outside `#app` for clipped content separately.
+- [Tile selection](../../../../gallery/test/playwright/e2e/select-tiles.spec.ts).
+  Exercise a saved region after editing it. For a fixed selection grid,
+  distinguish the picked region from the imagery level at different zooms
+  and pixel densities. For numeric imagery, check an edge tile, band changes
+  and the rendered context at low and high opacity.
 
 Use `npm run test:dev` between batches and `npm run test:task` at completion.
 Inspect the selection with `-- --plan` and cover anything missed. The

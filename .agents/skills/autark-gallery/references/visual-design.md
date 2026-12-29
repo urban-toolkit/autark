@@ -4,20 +4,41 @@
 
 Write a short US English title naming the capability, such as “Brush parallel
 axes.” Let the subtitle identify the result or the real-world comparison.
-Use `tryIt` for the action and expected feedback. Keep all three distinct.
+Use `tryIt` for the action and expected feedback. Avoid repeating gesture
+instructions, definitions or formulas around the visualization. Retain units,
+source credits, necessary caveats and accessible labels. Remove loading text
+and its empty space on success while keeping errors visible.
 
-Choose the initial extent, filters and chart domains so a meaningful pattern
-is visible on first load. Let the reader act directly on the data where
-possible. PLOT11 uses the map to select a destination and arrows to move
-between zones. Remove controls that repeat the same action without adding
-accessibility or a useful alternative.
+Choose an initial extent, comparison or selection that makes the question
+visible. Make the first action reveal something the reader can interpret.
+For one selected feature, show its identity and relevant measurements. For
+a group, prefer a useful range, rate or comparison over a scrolling list.
+Make the scope clear when the selection is cleared.
+
+## Decide what each view contributes
+
+- Add a linked map when location, shape or spatial context helps explain a
+  chart. Check that the public API supports the intended gesture. Let readers
+  inspect a feature from the map and find it from the plot. Keep the current
+  camera on plot interactions, including clearing and restoring selections.
+  Frame the initial view once and offer explicit fit actions when useful.
+  Camera tours and other navigation lessons can intentionally move the view.
+- For tap-to-inspect, read the feature event's `hit`. A highlighted feature
+  can drop out of the toggled `selection` when tapped. Use the selection for
+  a group operation. See [PLOT13](../../../../gallery/src/autk-plot/touch-charts.ts).
+- When comparing imagery over the same place, reuse the relevant vector
+  context. [MAP16 and MAP18](../../../../gallery/src/autk-map/sentinel-context.ts)
+  share land, parks, water and streets. Set layer order explicitly so lowering
+  raster opacity reveals those features. Keep a selection grid above the image
+  when it explains the area being measured.
 
 ## Choose a working layout
 
 Start from the closest working page. Reuse `gallery/example.css` and the
 shared page shell. Inspect the reference at desktop and phone widths before
-adding CSS. Keep module colors, typography, panel margins, headings, status
-and help text consistent.
+adding CSS. Reuse the shared `.panel-header` and `.panel-footer` sizing.
+Keep the footer to a compact reading or hint. Shorten the copy before
+increasing panel height. Put longer explanations in the guide when needed.
 
 | Need | Reference | Inspect |
 | --- | --- | --- |

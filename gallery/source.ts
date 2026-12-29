@@ -1,4 +1,3 @@
-import touchChartsSource from './src/autk-plot/touch-charts.ts?raw';
 import { weights, windowRenderCode } from './src/autk-compute/view-score';
 import { berlinColoring } from './src/autk-map/berlin-colors';
 import { exampleCode } from './code';
@@ -52,29 +51,73 @@ map.events.on(MapEvent.CLICK, event => {
 });
 map.draw();
 window.addEventListener('pagehide', () => map.destroy(), { once: true });`;
-        case 'MAP18': return `import { ColorMapDomainStrategy, ColorMapInterpolator } from '@urban-toolkit/autk-core';
+        case 'MAP18': return `import { ColorMap, ColorMapDomainStrategy, ColorMapInterpolator, ensureAutkIds, isFeatureCollection } from '@urban-toolkit/autk-core';
 import { AutkMap, createCogTileSource, MapEvent } from '@urban-toolkit/autk-map';
 
 const map = new AutkMap(document.querySelector('canvas')!, { pickOn: 'click' });
 await map.init();
-map.setView({ center: { latitude: 24.56, longitude: -77.76 }, zoom: 8 });
-const source = await createCogTileSource({ url: '/data/rgb-imagery.tif', attribution: 'Autark sample' });
-${exampleCode(id, state)}
-map.updateColorMap('image', { colorMap: {
+map.setView({ center: { longitude: -73.9665, latitude: 40.7812 }, zoom: 13.7 });
+async function load(file: string) {
+  const data = await fetch('/data/' + file).then(r => r.json());
+  if (!isFeatureCollection(data)) throw new Error('Invalid GeoJSON in ' + file);
+  return data;
+}
+const [land, areas, roads, image] = await Promise.all([
+  load('nyc-boroughs.geojson'), load('taxi-context.geojson'), load('mnt_roads.geojson'),
+  fetch('/data/manhattan-sentinel.tif'),
+]);
+const sourceCrs = 'EPSG:4326';
+map.loadCollection('land', { type: 'surface', collection: land, sourceCrs });
+const context = ensureAutkIds(areas);
+for (const type of ['parks', 'water'] as const) {
+  const features = context.features.filter(f => f.properties?.layer === type);
+  map.loadCollection(type, { type, collection: { ...context, features }, sourceCrs });
+}
+map.loadCollection('streets', { type: 'polylines', collection: roads, sourceCrs });
+map.updateRenderInfo('streets', { color: ColorMap.hexToRgb('#a4a9b2'), polylinesWidth: 14 });
+
+
+if (!image.ok) throw new Error('Could not load the Sentinel-2 image.');
+const url = URL.createObjectURL(await image.blob());
+window.addEventListener('pagehide', () => {
+  map.destroy();
+  URL.revokeObjectURL(url);
+}, { once: true });
+const source = await createCogTileSource({ url, attribution: [
+  'Contains modified Copernicus Sentinel data 2024', 'NYC Planning',
+  { text: '© OpenStreetMap contributors', url: 'https://www.openstreetmap.org/copyright' },
+] });
+const layer = 'Sentinel-2';
+map.loadTiles(layer, { source, pickZoom: 14, opacity: ${state.opacity || '0.85'} });
+map.setLayerOrder(['land', 'parks', 'water', 'streets', layer]);
+map.updateColorMap(layer, { colorMap: {
   interpolator: ColorMapInterpolator.SEQ_VIRIDIS,
-  domainSpec: { type: ColorMapDomainStrategy.USER, params: [0, 255] },
+  domainSpec: { type: ColorMapDomainStrategy.USER, params: [0, 5500] },
 } });
-map.updateRenderInfo('image', { isColorMap: true });
-map.updateRasterBand('image', { band: ${state['tile-band'] || '0'} });
+map.updateRenderInfo(layer, { isColorMap: true, isClick: true, isHover: true });
+// Output bands 2 and 3 are red and near infrared.
+map.updateRasterBand(layer, { band: 2 });
+${exampleCode(id, state)}
 map.draw();`;
-        case 'PLOT13': return `${touchChartsSource}
-const host = document.createElement('div');
-host.className = 'autk-ui-root';
-document.body.append(host);
-const dispose = mountTouchCharts(host);
-window.addEventListener('pagehide', event => {
-    if (!event.persisted) dispose();
-});`;
+        case 'PLOT13': return `import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
+${neighborhoodSource(id)}
+
+const label = document.body.appendChild(document.createElement('label'));
+const brush = document.createElement('input');
+brush.type = 'checkbox';
+label.append(brush, ' Brush by touch');
+const host = document.body.appendChild(document.createElement('div'));
+const plot = new AutkPlot(host, {
+  type: 'scatterplot', collection, width: 'auto', height: 320,
+  attributes: { axis: ['areaKm2', 'perimeterKm'] },
+  labels: { axis: ['Area (km²)', 'Perimeter (km)'] },
+  scales: { x: { domain: [0, 4] }, y: { domain: [0, 16] } },
+  events: [PlotEvent.BRUSH], touchMode: 'scroll', preserveBrushOnResize: 'data',
+});
+brush.onchange = () => {
+  ${exampleCode(id, state).replace(/\n/g, '\n  ')}
+};
+window.addEventListener('pagehide', () => plot.destroy(), { once: true });`;
         case 'MAP01': {
             const [layer, file, type, style] = variant === 'lines'
                 ? ['neighborhood-boundaries', 'mnt_neigh_boundaries', ", type: 'polylines'", 'polylinesWidth: 120']

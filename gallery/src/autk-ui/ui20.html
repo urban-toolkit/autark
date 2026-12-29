@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>UI20 · Compose a map workspace — Autark</title>
+    <title>UI20 · Keep the legend with the map — Autark</title>
     <link rel="stylesheet" href="../../example.css" />
     <link rel="stylesheet" href="./ui-gallery.css" />
 </head>
@@ -14,17 +14,22 @@
     <header class="site-header">
         <nav class="navigation" aria-label="Main navigation">
             <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
-            <a class="guide-link" href="https://autarkjs.org/introduction.html">Guide <span aria-hidden="true">↗</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-map/">Map guide <span aria-hidden="true">↗</span></a>
         </nav>
     </header>
     <main id="main" class="example-main">
         <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
         <section class="introduction" aria-labelledby="example-title">
-            <p class="eyebrow">App state &amp; UI</p>
-            <h1 id="example-title">Compose a map workspace</h1>
-            <p class="description">Use map layer controls, a live legend and drawing tools with the same workspace layout.</p>
+            <p class="eyebrow">autk-ui</p>
+            <h1 id="example-title">Keep the legend with the map</h1>
+            <p class="description">Compare Berlin boroughs and quarter areas with a legend that stays visible on small screens.</p>
         </section>
-        <div id="app" class="autk-ui-root autk-card"></div>
+        <div id="tools" class="autk-ui-root ui-tools"></div>
+        <section class="map-panel" aria-label="Category and value colors map area">
+            <div class="panel-header"><h2>Berlin Ortsteile</h2><p id="map-status" class="map-status" role="status" data-example-status>Loading map…</p></div>
+            <div id="workspace" class="autk-ui-root" aria-busy="true"><canvas aria-describedby="map-help" aria-label="Berlin quarters colored by borough or by area"> </canvas></div>
+            <div class="panel-footer" id="map-help"><span>Drag to pan · Shift-drag to tilt · Scroll to zoom</span></div>
+        </section>
         <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
     </main>
 </body>

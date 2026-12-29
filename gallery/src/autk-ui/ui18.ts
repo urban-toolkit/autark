@@ -1,76 +1,55 @@
 import '@urban-toolkit/autk-ui/styles.css';
 import * as ui from '@urban-toolkit/autk-ui/dom';
-import { onExampleDispose } from '../example';
-
-const host = document.querySelector<HTMLElement>('#app')!;
-const panel = ui.panel({ title: 'Compare districts' });
-const handle = document.createElement('div');
-handle.className = 'autk-resize-handle';
-handle.dataset.edge = 'right';
-panel.element.style.position = 'relative';
-panel.element.style.maxWidth = '100%';
-panel.element.append(handle);
-host.append(panel.element);
-
-const scenario = document.createElement('div');
-scenario.className = 'autk-segmented';
-const result = document.createElement('output');
-for (const name of ['Existing', 'Proposed', 'Difference']) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.textContent = name;
-  button.onclick = () => {
-    for (const sibling of scenario.querySelectorAll('button')) {
-      sibling.setAttribute('aria-pressed', String(sibling === button));
+import { onExampleDispose, runExample } from '../example';
+import { choice, choices, integer, flag, text } from '@urban-toolkit/autk-ui';
+import { ColorMap } from '@urban-toolkit/autk-core';
+type Render = (style: { opacity: number; buildings: number; borders: boolean; visible: boolean; color: string }) => void;
+const percent = (fallback: number) => integer({ min: 0, max: 100, fallback });
+function controls(host: HTMLElement, render: Render) {
+    const view = choices({
+        opacity: percent(30), buildings: percent(75), borders: flag(), visible: flag(), color: text({ fallback: '#6794d8' }),
+        active: choice(['Districts', 'Buildings'], 'Districts'),
+    });
+    view.update({ visible: true, borders: true });
+    const layers = ui.segmented(view, 'active', { label: 'Layer', text: value => value });
+    const borders = ui.button({ label: 'Toggle district borders', onClick: () => view.set('borders', !view.value.borders) });
+    const reset = ui.button({ label: 'Reset opacity', onClick: () => view.update({ opacity: 30, buildings: 75 }) });
+    const tools = ui.row([layers, borders, reset]);
+    tools.element.style.width = '100%';
+    const options = { min: 0, max: 100, format: (v: number) => v + '%' };
+    const districts = ui.rangeSlider(view, 'opacity', { ...options, label: 'District opacity' });
+    const buildings = ui.rangeSlider(view, 'buildings', { ...options, label: 'Building opacity' });
+    host.append(tools.element, districts.element, buildings.element);
+    // Example focus
+    const compact = ui.bindCompactSelection(layers.element, {
+        label: 'Layer', container: host, below: 400,
+    });
+    // End focus
+    const overflow = ui.bindOverflow(tools.element, {
+        items: [{ element: layers.element, priority: 1 }, borders, reset],
+    });
+    function update() {
+        buildings.element.hidden = view.value.active !== 'Buildings';
+        districts.element.hidden = !buildings.element.hidden;
+        render(view.value);
     }
-    result.value = name;
-  };
-  scenario.append(button);
+    update();
+    onExampleDispose(view.onChange(update));
+    onExampleDispose(() => {
+        overflow();
+        compact();
+        for (const item of [layers, borders, reset, districts, buildings]) item.dispose();
+    });
 }
-scenario.querySelector('button')!.click();
-const reset = ui.button({ label: 'Reset scenario', onClick: () => scenario.querySelector('button')!.click() });
-const tools = ui.row([scenario, reset]);
-panel.body.append(tools.element, result);
 
-// Example focus
-const releaseSelection = ui.bindCompactSelection(scenario, {
-  label: 'Scenario',
-  container: panel.element,
-  below: 400,
-});
-const releaseTools = ui.bindOverflow(tools.element, {
-  items: [{ element: scenario, priority: 1 }, reset],
-});
-// Remember deliberate resizes even if a narrow screen temporarily limits the panel.
-const preferences = ui.contentSizes({ sizeKey: 'gallery.adaptive-controls' });
-const size = ui.sizeState({ initialSize: preferences.width(), onSizeChange: preferences.saveWidth });
-function range() {
-  const available = Math.max(0, host.clientWidth - 28);
-  return { available, min: Math.min(240, available), max: available, value: panel.element.offsetWidth };
-}
-const resize = ui.bindResize(handle, {
-  edge: 'right',
-  label: 'Panel width',
-  bounds: () => size.bounds(range()),
-  onResize(width) {
-    size.resize(width, range());
-    panel.element.style.width = size.bounds(range()).value + 'px';
-  },
-});
-const releaseHost = ui.bindResponsive(host, () => {
-  panel.element.style.width = size.bounds(range()).value + 'px';
-});
-const releaseSize = ui.bindResponsive(panel.element, ({ width }) => {
-  panel.setSubtitle(width + ' px');
-  resize.sync();
-});
-// End focus
-onExampleDispose(() => {
-  releaseHost();
-  releaseSize();
-  resize.dispose();
-  releaseTools();
-  releaseSelection();
-  reset.dispose();
-  panel.dispose();
+// Gallery
+import { salzburgMap, BUILDINGS, DISTRICTS } from '../autk-map/salzburg';
+void runExample(async () => {
+    const map = await salzburgMap();
+    controls(document.getElementById('tools')!, ({ opacity, buildings, borders, visible, color }) => {
+        map.updateRenderInfo(BUILDINGS, { opacity: buildings / 100 });
+        map.updateRenderInfo(DISTRICTS, { opacity: opacity / 100, showBorders: borders, isSkip: !visible,
+            color: ColorMap.hexToRgb(color as `#${string}`) });
+    });
+    map.draw();
 });

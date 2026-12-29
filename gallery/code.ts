@@ -19,15 +19,13 @@ map.updateRenderInfo(layer, { opacity: ${state.opacity || '0.85'} });
 const values = await source.identify(-73.9665, 40.7812);`;
         case 'MAP17': return `map.loadTiles('image', { source, pickZoom: 15 });
 map.updateRenderInfo('image', { isClick: true, isHover: true });`;
-        case 'MAP18': return `map.loadTiles('image', { source, pickZoom: 10 });
-map.updateRenderInfo('image', { isClick: true, isHover: true });
-map.events.on(MapEvent.CLICK, event => {
-  if (event.kind === 'tile') console.log(event.selection.size, event.hit);
+        case 'MAP18': return `map.events.on(MapEvent.CLICK, event => {
+  if (event.kind !== 'tile' || event.layerId !== layer) return;
+  map.updateRasterBand(layer, { band: event.selection.size ? 3 : 2 });
 });`;
-        case 'PLOT13': return `const plot = new AutkPlot(host, {
-  ...config, collection, width: 'auto', touchMode: 'scroll', preserveBrushOnResize: 'data',
-});
-view.onChange(({ mode }) => plot.setTouchMode(mode));`;
+        case 'PLOT13': return `plot.setTouchMode(
+  brush.checked ? 'brush' : 'scroll'
+);`;
         case 'MAP01': {
             const [layer, type, style] = variant === 'lines'
                 ? ['neighborhood-boundaries', ", type: 'polylines'", "map.updateRenderInfo('neighborhood-boundaries', { polylinesWidth: 120 });\n"]
@@ -256,93 +254,6 @@ const predictions = await model.predict(testing);`;
         case 'DB09': return `const clauses = selections
     .filter(selection => selection.flows.length > 0)
     .map(selection => selectionSql(selection, trips, { flow: ['pickup', 'dropoff'] }));`;
-        case 'UI01': return `const view = choices({
-  style: omitDefault(choice(['light', 'dark', 'osm'], 'light')),
-  palette: omitDefault(choice(['blues', 'reds'], 'blues')),
-});
-bindUrl(view, { part: 'hash' });
-
-const styleControl = segmented(view, 'style', { label: 'Map style', text: (s) => s, history: 'push' });
-view.onChange((next, prev) => {
-  if (next.style !== prev.style) map.style.setPredefinedStyle(next.style);
-  if (next.palette !== prev.palette) map.updateColorMap('neighborhoods', { colorMap: { interpolator: next.palette === 'reds' ? ColorMapInterpolator.SEQ_REDS : ColorMapInterpolator.SEQ_BLUES } });
-  map.draw();
-});`;
-        case 'UI02': return `const selection = linked<number[]>({ initial: [] });
-selection.connect('map', (ids) => map.setSelection('neighborhoods', ids), { replay: false });
-selection.connect('plot', (ids) => plot.setSelection(ids), { replay: false });
-
-map.events.on(MapEvent.CLICK, ({ kind, selection: ids }) => { if (kind === 'feature') selection.publish(ids, 'map'); });
-plot.events.on(PlotEvent.BRUSH, ({ selection: ids }) => selection.publish(ids, 'plot'));`;
-        case 'UI03': return `const query = new Latest();
-const banner = progressBanner({ onCancel: () => { query.cancel(); banner.hide(); } });
-
-plot.events.on(PlotEvent.BRUSH_X, async (e) => {
-  if (e.phase !== 'end') return;
-  const current = query.start();
-  banner.show('Querying neighborhoods…');
-  try {
-    const result = await runSlowQuery(e.selection, current.signal);
-    if (current()) map.setSelection('neighborhoods', [...e.selection]);
-  } finally {
-    if (current()) banner.hide();
-  }
-});`;
-        case 'UI04': return `const layout = floatingLayout();
-layout.slots.topLeft.append(bar({ brand: { title: 'Manhattan Inspector' } }).element);
-layout.slots.topCenter.append(guideBar({ defaultText: 'Double-click any neighborhood to inspect it.' }).element);
-
-const inspector = drawer({ title: 'Selected neighborhoods', side: 'right', open: false, bottomClearancePx: 120 });
-const kpis = kpiGrid();
-inspector.body.append(kpis.element);
-layout.element.append(inspector.element);`;
-        case 'UI05': return `const workspace = gridLayout({
-  columns: 'minmax(0, 1.1fr) minmax(320px, 1fr)',
-  areas: ['map monitor'],
-  slots: ['map', 'monitor'] as const,
-});
-const mapCard = panel({ title: 'Manhattan map', flush: true });
-const monitorCard = panel({ title: 'Linked charts' });
-const chartTabs = tabs(uiState, 'chart', { label: 'Chart views', text: (k) => k });
-monitorCard.body.append(chartTabs.element);
-workspace.slots.map.append(mapCard.element);
-workspace.slots.monitor.append(monitorCard.element);`;
-        case 'UI06': return `const layout = gridLayout({
-  columns: ['1.2fr', '1fr'],
-  rows: ['1.35fr', '1fr'],
-  areas: ['map scatter', 'map histogram'],
-  slots: ['map', 'scatter', 'histogram'] as const,
-});
-layout.slots.map.append(mapCard.element);
-layout.slots.scatter.append(scatterCard.element);
-layout.slots.histogram.append(histCard.element);`;
-        case 'UI07': return `const layout = floatingLayout();
-const actions = bar({ items: [displayBtn] });
-actions.addSeparator();
-actions.append(summaryBtn);
-layout.slots.topRight.append(actions.element);
-
-const pop = popover({ anchor: displayBtn, title: 'Display options', placement: 'bottom-end' });
-pop.body.append(styleControl.element, opacityControl.element);
-
-const dlg = modal({ title: 'Scene summary', subtitle: 'Manhattan neighborhoods' });
-layout.element.append(pop.element, dlg.element);`;
-        case 'UI08': return `const view = choices({ cam: cameraParam(), brushed: brushFeatureIds, box: numbers(4, { digits: 8 }), hideLayer: flag() });
-bindUrl(view, { part: 'hash' });
-
-map.events.on(MapEvent.CAMERA, (e) => {
-  if (e.phase === 'end' && e.source === 'pointer') {
-    view.set('cam', readCameraPose(map), { history: 'replace', source: 'map' });
-  }
-});
-scatter.events.on(PlotEvent.BRUSH, (e) => {
-  if (e.phase !== 'end') return;
-  const { x, y } = e.extent?.normalized ?? {};
-  view.update({
-    brushed: e.extent ? e.selection : null,
-    box: x && y ? [x[0], y[0], x[1], y[1]] : null,
-  }, { history: 'push', source: 'plot' });
-});`;
         default: throw new Error(`Missing code excerpt for ${id}`);
     }
 }

@@ -1,10 +1,11 @@
 import { resolve } from 'node:path';
 import ts from 'typescript';
 import { expect, it } from 'vitest';
+import * as ui from '@urban-toolkit/autk-ui';
 import * as dom from '@urban-toolkit/autk-ui/dom';
 import { exampleSource } from '../../../../source';
 import { examples } from '../../../../catalog';
-import { uiExampleSource } from '../../../../src/autk-ui/example-source';
+import { uiExampleSource, uiExcerpt } from '../../../../src/autk-ui/example-source';
 
 it('type-checks the standalone UI examples and the linked touch charts lesson', () => {
   const files = new Map<string, string>();
@@ -21,7 +22,7 @@ it('type-checks the standalone UI examples and the linked touch charts lesson', 
     strict: true,
     skipLibCheck: true,
     noEmit: true,
-    types: ['vite/client'],
+    types: ['vite/client', '@urban-toolkit/autk-db/vite/client'],
   };
   const host = ts.createCompilerHost(options);
   const read = host.readFile.bind(host);
@@ -33,15 +34,14 @@ it('type-checks the standalone UI examples and the linked touch charts lesson', 
   const checker = program.getTypeChecker();
   const covered = new Set<string>();
   function visit(node: ts.Node) {
-    if (ts.isCallExpression(node)) {
-      const declaration = checker.getResolvedSignature(node)?.declaration;
-      if (
-        declaration &&
-        ts.isFunctionDeclaration(declaration) &&
-        declaration.name &&
-        /autk-ui[\\/](src|dist)[\\/](layout|components|compositions|interaction|workspace)[\\/]/.test(declaration.getSourceFile().fileName)
-      ) {
-        covered.add(declaration.name.text);
+    if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+      const target = ts.isPropertyAccessExpression(node.expression) ? node.expression.name : node.expression;
+      let symbol = checker.getSymbolAtLocation(target);
+      if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+      const origin = symbol?.valueDeclaration?.getSourceFile().fileName;
+      if (symbol && origin && /autk-ui[\\/](src|dist)[\\/]/.test(origin)) {
+        const prefix = /[\\/](state|coordination)[\\/]/.test(origin) ? 'ui.' : 'dom.';
+        covered.add(prefix + symbol.name);
       }
     }
     ts.forEachChild(node, visit);
@@ -49,7 +49,9 @@ it('type-checks the standalone UI examples and the linked touch charts lesson', 
   for (const file of files.keys()) {
     if (file !== resolve('gallery', 'PLOT13.ts')) visit(program.getSourceFile(file)!);
   }
-  expect(Object.keys(dom).filter((name) => name !== 'switch' && !covered.has(name))).toEqual([]);
+  expect(dom.switch).toBe(dom.switchControl);
+  expect(Object.keys(dom).filter(name => name !== 'switch' && !covered.has('dom.' + name))).toEqual([]);
+  expect(Object.keys(ui).filter(name => !covered.has('ui.' + name))).toEqual([]);
   const diagnostics = ts.getPreEmitDiagnostics(program);
   expect(diagnostics.map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))).toEqual([]);
 });
@@ -73,4 +75,17 @@ it('restores neighborhood codes and historical links across reordering and ID ch
   expect(brushed.parse('MN0101,MN0202')).toBeNull();
   expect(selected.parse('999')).toEqual([]);
   expect(() => choices([['MN0101', 1], ['MN0101', 2]])).toThrow(/unique/);
+});
+
+it('keeps independent, sequential UI pages with a short focus and an original analysis', () => {
+  const pages = examples.filter(item => item.modules[0] === 'autk-ui');
+  expect(pages.map(page => page.id)).toEqual(Array.from({ length: 24 }, (_, i) => 'UI' + String(i + 1).padStart(2, '0')));
+  for (const { id, baseId } of pages) {
+    expect(examples.some(item => item.id === baseId && !item.modules.includes('autk-ui')), id).toBe(true);
+    const focus = uiExcerpt(id)!;
+    expect(focus.split('\n').length, id).toBeLessThanOrEqual(4);
+    const copy = uiExampleSource(id)!;
+    expect(copy, id).not.toMatch(/from ['"]\.|example-main|gallery-example|runExample/);
+    expect(copy.replace(/\s+/g, ' '), id).toContain(focus.replace(/\s+/g, ' '));
+  }
 });

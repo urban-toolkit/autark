@@ -1,108 +1,44 @@
 import '@urban-toolkit/autk-ui/styles.css';
-import type { FeatureCollection } from 'geojson';
-import { ColorMapInterpolator } from '@urban-toolkit/autk-core';
-import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
-import { bindUrl, choice, choices, omitDefault } from '@urban-toolkit/autk-ui';
-import { segmented, select } from '@urban-toolkit/autk-ui/dom';
+import * as ui from '@urban-toolkit/autk-ui/dom';
 import { onExampleDispose, runExample } from '../example';
-import { applyCameraPose, cameraParam, readCameraPose } from './camera-param';
+import { bindUrl, cameraParam, choice, choices, omitDefault } from '@urban-toolkit/autk-ui';
 
-const BASE_URL = (import.meta as unknown as { env: { BASE_URL: string } }).env.BASE_URL;
-
-async function main(): Promise<void> {
-    const collection = (await fetch(`${BASE_URL}data/mnt_neighs_proj.geojson`).then((r) => r.json())) as FeatureCollection;
-
-    // 1. Declare map settings and camera once and bind them to the URL hash
+function share(host: HTMLElement) {
     const view = choices({
-        style: omitDefault(choice(['light', 'dark', 'osm'], 'light')),
-        palette: omitDefault(choice(['blues', 'reds'], 'blues')),
+        band: omitDefault(choice(['0', '1', '2', '3'], '2')),
+        palette: omitDefault(choice(['viridis', 'magma'], 'viridis')),
         cam: cameraParam(),
     });
-    const unbindUrl = bindUrl(view, { part: 'hash' });
-
-    const map = new AutkMap(document.querySelector<HTMLCanvasElement>('canvas')!, { showUi: { legend: true } });
-    map.style.setPredefinedStyle(view.value.style);
-    await map.init();
-    map.loadCollection('neighborhoods', { collection, property: 'properties.shape_area' });
-    map.updateColorMap('neighborhoods', {
-        colorMap: { interpolator: view.value.palette === 'reds' ? ColorMapInterpolator.SEQ_REDS : ColorMapInterpolator.SEQ_BLUES },
-    });
-    map.updateRenderInfo('neighborhoods', { isColorMap: true });
-    if (view.value.cam) {
-        const c = view.value.cam;
-        applyCameraPose(map, c);
-    } else {
-        map.fitBounds();
-    }
-    map.draw();
-
-    // 2. Drive the map from one state listener (including Back/Forward restores)
-    const host = document.querySelector<HTMLElement>('#controls-host')!;
-    host.replaceChildren();
-
-    const styleLabel = document.createElement('p');
-    styleLabel.className = 'ui-demo-label';
-    styleLabel.textContent = 'Map style (pushes history)';
-    const styleControl = segmented(view, 'style', {
-        label: 'Map style',
-        text: (s) => ({ light: 'Light', dark: 'Dark', osm: 'OSM' })[s],
-        history: 'push',
-    });
-
-    const paletteLabel = document.createElement('p');
-    paletteLabel.className = 'ui-demo-label';
-    paletteLabel.textContent = 'Color scale (pushes history)';
-    const paletteControl = select(view, 'palette', {
-        label: 'Color scale',
-        text: (p) => (p === 'blues' ? 'Blues' : 'Reds'),
-        history: 'push',
-    });
-
-    const urlLabel = document.createElement('p');
-    urlLabel.className = 'ui-demo-label';
-    urlLabel.textContent = 'Current URL hash (try Back / Forward)';
-    const urlBox = document.createElement('pre');
-    urlBox.className = 'ui-code-box';
-
-    host.append(styleLabel, styleControl.element, paletteLabel, paletteControl.element, urlLabel, urlBox);
-
-    const syncUrlPreview = () => {
-        const params = view.params().toString();
-        urlBox.textContent = params ? `#${params}` : '(defaults — clean URL)';
-    };
-    syncUrlPreview();
-
-    map.events.on(MapEvent.CAMERA, (e) => {
-        if (e.phase !== 'end' || e.source !== 'pointer') return;
-        view.set('cam', readCameraPose(map), { history: 'replace', source: 'map' });
-    });
-
-    const offView = view.onChange((next, prev, opts) => {
-        if (next.style !== prev.style) map.style.setPredefinedStyle(next.style);
-        if (next.palette !== prev.palette) {
-            map.updateColorMap('neighborhoods', {
-                colorMap: { interpolator: next.palette === 'reds' ? ColorMapInterpolator.SEQ_REDS : ColorMapInterpolator.SEQ_BLUES },
-            });
-        }
-        if (opts.source !== 'map' && next.cam !== prev.cam) {
-            if (next.cam) {
-                const c = next.cam;
-                applyCameraPose(map, c);
-            } else {
-                map.fitBounds();
-            }
-        }
-        map.draw();
-        syncUrlPreview();
-    });
-
-    onExampleDispose(() => {
-        offView();
-        unbindUrl();
-        styleControl.dispose();
-        paletteControl.dispose();
-        map.destroy();
-    });
+    // Example focus
+    const unbind = bindUrl(view, { part: 'hash' });
+    // End focus
+    const names = ['B02 · Blue', 'B03 · Green', 'B04 · Red', 'B08 · Near infrared'];
+    const band = ui.select(view, 'band', { label: 'Band', history: 'push', text: key => names[Number(key)] });
+    const palette = ui.segmented(view, 'palette', { label: 'Palette', history: 'push',
+        text: key => key === 'magma' ? 'Magma' : 'Viridis' });
+    host.append(band.element, palette.element);
+    onExampleDispose(() => { unbind(); band.dispose(); palette.dispose(); });
+    return view;
 }
 
-void runExample(main);
+// Gallery
+import { satellite } from '../autk-map/satellite';
+import { MapEvent } from '@urban-toolkit/autk-map';
+import { applyCameraPose, readCameraPose } from './camera-param';
+void runExample(async () => {
+    const controls = document.getElementById('tools')!;
+    const view = share(controls);
+    controls.inert = true;
+    const { map, applyBand, applyPalette } = await satellite(() => view.value);
+    const initial = readCameraPose(map);
+    if (view.value.cam) applyCameraPose(map, view.value.cam);
+    map.events.on(MapEvent.CAMERA, e => {
+        if (e.phase === 'end' && e.source === 'pointer') view.set('cam', readCameraPose(map), { history: 'replace' });
+    });
+    onExampleDispose(view.onChange((next, prev, { source }) => {
+        if (next.band !== prev.band) applyBand();
+        if (next.palette !== prev.palette) applyPalette();
+        if (source === 'url') applyCameraPose(map, next.cam ?? initial);
+    }));
+    controls.inert = false;
+});

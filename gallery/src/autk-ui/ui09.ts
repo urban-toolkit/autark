@@ -1,36 +1,41 @@
 import '@urban-toolkit/autk-ui/styles.css';
 import * as ui from '@urban-toolkit/autk-ui/dom';
-import { onExampleDispose } from '../example';
-import { choices, date, flag, integer, text } from '@urban-toolkit/autk-ui';
-
-const host = document.querySelector<HTMLElement>('#app')!;
-const view = choices({
-  name: text({ fallback: 'Canopy' }), day: date({ fallback: '2026-06-21' }),
-  color: text({ fallback: '#137967' }), opacity: integer({ min: 0, max: 100, fallback: 75 }),
-  visible: flag(), labels: flag(),
-});
-// Example focus
-const name = ui.textInput(view, 'name', { label: 'Layer', commit: 'input' });
-const day = ui.dateInput(view, 'day', { label: 'Survey date' });
-const color = ui.colorInput(view, 'color', { label: 'Fill' });
-const opacity = ui.numberInput(view, 'opacity', { label: 'Opacity (%)', min: 0, max: 100 });
-const visible = ui.switch(view, 'visible', { label: 'Show layer' });
-const labels = ui.checkbox(view, 'labels', { label: 'Labels', disabled: state => !state.visible });
-// End focus
-const fields = ui.fieldGroup({ label: 'Layer properties', fields: [
-  ui.row([ui.field({ label: 'Layer', input: name.input }), ui.field({ label: 'Survey date', input: day.input })]),
-  ui.row([ui.field({ label: 'Fill', input: color.input }), ui.field({ label: 'Opacity (%)', input: opacity.input })]),
-  ui.row([visible, labels]),
-] });
-const summary = document.createElement('output');
-function render() {
-  const { name, day, visible, labels, opacity, color } = view.value;
-  summary.textContent = [name, day, color, visible ? opacity + '%' : 'Hidden', visible && labels && 'Labeled'].filter(Boolean).join(' · ');
+import { onExampleDispose, runExample } from '../example';
+import { choices, integer, flag, text } from '@urban-toolkit/autk-ui';
+import { ColorMap } from '@urban-toolkit/autk-core';
+type Render = (style: { opacity: number; buildings: number; borders: boolean; visible: boolean; color: string }) => void;
+const percent = (fallback: number) => integer({ min: 0, max: 100, fallback });
+function controls(host: HTMLElement, render: Render) {
+    const view = choices({
+        opacity: percent(30), buildings: percent(75), borders: flag(), visible: flag(), color: text({ fallback: '#6794d8' }),
+    });
+    view.update({ visible: true, borders: true });
+    const disabled = (state: { visible: boolean }) => !state.visible;
+    // Example focus
+    const fill = ui.colorInput(view, 'color', { label: 'District color', disabled });
+    const visible = ui.switchControl(view, 'visible', { label: 'Show districts' });
+    // End focus
+    const borders = ui.checkbox(view, 'borders', { label: 'Borders', disabled });
+    const opacity = ui.numberInput(view, 'opacity', { label: 'District opacity (%)', min: 0, max: 100, disabled });
+    const buildings = ui.rangeSlider(view, 'buildings', { label: 'Building opacity', min: 0, max: 100, format: v => v + '%' });
+    const fields = ui.fieldGroup({ label: 'Districts', fields: [
+        ui.row([visible, borders]),
+        ui.row([ui.field({ label: 'Fill', input: fill.input }), ui.field({ label: 'Opacity (%)', input: opacity.input })]),
+    ] });
+    host.append(ui.stack([fields]).element, buildings.element);
+    render(view.value);
+    onExampleDispose(view.onChange(render));
+    onExampleDispose(() => { for (const control of [visible, borders, opacity, fill, buildings]) control.dispose(); });
 }
-render();
-const off = view.onChange(render);
-host.append(ui.stack([fields, summary]).element);
-onExampleDispose(() => {
-  off();
-  for (const control of [name, day, color, opacity, visible, labels]) control.dispose();
+
+// Gallery
+import { salzburgMap, BUILDINGS, DISTRICTS } from '../autk-map/salzburg';
+void runExample(async () => {
+    const map = await salzburgMap();
+    controls(document.getElementById('tools')!, ({ opacity, buildings, borders, visible, color }) => {
+        map.updateRenderInfo(BUILDINGS, { opacity: buildings / 100 });
+        map.updateRenderInfo(DISTRICTS, { opacity: opacity / 100, showBorders: borders, isSkip: !visible,
+            color: ColorMap.hexToRgb(color as `#${string}`) });
+    });
+    map.draw();
 });

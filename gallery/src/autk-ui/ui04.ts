@@ -1,122 +1,48 @@
-import { neighborhoodSelection } from './brush-state';
 import '@urban-toolkit/autk-ui/styles.css';
-import type { FeatureCollection } from 'geojson';
-import { ColorMapInterpolator, getFeatures, type AutkId } from '@urban-toolkit/autk-core';
-import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
-import { bindUrl, choices } from '@urban-toolkit/autk-ui';
-import { bar, drawer, floatingLayout, guideBar, kpiGrid } from '@urban-toolkit/autk-ui/dom';
+import * as ui from '@urban-toolkit/autk-ui/dom';
 import { onExampleDispose, runExample } from '../example';
-import { applyCameraPose, cameraParam, readCameraPose, type CameraPose } from './camera-param';
 
-const BASE_URL = (import.meta as unknown as { env: { BASE_URL: string } }).env.BASE_URL;
-
-async function main(): Promise<void> {
-    const collection = (await fetch(`${BASE_URL}data/mnt_neighs_proj.geojson`).then((r) => r.json())) as FeatureCollection;
-    const saved = neighborhoodSelection(collection);
-
-    const host = document.querySelector<HTMLElement>('#chrome-host')!;
-    host.replaceChildren();
-
-    // 1. Container-scoped floating layout with a live AutkMap canvas in `layout.stage`
-    const layout = floatingLayout();
-    const brandBar = bar({ brand: { title: 'Manhattan Inspector' } });
-    const guide = guideBar({ defaultText: 'Double-click any neighborhood on the map to inspect it.' });
-    layout.slots.topLeft.append(brandBar.element);
-    layout.slots.topCenter.append(guide.element);
-
-    const canvas = document.createElement('canvas');
-    canvas.style.width = '100%';
-    canvas.style.height = '100%';
-    layout.stage.append(canvas);
-
-    // 2. Slide-in inspector drawer with explicit bottom clearance above the map legend
-    const inspector = drawer({
-        title: 'Selected neighborhoods',
-        side: 'right',
-        open: false,
-        widthPx: 300,
-        bottomClearancePx: 120,
+function pin(host: HTMLElement, rows: ReturnType<typeof districtRows>) {
+    const stage = host.firstElementChild as HTMLElement;
+    const layout = ui.floatingLayout({ stage });
+    const trigger = ui.button({ label: 'District', onClick: () => inspector.setOpen(true) });
+    const bar = ui.bar({ items: [trigger.element] });
+    const guide = ui.guideBar({ defaultText: 'Median area' });
+    layout.slots.topLeft.append(bar.element);
+    layout.slots.bottomCenter.append(guide.element);
+    // Example focus
+    const inspector = ui.drawer({ title: 'District', open: false, escape: true,
+        onOpenChange: open => { if (!open) trigger.element.focus({ preventScroll: true }); },
     });
-    const kpis = kpiGrid();
-    const clearBtn = document.createElement('button');
-    clearBtn.type = 'button';
-    clearBtn.className = 'autk-btn';
-    clearBtn.textContent = 'Clear selection';
-    inspector.body.append(kpis.element, clearBtn);
-
+    // End focus
     layout.element.append(inspector.element);
     host.append(layout.element);
-
-    // 3. Initialize AutkMap inside the layout stage and bind camera + selection to URL hash
-    const view = choices({
-        cam: cameraParam(),
-        sel: saved.selected,
-    });
-    const unbindUrl = bindUrl(view, { part: 'hash' });
-
-    const map = new AutkMap(canvas, { showUi: { legend: true } });
-    await map.init();
-    map.loadCollection('neighborhoods', { collection, property: 'properties.shape_area' });
-    map.updateColorMap('neighborhoods', { colorMap: { interpolator: ColorMapInterpolator.SEQ_BLUES } });
-    map.updateRenderInfo('neighborhoods', { isClick: true, isColorMap: true });
-
-    const applySelection = (selection: readonly AutkId[]) => {
-        map.setSelection('neighborhoods', selection);
-        if (!selection.length) {
-            inspector.setOpen(false);
-            guide.reset();
-            return;
+    function show(code: string, open = true) {
+        const row = rows.find(item => item.code === code);
+        if (!row) return;
+        trigger.element.textContent = row.code;
+        inspector.setTitle(row.code);
+        const count = row.ids.length;
+        inspector.body.replaceChildren(ui.keyValue([
+            { label: 'Neighborhoods', value: count }, { label: 'Median area', value: row.median },
+        ]).element);
+        guide.setHint(code + ' · ' + row.median);
+        if (open) {
+            inspector.setOpen(true);
+            inspector.closeButton.focus({ preventScroll: true });
         }
-        const features = getFeatures(collection, selection);
-        const totalArea = features.reduce((sum, f) => sum + Number(f.properties?.shape_area ?? 0), 0);
-        const totalLeng = features.reduce((sum, f) => sum + Number(f.properties?.shape_leng ?? 0), 0);
-        kpis.render([
-            { label: 'Selected', value: String(features.length) },
-            { label: 'Total area', value: `${(totalArea / 1e6).toFixed(2)}M` },
-            { label: 'Perimeter', value: `${(totalLeng / 1e3).toFixed(1)}k` },
-        ]);
-        guide.setHint(`Inspecting ${features.length} selected neighborhood${features.length === 1 ? '' : 's'}.`);
-        inspector.setOpen(true);
-    };
-
-    const applyCamera = (cam: CameraPose | null) => {
-        if (cam) applyCameraPose(map, cam);
-        else map.fitBounds();
-    };
-
-    applyCamera(view.value.cam);
-    applySelection(view.value.sel);
-    map.draw();
-
-    map.events.on(MapEvent.CAMERA, (e) => {
-        if (e.phase !== 'end' || e.source !== 'pointer') return;
-        view.set('cam', readCameraPose(map), { history: 'replace', source: 'map' });
-    });
-
-    map.events.on(MapEvent.CLICK, ({ kind, selection }) => {
-        if (kind !== 'feature') return;
-        view.set('sel', selection, { history: 'push', source: 'map' });
-    });
-
-    const offView = view.onChange((next, prev, opts) => {
-        if (opts.source !== 'map' && next.cam !== prev.cam) applyCamera(next.cam);
-        if (next.sel !== prev.sel) applySelection(next.sel);
-        map.draw();
-    });
-
-    clearBtn.addEventListener('click', () => {
-        view.set('sel', [], { history: 'push' });
-    });
-
-    onExampleDispose(() => {
-        offView();
-        unbindUrl();
-        brandBar.dispose();
-        guide.dispose();
-        inspector.dispose();
-        layout.dispose();
-        map.destroy();
-    });
+    }
+    show('MN06', false);
+    onExampleDispose(() => { for (const part of [trigger, bar, guide, inspector, layout]) part.dispose(); });
+    return show;
 }
 
-void runExample(main);
+// Gallery
+import { districtPlot } from '../autk-plot/district-plot';
+import { districtRows } from './district-rows';
+void runExample(async () => {
+    let show: (code: string) => void;
+    const view = await districtPlot(code => show(code));
+    const stage = document.querySelector<HTMLElement>('.map-stage')!;
+    show = pin(stage, districtRows(view.collection));
+});

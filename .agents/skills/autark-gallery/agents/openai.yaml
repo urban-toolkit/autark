@@ -1,4 +1,4 @@
 interface:
   display_name: "Autark Gallery"
   short_description: "Plan, create, or review Autark Gallery examples"
-  default_prompt: "Use $autark-gallery to plan a Gallery example around one public API operation and a real dataset."
+  default_prompt: "Use $autark-gallery to plan a Gallery example where one public API operation helps answer a real urban question with verifiable data."

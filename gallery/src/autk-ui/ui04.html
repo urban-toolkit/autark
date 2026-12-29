@@ -4,30 +4,40 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>UI04 · Add a slide-in drawer over a map — Autark</title>
+    <title>UI04 · Pin a district summary — Autark</title>
     <link rel="stylesheet" href="../../example.css" />
     <link rel="stylesheet" href="./ui-gallery.css" />
 </head>
 
-<body class="gallery-example">
+<body class="gallery-example gallery-chart">
     <a class="skip-link" href="#main">Skip to example</a>
     <header class="site-header">
         <nav class="navigation" aria-label="Main navigation">
             <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
-            <a class="guide-link" href="https://autarkjs.org/introduction.html">Guide <span aria-hidden="true">↗</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-plot/">Chart guide <span aria-hidden="true">↗</span></a>
         </nav>
     </header>
     <main id="main" class="example-main">
         <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
         <section class="introduction" aria-labelledby="example-title">
-            <p class="eyebrow">App state &amp; UI</p>
-            <h1 id="example-title">Add a slide-in drawer over a map</h1>
-            <p class="description">Mount a live AutkMap inside floatingLayout() with bar(), guideBar(), drawer(), and KPIs.</p>
+            <p class="eyebrow">autk-ui</p>
+            <h1 id="example-title">Pin a district summary</h1>
+            <p class="description">Keep the median neighborhood area in view while exploring other districts.</p>
         </section>
-        <div id="app" class="example-workspace ui-full-workspace">
-            <div id="chrome-host" class="ui-shell-frame" style="height: 560px;"></div>
-        </div>
-        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+        <div id="app" class="example-workspace chart-workspace">
+
+        <section class="map-panel" aria-label="Manhattan neighborhoods map area">
+            <div class="panel-header"><h2>Manhattan neighborhoods</h2><p id="map-status" class="map-status" role="status" data-example-status>Loading map…</p></div>
+            <div class="map-stage" aria-busy="true"><canvas aria-describedby="map-help" aria-label="Map of Manhattan neighborhoods"> </canvas></div>
+            <div class="panel-footer" id="map-help"><span>Drag to pan · Scroll to zoom</span></div>
+        </section>
+        <aside id="plot" class="details-panel" aria-labelledby="plot-title">
+            <div class="panel-header"><h2 id="plot-title">Area by district</h2></div>
+            <div id="plotBody" class="district-boxes"></div>
+            <p class="data-note" id="district-details">Hover for details · Click to select</p>
+        </aside>
+    </div>
+        <footer class="page-footer"><a href="https://data.cityofnewyork.us/d/gthc-hcne">NYC Planning · 2020 Neighborhood Tabulation Areas</a></footer>
     </main>
 </body>
 <script type="module" src="./ui04.ts"></script>

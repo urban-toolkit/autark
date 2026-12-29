@@ -1,5 +1,21 @@
 # Choose real data that proves the lesson
 
+## Find a comparison the reader can verify
+
+Choose what varies and what stays comparable. Check the actual values
+before writing the subtitle. Avoid inferring causes from a pattern.
+
+- [PLOT13](../../../../gallery/src/autk-plot/touch-charts.ts) starts with East
+  Village and Financial District–Battery Park City. Both cover about 1.8 km²,
+  yet their boundaries measure 6.85 and 13.81 km. The map lets readers inspect
+  the outlines behind two nearly aligned points in the scatterplot.
+- [MAP18](../../../../gallery/src/autk-map/map18.ts) compares bands over the
+  same selected pixels. Compute a regional mean from sums and valid counts.
+  A partial edge tile contributes fewer pixels than a full tile. Keep display
+  limits and opacity out of the calculation.
+
+## Check the source and result
+
 1. Check `gallery/public/data/` and `gallery/scripts/` for a suitable source.
    Select an observation that demonstrates the operation, such as a histogram
    bin containing both selected and unselected neighborhoods. For new data,
@@ -20,8 +36,8 @@
 4. Follow the [identity contract](../../../../AGENTS.md#feature-identity).
    Establish identity before deriving views. Forward the same `autkId` for
    each entity, retain group contributors and use stable domain keys to match
-   independent sources. A filtered diagram should still select the right
-   entity after reordering.
+   independent sources. Resolve a preset comparison from those keys to
+   current IDs so it survives reordering.
 5. Verify a result independently of the implementation. Recount a bin from
    the source, compare a spatial predicate with an independent calculation
    or evaluate one formula by hand. Check the same value in the browser.

@@ -5,6 +5,27 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>PLOT13 · Brush charts by touch — Autark</title>
     <link rel="stylesheet" href="../../example.css" />
+    <style>
+        [data-example-status][data-state="ready"] { display: none; }
+        #touch-charts { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        #touch-charts .autk-bar { grid-column: 1 / -1; position: sticky; top: 0; z-index: 2; flex-wrap: wrap; padding: 10px; border-radius: 12px; }
+        #touch-charts output { display: flex; flex: 1 1 290px; gap: 12px; justify-content: space-between; font-size: 13px; font-variant-numeric: tabular-nums; }
+        #touch-charts output strong { color: var(--accent); }
+        #touch-charts canvas { height: calc(390px - 2 * var(--panel-bar-height)); touch-action: none; }
+        #touch-charts .panel-header { gap: 6px; padding-inline: 10px; }
+        #touch-charts .panel-header h2 { margin-right: auto; }
+        #touch-charts .panel-footer { margin: 0; }
+        @media (max-width: 760px) {
+            #touch-charts { grid-template-columns: minmax(0, 1fr); }
+            #touch-charts canvas { height: 300px; }
+            #touch-charts output { flex-basis: 100%; font-size: 12px; }
+        }
+        @media (max-width: 360px) {
+            #touch-charts .autk-bar { gap: 5px; padding: 8px; }
+            #touch-charts button { padding-inline: 7px; }
+            #touch-charts .axis-label { font-size: 11px; }
+        }
+    </style>
 </head>
 <body class="gallery-example gallery-chart">
     <a class="skip-link" href="#main">Skip to example</a>
@@ -19,11 +40,20 @@
         <section class="introduction" aria-labelledby="example-title">
             <p class="eyebrow">Plots</p>
             <h1 id="example-title">Brush charts by touch</h1>
-            <p class="description">Explore traffic on 40 simulated streets. Switch between scrolling the page and brushing three linked charts with one finger.</p>
+            <p class="description">East Village and Financial District–Battery Park City each cover about 1.8 km². Why is the downtown boundary twice as long?</p>
         </section>
-        <p data-example-status role="status"></p>
-        <div id="touch-charts" class="autk-ui-root"></div>
-        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+        <p class="example-note" data-example-status role="status"></p>
+        <div id="touch-charts" class="autk-ui-root">
+            <section class="map-panel" aria-label="Manhattan neighborhoods">
+                <div class="panel-header"><h2>Manhattan</h2></div>
+                <canvas aria-label="Tap a Manhattan neighborhood to inspect its shape"></canvas>
+                <p class="panel-footer" id="shape-detail"></p>
+            </section>
+        </div>
+        <p class="example-note">Follow the piers and separate waterfront parcels at the southern tip. Each adds boundary length.</p>
+        <footer class="page-footer">
+            <a href="https://s-media.nyc.gov/agencies/dcp/assets/files/pdf/data-tools/bytes/nynta2020_metadata.pdf">NYC Planning · 2020 Neighborhood Tabulation Areas</a>
+        </footer>
     </main>
     <script type="module" src="./plot13.ts"></script>
 </body>

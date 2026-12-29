@@ -27,6 +27,11 @@ the effect. Delete each optional import, layer, query and control in turn.
 A simple alternative dataset or interaction is fine when it preserves the
 operation. Keep units, relevant defaults and any required plugin setup clear.
 
+[PLOT13](../../../../gallery/source.ts) needs a map on the live page to
+explain neighborhood shapes. A single scatterplot and a native checkbox
+suffice to demonstrate `setTouchMode` in the copy. Keep the map when the
+relationship with the plot is the operation, as in PLOT09.
+
 For example, PLOT11 changes destination on the live map. The focus is
 `plot.updateCollection(midtownEast)`. The copy loads two real summaries and
 changes the same grouped chart after two seconds. A test checks that the

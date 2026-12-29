@@ -1,33 +1,73 @@
 <!doctype html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>UI15 · Attach behavior to existing overlays — Autark</title>
+    <title>UI15 · Connect an existing inspector — Autark</title>
     <link rel="stylesheet" href="../../example.css" />
+    <style>
+        #legend { position: absolute; top: 12px; right: 12px; pointer-events: none; background: white; border-radius: 10px; box-shadow: 0 4px 16px rgb(0 0 0 / 15%); }
+        #sample-values { font-variant-numeric: tabular-nums; }
+        #sample-values strong { color: var(--accent); }
+        .opacity-toolbar select { margin-left: 6px; }
+        .opacity-toolbar input { min-height: 22px; }
+        @media (max-width: 600px) {
+            .opacity-toolbar label:has(select) { display: grid; gap: 4px; }
+            .opacity-toolbar select { margin: 0; }
+        }
+    </style>
     <link rel="stylesheet" href="./ui-gallery.css" />
 </head>
-
 <body class="gallery-example">
     <a class="skip-link" href="#main">Skip to example</a>
-    <header class="site-header">
-        <nav class="navigation" aria-label="Main navigation">
-            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
-            <a class="guide-link" href="https://autarkjs.org/introduction.html">Guide <span aria-hidden="true">↗</span></a>
-        </nav>
-    </header>
+    <header class="site-header"><nav class="navigation" aria-label="Main navigation">
+        <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+        <a class="guide-link" href="https://autarkjs.org/autk-map/">Map guide ↗</a>
+    </nav></header>
     <main id="main" class="example-main">
-        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
-        <section class="introduction" aria-labelledby="example-title">
-            <p class="eyebrow">App state &amp; UI</p>
-            <h1 id="example-title">Attach behavior to existing overlays</h1>
-            <p class="description">Reuse a drawer, a dialog and a popover with public bindings. The host supplies their markup.</p>
+        <a class="back-link" href="../../index.html">← All examples</a>
+        <section class="introduction">
+            <p class="eyebrow">autk-ui</p>
+            <h1>Connect an existing inspector</h1>
+            <p class="description">Inspect a 10 m Sentinel-2 pixel and its band metadata with nested overlays.</p>
         </section>
-        <div id="app" class="autk-ui-root autk-card"></div>
-        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+        <div id="tools" class="autk-ui-root ui-tools"></div>
+        <section class="map-panel" aria-label="Manhattan satellite image">
+            <div class="panel-header">
+                <h2>Manhattan · Sentinel-2 · Sep 3, 2024</h2>
+                <p id="map-status" class="map-status" role="status" data-example-status>Loading map…</p>
+            </div>
+            <div class="opacity-toolbar" role="group" aria-label="Satellite image controls">
+                <label>Band <select id="tile-band" disabled>
+                    <option value="0">B02 · Blue</option>
+                    <option value="1">B03 · Green</option>
+                    <option value="2">B04 · Red</option>
+                    <option value="3" selected>B08 · Near infrared</option>
+                </select></label>
+                <label>Palette <select id="tile-palette" disabled>
+                    <option value="viridis">Viridis</option>
+                    <option value="magma">Magma</option>
+                </select></label>
+                <div class="opacity-slider">
+                    <label for="opacity">Image opacity</label>
+                    <output id="opacity-value" for="opacity" aria-hidden="true">85%</output>
+                    <input id="opacity" type="range" min="0" max="1" step="0.01" value="0.85" disabled />
+                </div>
+                <button id="sample-center" disabled>Read map center</button>
+            </div>
+            <div class="map-stage" aria-busy="true">
+                <canvas aria-label="Satellite bands over Manhattan" aria-describedby="map-help sample-values"></canvas>
+                <div id="legend"></div>
+            </div>
+            <output id="sample-values" class="panel-footer">Reading the center pixel…</output>
+        </section>
+        <p id="map-help" class="example-note">Click a 10 m pixel to read digital numbers (DN). The display range is 0–5,500.</p>
+        <footer class="page-footer">
+            <a href="https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_18TWL_20240903_0_L2A">Contains modified Copernicus Sentinel data 2024</a> ·
+            <a href="https://data.cityofnewyork.us/d/gthc-hcne">NYC Planning</a> ·
+            <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
+        </footer>
     </main>
+    <script type="module" src="./ui15.ts"></script>
 </body>
-<script type="module" src="./ui15.ts"></script>
-
 </html>

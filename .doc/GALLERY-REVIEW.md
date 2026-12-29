@@ -1,17 +1,16 @@
 # Autark gallery review
 
-December 28, 2026 · MAP01 through MAP17 complete
+December 29, 2026 · UI01 through UI24 ready for review
 
-**55 of 78 examples marked Done.** The [inventory](#example-inventory) marks all DB and Compute examples as complete. The 23 remaining examples are MAP18, PLOT13 and UI01 through UI21.
+**56 of 81 examples marked Done.** The [inventory](#example-inventory) marks all DB, Compute and Map examples as complete. The 25 examples awaiting review are PLOT13 and UI01 through UI24. Each UI entry links to the original analysis first.
 
 The baseline is the [upcoming release](RELEASE-NEXT.md), the public workspace exports and their tests. The review separates the live page, the short **API in focus** excerpt and the longer **runnable example**. Short excerpts may assume local variables. A runnable program should work with its stated data, host elements and Vite setup. It can omit secondary features while still teaching the main operation.
 
 | Primary module | Keep | Clarify | Fix | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Map | 1 | 0 | 0 | 1 |
 | Plot | 0 | 1 | 0 | 1 |
-| UI | 15 | 5 | 1 | 21 |
-| **Total** | **16** | **6** | **1** | **23** |
+| UI | 24 | 0 | 0 | 24 |
+| **Total** | **24** | **1** | **0** | **25** |
 
 Each remaining lesson has one recommendation based on its most important finding. **Keep** means its main operation fits the current contract. **Clarify** covers wording, units and teaching improvements. **Fix** covers a wrong result, a broken sample or a concrete mismatch with the advertised operation.
 
@@ -34,10 +33,7 @@ In the December 23 review, **12 distinct lessons** failed strict TypeScript or b
 | PLOT07 | Pass | Missing attribute | Fixed. Both variants teach daily event binning directly from the CSV. Spatial joins are specific to the live page. |
 | MAP11, MAP13, MAP14 | Pass | Empty building mesh | Fixed. The [copied program test](../gallery/test/playwright/e2e/imagery-overlay.spec.ts) verifies that the three examples show Niterói parks with imagery, imagery and terrain, or terrain alone. |
 
-Other teaching mismatches are worth fixing alongside those programs.
-
-- **UI02** uses `linked<number[]>` in the short excerpt. The live and longer programs already use `linked<AutkId[]>`. **UI01–UI03** include a loading label in the generated markup but remove the shared runner that updates it. Finish the status update in the standalone wrapper.
-- **UI08** already uses stable neighborhood codes and normalized brush dimensions. Show the actual codec in the short excerpt. Keep historical pixel links readable. A future data-domain lesson can teach how to restore a numerical interval after a scale change.
+The [UI copies](../gallery/src/autk-ui/example-source.ts) use the live control with a standalone host. UI02 links `AutkId` values, and UI08 includes the [neighborhood codec](../gallery/src/autk-ui/brush-state.ts) for restoring saved keys and historical links. The [UI contract test](../gallery/test/vitest/node/integration/ui-examples.test.ts) checks public calls and constructors in the two runtime entry points. It does not measure every option, overload or CSS rule.
 
 ## Example inventory
 
@@ -79,7 +75,7 @@ The first module in the [catalog](../gallery/catalog.ts) determines each example
 | COMPUTE16 · Find the nearest pharmacy | [TypeScript](../gallery/src/autk-compute/compute16.ts) | [Open](http://localhost:5173/src/autk-compute/compute16.html) | ✅ Done | Compare paths to two pharmacies across 3,261 Salzburg junctions. A simulated footbridge closure changes the nearest pharmacy at 39 junctions. The minimal program reports one network distance. |
 | COMPUTE17 · Predict long taxi rides | [TypeScript](../gallery/src/autk-compute/compute17.ts) | [Open](http://localhost:5173/src/autk-compute/compute17.html) | ✅ Done | Select a calibration bubble to map its pickups or a neighborhood to compare its rates with Manhattan. Predictions retain trip IDs and attributes. The minimal program predicts five probabilities. |
 
-### autk-map · 17 of 18 done
+### autk-map · 18 of 18 done
 
 | Example | Code | Live example | Decision | Assessment |
 | --- | --- | --- | --- | --- |
@@ -100,11 +96,11 @@ The first module in the [catalog](../gallery/catalog.ts) determines each example
 | MAP15 · Show vectors on local terrain | [TypeScript](../gallery/src/autk-map/map15.ts) | [Open](http://localhost:5173/src/autk-map/map15.html) | ✅ Done | The excerpt and runnable example show Niterói parks on terrain from the local elevation GeoTIFF. |
 | MAP16 · Explore satellite image bands | [TypeScript](../gallery/src/autk-map/map16.ts) | [Open](http://localhost:5173/src/autk-map/map16.html) | ✅ Done | Compare four Sentinel-2 bands above Manhattan. The [browser test](../gallery/test/playwright/e2e/numeric-tiles.spec.ts) checks the original pixel values, cached band changes and the blend over parks and water. |
 | MAP17 · Select imagery tiles | [TypeScript](../gallery/src/autk-map/map17.ts) | [Open](http://localhost:5173/src/autk-map/map17.html) | ✅ Done | Save a region in Niterói, zoom in to remove one tile and restore the saved region. The [browser test](../gallery/test/playwright/e2e/select-tiles.spec.ts) checks the fixed zoom-15 grid at 1× and 2× display densities. |
-| MAP18 · Select numeric raster tiles | [TypeScript](../gallery/src/autk-map/map18.ts) | [Open](http://localhost:5173/src/autk-map/map18.html) | Keep | Preserve a tile selection across raster bands. |
+| MAP18 · Select numeric raster tiles | [TypeScript](../gallery/src/autk-map/map18.ts) | [Open](http://localhost:5173/src/autk-map/map18.html) | ✅ Done | Compare four Sentinel-2 bands over the same selected tiles in Manhattan. The [browser test](../gallery/test/playwright/e2e/select-tiles.spec.ts) checks pixel-weighted means, selection restoration and the vector layers beneath the image. |
 
 ### autk-plot · 12 of 13 done
 
-PLOT01 through PLOT12 loaded in Chrome. Each **API in focus** uses at most four lines. The [PLOT01 test](../gallery/test/playwright/e2e/linked-bars.spec.ts) and [PLOT02–PLOT12 tests](../gallery/test/playwright/e2e/plot-examples.spec.ts) run the copied programs on blank pages. PLOT09 needs a map to demonstrate linked selection. The other copies draw only the relevant plots. The assessments below refer to the live pages.
+PLOT01 through PLOT13 loaded in Chrome. Each **API in focus** uses at most four lines. The [PLOT01 test](../gallery/test/playwright/e2e/linked-bars.spec.ts) and [PLOT02–PLOT12 tests](../gallery/test/playwright/e2e/plot-examples.spec.ts) run the copied programs on blank pages. PLOT09 needs a map to demonstrate linked selection. The other copies draw only the relevant plots. The assessments below refer to the live pages.
 
 | Example | Code | Live example | Decision | Assessment |
 | --- | --- | --- | --- | --- |
@@ -120,37 +116,40 @@ PLOT01 through PLOT12 loaded in Chrome. Each **API in focus** uses at most four 
 | PLOT10 · Annotate multiple series | [TypeScript](../gallery/src/autk-plot/plot10.ts) | [Open](http://localhost:5173/src/autk-plot/plot10.html) | ✅ Done | Both charts link selections by report ID. Hovering over a point shows the local hour and reports per day. The reference line averages all 744 hours across 31 days, giving 3.41 reports per hour. |
 | PLOT11 · Update grouped bars | [TypeScript](../gallery/src/autk-plot/plot11.ts) | [Open](http://localhost:5173/src/autk-plot/plot11.html) | ✅ Done | Click a Midtown zone or use the arrows to change destinations. The hourly profile and its ID index update together. Hover shows the local hour and median trip time. Dragging across hours compares both airports. |
 | PLOT12 · Fit trends in scatterplots | [TypeScript](../gallery/src/autk-plot/plot12.ts) | [Open](http://localhost:5173/src/autk-plot/plot12.html) | ✅ Done | The map and arrow controls change the route. Both scatterplots share scales and trip IDs with the hourly chart. Clicking a bar after a linked highlight starts a fresh selection for that hour. |
-| PLOT13 · Brush charts by touch | [TypeScript](../gallery/src/autk-plot/plot13.ts) | [Open](http://localhost:5173/src/autk-plot/plot13.html) | Clarify | The touch lesson uses simulated traffic. Review its data separately. |
+| PLOT13 · Brush charts by touch | [TypeScript](../gallery/src/autk-plot/plot13.ts) | [Open](http://localhost:5173/src/autk-plot/plot13.html) | Clarify | Compare two neighborhoods of similar area on a touch map and three linked charts. Review the compactness comparison and the single-scatterplot copy. |
 
-### autk-ui · 21
+### autk-ui · 24
 
 | Example | Code | Live example | Decision | Assessment |
 | --- | --- | --- | --- | --- |
-| UI01 · Save map settings in the URL | [TypeScript](../gallery/src/autk-ui/ui01.ts) | [Open](http://localhost:5173/src/autk-ui/ui01.html) | Clarify | The hash model distinguishes settings pushed to history from camera updates. Clear the standalone loading label. |
-| UI02 · Link a map and plot without echoes | [TypeScript](../gallery/src/autk-ui/ui02.ts) | [Open](http://localhost:5173/src/autk-ui/ui02.html) | Fix | The live channels use AutkId arrays. Correct the number array in the focus excerpt. Brush reload worked. |
-| UI03 · Run queries only when a brush ends | [TypeScript](../gallery/src/autk-ui/ui03.ts) | [Open](http://localhost:5173/src/autk-ui/ui03.html) | Clarify | Brush-end gating and Latest fit the simulated request. The brush reappeared on reload. Label the total area unit and clear the standalone loading label. |
-| UI04 · Add a slide-in drawer over a map | [TypeScript](../gallery/src/autk-ui/ui04.ts) | [Open](http://localhost:5173/src/autk-ui/ui04.html) | Clarify | The drawer resolves IDs correctly. Give area and perimeter units and describe the latter as a sum of perimeters. |
-| UI05 · Organize linked charts with tabs | [TypeScript](../gallery/src/autk-ui/ui05.ts) | [Open](http://localhost:5173/src/autk-ui/ui05.html) | Keep | Tabs and gridLayout are the lesson. The scatter brush reappeared on reload. A full workspace is unnecessary. |
-| UI06 · Arrange a map and stacked panels | [TypeScript](../gallery/src/autk-ui/ui06.ts) | [Open](http://localhost:5173/src/autk-ui/ui06.html) | Keep | Linked panels use stable saved keys. The scatter brush reappeared on reload. |
-| UI07 · Add popovers and modals over a map | [TypeScript](../gallery/src/autk-ui/ui07.ts) | [Open](http://localhost:5173/src/autk-ui/ui07.html) | Keep | Floating controls illustrate a popover and modal with a shared map. Keep the simpler composition. |
-| UI08 · Restore camera, brush, and layers | [TypeScript](../gallery/src/autk-ui/ui08.ts) | [Open](http://localhost:5173/src/autk-ui/ui08.html) | Clarify | The saved codes and normalized rectangle survived reload. Show the real neighborhoodSelection codec in the excerpt. |
-| UI09 · Edit a layer with native fields | [TypeScript](../gallery/src/autk-ui/ui09.ts) | [Open](http://localhost:5173/src/autk-ui/ui09.html) | Keep | The fields share one model and correctly express the dependency between visibility and labels. |
-| UI10 · Share filters across controls | [TypeScript](../gallery/src/autk-ui/ui10.ts) | [Open](http://localhost:5173/src/autk-ui/ui10.html) | Keep | Multiple controls bind to the same mode and layer fields. A local model isolates synchronization. |
-| UI11 · Build an inspector from small summaries | [TypeScript](../gallery/src/autk-ui/ui11.ts) | [Open](http://localhost:5173/src/autk-ui/ui11.html) | Keep | District selection changes a summary and the disclosure exposes a comparison table. |
-| UI12 · Navigate a workspace with the keyboard | [TypeScript](../gallery/src/autk-ui/ui12.ts) | [Open](http://localhost:5173/src/autk-ui/ui12.html) | Keep | Shared commands drive menu and dropdown navigation. Preserve the explicit keyboard exercise. |
-| UI13 · Explain loading, errors and empty results | [TypeScript](../gallery/src/autk-ui/ui13.ts) | [Open](http://localhost:5173/src/autk-ui/ui13.html) | Clarify | The error branch also displays the empty state. Keep the retry action but distinguish a failed request from a successful empty query. |
-| UI14 · Keep existing controls mounted | [TypeScript](../gallery/src/autk-ui/ui14.ts) | [Open](http://localhost:5173/src/autk-ui/ui14.html) | Keep | Existing elements stay mounted through field, range, segmented and tab bindings. |
-| UI15 · Attach behavior to existing overlays | [TypeScript](../gallery/src/autk-ui/ui15.ts) | [Open](http://localhost:5173/src/autk-ui/ui15.html) | Keep | Public drawer, modal and popover bindings teach integration with existing markup. |
-| UI16 · Compose a custom picker | [TypeScript](../gallery/src/autk-ui/ui16.ts) | [Open](http://localhost:5173/src/autk-ui/ui16.html) | Keep | Positioning, focus trapping and dismissal demonstrate composition below the standard picker level. |
-| UI17 · Reflow a responsive inspector | [TypeScript](../gallery/src/autk-ui/ui17.ts) | [Open](http://localhost:5173/src/autk-ui/ui17.html) | Keep | The responsive grid illustrates snapping, resizing and collapse without requiring a map. |
-| UI18 · Adapt controls to available space | [TypeScript](../gallery/src/autk-ui/ui18.ts) | [Open](http://localhost:5173/src/autk-ui/ui18.html) | Keep | Compact selections, overflow and stored sizes address different container widths. |
-| UI19 · Move panels between regions | [TypeScript](../gallery/src/autk-ui/ui19.ts) | [Open](http://localhost:5173/src/autk-ui/ui19.html) | Keep | Moving and restoring the same panel preserves the note. The browser test also checks mobile layout. |
-| UI20 · Compose a map workspace | [TypeScript](../gallery/src/autk-ui/ui20.ts) | [Open](http://localhost:5173/src/autk-ui/ui20.html) | Keep | The public map control models feed workspace panels. The browser test covers the legend, tool activation and mobile mode. |
-| UI21 · Edit and compare a building proposal | [TypeScript](../gallery/src/autk-ui/ui21.ts) | [Open](http://localhost:5173/src/autk-ui/ui21.html) | Keep | Local draft validation, comparison and navigation are sufficient for this inspector lesson. |
+| UI01 · Share a satellite view | [TypeScript](../gallery/src/autk-ui/ui01.ts) | [Open](http://localhost:5173/src/autk-ui/ui01.html) | Keep | MAP16 · Reload a Sentinel-2 view and check history after panning. |
+| UI02 · Clear a linked selection | [TypeScript](../gallery/src/autk-ui/ui02.ts) | [Open](http://localhost:5173/src/autk-ui/ui02.html) | Keep | PLOT02 · Clear both views and verify that hovering preserves a local brush. |
+| UI03 · Show the latest taxi query | [TypeScript](../gallery/src/autk-ui/ui03.ts) | [Open](http://localhost:5173/src/autk-ui/ui03.html) | Keep | DB09 · Reverse a real flow and check the count when requests finish out of order. |
+| UI04 · Pin a district summary | [TypeScript](../gallery/src/autk-ui/ui04.ts) | [Open](http://localhost:5173/src/autk-ui/ui04.html) | Keep | PLOT08 · Pin MN06 and compare its median with a different district. |
+| UI05 · Switch charts without losing the brush | [TypeScript](../gallery/src/autk-ui/ui05.ts) | [Open](http://localhost:5173/src/autk-ui/ui05.html) | Keep | PLOT09 · Return from the histogram to the original brush. |
+| UI06 · Arrange the map and two charts | [TypeScript](../gallery/src/autk-ui/ui06.ts) | [Open](http://localhost:5173/src/autk-ui/ui06.html) | Keep | PLOT09 · Resize to 320 px and find all three views. |
+| UI07 · Inspect a satellite sample | [TypeScript](../gallery/src/autk-ui/ui07.ts) | [Open](http://localhost:5173/src/autk-ui/ui07.html) | Keep | MAP16 · Compare the same pixel at two opacities. |
+| UI08 · Reopen a saved neighborhood brush | [TypeScript](../gallery/src/autk-ui/ui08.ts) | [Open](http://localhost:5173/src/autk-ui/ui08.html) | Keep | PLOT02 · Restore NTA codes, a normalized brush and layer visibility. |
+| UI09 · Edit district visibility and color | [TypeScript](../gallery/src/autk-ui/ui09.ts) | [Open](http://localhost:5173/src/autk-ui/ui09.html) | Keep | MAP09 · Hide and restore district fields while keeping building opacity. |
+| UI10 · Share a taxi filter across controls | [TypeScript](../gallery/src/autk-ui/ui10.ts) | [Open](http://localhost:5173/src/autk-ui/ui10.html) | Keep | DB09 · Compare pickups and drop-offs in the same hours. |
+| UI11 · Compare district summaries | [TypeScript](../gallery/src/autk-ui/ui11.ts) | [Open](http://localhost:5173/src/autk-ui/ui11.html) | Keep | PLOT08 · Compare MN06 with Central Park in MN64. |
+| UI12 · Choose a destination by keyboard | [TypeScript](../gallery/src/autk-ui/ui12.ts) | [Open](http://localhost:5173/src/autk-ui/ui12.html) | Keep | PLOT11 · Change destination by keyboard and then from the map. |
+| UI13 · Retry the same map layer | [TypeScript](../gallery/src/autk-ui/ui13.ts) | [Open](http://localhost:5173/src/autk-ui/ui13.html) | Keep | MAP01 · Retry the chosen file and check empty and failed responses separately. |
+| UI14 · Bind the existing Salzburg sliders | [TypeScript](../gallery/src/autk-ui/ui14.ts) | [Open](http://localhost:5173/src/autk-ui/ui14.html) | Keep | MAP09 · Check the original input nodes after a reset. |
+| UI15 · Connect an existing inspector | [TypeScript](../gallery/src/autk-ui/ui15.ts) | [Open](http://localhost:5173/src/autk-ui/ui15.html) | Keep | MAP16 · Dismiss the inner dialog before the sample drawer. |
+| UI16 · Build an accessible zone picker | [TypeScript](../gallery/src/autk-ui/ui16.ts) | [Open](http://localhost:5173/src/autk-ui/ui16.html) | Keep | PLOT11 · Choose a route using its zone and trip count. |
+| UI17 · Reflow around a narrow map | [TypeScript](../gallery/src/autk-ui/ui17.ts) | [Open](http://localhost:5173/src/autk-ui/ui17.html) | Keep | PLOT09 · Check brush and focus when the layout changes. |
+| UI18 · Keep layer controls within reach | [TypeScript](../gallery/src/autk-ui/ui18.ts) | [Open](http://localhost:5173/src/autk-ui/ui18.html) | Keep | MAP09 · Verify toolbar overflow and the selected layer at phone width. |
+| UI19 · Move a chart without resetting it | [TypeScript](../gallery/src/autk-ui/ui19.ts) | [Open](http://localhost:5173/src/autk-ui/ui19.html) | Keep | PLOT09 · Move the histogram and restore its original placement. |
+| UI20 · Keep the legend with the map | [TypeScript](../gallery/src/autk-ui/ui20.ts) | [Open](http://localhost:5173/src/autk-ui/ui20.html) | Keep | MAP07 · Check one legend for all four Berlin color schemes. |
+| UI21 · Compare a proposed building height | [TypeScript](../gallery/src/autk-ui/ui21.ts) | [Open](http://localhost:5173/src/autk-ui/ui21.html) | Keep | MAP04 · Compare a local draft against the tallest valid part. |
+| UI22 · Resize a chart panel | [TypeScript](../gallery/src/autk-ui/ui22.ts) | [Open](http://localhost:5173/src/autk-ui/ui22.html) | Keep | PLOT09 · Reopen after a deliberate width change. |
+| UI23 · Open the taxi workspace once | [TypeScript](../gallery/src/autk-ui/ui23.ts) | [Open](http://localhost:5173/src/autk-ui/ui23.html) | Keep | DB09 · Close during database startup and reopen the same study. |
+| UI24 · Restore drawn study areas | [TypeScript](../gallery/src/autk-ui/ui24.ts) | [Open](http://localhost:5173/src/autk-ui/ui24.html) | Keep | DB09 · Restore drawn regions and directed flows from the URL. |
 
 ## Coverage of recent capabilities
 
-The strongest migration examples are COMPUTE11 for overlapping feature sets, COMPUTE12 for resolving GPU counters back to features, COMPUTE14 and COMPUTE16 for ID-based graphs, UI08 for historical links, and UI17–UI21 for responsive workspaces and inspectors. PLOT05 and MAP03 show why identities matter even in a small example. Preserve the standalone Map lessons, the UI-only controls and the Compute exercises without Map.
+The strongest migration examples are COMPUTE11 for overlapping feature sets, COMPUTE12 for resolving GPU counters back to features, COMPUTE14 and COMPUTE16 for ID-based graphs, UI08 for historical links, and UI17–UI21 for responsive workspaces and inspectors. PLOT05 and MAP03 show why identities matter even in a small example. Preserve the standalone Map lessons, the UI variants and the Compute exercises without Map.
 
 The following are candidates for **new, separate lessons**, ordered by how directly they address migration questions. An omission here has no effect on an existing example’s rating.
 

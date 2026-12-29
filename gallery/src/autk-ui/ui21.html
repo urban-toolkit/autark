@@ -1,33 +1,46 @@
 <!doctype html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>UI21 · Edit and compare a building proposal — Autark</title>
+    <title>UI21 · Compare a proposed building height — Autark</title>
     <link rel="stylesheet" href="../../example.css" />
     <link rel="stylesheet" href="./ui-gallery.css" />
 </head>
-
 <body class="gallery-example">
     <a class="skip-link" href="#main">Skip to example</a>
     <header class="site-header">
         <nav class="navigation" aria-label="Main navigation">
             <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
-            <a class="guide-link" href="https://autarkjs.org/introduction.html">Guide <span aria-hidden="true">↗</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-map/">Map guide <span aria-hidden="true">↗</span></a>
         </nav>
     </header>
     <main id="main" class="example-main">
         <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
         <section class="introduction" aria-labelledby="example-title">
-            <p class="eyebrow">App state &amp; UI</p>
-            <h1 id="example-title">Edit and compare a building proposal</h1>
-            <p class="description">Edit a draft height, review its effect on the design and navigate back to the building.</p>
+            <p class="eyebrow">autk-ui</p>
+            <h1 id="example-title">Compare a proposed building height</h1>
+            <p class="description">Compare a local design change with a reported or estimated height in Lower Manhattan.</p>
         </section>
-        <div id="app" class="autk-ui-root autk-card"></div>
-        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+        <div class="workspace">
+            <section class="map-panel" aria-labelledby="map-title">
+                <div class="panel-header">
+                    <h2 id="map-title">Lower Manhattan</h2>
+                    <p id="map-status" class="map-status" role="status" data-example-status>Loading map…</p>
+                </div>
+                <div class="map-stage" aria-busy="true">
+                    <canvas aria-label="Interactive map of Lower Manhattan buildings" aria-describedby="map-help"></canvas>
+                </div>
+                <div class="panel-footer" id="map-help"><span>Click to inspect a building · Scroll to zoom</span></div>
+            </section>
+            <aside class="details-panel">
+                <div class="panel-header"><h2>Height proposal</h2></div>
+                <div class="details-body autk-ui-root" id="proposal">Pick a building to inspect its tallest part.</div>
+                <p class="data-note">Estimates use floor counts. Edits stay local.</p>
+            </aside>
+        </div>
+        <footer class="page-footer"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></footer>
     </main>
+    <script type="module" src="./ui21.ts"></script>
 </body>
-<script type="module" src="./ui21.ts"></script>
-
 </html>

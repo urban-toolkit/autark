@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>UI09 · Edit a layer with native fields — Autark</title>
+    <title>UI09 · Edit district visibility and color — Autark</title>
     <link rel="stylesheet" href="../../example.css" />
     <link rel="stylesheet" href="./ui-gallery.css" />
 </head>
@@ -14,18 +14,28 @@
     <header class="site-header">
         <nav class="navigation" aria-label="Main navigation">
             <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
-            <a class="guide-link" href="https://autarkjs.org/introduction.html">Guide <span aria-hidden="true">↗</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-map/">Map guide <span aria-hidden="true">↗</span></a>
         </nav>
     </header>
     <main id="main" class="example-main">
         <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
         <section class="introduction" aria-labelledby="example-title">
-            <p class="eyebrow">App state &amp; UI</p>
-            <h1 id="example-title">Edit a layer with native fields</h1>
-            <p class="description">Group the layer name, observation date, color and visibility. Each field edits one shared state object.</p>
+            <p class="eyebrow">autk-ui</p>
+            <h1 id="example-title">Edit district visibility and color</h1>
+            <p class="description">Bring out Salzburg’s district borders without obscuring the buildings underneath.</p>
         </section>
-        <div id="app" class="autk-ui-root autk-card"></div>
-        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+        <section class="map-panel" aria-label="Layer opacity map area">
+            <div class="panel-header"><h2>Salzburg</h2><p id="map-status" class="map-status" role="status" data-example-status>Loading map…</p></div>
+            <div id="tools" class="autk-ui-root ui-tools"></div>
+            <div class="map-stage" aria-busy="true">
+                <canvas aria-describedby="map-help" aria-label="Salzburg map with adjustable layer opacity and district borders"></canvas>
+            </div>
+            <div class="panel-footer" id="map-help"><span>Drag to pan · Shift-drag to tilt · Scroll to zoom</span></div>
+        </section>
+        <footer class="page-footer">
+            Made with Autark · District boundaries: <a href="https://data.stadt-salzburg.at/geodaten/wfs">Stadt Salzburg</a>
+            (<a href="https://creativecommons.org/licenses/by/3.0/at/">CC BY 3.0 AT</a>, grouped and cropped)
+        </footer>
     </main>
 </body>
 <script type="module" src="./ui09.ts"></script>

@@ -6,7 +6,8 @@ import { expect, test } from '../test';
 
 // Exercise each module by default. A focused run can audit any catalog entry.
 const requested = process.env.AUTK_GALLERY_EXAMPLE?.trim().toUpperCase();
-const ids = requested ? [requested] : ['DB01', 'COMPUTE01', 'COMPUTE02', 'COMPUTE03', 'COMPUTE04', 'COMPUTE05', 'COMPUTE06', 'COMPUTE07', 'COMPUTE08', 'COMPUTE09', 'COMPUTE10', 'COMPUTE11', 'COMPUTE12', 'COMPUTE13', 'COMPUTE14', 'COMPUTE15', 'COMPUTE16', 'COMPUTE17', 'MAP01', 'PLOT03', 'UI02'];
+const ids = requested === 'UI' ? examples.filter(e => e.modules[0] === 'autk-ui').map(e => e.id)
+    : requested ? [requested] : ['DB01', 'COMPUTE01', 'COMPUTE02', 'COMPUTE03', 'COMPUTE04', 'COMPUTE05', 'COMPUTE06', 'COMPUTE07', 'COMPUTE08', 'COMPUTE09', 'COMPUTE10', 'COMPUTE11', 'COMPUTE12', 'COMPUTE13', 'COMPUTE14', 'COMPUTE15', 'COMPUTE16', 'COMPUTE17', 'MAP01', 'PLOT03', 'UI02'];
 
 for (const id of ids) {
     test(`${id} runs the displayed TypeScript outside the Gallery`, async ({ page }, info) => {

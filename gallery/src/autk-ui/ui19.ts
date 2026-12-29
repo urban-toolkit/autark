@@ -1,32 +1,34 @@
 import '@urban-toolkit/autk-ui/styles.css';
 import * as ui from '@urban-toolkit/autk-ui/dom';
-import { onExampleDispose } from '../example';
+import { onExampleDispose, runExample } from '../example';
 
-const host = document.querySelector<HTMLElement>('#app')!;
-host.style.height = '560px';
-const notes = document.createElement('textarea');
-notes.rows = 6;
-notes.className = 'autk-input';
-const summary = ui.grid({
-  columns: 2,
-  children: [ui.stat({ label: 'Parks', value: '14' }), ui.stat({ label: 'Area', value: '5 km²' })],
-});
+function arrange(host: HTMLElement, canvas: HTMLCanvasElement, scatter: HTMLElement, histogram: HTMLElement) {
+    const charts = ui.grid({ columns: 1, children: [scatter] });
+    const regions: Parameters<typeof ui.bindWorkspace>[1] = {
+        panels: {
+            map: { content: canvas, desktop: 'background', mobile: 'background' },
+            scatter: { content: charts, desktop: 'right', mobile: 'inspector' },
+            histogram: { content: histogram, label: 'Area histogram', desktop: 'right', mobile: 'inspector',
+                movable: { desktop: ['right', 'bottom'] } },
+        },
+        desktop: { right: { width: 400 }, bottom: { height: 350 } },
+        mobile: { below: 740, inspector: { behavior: 'dock', initiallyCollapsed: false, initialSize: 650 } },
+    };
+    const measure = ui.bindResponsive(host, ({ width }) => {
+        host.style.height = width < 740 ? '1000px' : '720px';
+    });
+    // Example focus
+    const workspace = ui.bindWorkspace(host, regions);
+    const initial = workspace.getState();
+    // End focus
+    const restore = ui.button({ label: 'Restore layout', onClick: () => workspace.restore(initial) });
+    host.before(restore.element);
+    onExampleDispose(() => { measure(); restore.dispose(); workspace.dispose(); charts.dispose(); });
+}
 
-// Example focus
-const layout = ui.bindWorkspace(host, {
-  desktop: { right: { width: 320, resizable: true, collapsible: true } },
-  mobile: { below: 700, inspector: { initiallyCollapsed: false } },
-  panels: {
-    notes: { content: ui.field({ label: 'District notes', input: notes }), desktop: 'background' },
-    summary: { content: summary, label: 'District summary', desktop: 'right', movable: true },
-  },
-});
-const initial = layout.getState();
-const reset = ui.button({ label: 'Restore layout', onClick: () => layout.restore(initial) });
-// End focus
-host.before(reset.element);
-onExampleDispose(() => {
-  reset.dispose();
-  layout.dispose();
-  summary.dispose();
+// Gallery
+import { mountCharts } from './linked-charts';
+
+void runExample(async () => {
+    await mountCharts(arrange);
 });

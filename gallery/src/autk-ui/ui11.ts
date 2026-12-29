@@ -1,28 +1,43 @@
 import '@urban-toolkit/autk-ui/styles.css';
 import * as ui from '@urban-toolkit/autk-ui/dom';
-import { onExampleDispose } from '../example';
-const host = document.querySelector<HTMLElement>('#app')!;
-const rows = [{ name: 'North', score: 81 }, { name: 'South', score: 64 }];
-const district = ui.stat({ label: 'District', value: rows[0].name });
-const score = ui.stat({ label: 'Access score', value: String(rows[0].score) });
-const metrics = ui.kpiGrid([district, score]);
-const about = ui.keyValue([{ label: 'Travel mode', value: 'Walk' }, { label: 'Minutes', value: 15 }]);
-const actions = rows.map(item => ui.rowAction({
-  label: item.name, detail: String(item.score),
-  onClick() {
-    district.value.textContent = item.name;
-    score.value.textContent = String(item.score);
-  },
-}));
-// Example focus
-const comparison = ui.table({
-  caption: 'Walking access', columns: ['District', 'Score'],
-  rows: rows.map(item => [item.name, item.score]),
+import { onExampleDispose, runExample } from '../example';
+
+function compare(host: HTMLElement, rows: ReturnType<typeof districtRows>, highlight: (ids: import('@urban-toolkit/autk-core').AutkId[]) => void) {
+    const district = ui.stat({ label: 'District', value: '' });
+    const median = ui.stat({ label: 'Median area', value: '' });
+    const metrics = ui.kpiGrid([district, median]);
+    const summary = ui.keyValue([{ label: 'Grouping', value: '2020 community districts (CDTA)' }]);
+    const actions = rows.map(row => ui.rowAction({
+        label: row.code, detail: row.median, onClick: () => select(row.code),
+    }));
+    // Example focus
+    const comparison = ui.table({
+        caption: 'Neighborhood area', columns: ['District', 'Count', 'Median'],
+        rows: rows.map(row => [row.code, row.ids.length, row.median]),
+    });
+    // End focus
+    const details = ui.accordion([
+        { title: 'Compare districts', content: comparison },
+        { title: 'Highlight a district', content: ui.list(actions) },
+    ]);
+    function select(code: string) {
+        const row = rows.find(item => item.code === code);
+        if (!row) return;
+        district.value.textContent = row.code + ' · ' + row.ids.length;
+        median.value.textContent = row.median;
+        highlight(row.ids);
+    }
+    host.append(metrics.element, summary.element, details.element);
+    select('MN06');
+    onExampleDispose(() => actions.forEach(item => item.dispose()));
+    return select;
+}
+
+// Gallery
+import { districtPlot } from '../autk-plot/district-plot';
+import { districtRows } from './district-rows';
+void runExample(async () => {
+    let select: (code: string) => void;
+    const view = await districtPlot(code => select(code));
+    select = compare(document.getElementById('comparison')!, districtRows(view.collection), view.highlight);
 });
-const details = ui.accordion([
-  { title: 'Choose a district', open: true, content: ui.list(actions) },
-  { title: 'Compare scores', content: comparison },
-]);
-// End focus
-host.append(ui.stack([metrics, about, details]).element);
-onExampleDispose(() => actions.forEach(action => action.dispose()));

@@ -1,120 +1,44 @@
-.gallery-example #app.example-workspace.ui-full-workspace {
-  display: block;
-  padding: 0;
+/* The same plot heights and axes are used across all PLOT09 layouts. */
+.ui-tools {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+    min-width: 0;
+}
+.ui-tools:empty { display: none; }
+.ui-tools > * { max-width: 100%; }
+.map-panel .ui-tools { padding: 8px 16px; margin: 0; }
+#grid-host, #workspace { min-width: 0; position: relative; }
+#grid-host { container-type: inline-size; }
+#grid-host canvas, #workspace canvas { display: block; width: 100%; height: 100%; min-width: 0; }
+#grid-host .autk-tabs { min-width: 0; }
+#grid-host .autk-tablist { flex-wrap: wrap; }
+#grid-host .autk-split canvas { height: 480px; }
+#grid-host #plotScatter, #grid-host #plotHistogram { min-width: 0; width: 100%; }
+#app:has(#grid-host) { border: 1px solid var(--border); border-radius: 12px; background: white; }
+#reading { display: block; text-align: center; }
+#workspace { height: 620px; }
+#comparison { margin-top: 16px; }
+#tools .autk-popover, #grid-host .autk-popover { max-width: min(330px, 90vw); }
+#tools .autk-drawer { max-width: 100%; }
+@container (max-width: 699px) {
+    #grid-host .autk-split canvas { height: 350px; }
 }
 
-.gallery-example #app.ui-compact-workspace .map-panel {
-  display: flex;
-  flex-direction: column;
-}
+.ui-tools .autk-button-group { flex-wrap: wrap; }
 
-.gallery-example #app.ui-compact-workspace .map-stage {
-  flex: 1 1 auto;
-  height: auto;
-  min-height: 480px;
-}
-
-.gallery-example #app.ui-compact-workspace .panel-footer {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 10px 16px;
-}
-
-.gallery-example #app.ui-compact-workspace #plotBody {
-  padding: 12px 16px;
-}
-
-.ui-demo-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 16px;
-  padding: 16px;
-}
-
-.ui-demo-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.ui-demo-label {
-  font-size: var(--autk-text-xs);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--autk-ink-muted);
-  margin: 0 0 6px;
-}
-
-.ui-code-box {
-  margin: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--autk-border);
-  border-radius: var(--autk-radius-control);
-  background: var(--autk-surface-subtle);
-  font: 12.5px/1.5 var(--autk-font-mono);
-  color: var(--autk-ink);
-  overflow-x: auto;
-  word-break: break-all;
-}
-
-.ui-log-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font: 12.5px/1.4 var(--autk-font-mono);
-  color: var(--autk-ink-secondary);
-}
-
-.ui-log-list li {
-  padding: 6px 8px;
-  border-radius: var(--autk-radius-sm);
-  background: var(--autk-surface-subtle);
-  border: 1px solid var(--autk-border);
-}
-
-.ui-btn-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
-.ui-shell-frame {
-  position: relative;
-  height: 480px;
-  border: 1px solid var(--autk-border-strong);
-  border-radius: var(--autk-radius-card);
-  overflow: hidden;
-  background: var(--autk-canvas-bg);
-}
-
-.ui-mock-map {
-  width: 100%;
-  height: 100%;
-  display: grid;
-  place-items: center;
-  background:
-    radial-gradient(circle at 30% 35%, rgba(29, 78, 216, 0.14), transparent 45%),
-    radial-gradient(circle at 72% 65%, rgba(2, 132, 199, 0.12), transparent 45%),
-    linear-gradient(135deg, #e2e8f0 0%, #f1f5f9 100%);
-  color: var(--autk-ink-secondary);
-  font-size: var(--autk-text-sm);
-  font-weight: 500;
-}
-
-.ui-plots-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 14px;
-}
-
-.ui-plot-host {
-  min-height: 280px;
-  width: 100%;
-}
+.taxi-study .taxi-analysis[hidden], .ui-tools [hidden] { display: none; }
+#grid-host .autk-panel-body > canvas { height: 100%; }
+#grid-host > .autk-btn, #app:has(#grid-host) > .autk-btn { margin: 8px 12px; }
+#tools .autk-range { min-width: min(100%, 220px); }
+#tools .autk-split { width: 100%; }
+#tools:has(.autk-interval) .autk-row { flex-wrap: wrap; }
+#comparison .autk-table { width: 100%; }
+#tools .autk-popover-body[role="dialog"] { width: min(340px, 86vw); }
+#tools .autk-popover-body[role="dialog"] button { width: 100%; }
+.map-stage .autk-drawer { max-width: calc(100% - 20px); }
+.map-stage .autk-modal { max-width: 95%; }
+.map-stage:has(.autk-drawer) { overflow: hidden; }

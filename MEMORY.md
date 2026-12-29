@@ -75,6 +75,10 @@ A visible subset cannot define a stable global [color domain](autk-map/README.md
 bands and reports the original digital numbers, including values above the
 color limit. To reveal vectors through a raster, explicitly order the tiles
 above them before [testing opacity](gallery/test/playwright/e2e/numeric-tiles.spec.ts).
+[MAP18](gallery/src/autk-map/map18.ts) combines original pixel sums and valid
+counts on the fixed selection grid. Averaging tile means would give partial
+edge tiles too much weight. Regenerate the [summaries](gallery/scripts/prepare-sentinel-tiles.py)
+after changing the crop or selection zoom. See the [edge tile check](gallery/test/playwright/e2e/select-tiles.spec.ts).
 
 ### Premultiply image colors before filtering
 
@@ -314,8 +318,14 @@ See [restoring a brush](autk-plot/README.md#restoring-a-brush).
 Track a brush by its [own contact](autk-plot/test/vitest/browser/dom/touch-lifecycle.browser.ts).
 Cancellation restores the prior origin, IDs, shares and extents. Replaying
 unchanged IDs with `setSelection` clears a peer's local brush. For links that
-share IDs alone, skip that write and keep Clear explicit. See the [P13
+share IDs alone, skip that write and keep Clear explicit. See the [PLOT13
 regression test](gallery/test/vitest/browser/integration/touch-charts.browser.ts).
+
+A scatterplot brush can intersect the edge of a point outside a numeric range.
+For a measurement query, [PLOT13](gallery/src/autk-plot/touch-charts.ts)
+checks the unrounded values against the final data bounds and replays the
+rectangle with the matching IDs. [Central Park](gallery/test/playwright/e2e/touch.spec.ts)
+has a perimeter just below 10 km and would otherwise be included on small screens.
 
 ### Separate proposed APIs from available ones
 
@@ -350,7 +360,13 @@ credits the original storm bulletin and the basemap separately.
 
 ### Teach one capability in a recognizable analysis
 
-Choose a visually interesting example that already works without Autark UI.
+[PLOT13](gallery/src/autk-plot/touch-charts.ts) compares neighborhoods of
+similar area with different perimeters. The map explains the outlines.
+Link selection independently of the camera so a brush preserves the
+reader’s view. The [touch tests](gallery/test/playwright/e2e/touch.spec.ts)
+check both directions and explicit framing.
+
+For UI, choose a visually interesting example that already works without Autark UI.
 Reuse its data, visualization, task and layout. Add one specific UI capability
 so readers can compare the two pages and see exactly what changed.
 A standalone widget demonstration loses this context. A complete new dashboard
@@ -360,6 +376,16 @@ Use the default Map style and load the study footprint as `surface` below
 `parks` and `water` so the land ends at the data boundary. The `light` preset
 gives background and surface the same color. See [COMPUTE16](gallery/src/autk-compute/compute16.ts)
 and its [rendered color check](gallery/test/playwright/e2e/compute.spec.ts).
+
+### Keep UI variants independently runnable
+
+Give each UI variant its own code, page, focus and standalone program. Keep the
+[catalog](gallery/catalog.ts) in numeric order so readers can find a lesson by
+ID. Use `baseId` to put the original analysis first in [Related examples](gallery/src/example.ts).
+For example, UI05, UI06, UI17, UI19 and UI22 reuse the [same PLOT09 charts](gallery/src/autk-plot/linked-charts.ts).
+The [browser tests](gallery/test/playwright/e2e/workspace.spec.ts) check that
+changing the layout preserves the brush. The [standalone checks](gallery/test/vitest/node/integration/ui-examples.test.ts)
+track direct calls to the root and DOM exports separately.
 
 ### Preserve the original lesson
 

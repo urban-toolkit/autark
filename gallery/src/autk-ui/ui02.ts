@@ -1,147 +1,34 @@
-import type { AutkId } from '@urban-toolkit/autk-core';
 import '@urban-toolkit/autk-ui/styles.css';
-import type { FeatureCollection } from 'geojson';
+import * as ui from '@urban-toolkit/autk-ui/dom';
+import { onExampleDispose, runExample } from '../example';
 import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
 import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
-import { bindUrl, choices, linked, numbers } from '@urban-toolkit/autk-ui';
-import { onExampleDispose, runExample } from '../example';
-import { applyCameraPose, cameraParam, readCameraPose } from './camera-param';
-import { neighborhoodSelection, savedBrushExtent } from './brush-state';
+import type { AutkId } from '@urban-toolkit/autk-core';
+import { linked } from '@urban-toolkit/autk-ui';
 
-const BASE_URL = (import.meta as unknown as { env: { BASE_URL: string } }).env.BASE_URL;
-
-async function main(): Promise<void> {
-    const collection = (await fetch(`${BASE_URL}data/mnt_neighs_proj.geojson`).then((r) => r.json())) as FeatureCollection;
-    const saved = neighborhoodSelection(collection);
-
-    const view = choices({
-        cam: cameraParam(),
-        brushed: saved.brushed,
-        box: numbers(4, { digits: 8 }),
-        brush: numbers(4, { digits: 0 }),
-        sel: saved.selected,
+function link(host: HTMLElement, map: AutkMap, plot: AutkPlot) {
+    // Example focus
+    const selected = linked<AutkId[]>({ initial: [] });
+    selected.connect('plot', ids => plot.setSelection(ids));
+    selected.connect('map', ids => map.setSelection('neighborhoods', ids));
+    // End focus
+    map.events.on(MapEvent.CLICK, e => {
+        if (e.kind === 'feature') selected.publish(e.selection, 'map');
     });
-    const unbindUrl = bindUrl(view, { part: 'hash' });
-
-    const map = new AutkMap(document.querySelector<HTMLCanvasElement>('canvas')!);
-    await map.init();
-    map.loadCollection('neighborhoods', { collection });
-    map.updateRenderInfo('neighborhoods', { isClick: true, isHover: true });
-    if (view.value.cam) {
-        const c = view.value.cam;
-        applyCameraPose(map, c);
-    } else {
-        map.fitBounds();
-    }
-    map.draw();
-
-    const body = document.querySelector<HTMLElement>('#plotBody')!;
-    body.replaceChildren();
-    const plot = new AutkPlot(body, {
-        type: 'scatterplot',
-        collection,
-        attributes: { axis: ['shape_area', 'shape_leng'] },
-        labels: { title: ' ' },
-        margins: { top: 14, right: 16, bottom: 42, left: 54 },
-        width: Math.max(280, body.clientWidth - 32),
-        height: 430,
-        events: [PlotEvent.BRUSH, PlotEvent.HOVER],
+    plot.events.on(PlotEvent.BRUSH, e => selected.publish(e.selection, 'plot'));
+    const clear = ui.button({ label: 'Clear selection', onClick: () => selected.publish([]) });
+    const status = document.createElement('output');
+    selected.connect('summary', ids => {
+        clear.element.disabled = !ids.length;
+        status.value = ids.length ? ids.length + ' selected' : 'All neighborhoods';
     });
-
-    const status = document.querySelector<HTMLElement>('#selectionStatus')!;
-    const clearBtn = document.querySelector<HTMLButtonElement>('#clearSelection')!;
-
-    // 1. One shared channel for selection, one for hover (skipping repeated values)
-    const selection = linked<AutkId[]>({ initial: [] });
-    const hover = linked<AutkId[]>({
-        initial: [],
-        equals: (a, b) => a.length === b.length && a.every((v, i) => v === b[i]),
-    });
-
-    const offMapSel = selection.connect('map', (ids) => {
-        map.setSelection('neighborhoods', ids);
-        map.draw();
-    }, { replay: false });
-    const offPlotSel = selection.connect('plot', (ids) => plot.setSelection(ids), { replay: false });
-    const offStatus = selection.connect('status', (ids) => {
-        status.textContent = `${ids.length} selected`;
-    });
-
-    const offMapHover = hover.connect('map', (ids) => map.setHover('neighborhoods', ids), { replay: false });
-    const offPlotHover = hover.connect('plot', (ids) => plot.setHover(ids), { replay: false });
-
-    const restoreSelectionFromView = () => {
-        const { brush, brushed, box, sel } = view.value;
-        if (brushed !== null) {
-            const ids = [...brushed];
-            if (box) {
-                plot.setBrushExtent(savedBrushExtent(box), { selection: ids });
-                selection.publish(ids, 'plot');
-            } else {
-                selection.publish(ids);
-            }
-        } else if (brush) {
-            plot.setBrushExtent({ pixels: { x: [brush[0], brush[2]], y: [brush[1], brush[3]] } });
-            selection.publish(plot.selection, 'plot');
-        } else {
-            plot.setBrushExtent(null);
-            selection.publish([...sel]);
-        }
-    };
-    restoreSelectionFromView();
-
-    // 2. Each view publishes to the channel with its own name and persists to the URL
-    map.events.on(MapEvent.CAMERA, (e) => {
-        if (e.phase !== 'end' || e.source !== 'pointer') return;
-        view.set('cam', readCameraPose(map), { history: 'replace', source: 'map' });
-    });
-    map.events.on(MapEvent.CLICK, ({ kind, selection: ids }) => {
-        if (kind !== 'feature') return;
-        selection.publish(ids, 'map');
-        view.update({ sel: ids, brush: null, brushed: null, box: null }, { history: 'push', source: 'map' });
-    });
-    map.events.on(MapEvent.HOVER, ({ kind, selection: ids, source }) => {
-        if (kind !== 'feature') return;
-        if (source === 'pointer') hover.publish(ids, 'map');
-    });
-    plot.events.on(PlotEvent.BRUSH, (e) => {
-        selection.publish(e.selection, 'plot');
-        if (e.phase !== 'end') return;
-        const { x, y } = e.extent?.normalized ?? {};
-        view.update(
-            { brush: null, box: x && y ? [x[0], y[0], x[1], y[1]] : null, brushed: e.extent ? e.selection : null, sel: [] },
-            { history: 'push', source: 'plot' },
-        );
-    });
-    plot.events.on(PlotEvent.HOVER, ({ selection: ids }) => hover.publish(ids, 'plot'));
-
-    const offView = view.onChange((next, prev, opts) => {
-        if (opts.source !== 'map' && next.cam !== prev.cam) {
-            if (next.cam) applyCameraPose(map, next.cam);
-            else map.fitBounds();
-            map.draw();
-        }
-        if (opts.source !== 'map' && opts.source !== 'plot') {
-            restoreSelectionFromView();
-        }
-    });
-
-    // Clearing updates state and notifies every connected view
-    clearBtn.onclick = () => {
-        view.update({ brush: null, brushed: null, box: null, sel: [] }, { history: 'push', source: 'clear' });
-    };
-
-    onExampleDispose(() => {
-        offView();
-        unbindUrl();
-        offMapSel();
-        offPlotSel();
-        offStatus();
-        offMapHover();
-        offPlotHover();
-        plot.destroy();
-        map.destroy();
-    });
+    host.append(clear.element, status);
+    onExampleDispose(clear.dispose);
 }
 
-void runExample(main);
+// Gallery
+import { neighborhoodPlot } from '../autk-plot/neighborhood-plot';
+void runExample(async () => {
+    const { map, plot } = await neighborhoodPlot();
+    link(document.getElementById('tools')!, map, plot);
+});

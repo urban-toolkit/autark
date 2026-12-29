@@ -95,7 +95,9 @@ if (example) {
     const distance = (item: typeof example) => Math.abs(examples.indexOf(item) - examples.indexOf(example));
     const shared = (item: typeof example) => item.modules.filter(id => example.modules.includes(id)).length;
     candidates.sort((a, b) => shared(b) - shared(a) || distance(a) - distance(b));
-    const related = candidates.slice(0, 3);
+    const related = example.baseId
+        ? [examples.find(item => item.id === example.baseId)!, ...candidates.filter(item => item.baseId === example.baseId)]
+        : candidates.slice(0, 3);
     if (related.length) {
         const heading = document.createElement('h2'); heading.textContent = 'Related examples'; learning.append(heading);
         const list = document.createElement('ul');
