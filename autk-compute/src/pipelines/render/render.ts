@@ -547,11 +547,12 @@ export class ComputeRender extends GpuPipeline {
         const seenLayerIds = includeObjects ? new Set<string>() : null;
 
         layers.forEach((layer) => {
-            let layerTypeIndex = layerTypeIndexById.get(layer.type);
+            const layerClass = layer.countAs ?? layer.type;
+            let layerTypeIndex = layerTypeIndexById.get(layerClass);
             if (layerTypeIndex === undefined) {
                 layerTypeIndex = layerTypes.length;
-                layerTypes.push(layer.type);
-                layerTypeIndexById.set(layer.type, layerTypeIndex);
+                layerTypes.push(layerClass);
+                layerTypeIndexById.set(layerClass, layerTypeIndex);
             }
 
             layerTypeIndexByLayer.push(layerTypeIndex);
@@ -596,8 +597,9 @@ export class ComputeRender extends GpuPipeline {
         if (includeBackgroundLayerType) {
             const backgroundLayerType = aggregation.backgroundLayerType ?? 'background';
             if (layerTypeIndexById.has(backgroundLayerType)) {
+                const field = layers.some((layer) => layer.countAs === backgroundLayerType) ? 'countAs' : 'type';
                 throw new Error(
-                    `ComputeRender: backgroundLayerType "${backgroundLayerType}" must not match a rendered layer type when class aggregation includes background.`,
+                    `ComputeRender: backgroundLayerType "${backgroundLayerType}" must not match a rendered layer ${field} when class aggregation includes background.`,
                 );
             }
             layerTypes.push(backgroundLayerType);
@@ -605,7 +607,7 @@ export class ComputeRender extends GpuPipeline {
 
         if (includeClasses && layerTypes.length > MAX_ENCODED_LAYER_TYPE_COUNT) {
             throw new Error(
-                `ComputeRender: class aggregation currently supports at most ${MAX_ENCODED_LAYER_TYPE_COUNT} layer types.`,
+                `ComputeRender: class aggregation supports at most ${MAX_ENCODED_LAYER_TYPE_COUNT} classes, including the background. Give some layers the same countAs.`,
             );
         }
 

@@ -185,6 +185,25 @@ Algorithm results, model predictions, feature formulas and rendered viewpoints e
 
 For object visibility, each `RenderObjectMetric` in `properties.compute.render.objects` includes `layerId`, `autkId` and `objectId`. Use `autkId` for linked selections. The string `objectId` carries the configured domain key or defaults to the string form of the session ID. GPU object results list the available objects in `result.objects`. Request a channel with `await result.objectMetric({ layerId, autkId }, 'sampleRatio')`. With tile-pixel coverage enabled, `'coverage'` and `'visiblePixels'` are also available. For class aggregation, choose a name from `result.classes` and call `await result.classShare(name)`. Read the returned channel with `gpu.readById` and use `result.sampleCounts.get(viewpointId)` for the number of samples. Call `result.dispose()` to release internal buffers early. Extracted channels remain usable in the workspace. See the [skyline example](../gallery/src/autk-compute/skyline.ts).
 
+### Count pixels by your own classes
+
+Class aggregation counts pixels by layer `type`, which also decides how a layer is drawn. Set `countAs` to count a layer under another name. This request draws tree crowns as buildings and counts them as trees.
+
+```ts
+const result = await engine.renderPipeline({
+  layers: [
+    { id: 'buildings', type: 'buildings', collection: buildings },
+    { id: 'crowns', type: 'buildings', countAs: 'tree', collection: crowns },
+  ],
+  viewpoints: { collection: observers },
+  aggregation: { type: 'classes', includeBackground: true, backgroundLayerType: 'sky' },
+});
+const { classes } = result.features[0].properties!.compute.render;
+console.log(classes.buildings, classes.tree, classes.sky);
+```
+
+Layers with the same class add up. To count a collection by an attribute, pass one layer per value. The background needs a name that no layer uses. A request holds up to 255 classes, including the background.
+
 ### Camera samples and render batches
 
 A camera sample is one view of the scene from one position in one direction. For example, 1,000 road viewpoints with `sampling: { directions: 1, pitchDeg: 90 }` produce 1,000 upward views. With `sampling: { directions: 4, pitchDeg: 0 }`, the renderer processes 4,000 horizontal views. Each viewpoint still has one result keyed by its `autkId`.

@@ -313,6 +313,10 @@ console.log(excess) // 6
 
 `renderPipeline()` and `ComputeRender` share one render pass across the camera samples in each batch. The renderer [sizes batches](../autk-compute/README.md#camera-samples-and-render-batches) by scene complexity and device limits. Class shares, object visibility and coverage still aggregate by viewpoint ID across batches.
 
+### Count pixels by your own classes
+
+Set `countAs` on a render layer to count its pixels under a name other than its `type`. Tree crowns drawn as buildings can now count as trees. Layers with the same name add up. [Class example](../autk-compute/README.md#count-pixels-by-your-own-classes)
+
 ### Identify blockers and trace routes
 
 Object visibility metrics expose `layerId`, `autkId` and the string `objectId` directly. This lets a map select a building even when the analysis uses a custom object key. [Skyline example](../gallery/src/autk-compute/skyline.ts)
