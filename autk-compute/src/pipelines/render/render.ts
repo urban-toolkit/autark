@@ -52,7 +52,7 @@ import type {
     RenderObjectMetric,
 } from './types';
 
-import { buildCameraMatrices, resolveRenderViewpoints } from './viewpoint';
+import { buildCameraMatrices, eyeOrigin, resolveRenderViewpoints } from './viewpoint';
 
 import {
     preparePixels,
@@ -180,7 +180,7 @@ export class ComputeRender extends GpuPipeline {
      *
      * @param params Render pipeline parameters.
      * @returns A copied collection with per-feature render metrics at `feature.properties.compute.render`.
-     * @throws If a layer is missing, ambiguous, unsupported or produces no triangles, `coordinateOrigin` is invalid, `tileSize` is not a positive integer multiple of 8, or layer/object limits are exceeded.
+     * @throws If a layer is missing, ambiguous, unsupported or produces no triangles, `coordinateOrigin` or `viewpoints.samples` is invalid, `tileSize` is not a positive integer multiple of 8, or layer/object limits are exceeded.
      * @throws If the GPU rejects setup or a render/count pass; the message includes the GPU error type and message.
      * @example
      * const render = new ComputeRender();
@@ -242,7 +242,7 @@ export class ComputeRender extends GpuPipeline {
         const samples = resolvedViewpoints.samples;
         const sampleCount = samples.length;
 
-        const origin = params.coordinateOrigin ?? computeOrigin(resolvedCollection);
+        const origin = params.coordinateOrigin ?? (viewpoints.samples ? eyeOrigin(samples) : computeOrigin(resolvedCollection));
         const layerMeshes = layers.map((layer, index) => this.triangulateLayer(layer, origin, index));
         const metadata = this.buildRenderMetadata(
             layerMeshes.map((mesh) => mesh.layer),

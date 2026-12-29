@@ -10,6 +10,7 @@ import type { AutkId } from '@urban-toolkit/autk-core';
 
 import type { FeatureCollection, Geometry } from 'geojson';
 import type { LayerType, LayerGeometry, PolylineData, LayerComponent } from '@urban-toolkit/autk-core';
+import type { CameraSample } from './viewpoint';
 
 /**
  * GPU-ready draw record for a single uploaded feature or merged layer.
@@ -211,6 +212,12 @@ export interface RenderViewpoints {
 
     /** Camera sampling controls applied to each derived origin. */
     sampling?: RenderViewSampling;
+
+    /**
+     * Camera samples to render in place of `strategy` and `sampling`. Each one counts for the feature
+     * with its `autkId`. A feature can have any number of samples, including none.
+     */
+    samples?: readonly CameraSample[];
 }
 
 /**
@@ -270,7 +277,8 @@ export interface RenderPipelineParams {
     camera?: RenderCameraOptions;
 
     /**
-     * Shared x/y coordinate origin for mesh and camera precision. Defaults to the viewpoints' origin.
+     * Shared x/y coordinate origin for mesh and camera precision. Defaults to the viewpoints' origin
+     * or, with `viewpoints.samples`, to the center of their eyes.
      * Reuse the same origin when comparing scenes or different subsets of one viewpoint collection.
      */
     coordinateOrigin?: [number, number];

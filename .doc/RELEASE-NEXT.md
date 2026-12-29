@@ -317,6 +317,10 @@ console.log(excess) // 6
 
 Set `countAs` on a render layer to count its pixels under a name other than its `type`. Tree crowns drawn as buildings can now count as trees. Layers with the same name add up. [Class example](../autk-compute/README.md#count-pixels-by-your-own-classes)
 
+### Give each viewpoint its own cameras
+
+A `sampling` points every viewpoint in the same directions. Pass `viewpoints.samples` in its place to supply the cameras yourself, such as the view from each photo along its own bearing. Each sample names its viewpoint by `autkId`. The result of a viewpoint covers all of its samples. [Camera example](../autk-compute/README.md#give-each-viewpoint-its-own-cameras)
+
 ### Identify blockers and trace routes
 
 Object visibility metrics expose `layerId`, `autkId` and the string `objectId` directly. This lets a map select a building even when the analysis uses a custom object key. [Skyline example](../gallery/src/autk-compute/skyline.ts)
