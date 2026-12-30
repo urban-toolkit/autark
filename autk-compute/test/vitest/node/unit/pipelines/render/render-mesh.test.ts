@@ -15,7 +15,7 @@ afterEach(() => {
 
 const collection = { type: 'FeatureCollection' as const, features: [] };
 const metadataFor = (...ids: number[]) => new Map(ids.map((id, objectIndex) =>
-    [id as AutkId, { layerTypeIndex: 0, objectIndex }]));
+    [id as AutkId, { classIndex: 0, objectIndex }]));
 const featureMeta = metadataFor(87);
 
 describe('render mesh uploads', () => {

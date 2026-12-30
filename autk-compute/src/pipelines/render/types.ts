@@ -1,4 +1,4 @@
-import type { AutkId } from '@urban-toolkit/autk-core';
+import type { AutkId, IdentifiedCollection } from '@urban-toolkit/autk-core';
 /**
  * @module AutkComputeRender
  * Types for GPU draw payloads used by the compute-backed render pipeline.
@@ -10,6 +10,7 @@ import type { AutkId } from '@urban-toolkit/autk-core';
 
 import type { FeatureCollection, Geometry } from 'geojson';
 import type { LayerType, LayerGeometry, PolylineData, LayerComponent } from '@urban-toolkit/autk-core';
+import type { CameraSample } from './viewpoint';
 
 /**
  * GPU-ready draw record for a single uploaded feature or merged layer.
@@ -48,8 +49,8 @@ export interface LayerMeshData {
 
 /** Encoded aggregation metadata for one rendered feature. */
 export interface LayerFeatureMeta {
-    /** Encoded layer-type bucket index. */
-    layerTypeIndex: number;
+    /** Encoded class index. */
+    classIndex: number;
 
     /** Encoded object bucket index. */
     objectIndex: number;
@@ -57,15 +58,15 @@ export interface LayerFeatureMeta {
 
 /** Aggregation metadata resolved for a render request. */
 export interface RenderMetadata {
-    /** Ordered layer-type names used by class aggregation. */
-    layerTypes: string[];
+    /** Ordered class names: the `countAs` or type of each layer, then the background. */
+    classNames: string[];
 
     /** Ordered object keys used by object aggregation. */
     objectKeys: string[];
     objects: RenderObject[];
 
-    /** Layer-type bucket index for each input layer. */
-    layerTypeIndexByLayer: number[];
+    /** Class index for each input layer. */
+    classIndexByLayer: number[];
 
     /** Per-layer feature metadata used during object aggregation. */
     featureMetaByLayer: Map<AutkId, LayerFeatureMeta>[];
@@ -156,6 +157,12 @@ export interface RenderLayer {
      */
     type?: LayerType;
 
+    /**
+     * Class of the layer's pixels in class aggregation. Layers of the same class add up.
+     * Object aggregation ignores it. Defaults to the layer type.
+     */
+    countAs?: string;
+
     /** Optional uniform full width for roads or polylines, in workspace units. */
     polylinesWidth?: number;
     /** Projected XY CRS for converting building height tags from meters to scene units.
@@ -193,19 +200,30 @@ export type RenderViewpointStrategy =
           type: 'building-windows';
       };
 
-/**
- * Configures the collection and strategy used to derive render viewpoints.
- */
-export interface RenderViewpoints {
-    /** GeoJSON collection used to derive camera origins and receive results. */
-    collection: FeatureCollection;
+/** Supply cameras directly or derive them from feature geometry. */
+export type RenderViewpoints =
+    | {
+          /** GeoJSON features used to derive camera origins and receive results. */
+          collection: FeatureCollection;
+          /** Strategy used to derive origins. @default { type: 'centroid' } */
+          strategy?: RenderViewpointStrategy;
+          /** Camera sampling controls applied to each derived origin. */
+          sampling?: RenderViewSampling;
+          samples?: never;
+      }
+    | {
+          /** Each feature receives its samples by autkId, even when its geometry is null. */
+          collection: FeatureCollection<Geometry | null>;
+          /** A feature can have any number of cameras, including none. */
+          samples: readonly CameraSample[];
+          strategy?: never;
+          sampling?: never;
+      };
 
-    /** Strategy used to derive origins. @default { type: 'centroid' } */
-    strategy?: RenderViewpointStrategy;
-
-    /** Camera sampling controls applied to each derived origin. */
-    sampling?: RenderViewSampling;
-}
+/** Explicit cameras preserve the input geometry. A strategy may generate new window features. */
+export type RenderCollection<V extends RenderViewpoints = RenderViewpoints> = IdentifiedCollection<
+    FeatureCollection<V extends { samples: readonly CameraSample[] } ? V['collection']['features'][number]['geometry'] : Geometry>
+>;
 
 /**
  * Optional camera controls for the render pipeline.
@@ -229,13 +247,13 @@ export interface RenderCameraOptions {
  */
 export type RenderAggregation =
     | {
-          /** Aggregate pixels by layer type. */
+          /** Aggregate pixels by layer type or by the `countAs` of a layer. */
           type: 'classes';
 
           /** Count the transparent render background as an extra bucket. */
           includeBackground?: boolean;
 
-          /** Layer type used for the transparent render background. @default 'background' */
+          /** Class name for the transparent render background. @default 'background' */
           backgroundLayerType?: string;
       }
     | {
@@ -248,7 +266,7 @@ export type RenderAggregation =
 /**
  * Parameters for the render pipeline.
  */
-export interface RenderPipelineParams {
+export interface RenderPipelineParams<V extends RenderViewpoints = RenderViewpoints> {
     /** Viewpoint aggregation uses feature IDs implicitly. */
     output?: readonly ['featureId'];
     /** Geometry layers rendered from each sampled camera. */
@@ -257,14 +275,15 @@ export interface RenderPipelineParams {
     /** Reduction strategy applied after rendering. */
     aggregation: RenderAggregation;
 
-    /** Viewpoint collection and origin/sampling strategy used for the render pass. */
-    viewpoints: RenderViewpoints;
+    /** Viewpoints with supplied cameras or a sampling strategy. */
+    viewpoints: V;
 
     /** Optional camera controls. */
     camera?: RenderCameraOptions;
 
     /**
-     * Shared x/y coordinate origin for mesh and camera precision. Defaults to the viewpoints' origin.
+     * Shared x/y coordinate origin for mesh and camera precision. Defaults to the viewpoints' origin
+     * or, with `viewpoints.samples`, to the center of their eyes.
      * Reuse the same origin when comparing scenes or different subsets of one viewpoint collection.
      */
     coordinateOrigin?: [number, number];

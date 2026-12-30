@@ -14,6 +14,7 @@ import { ComputeGpgpu } from './pipelines/gpgpu/gpgpu';
 import { runAlgorithm } from './algorithms/execution';
 import { ComputeRaycast } from './pipelines/raycast/raycast';
 import type { PreparedRayScene, RaycastResult } from './pipelines/raycast/types';
+import type { RenderCollection, RenderViewpoints } from './pipelines/render/types';
 import { ComputeRender } from './pipelines/render/render';
 import type { RaySceneInput } from './pipelines/triangle-scene';
 import type { DirectionalInput, PreparedScene, FeatureDirectionalResult, FeatureDirectionalInput, PackedDirectionalInput, PreparedFeatureScene } from './pipelines/render/directional';
@@ -128,7 +129,7 @@ export class AutkComputeEngine {
      *   aggregation: { type: 'classes' },
      * });
      */
-    renderPipeline(params: RenderPipelineParams): Promise<IdentifiedCollection<FeatureCollection>>;
+    renderPipeline<V extends RenderViewpoints>(params: RenderPipelineParams<V>): Promise<RenderCollection<V>>;
     async renderPipeline(params: PixelRenderParams | RenderPipelineParams) {
         if (!('aggregation' in params)) return this._render.run(params);
         return this._render.run(params);

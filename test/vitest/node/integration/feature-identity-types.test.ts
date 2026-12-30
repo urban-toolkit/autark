@@ -38,6 +38,23 @@ export async function consumer(
         (await render.run(params)).features[0].autkId,
         (await engine.renderPipeline(params)).features[0].autkId,
     ];
+    const photos = ensureAutkIds<FeatureCollection<null>>({
+        type: 'FeatureCollection', features: [{ type: 'Feature', geometry: null, properties: {} }],
+    });
+    const photo = photos.features[0].autkId;
+    const request = {
+        ...params,
+        viewpoints: { collection: photos, samples: [{ autkId: photo, eye: [0, 0, 1], lookAt: [1, 0, 1] }] },
+    } satisfies RenderPipelineParams;
+    const standalone: FeatureCollection<null> = await render.run(request);
+    const viaEngine: FeatureCollection<null> = await engine.renderPipeline(request);
+    await engine.workspace(async gpu => {
+        const result = await gpu.renderPipeline(request);
+        const geometry: null = result.collection.features[0].geometry;
+        return geometry;
+    });
+    const regular: FeatureCollection = await render.run({ ...params, viewpoints: { collection: raw } });
+    void [standalone, viaEngine, regular];
     plot.setSelection(ids);
     map.setSelection('buildings', plot.selection);
     map.events.on(MapEvent.CLICK, event => {

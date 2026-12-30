@@ -18,8 +18,6 @@ import VERT_SHADER from './shaders/render-vert.wgsl?raw';
 
 import { renderBatchSize } from './batch';
 import { bindOrder } from '../../workspace/stdlib/data/feature-order';
-import { featureRows } from '../../feature-snapshot';
-import { FeatureCollection } from 'geojson';
 
 import {
     PolylineBuilder,
@@ -28,10 +26,8 @@ import {
     LayerGeometry,
     TriangulatorBuildings,
     TriangulatorPolygons,
-    computeOrigin,
     resolveRenderLayerType,
     ensureAutkIds,
-    type IdentifiedCollection,
     type AutkId,
 } from '@urban-toolkit/autk-core';
 
@@ -47,6 +43,8 @@ import type {
     GpuFeatureDraw,
     LayerFeatureMeta,
     LayerMeshData,
+    RenderCollection,
+    RenderViewpoints,
     RenderMetadata,
     RenderObject,
     RenderObjectMetric,
@@ -67,12 +65,12 @@ import {
 import { prepareScene, type DirectionalInput, type PreparedScene, type FeatureDirectionalInput, type PackedDirectionalInput, type PreparedFeatureScene } from './directional';
 
 /** Scalar channels stay on the device and carry their viewpoint identities. */
-export interface GpuRenderResult {
-    collection: IdentifiedCollection<FeatureCollection>;
+export interface GpuRenderResult<V extends RenderViewpoints = RenderViewpoints> {
+    collection: RenderCollection<V>;
     readonly classes: readonly string[];
     readonly objects: readonly RenderObject[];
     readonly sampleCounts: ReadonlyMap<AutkId, number>;
-    classShare(layerType: string): Promise<GpuMatrix>;
+    classShare(name: string): Promise<GpuMatrix>;
     objectMetric(
         object: Pick<RenderObject, 'layerId' | 'autkId'>,
         metric?: 'sampleRatio' | 'visiblePixels' | 'coverage',
@@ -84,7 +82,7 @@ export interface GpuRenderResult {
 interface PackedRender {
     /** Class pixel shares or object visibility ratios in resolved viewpoint order. */
     output: GpuMatrix;
-    collection: IdentifiedCollection<FeatureCollection>;
+    collection: RenderCollection;
     columns: readonly string[];
     /** One feature reference per output column for object aggregation. */
     objects?: readonly RenderObject[];
@@ -117,8 +115,8 @@ function renderChannels(gpu: GpuWorkspace, packed: PackedRender): GpuRenderResul
         classes: Object.freeze(classes),
         objects: Object.freeze(objects.map(object => Object.freeze(object))),
         sampleCounts: new Map(ids.map((id, i) => [id, packed.sampleCounts[i]])),
-        async classShare(layerType) {
-            const col = classes.indexOf(layerType);
+        async classShare(name) {
+            const col = classes.indexOf(name);
             if (col < 0) throw new Error('Unknown render class.');
             return channel(output, col);
         },
@@ -138,9 +136,9 @@ function renderChannels(gpu: GpuWorkspace, packed: PackedRender): GpuRenderResul
     };
 }
 
-const ENCODED_LAYER_TYPE_BYTE_COUNT = 1;
+const ENCODED_CLASS_BYTE_COUNT = 1;
 const ENCODED_OBJECT_ID_BYTE_COUNT = 2;
-const MAX_ENCODED_LAYER_TYPE_COUNT = (1 << (ENCODED_LAYER_TYPE_BYTE_COUNT * 8)) - 1;
+const MAX_ENCODED_CLASS_COUNT = (1 << (ENCODED_CLASS_BYTE_COUNT * 8)) - 1;
 const MAX_ENCODED_OBJECT_ID_COUNT = (1 << (ENCODED_OBJECT_ID_BYTE_COUNT * 8)) - 1;
 const ENCODED_BYTE_MASK = 0xff;
 const OBJECT_VISIBILITY_COUNT_BYTES_PER_ENTRY = Uint32Array.BYTES_PER_ELEMENT;
@@ -180,7 +178,7 @@ export class ComputeRender extends GpuPipeline {
      *
      * @param params Render pipeline parameters.
      * @returns A copied collection with per-feature render metrics at `feature.properties.compute.render`.
-     * @throws If a layer is missing, ambiguous, unsupported or produces no triangles, `coordinateOrigin` is invalid, `tileSize` is not a positive integer multiple of 8, or layer/object limits are exceeded.
+     * @throws If a layer is missing, ambiguous, unsupported or produces no triangles, `coordinateOrigin` or `viewpoints.samples` is invalid, `tileSize` is not a positive integer multiple of 8, or layer/object limits are exceeded.
      * @throws If the GPU rejects setup or a render/count pass; the message includes the GPU error type and message.
      * @example
      * const render = new ComputeRender();
@@ -190,7 +188,7 @@ export class ComputeRender extends GpuPipeline {
      *   aggregation: { type: 'classes' },
      * });
      */
-    run(params: RenderPipelineParams): Promise<IdentifiedCollection<FeatureCollection>>;
+    run<V extends RenderViewpoints>(params: RenderPipelineParams<V>): Promise<RenderCollection<V>>;
     async run(params: RenderPipelineParams | PixelRenderParams) {
         if (!('aggregation' in params)) return renderPixels(params);
         return this.execute(params);
@@ -198,7 +196,7 @@ export class ComputeRender extends GpuPipeline {
 
     /** Keep the requested channels or visibility matrix in the workspace. */
     runGpu<const O extends PixelOutput>(gpu: GpuWorkspace, params: PixelRenderParams<O>): Promise<GpuRenderPixels<O>>;
-    runGpu(gpu: GpuWorkspace, params: RenderPipelineParams): Promise<GpuRenderResult>;
+    runGpu<V extends RenderViewpoints>(gpu: GpuWorkspace, params: RenderPipelineParams<V>): Promise<GpuRenderResult<V>>;
     runGpu(gpu: GpuWorkspace, params: RenderPipelineParams | PixelRenderParams) {
         if (!('aggregation' in params)) return renderPixels(params, gpu);
         return gpu[internal]().scope([], async (child, keep) => {
@@ -210,12 +208,12 @@ export class ComputeRender extends GpuPipeline {
         });
     }
 
-    private execute(params: RenderPipelineParams): Promise<IdentifiedCollection<FeatureCollection>>;
+    private execute(params: RenderPipelineParams): Promise<RenderCollection>;
     private execute(params: RenderPipelineParams, gpu: GpuWorkspace): Promise<PackedRender>;
     private async execute(
         params: RenderPipelineParams,
         gpu?: GpuWorkspace,
-    ): Promise<IdentifiedCollection<FeatureCollection> | PackedRender> {
+    ): Promise<RenderCollection | PackedRender> {
         if (params.output && (params.output.length !== 1 || params.output[0] !== 'featureId'))
             throw new Error('Viewpoint aggregation only supports featureId output.');
         const { layers, viewpoints, aggregation, camera, tileSize = 64 } = params;
@@ -236,13 +234,10 @@ export class ComputeRender extends GpuPipeline {
             throw new Error('ComputeRender: tileSize must be a positive integer multiple of 8.');
         }
 
-        const resolvedViewpoints = resolveRenderViewpoints(viewpoints);
-        const resolvedCollection = structuredClone(resolvedViewpoints.collection);
-        const sampleRows = featureRows(resolvedCollection.features);
-        const samples = resolvedViewpoints.samples;
+        const { collection, samples, sampleRows, origin } = resolveRenderViewpoints(viewpoints, params.coordinateOrigin);
+        const resolvedCollection = structuredClone(collection);
         const sampleCount = samples.length;
 
-        const origin = params.coordinateOrigin ?? computeOrigin(resolvedCollection);
         const layerMeshes = layers.map((layer, index) => this.triangulateLayer(layer, origin, index));
         const metadata = this.buildRenderMetadata(
             layerMeshes.map((mesh) => mesh.layer),
@@ -252,7 +247,7 @@ export class ComputeRender extends GpuPipeline {
             throw new Error('Pixel coverage exceeds counter precision.');
         }
         const rows = resolvedCollection.features.length;
-        const columns = metadata.includeObjects ? metadata.objectKeys : metadata.layerTypes;
+        const columns = metadata.includeObjects ? metadata.objectKeys : metadata.classNames;
         const cols = columns.length;
         const sampleCounts = new Uint32Array(rows);
         for (const sample of samples) sampleCounts[sampleRows.get(sample.autkId)!]++;
@@ -310,7 +305,7 @@ export class ComputeRender extends GpuPipeline {
                               this.uploadMergedLayerToGpu(
                                   device,
                                   entry,
-                                  metadata.layerTypeIndexByLayer[entry.layerIndex] ?? 0,
+                                  metadata.classIndexByLayer[entry.layerIndex] ?? 0,
                                   createdBuffers,
                               ),
                           );
@@ -498,7 +493,7 @@ export class ComputeRender extends GpuPipeline {
             return;
         }
 
-        const totalsBufferSize = collectionCount * metadata.layerTypes.length * 4;
+        const totalsBufferSize = collectionCount * metadata.classNames.length * 4;
         if (totalsBufferSize > device.limits.maxStorageBufferBindingSize) {
             throw new Error(
                 `RenderPipeline: class aggregation requires ${totalsBufferSize} bytes, exceeding maxStorageBufferBindingSize ${device.limits.maxStorageBufferBindingSize}.`,
@@ -528,15 +523,15 @@ export class ComputeRender extends GpuPipeline {
     /**
      * Resolves aggregation metadata for the current layer set.
      *
-     * This collects the distinct layer types used for class aggregation,
+     * This collects the distinct names used for class aggregation,
      * prepares object keys and per-feature lookup metadata when object
      * visibility is requested, and encodes the flags consumed by the GPU
      * count pass.
      */
     private buildRenderMetadata(layers: LayerMeshData['layer'][], aggregation: RenderAggregation): RenderMetadata {
-        const layerTypes: string[] = [];
-        const layerTypeIndexById = new Map<string, number>();
-        const layerTypeIndexByLayer: number[] = [];
+        const classNames: string[] = [];
+        const classIndexByName = new Map<string, number>();
+        const classIndexByLayer: number[] = [];
         const objectKeys: string[] = [];
         const objects: RenderObject[] = [];
         const featureMetaByLayer: Map<AutkId, LayerFeatureMeta>[] = [];
@@ -547,14 +542,15 @@ export class ComputeRender extends GpuPipeline {
         const seenLayerIds = includeObjects ? new Set<string>() : null;
 
         layers.forEach((layer) => {
-            let layerTypeIndex = layerTypeIndexById.get(layer.type);
-            if (layerTypeIndex === undefined) {
-                layerTypeIndex = layerTypes.length;
-                layerTypes.push(layer.type);
-                layerTypeIndexById.set(layer.type, layerTypeIndex);
+            const layerClass = includeClasses ? (layer.countAs ?? layer.type) : layer.type;
+            let classIndex = classIndexByName.get(layerClass);
+            if (classIndex === undefined) {
+                classIndex = classNames.length;
+                classNames.push(layerClass);
+                classIndexByName.set(layerClass, classIndex);
             }
 
-            layerTypeIndexByLayer.push(layerTypeIndex);
+            classIndexByLayer.push(classIndex);
             if (includeObjects) {
                 if (layer.id.length === 0) {
                     throw new Error('ComputeRender: layer id must be non-empty when object aggregation is enabled.');
@@ -584,7 +580,7 @@ export class ComputeRender extends GpuPipeline {
                     const objectIndex = objectKeys.length;
                     objectKeys.push(objectKey);
                     objects.push({ layerId: layer.id, autkId: feature.autkId, objectId });
-                    featureMeta.set(feature.autkId, { layerTypeIndex, objectIndex });
+                    featureMeta.set(feature.autkId, { classIndex, objectIndex });
                 }
                 featureMetaByLayer.push(featureMeta);
             } else {
@@ -595,17 +591,18 @@ export class ComputeRender extends GpuPipeline {
 
         if (includeBackgroundLayerType) {
             const backgroundLayerType = aggregation.backgroundLayerType ?? 'background';
-            if (layerTypeIndexById.has(backgroundLayerType)) {
+            if (classIndexByName.has(backgroundLayerType)) {
+                const field = layers.some((layer) => layer.countAs === backgroundLayerType) ? 'countAs' : 'type';
                 throw new Error(
-                    `ComputeRender: backgroundLayerType "${backgroundLayerType}" must not match a rendered layer type when class aggregation includes background.`,
+                    `ComputeRender: backgroundLayerType "${backgroundLayerType}" must not match a rendered layer ${field} when class aggregation includes background.`,
                 );
             }
-            layerTypes.push(backgroundLayerType);
+            classNames.push(backgroundLayerType);
         }
 
-        if (includeClasses && layerTypes.length > MAX_ENCODED_LAYER_TYPE_COUNT) {
+        if (includeClasses && classNames.length > MAX_ENCODED_CLASS_COUNT) {
             throw new Error(
-                `ComputeRender: class aggregation currently supports at most ${MAX_ENCODED_LAYER_TYPE_COUNT} layer types.`,
+                `ComputeRender: class aggregation supports at most ${MAX_ENCODED_CLASS_COUNT} classes, including the background. Give some layers the same countAs.`,
             );
         }
 
@@ -622,10 +619,10 @@ export class ComputeRender extends GpuPipeline {
         }
 
         return {
-            layerTypes,
+            classNames,
             objectKeys,
             objects,
-            layerTypeIndexByLayer,
+            classIndexByLayer,
             featureMetaByLayer,
             includeClasses,
             includeObjects,
@@ -636,7 +633,7 @@ export class ComputeRender extends GpuPipeline {
     /**
      * Triangulates a render layer into mesh data relative to the shared origin.
      *
-     * Resolve the type once so draws and aggregation use the same class.
+     * Resolve the geometry type before choosing the default class name.
      */
     private triangulateLayer(input: RenderLayer, origin: [number, number], layerIndex: number): LayerMeshData {
         const type = resolveRenderLayerType(input.collection, input.id, 'compute', input.type);
@@ -770,8 +767,8 @@ export class ComputeRender extends GpuPipeline {
         return this.uploadGeometry(device, mesh, created, meta);
     }
 
-    private uploadMergedLayerToGpu(device: GPUDevice, mesh: LayerMeshData, layerType: number, created: GPUBuffer[]) {
-        return this.uploadGeometry(device, mesh, created, undefined, layerType);
+    private uploadMergedLayerToGpu(device: GPUDevice, mesh: LayerMeshData, classIndex: number, created: GPUBuffer[]) {
+        return this.uploadGeometry(device, mesh, created, undefined, classIndex);
     }
 
     /** Class and object aggregation share geometry. Object draws select contiguous index ranges. */
@@ -780,7 +777,7 @@ export class ComputeRender extends GpuPipeline {
         mesh: LayerMeshData,
         created: GPUBuffer[],
         meta?: Map<AutkId, LayerFeatureMeta>,
-        layerType = 0,
+        classIndex = 0,
     ): GpuFeatureDraw[] {
         const ranges: { autkId: AutkId | undefined; firstIndex: number; indexCount: number }[] = [];
         let total = 0;
@@ -854,7 +851,7 @@ export class ComputeRender extends GpuPipeline {
             const ids = autkId === undefined ? undefined : meta?.get(autkId);
             const idBuf = upload(
                 this.encodeIds(
-                    ids?.layerTypeIndex ?? layerType,
+                    ids?.classIndex ?? classIndex,
                     ids?.objectIndex ?? 0,
                     mesh.layer.type === 'buildings' ? mesh.layer.buildingHeightScale : undefined,
                 ),
@@ -867,12 +864,12 @@ export class ComputeRender extends GpuPipeline {
     /**
      * Encodes layer and object identifiers for shader consumption.
      */
-    private encodeIds(layerTypeIndex: number, objectIndex: number, heightScale = 1): Float32Array {
+    private encodeIds(classIndex: number, objectIndex: number, heightScale = 1): Float32Array {
         const encodedObject = objectIndex + 1;
         const low = encodedObject & ENCODED_BYTE_MASK;
         const high = (encodedObject >> 8) & ENCODED_BYTE_MASK;
         return new Float32Array([
-            (layerTypeIndex + 1) / MAX_ENCODED_LAYER_TYPE_COUNT,
+            (classIndex + 1) / MAX_ENCODED_CLASS_COUNT,
             low / ENCODED_BYTE_MASK,
             high / ENCODED_BYTE_MASK,
             heightScale,
@@ -971,7 +968,7 @@ export class ComputeRender extends GpuPipeline {
         pv.setUint32(0, gridSize, true);
         pv.setUint32(4, tileSize, true);
         pv.setUint32(8, sampleCount, true);
-        pv.setUint32(12, metadata.layerTypes.length, true);
+        pv.setUint32(12, metadata.classNames.length, true);
         pv.setUint32(16, metadata.objectKeys.length, true);
         pv.setUint32(20, metadata.flags, true);
         const paramsBuf = this.createBuffer(
@@ -1207,13 +1204,13 @@ export class ComputeRender extends GpuPipeline {
      * sample.
      */
     private applyAggregation(
-        collection: IdentifiedCollection<FeatureCollection>,
+        collection: RenderCollection,
         sampleCounts: Uint32Array,
         metadata: RenderMetadata,
         totals: Uint32Array | Float64Array,
         tileSize: number,
         objectPixels?: Float64Array,
-    ): IdentifiedCollection<FeatureCollection> {
+    ): RenderCollection {
         const totalPixels = tileSize * tileSize;
         return {
             ...collection,
@@ -1224,13 +1221,11 @@ export class ComputeRender extends GpuPipeline {
                 };
 
                 if (metadata.includeClasses) {
-                    const classes: Record<string, number> = {};
-                    for (let layerTypeIndex = 0; layerTypeIndex < metadata.layerTypes.length; layerTypeIndex++) {
-                        const raw = totals[collectionIndex * metadata.layerTypes.length + layerTypeIndex] ?? 0;
-                        classes[metadata.layerTypes[layerTypeIndex]] =
-                            sampleCount > 0 ? raw / (totalPixels * sampleCount) : 0;
-                    }
-                    render.classes = classes;
+                    const offset = collectionIndex * metadata.classNames.length;
+                    render.classes = Object.fromEntries(metadata.classNames.map((name, index) => {
+                        const raw = totals[offset + index] ?? 0;
+                        return [name, sampleCount > 0 ? raw / (totalPixels * sampleCount) : 0];
+                    }));
                 }
 
                 if (metadata.includeObjects) {

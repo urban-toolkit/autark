@@ -6,11 +6,12 @@
  * them into sampled camera positions, and builds view-projection matrices.
  */
 
-import { FeatureCollection } from 'geojson';
+import { FeatureCollection, MultiPoint } from 'geojson';
 
 import {
     BuildingWindowLayoutEntry,
     Camera,
+    computeOrigin,
     ensureAutkIds,
     type IdentifiedCollection,
     type AutkId,
@@ -18,6 +19,8 @@ import {
     TriangulatorBuildingWithWindows,
 } from '@urban-toolkit/autk-core';
 
+import type { RenderCollection } from './types';
+import { featureRows } from '../../feature-snapshot';
 import type { RenderViewSampling, RenderViewpointStrategy, RenderViewpoints } from '../types';
 
 const BUILDING_WINDOW_DIRECTION_OFFSETS = [-30, 0, 30] as const;
@@ -31,7 +34,7 @@ export interface ViewOrigin {
     origin: [number, number, number];
 }
 
-/** Concrete camera sample resolved from a view origin. */
+/** Concrete camera sample resolved from a view origin or supplied by the caller. */
 export interface CameraSample {
     /** Session ID of the resolved viewpoint or generated window. */
     autkId: AutkId;
@@ -46,7 +49,13 @@ export interface CameraSample {
 /** Resolved viewpoints and any strategy-specific auxiliary data. */
 export interface ResolvedRenderViewpoints {
     /** Viewpoints collection used as the basis for sampling and result alignment. */
-    collection: IdentifiedCollection<FeatureCollection>;
+    collection: RenderCollection;
+
+    /** Local addresses shared by validation and all batches of this request. */
+    sampleRows: ReadonlyMap<AutkId, number>;
+
+    /** Shared XY origin for the scene and the cameras. */
+    origin: [number, number];
 
     /** Camera samples generated from the resolved viewpoint strategy. */
     samples: CameraSample[];
@@ -124,9 +133,10 @@ export function expandCameraSamples(origins: ViewOrigin[], viewSampling: RenderV
 /**
  * Resolves a viewpoints configuration into a collection and camera samples.
  *
- * @param viewpoints Viewpoints collection, strategy, and sampling controls.
+ * @param viewpoints Viewpoints collection with a strategy and sampling controls, or with camera samples.
+ * @param coordinateOrigin Optional shared XY origin in workspace units.
  * @returns Resolved collection, samples, and optional building-window layout.
- * @throws Never throws.
+ * @throws If `samples` accompanies a strategy or sampling, names an unknown feature or has no view direction.
  * @example
  * const resolved = resolveRenderViewpoints({
  *   collection: fc,
@@ -134,7 +144,20 @@ export function expandCameraSamples(origins: ViewOrigin[], viewSampling: RenderV
  *   sampling: { directions: 8 },
  * });
  */
-export function resolveRenderViewpoints(viewpoints: RenderViewpoints): ResolvedRenderViewpoints {
+export function resolveRenderViewpoints(
+    viewpoints: RenderViewpoints,
+    coordinateOrigin?: [number, number],
+): ResolvedRenderViewpoints {
+    if (viewpoints.samples) {
+        if (viewpoints.strategy || viewpoints.sampling) {
+            throw new Error('ComputeRender: viewpoints.samples takes the place of strategy and sampling. Remove them or remove samples.');
+        }
+        const collection = ensureAutkIds(viewpoints.collection);
+        const sampleRows = featureRows(collection.features);
+        const samples = captureSamples(viewpoints.samples, sampleRows);
+        return { collection, sampleRows, samples, origin: coordinateOrigin ?? eyeOrigin(samples) };
+    }
+
     const collection = viewpoints.collection;
     const strategy: RenderViewpointStrategy = viewpoints.strategy ?? { type: 'centroid' };
     const sampling: RenderViewSampling = viewpoints.sampling ?? {};
@@ -143,6 +166,8 @@ export function resolveRenderViewpoints(viewpoints: RenderViewpoints): ResolvedR
         const layout = TriangulatorBuildingWithWindows.buildWindowLayout(collection, strategy.floors);
         return {
             collection: layout.collection,
+            sampleRows: featureRows(layout.collection.features),
+            origin: coordinateOrigin ?? computeOrigin(layout.collection),
             samples: buildBuildingWindowCameraSamples(layout),
             windows: layout.windows,
         };
@@ -152,6 +177,8 @@ export function resolveRenderViewpoints(viewpoints: RenderViewpoints): ResolvedR
     const origins = viewOrigins(identified);
     return {
         collection: identified,
+        sampleRows: featureRows(identified.features),
+        origin: coordinateOrigin ?? computeOrigin(identified),
         samples: expandCameraSamples(origins, sampling),
     };
 }
@@ -159,13 +186,13 @@ export function resolveRenderViewpoints(viewpoints: RenderViewpoints): ResolvedR
 /**
  * Builds view-projection matrices for sampled viewpoints, shifted by origin.
  *
- * @param samples Camera samples from {@link expandCameraSamples}.
+ * @param samples Explicit or generated camera samples with a nonzero view direction.
  * @param origin Reference origin used to shift sample positions into local coordinates.
  * @param fovDeg Horizontal field of view in degrees.
  * @param near Near clipping plane distance.
  * @param far Far clipping plane distance.
  * @returns `Float32Array` of packed 16-element view-projection matrices in sample order.
- * @throws Never throws.
+ * @throws If the view direction has zero or nonfinite length.
  * @example
  * const matrices = buildCameraMatrices(samples, [151.2, -33.8], 90, 1, 5000);
  * // matrices.length → samples.length * 16
@@ -182,18 +209,22 @@ export function buildCameraMatrices(
     for (let i = 0; i < samples.length; i++) {
         const sample = samples[i];
         const eye: [number, number, number] = [sample.eye[0] - origin[0], sample.eye[1] - origin[1], sample.eye[2]];
-        const lookAt: [number, number, number] = [
-            sample.lookAt[0] - origin[0],
-            sample.lookAt[1] - origin[1],
-            sample.lookAt[2],
-        ];
+        // Choose the up vector by angle and keep even short sight lines above lookAt's distance tolerance.
+        const dx = sample.lookAt[0] - sample.eye[0];
+        const dy = sample.lookAt[1] - sample.eye[1];
+        const dz = sample.lookAt[2] - sample.eye[2];
+        const length = Math.hypot(dx, dy, dz);
+        if (!Number.isFinite(length) || length === 0) {
+            throw new Error(`ComputeRender: camera sample ${i} needs a finite, nonzero direction.`);
+        }
+        const lookAt: [number, number, number] = [eye[0] + dx / length, eye[1] + dy / length, eye[2] + dz / length];
 
         cameras.set(
             Camera.buildViewProjection({
                 eye,
                 lookAt,
                 // A vertical view needs a horizontal up vector; a parallel one collapses lookAt.
-                up: Math.hypot(lookAt[0] - eye[0], lookAt[1] - eye[1]) < 1e-6 ? [0, 1, 0] : [0, 0, 1],
+                up: Math.hypot(dx / length, dy / length) < 1e-6 ? [0, 1, 0] : [0, 0, 1],
                 fovDeg,
                 aspect: 1.0,
                 near,
@@ -227,6 +258,33 @@ function buildBuildingWindowCameraSamples({ windows, collection }: ReturnType<ty
     });
 
     return samples;
+}
+
+/** Centers given cameras by their own positions. Their viewpoints may have no geometry. */
+function eyeOrigin(samples: readonly CameraSample[]): [number, number] {
+    const geometry: MultiPoint = { type: 'MultiPoint', coordinates: samples.map((sample) => sample.eye) };
+    return computeOrigin({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry }] });
+}
+
+/** Checks the caller's samples and copies them, so a later edit cannot credit a pending view to another viewpoint. */
+function captureSamples(samples: readonly CameraSample[], rows: ReadonlyMap<AutkId, number>): CameraSample[] {
+    return samples.map(({ autkId, eye, lookAt }, i) => {
+        if (!rows.has(autkId)) {
+            throw new Error(
+                `ComputeRender: viewpoints.samples[${i}] has autkId ${autkId}, which no feature of viewpoints.collection has. ` +
+                    'Call ensureAutkIds(collection) first and copy the autkId of a feature.',
+            );
+        }
+        const finite = [eye, lookAt].every(point =>
+            point?.length === 3 && Number.isFinite(point[0]) && Number.isFinite(point[1]) && Number.isFinite(point[2]),
+        );
+        if (!finite || (eye[0] === lookAt[0] && eye[1] === lookAt[1] && eye[2] === lookAt[2])) {
+            throw new Error(
+                `ComputeRender: viewpoints.samples[${i}] needs an eye and a lookAt of three finite coordinates each, at different points.`,
+            );
+        }
+        return { autkId, eye: [...eye], lookAt: [...lookAt] };
+    });
 }
 
 /** Rotates a vector around the Z axis in the XY plane. */

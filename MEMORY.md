@@ -202,6 +202,14 @@ paths so the [shadow sampler](usecases/test/vitest/node/unit/shadows/shadow-prof
 keeps undersides out of the roof area. Check [signed normals](autk-core/test/vitest/node/unit/triangulator-buildings.test.ts)
 because matching mesh buffers alone can miss a shared orientation error.
 
+### Keep the camera frame independent of target distance
+
+Two targets along one ray should give the same visible area. Normalize the
+[view direction](autk-compute/src/pipelines/render/viewpoint.ts) before choosing
+the up vector. An absolute horizontal distance threshold can rotate a nearly
+vertical view and move objects outside the frame. See the [corner coverage
+test](autk-compute/test/vitest/browser/webgpu/pipelines/render/render.webgpu.ts).
+
 ### Bound render work by draws and triangles
 
 A camera sample draws the entire scene. Separate tiles can share a pass, but

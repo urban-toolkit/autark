@@ -54,7 +54,7 @@ import {
     type GpuFields,
 } from './stdlib/data/feature-fields';
 import { ComputeRender, type GpuRenderResult } from '../pipelines/render/render';
-import type { RenderPipelineParams } from '../pipelines/types';
+import type { RenderPipelineParams, RenderViewpoints } from '../pipelines/types';
 import type { PixelOutput, PixelRenderParams, GpuRenderPixels } from '../pipelines/render/pixels';
 import { ComputeGpgpu, type GpuFeatureResult } from '../pipelines/gpgpu/gpgpu';
 import { fitResident, runResident } from '../algorithms/execution';
@@ -158,7 +158,7 @@ export class GpuWorkspace extends GpuExecution {
 
     /** Keep pixel channels or aggregated visibility in this workspace for subsequent passes. */
     renderPipeline<const O extends PixelOutput>(params: PixelRenderParams<O>): Promise<GpuRenderPixels<O>>;
-    renderPipeline(params: RenderPipelineParams): Promise<GpuRenderResult>;
+    renderPipeline<V extends RenderViewpoints>(params: RenderPipelineParams<V>): Promise<GpuRenderResult<V>>;
     renderPipeline(params: PixelRenderParams | RenderPipelineParams) {
         if (this.commands) throw new Error('Run render pipelines outside numerical sequences.');
         const render = (this.render ??= new ComputeRender());

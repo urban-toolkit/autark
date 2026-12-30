@@ -16,6 +16,8 @@ npm run test:task -- --base=main # include committed changes since the merge bas
 npm run test:dev -- --fresh      # recheck the current diff and rebuild prerequisites
 ```
 
+If another server uses port 4180, set `AUTK_GALLERY_PORT` to an available port for the Gallery tests. For example, run `AUTK_GALLERY_PORT=14180 npm run test:task`. Playwright starts its own server in the current checkout.
+
 Both commands accept these options. The first run compares the working tree with HEAD, including staged, unstaged and untracked files. Each subsequent run checks changes since that command last succeeded against the same base. Run the task check before committing or specify a base that includes the work. A successful iteration leaves all pending task checks intact. For example, edit U01, run `test:dev`, edit U13, then run `test:dev` again. The second iteration sees U13. The first task check sees both edits.
 
 The [selector](impact.mjs) and [ownership rules](owners.mjs) are shared by development, task, affected, PR and ordinary main checks. Given the same changed paths and revision, they select the same correctness files. Only the local iteration and task commands subtract previously verified work.

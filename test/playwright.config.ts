@@ -1,6 +1,8 @@
 import { defineConfig } from '@playwright/test';
 
-const gallery = 'http://127.0.0.1:4180';
+const galleryPort = Number(process.env.AUTK_GALLERY_PORT ?? 4180);
+if (!Number.isInteger(galleryPort) || galleryPort < 1 || galleryPort > 65535) throw new Error('Invalid AUTK_GALLERY_PORT.');
+const gallery = `http://127.0.0.1:${galleryPort}`;
 const tutorial = 'http://127.0.0.1:4181';
 const e2eProject = process.env.AUTK_E2E_PROJECT || process.env.AUTK_LOCAL_E2E;
 export default defineConfig({
@@ -26,7 +28,7 @@ export default defineConfig({
     webServer: [
         ...(e2eProject === 'tutorial' ? [] : [{
             cwd: process.cwd(),
-            command: 'node node_modules/vite/bin/vite.js --config gallery/test/playwright/vite.config.mjs --host 127.0.0.1 --port 4180 --strictPort',
+            command: `node node_modules/vite/bin/vite.js --config gallery/test/playwright/vite.config.mjs --host 127.0.0.1 --port ${galleryPort} --strictPort`,
             url: gallery + '/gallery/index.html',
         }]),
         ...(e2eProject === 'gallery' ? [] : [{

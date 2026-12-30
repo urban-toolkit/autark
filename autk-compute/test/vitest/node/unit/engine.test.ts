@@ -19,6 +19,7 @@ import {
     type RaycastPipelineParams,
     type RaycastResult,
     type RenderPipelineParams,
+    type RenderViewpoints,
     type PixelRenderParams,
     type PixelOutput,
     type GpuRenderPixels,
@@ -93,7 +94,7 @@ describe('AutkComputeEngine', () => {
         expectTypeOf<GpuWorkspace['gpgpuPipeline']>().toEqualTypeOf<DeviceProgram<[]>>();
         type DeviceRender<Prefix extends [] | [GpuWorkspace]> = {
             <const O extends PixelOutput>(...args: [...Prefix, PixelRenderParams<O>]): Promise<GpuRenderPixels<O>>;
-            (...args: [...Prefix, RenderPipelineParams]): Promise<GpuRenderResult>;
+            <V extends RenderViewpoints>(...args: [...Prefix, RenderPipelineParams<V>]): Promise<GpuRenderResult<V>>;
         };
         expectTypeOf<GpuWorkspace['renderPipeline']>().toEqualTypeOf<DeviceRender<[]>>();
         expectTypeOf<ComputeRender['runGpu']>().toEqualTypeOf<DeviceRender<[GpuWorkspace]>>();
