@@ -138,7 +138,10 @@ export class PipelineTriangleFlat extends Pipeline {
         this._vertModule = this._renderer.device.createShaderModule(vsmDesc);
 
         // Fragment shader
-        this._fragModule = this.createFlatFragment(trianglesFragmentSource);
+        const fsmDesc = {
+            code: trianglesFragmentSource,
+        };
+        this._fragModule = this._renderer.device.createShaderModule(fsmDesc);
     }
 
     /**

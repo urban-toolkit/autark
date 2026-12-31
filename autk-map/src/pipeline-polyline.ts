@@ -79,7 +79,7 @@ export class PipelinePolyline extends Pipeline {
                 ],
             },
             fragment: {
-                module: this.picking ? device.createShaderModule({ code: pickingFragmentSource }) : this.createFlatFragment(fragmentSource),
+                module: device.createShaderModule({ code: this.picking ? pickingFragmentSource : fragmentSource }),
                 entryPoint: 'main',
                 targets: [{
                     format: this.picking ? 'rgba8unorm' : this._renderer.canvasFormat,

@@ -24,11 +24,9 @@ export enum MapEvent {
   LAYER_VISIBILITY = 'layerVisibility',
   /** The active thematic field or color scale changed on a layer. */
   STYLE_CHANGE = 'styleChange',
-  /** The lens was dragged (`start`, `move`, `end`), or set or taken away through `setLens` (`end`). */
-  LENS = 'lens',
 }
 
-/** Lifecycle phase of a camera navigation gesture, or of a drag of the lens. */
+/** Lifecycle phase of a camera navigation gesture. */
 export type CameraPhase = 'start' | 'move' | 'end';
 
 /** Pointer gestures that can pick a map feature. */
@@ -44,7 +42,6 @@ export enum MouseStatus {
   DRAG = 'mouseDrag',
 }
 
-import type { MapBounds } from './api';
 import type { TileIndex } from './tile-index';
 import type { TileSelection } from './tile-set';
 import type { AutkId, CameraProjection, NamedSelection, SelectionData, StyleChange } from '@urban-toolkit/autk-core';
@@ -106,18 +103,6 @@ export interface CameraEventData {
 }
 
 /**
- * Payload emitted when the lens moves, changes its size, or is set or taken away.
- */
-export interface LensEventData {
-    /** Where the lens is, as `[minX, minY, maxX, maxY]` in the workspace CRS, or `null` once it is taken away. */
-    bounds: MapBounds | null;
-    /** Phase of the drag. A lens set through the API is at its `'end'`. */
-    phase: CameraPhase;
-    /** Whether a person dragged the lens or `setLens` moved it. Maps that share a lens follow `'pointer'` alone. */
-    source: 'pointer' | 'api';
-}
-
-/**
  * Payload emitted when a layer's visibility (`isSkip`) changes.
  */
 export interface LayerVisibilityEventData {
@@ -137,5 +122,4 @@ export interface MapEventRecord extends Record<string, unknown> {
     [MapEvent.CAMERA]: CameraEventData;
     [MapEvent.STYLE_CHANGE]: { layerId: string; changes: StyleChange };
     [MapEvent.LAYER_VISIBILITY]: LayerVisibilityEventData;
-    [MapEvent.LENS]: LensEventData;
 }

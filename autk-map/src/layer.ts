@@ -87,9 +87,6 @@ export abstract class Layer {
     /** Whether scalar/thematic coloring and its legend apply to the current payload. */
     get supportsColorMap(): boolean { return true; }
 
-    /** Whether the map's lens can cut this layer. */
-    get supportsLens(): boolean { return true; }
-
     /**
      * Layer identity and ordering metadata.
      *
@@ -127,10 +124,6 @@ export abstract class Layer {
         const canPick = this.supportsPicking && this.supportsHighlight;
         const nextInfo: Partial<LayerRenderInfo> = { ...info };
         if (!this.supportsColorMap) nextInfo.isColorMap = false;
-        if (nextInfo.isLens && !this.supportsLens) {
-            console.warn(`Layer '${this._layerInfo.id}': buildings cannot be drawn in a lens.`);
-            nextInfo.isLens = false;
-        }
 
         for (const key of ['pointSize', 'polylinesWidth', 'buildingHeightScale'] as const) {
             if (!(key in nextInfo)) { continue; }

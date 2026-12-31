@@ -11,10 +11,10 @@
 // The least opacity of a highlighted feature. Lines keep 1. Areas lower it, so the ground shows through them.
 override leastHighlightOpacity : f32 = 1.0;
 
-@fragment
-fn main(@location(0) inThematic: f32, @location(1) inHighlighted: f32, @location(2) inThematicValid: f32, @location(3) inSkipped: f32, @location(4) inGround: vec2f) -> @location(0) vec4f {
+@fragment 
+fn main(@location(0) inThematic: f32, @location(1) inHighlighted: f32, @location(2) inThematicValid: f32, @location(3) inSkipped: f32) -> @location(0) vec4f {
 
-    if (inSkipped > 0.0 || isOutsideLens(inGround)) {
+    if (inSkipped > 0.0) {
         discard;
     }
 

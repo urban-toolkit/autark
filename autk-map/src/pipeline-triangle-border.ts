@@ -137,7 +137,10 @@ export class PipelineTriangleBorder extends Pipeline {
         this._vertModule = this._renderer.device.createShaderModule(vsmDesc);
 
         // Fragment shader
-        this._fragModule = this.createFlatFragment(linesFragmentSource);
+        const fsmDesc = {
+            code: linesFragmentSource,
+        };
+        this._fragModule = this._renderer.device.createShaderModule(fsmDesc);
     }
 
     /**

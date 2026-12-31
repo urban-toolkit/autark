@@ -1,7 +1,7 @@
 /**
  * @module DrawnShapes
  * What the drawing tools show on the map, painted in its own canvas: boundaries kept in view, the area or arrow being
- * drawn, the lens, and the markers of their vertices.
+ * drawn, and the markers of their vertices.
  *
  * Tools give shapes in longitude and latitude, and the map asks for them at every frame, so they stay on the ground as
  * the view changes. Strokes and markers keep their size in the canvas's CSS pixels. Shapes never contribute picking
@@ -16,8 +16,8 @@ import shader from './shaders/drawn-shapes.wgsl';
 
 /** A shape of a drawing tool, in longitude and latitude. */
 export interface DrawnShape {
-    /** A closed outline kept in view, the area being drawn (tinted from its third vertex on), an arrow, or the outline of the lens. */
-    kind: 'boundary' | 'area' | 'arrow' | 'lens';
+    /** A closed outline kept in view, the area being drawn (tinted from its third vertex on), or an arrow. */
+    kind: 'boundary' | 'area' | 'arrow';
     /** Vertices, without a closing copy of the first. */
     points: readonly LonLat[];
     color: string;
@@ -30,15 +30,13 @@ export interface DrawnShape {
 type XY = [number, number];
 
 /** Kinds of instances, as the shader numbers them. */
-export const INSTANCE_KINDS = { boundary: 0, area: 1, arrow: 2, marker: 3, fill: 4, lens: 5 } as const;
+export const INSTANCE_KINDS = { boundary: 0, area: 1, arrow: 2, marker: 3, fill: 4 } as const;
 /** Floats of an instance: two ends, a further corner, color with its alpha, kind, dash phase and canvas size. */
 export const INSTANCE_FLOATS = 14;
 /** Samples of an edge over terrain, so that it follows the elevation. */
 const TERRAIN_SAMPLES = 12;
 /** Pixels from the start of a dash to the next. */
 const DASH_PERIOD = 9;
-
-const between = (a: LonLat, b: LonLat, t: number): LonLat => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 
 /** Projects shapes to the canvas, as instances for the shader in drawing order. */
 export function placeShapes(map: AutkMap, shapes: readonly DrawnShape[]): Float32Array<ArrayBuffer> {
@@ -47,32 +45,21 @@ export function placeShapes(map: AutkMap, shapes: readonly DrawnShape[]): Float3
     const shown = map.canvas.getBoundingClientRect();
     const samples = map.hasTerrain ? TERRAIN_SAMPLES : 1;
     const values: number[] = [];
-    /** Where a place on the ground is on the canvas, or `null` behind the camera. */
-    const toCanvas = ([lon, lat]: LonLat): XY | null => {
-        const at = map.lonLatToScreen(lon, lat);
-        return at && [at[0] * cssWidth / shown.width, at[1] * cssHeight / shown.height];
-    };
-    /** How far a line reaches on the canvas from a place in front of the camera toward one behind it. */
-    const lastInFront = (from: LonLat, to: LonLat): XY | null => {
-        let front = 0, behind = 1;
-        for (let i = 0; i < 12; i++) {
-            const middle = (front + behind) / 2;
-            if (toCanvas(between(from, to, middle))) front = middle;
-            else behind = middle;
-        }
-        return toCanvas(between(from, to, front));
-    };
     for (const { kind, points, color, markers } of shapes) {
         const { r, g, b, alpha } = parseCssColorToRgb(color);
         const emit = (instance: keyof typeof INSTANCE_KINDS, start: XY, end: XY, corner = end, phase = 0) => {
             values.push(...start, ...end, ...corner, r / 255, g / 255, b / 255, alpha, INSTANCE_KINDS[instance], phase, cssWidth, cssHeight);
         };
         const vertices = kind !== 'arrow' && points.length > 2 ? [...points, points[0]] : points;
-        const places = vertices.flatMap((vertex, i) => {
+        // Points behind the camera have no place on the canvas.
+        const path = vertices.flatMap(([lon, lat], i) => {
             const next = vertices[i + 1];
-            return next ? Array.from({ length: samples }, (_, s) => between(vertex, next, s / samples)) : [vertex];
+            return Array.from({ length: next ? samples : 1 }, (_, s) => {
+                const t = s / samples;
+                const at = next ? map.lonLatToScreen(lon + (next[0] - lon) * t, lat + (next[1] - lat) * t) : map.lonLatToScreen(lon, lat);
+                return at && [at[0] * cssWidth / shown.width, at[1] * cssHeight / shown.height] as XY;
+            });
         });
-        const path = places.map(toCanvas);
 
         const area = path.filter(point => point !== null);
         if (kind === 'area' && points.length > 2 && area.length === path.length) {
@@ -85,9 +72,7 @@ export function placeShapes(map: AutkMap, shapes: readonly DrawnShape[]): Float3
         let phase = 0;
         let last: [XY, XY] | null = null;
         for (let i = 1; i < path.length; i++) {
-            // An edge that runs behind the camera is drawn up to there.
-            const start = path[i - 1] ?? (path[i] && lastInFront(places[i], places[i - 1]));
-            const end = path[i] ?? (path[i - 1] && lastInFront(places[i - 1], places[i]));
+            const start = path[i - 1], end = path[i];
             if (!start || !end) continue;
             const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
             if (length < 0.001) continue;

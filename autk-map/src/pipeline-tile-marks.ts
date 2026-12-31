@@ -149,7 +149,7 @@ export class PipelineTileMarks extends Pipeline {
         });
         const blend: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' };
         const fragment: GPUFragmentState = {
-            module: this.createFlatFragment(fragmentSource),
+            module: device.createShaderModule({ code: fragmentSource }),
             entryPoint: 'main',
             targets: [{ format: this._renderer.canvasFormat, blend: { color: blend, alpha: blend } }],
         };

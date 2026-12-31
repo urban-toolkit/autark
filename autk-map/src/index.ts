@@ -135,7 +135,6 @@ export type {
     CameraEventData,
     CameraPhase,
     LayerVisibilityEventData,
-    LensEventData,
     MapClickEventData,
     MapEventData,
     MapSelectionInput,

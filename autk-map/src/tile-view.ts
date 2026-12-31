@@ -42,15 +42,19 @@ export function initialTileView(
 }
 
 /**
- * The point where the view ray through a point of the canvas meets the ground plane (elevation 0).
+ * The longitude and latitude where the view ray through a point of the canvas meets the ground plane (elevation 0).
  *
  * @param camera - Camera of the view.
  * @param x - Normalized screen X, from 0 at the left to 1 at the right.
  * @param y - Normalized screen Y, from 0 at the bottom to 1 at the top.
- * @returns `[x, y]` from the map origin, or `null` where the ray misses the ground: above the horizon of a tilted view,
- *   or past the far plane.
+ * @param origin - Map origin, in the units of `crs`.
+ * @param crs - Map coordinate system.
+ * @returns `[longitude, latitude]` in degrees, or `null` where the ray misses the ground: above the horizon of a tilted
+ *   view, past the far plane, or outside the projection's domain.
  */
-export function groundPoint(camera: Camera, x: number, y: number): [number, number] | null {
+export function groundLonLat(
+    camera: Camera, x: number, y: number, origin: readonly number[], crs: string,
+): [number, number] | null {
     const direction = camera.getWorldRayDirection(x, y);
     // A ray that does not point down never meets the ground; getGroundPoint would return a capped point instead.
     if (!(direction[2] < -1e-6)) return null;
@@ -60,32 +64,11 @@ export function groundPoint(camera: Camera, x: number, y: number): [number, numb
         const depthPerUnit = direction[0] * forward[0] + direction[1] * forward[1] + direction[2] * forward[2];
         if (-camera.getEye()[2] / direction[2] * depthPerUnit > camera.getFar()) return null;
     }
-    return camera.getGroundPoint(x, y, Number.MAX_VALUE);
-}
-
-/** The longitude and latitude of a point from the map origin, or `null` outside the projection's domain. */
-export function localToLonLat([x, y]: readonly [number, number], origin: readonly number[], crs: string): [number, number] | null {
+    const [gx, gy] = camera.getGroundPoint(x, y, Number.MAX_VALUE);
     try {
-        const lonLat = crsToLonLat(crs, x + origin[0]!, y + origin[1]!);
+        const lonLat = crsToLonLat(crs, gx + origin[0]!, gy + origin[1]!);
         return lonLat.every(Number.isFinite) ? lonLat : null;
     } catch {
         return null;
     }
-}
-
-/**
- * The longitude and latitude of {@link groundPoint}.
- *
- * @param camera - Camera of the view.
- * @param x - Normalized screen X, from 0 at the left to 1 at the right.
- * @param y - Normalized screen Y, from 0 at the bottom to 1 at the top.
- * @param origin - Map origin, in the units of `crs`.
- * @param crs - Map coordinate system.
- * @returns `[longitude, latitude]` in degrees, or `null` where the ray misses the ground or the projection's domain.
- */
-export function groundLonLat(
-    camera: Camera, x: number, y: number, origin: readonly number[], crs: string,
-): [number, number] | null {
-    const point = groundPoint(camera, x, y);
-    return point && localToLonLat(point, origin, crs);
 }

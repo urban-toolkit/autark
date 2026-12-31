@@ -40,12 +40,6 @@ export class MouseEvents {
     private static readonly TAP_MS = 500;
     private readonly onBlur = () => this.cancelGesture();
     private readonly onVisibility = () => { if (document.hidden) this.cancelGesture(); };
-    /** Escape gives up a drag of the lens, as it does the drag of a region. A press focuses the canvas. */
-    private readonly onKey = (event: KeyboardEvent) => {
-        if (event.key !== 'Escape' || !this._map.lensTool?.isDragged) return;
-        event.preventDefault();
-        this.cancelGesture();
-    };
     private readonly onLost = (event: PointerEvent) => {
         if (this._activePointers.has(event.pointerId) || this.owner?.id === event.pointerId) {
             this.cancelGesture();
@@ -93,10 +87,7 @@ export class MouseEvents {
     private hoverTimer: ReturnType<typeof setTimeout> | null = null;
     private lastHoverAt = -Infinity;
     private hoverPoint: [number, number, number, number] | null = null;
-    private readonly onHoverLeave = () => {
-        this.endHover();
-        this._map.lensTool?.hover(null);
-    };
+    private readonly onHoverLeave = () => this.endHover();
     private _cameraMovedDuringDrag = false;
     private _pickPointer: number | null = null;
     /** A compatibility dblclick is a MouseEvent and can lack the original pointer type. */
@@ -153,7 +144,6 @@ export class MouseEvents {
         canvas.addEventListener('contextmenu', this._onContextMenu as any, false);
         if (this.pickOn !== 'click') canvas.addEventListener('dblclick', this._onDblClick, false);
         canvas.addEventListener('lostpointercapture', this.onLost);
-        canvas.addEventListener('keydown', this.onKey);
         window.addEventListener('blur', this.onBlur);
         document.addEventListener('visibilitychange', this.onVisibility);
         canvas.addEventListener('pointerleave', this.onHoverLeave);
@@ -183,7 +173,6 @@ export class MouseEvents {
         canvas.removeEventListener('contextmenu', this._onContextMenu as any);
         canvas.removeEventListener('dblclick', this._onDblClick);
         canvas.removeEventListener('lostpointercapture', this.onLost);
-        canvas.removeEventListener('keydown', this.onKey);
         window.removeEventListener('blur', this.onBlur);
         document.removeEventListener('visibilitychange', this.onVisibility);
         this.cancelGesture(false);
@@ -206,7 +195,6 @@ export class MouseEvents {
         this._activePointers.clear();
         this.pendingDelete = undefined;
         this.resetPair(null);
-        this._map.lensTool?.cancel(notify);
         this.endHover();
         if (this._wheelEndTimer !== null) clearTimeout(this._wheelEndTimer);
         this._wheelEndTimer = null;
@@ -280,15 +268,6 @@ export class MouseEvents {
             this._lastPoint = point;
             this._status = MouseStatus.DRAG;
 
-            const lens = this._map.lensTool;
-            // A second finger ends a drag of the lens and starts a pinch. An editing tool leaves the lens where it is.
-            if (this._activePointers.size) lens?.release();
-            else if (event.button === 0 && !event.shiftKey && this._map.selectionTool === 'none'
-                && lens?.press(point, event.pointerType === 'touch')) {
-                // The release must arrive even from outside the window, or the lens would stay on the pointer.
-                canvas.setPointerCapture?.(event.pointerId);
-            }
-
             if (event.pointerType === 'touch') {
                 this._activePointers.set(event.pointerId, point);
                 canvas.setPointerCapture?.(event.pointerId);
@@ -332,12 +311,8 @@ export class MouseEvents {
             }
         }
 
-        const lens = this._map.lensTool;
         if (this._status !== MouseStatus.DRAG) {
-            const isOver = event.pointerType !== 'touch' && event.target === this._map.renderer.canvas;
-            // An editing tool shows its own cursor.
-            if (this._map.selectionTool === 'none') lens?.hover(isOver ? this._getPoint(event) : null);
-            if (this._map.tracksHover && isOver) {
+            if (this._map.tracksHover && event.pointerType !== 'touch' && event.target === this._map.renderer.canvas) {
                 this.hoverPoint = [...this._getPoint(event), event.clientX, event.clientY];
                 if (this.hoverTimer === null) {
                     const read = () => {
@@ -366,13 +341,9 @@ export class MouseEvents {
         const dy =  point[1] - this._lastPoint[1];
         if (dx === 0 && dy === 0) return;
         // Keep the original anchor until the cumulative excursion crosses the threshold.
-        if (event.pointerType === 'touch' && !this._cameraMovedDuringDrag && !lens?.isDragged &&
+        if (event.pointerType === 'touch' && !this._cameraMovedDuringDrag &&
             Math.hypot(dx, dy) <= MouseEvents.TAP_RADIUS) return;
         this.endHover();
-        if (lens?.drag(point)) {
-            this._lastPoint = point;
-            return;
-        }
 
         if (!this._cameraMovedDuringDrag) {
             this._cameraMovedDuringDrag = true;
@@ -425,14 +396,12 @@ export class MouseEvents {
                 Math.hypot(x - this._lastPoint[0], y - this._lastPoint[1]) <= MouseEvents.TAP_RADIUS &&
                 x >= 0 && x < this._map.renderer.cssWidth && y >= 0 && y < this._map.renderer.cssHeight);
             this._pickPointer = null;
-            if (validTap && event.type === 'pointerup' && event.target === canvas && !this._cameraMovedDuringDrag
-                && !this._map.lensTool?.isDragged) {
+            if (validTap && event.type === 'pointerup' && event.target === canvas && !this._cameraMovedDuringDrag) {
                 if (this.pendingDelete) commitDelete = this.pendingDelete;
                 else if (this._map.selectionTool === 'none') this.pickAt(event, 'click');
             }
             this.pendingDelete = undefined;
         }
-        this._map.lensTool?.release();
         const wasTouchPointer = this._activePointers.delete(event.pointerId);
         if (!this._activePointers.size) this.owner = null;
         else if (this.owner.id === event.pointerId) this.owner.id = this._activePointers.keys().next().value!;

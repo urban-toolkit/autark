@@ -10,7 +10,6 @@ struct VSOut {
     @builtin(position) outPosition: vec4<f32>,
     @location(0) outState: f32,
     @location(1) outOpacity: f32,
-    @location(2) outGround: vec2f,
  };
 
 // Moves an end that lies behind the camera along its segment to just in front of it, where dividing by w works.
@@ -33,7 +32,7 @@ fn main(
     let first = transform * vec4f(inEnds.xy, 0.0, 1.0);
     let last = transform * vec4f(inEnds.zw, 0.0, 1.0);
     if (max(first.w, last.w) <= 0.0) {
-        return VSOut(vec4f(2.0, 2.0, 0.0, 1.0), 0.0, 0.0, vec2f(0.0));
+        return VSOut(vec4f(2.0, 2.0, 0.0, 1.0), 0.0, 0.0);
     }
 
     let a = inFront(first, last);
@@ -41,7 +40,7 @@ fn main(
     let delta = (b.xy / b.w - a.xy / a.w) * stroke.xy;
     let lengthInPixels = length(delta);
     if (lengthInPixels <= 0.00001) {
-        return VSOut(vec4f(2.0, 2.0, 0.0, 1.0), 0.0, 0.0, vec2f(0.0));
+        return VSOut(vec4f(2.0, 2.0, 0.0, 1.0), 0.0, 0.0);
     }
 
     let tangent = delta / lengthInPixels;
@@ -52,5 +51,5 @@ fn main(
     let reach = select(-inLook.y, inLook.z, atLast);
     let offset = (tangent * reach + select(-normal, normal, side)) * stroke.z / stroke.xy;
     let center = select(a, b, atLast);
-    return VSOut(vec4f(center.xy + offset * center.w, center.zw), inLook.x, OUTLINE_OPACITY, select(inEnds.xy, inEnds.zw, atLast));
+    return VSOut(vec4f(center.xy + offset * center.w, center.zw), inLook.x, OUTLINE_OPACITY);
 }

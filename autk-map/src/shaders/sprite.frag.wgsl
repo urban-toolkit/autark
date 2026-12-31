@@ -15,13 +15,12 @@ fn main(
     @location(2) inHighlighted: f32,
     @location(3) inThematicValid: f32,
     @location(4) inSkipped: f32,
-    @location(5) inGround: vec2<f32>,
 ) -> @location(0) vec4f {
     if (dot(inLocal, inLocal) > 1.0) {
         discard;
     }
 
-    if (inSkipped > 0.0 || isOutsideLens(inGround)) {
+    if (inSkipped > 0.0) {
         discard;
     }
 
