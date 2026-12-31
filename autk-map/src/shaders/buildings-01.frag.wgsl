@@ -14,9 +14,9 @@ struct BufferOut {
 }
 
 @fragment
-fn main(@builtin(position) fragPos: vec4f, @builtin(front_facing) frontFacing: bool, @location(0) inNormal: vec3f, @location(1) inThematic: f32, @location(2) inHighlighted: f32, @location(3) inThematicValid: f32, @location(4) inSkipped: f32) -> BufferOut {
+fn main(@builtin(position) fragPos: vec4f, @builtin(front_facing) frontFacing: bool, @location(0) inNormal: vec3f, @location(1) inThematic: f32, @location(2) inHighlighted: f32, @location(3) inThematicValid: f32, @location(4) inSkipped: f32, @location(5) ground: vec2f) -> BufferOut {
 
-    if (inSkipped > 0.0) {
+    if (inSkipped > 0.0 || isOutsideLens(ground)) {
         discard;
     }
 

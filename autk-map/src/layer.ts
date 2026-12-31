@@ -87,6 +87,22 @@ export abstract class Layer {
     /** Whether scalar/thematic coloring and its legend apply to the current payload. */
     get supportsColorMap(): boolean { return true; }
 
+    /** @internal */
+    get lensId(): string | undefined {
+        return this.layerRenderInfo.lensId ?? (this.layerRenderInfo.isLens ? 'default' : undefined);
+    }
+
+    /** @internal Whole buildings use their own vertex visibility mask. */
+    get maskId(): string | undefined {
+        return this.layerRenderInfo.lensMode === 'feature' ? undefined : this.lensId;
+    }
+
+    /** @internal */
+    lensChanged(): void { this.invalidatePicking(); }
+
+    /** @internal Flat layers resolve lens hits on the ground. Buildings resolve them in their picking pass. */
+    get usesGroundLens(): boolean { return true; }
+
     /**
      * Layer identity and ordering metadata.
      *
@@ -118,12 +134,27 @@ export abstract class Layer {
      *
      * @param info Partial render-state patch to merge into `layerRenderInfo`.
      * @returns Marks render-state uniforms as stale for the next render cycle.
-     * @throws Never throws.
+     * @throws For contradictory or unsupported lens settings.
      */
     updateLayerRenderInfo(info: Partial<LayerRenderInfo>): void {
         const canPick = this.supportsPicking && this.supportsHighlight;
         const nextInfo: Partial<LayerRenderInfo> = { ...info };
         if (!this.supportsColorMap) nextInfo.isColorMap = false;
+        if (nextInfo.lensId != null && (!nextInfo.lensId.trim() || nextInfo.isLens !== undefined))
+            throw new Error('Specify one lens by name or use isLens.');
+        if (nextInfo.lensId !== undefined) nextInfo.isLens = false;
+        else if (nextInfo.isLens !== undefined) nextInfo.lensId = null;
+        if (nextInfo.lensMode !== undefined && !['clip','feature'].includes(nextInfo.lensMode))
+            throw new Error('Choose clip or feature mode for buildings.');
+        if (nextInfo.lensCriterion !== undefined && !['centroid','contains','intersects'].includes(nextInfo.lensCriterion))
+            throw new Error('Unknown building footprint criterion.');
+        if (this.usesGroundLens && nextInfo.lensMode === 'feature') throw new Error('Feature mode requires buildings.');
+        if (!this.usesGroundLens && nextInfo.lensId && !(nextInfo.lensMode ?? this.layerRenderInfo.lensMode))
+            throw new Error('Choose clip or feature mode for buildings.');
+        if (nextInfo.isLens && !this.usesGroundLens && !(nextInfo.lensMode ?? this.layerRenderInfo.lensMode)) {
+            console.warn(`Layer '${this._layerInfo.id}': buildings cannot be drawn in a lens without lensMode.`);
+            nextInfo.isLens = false;
+        }
 
         for (const key of ['pointSize', 'polylinesWidth', 'buildingHeightScale'] as const) {
             if (!(key in nextInfo)) { continue; }
@@ -148,6 +179,8 @@ export abstract class Layer {
         }
         const updated = { ...previous, ...nextInfo };
         this._layerRenderInfo = updated;
+        if (previous.isLens !== updated.isLens || previous.lensId !== updated.lensId ||
+            previous.lensMode !== updated.lensMode || previous.lensCriterion !== updated.lensCriterion) this.lensChanged();
         if (previous.isSkip !== updated.isSkip || previous.isClick !== updated.isClick
             || previous.isHover !== updated.isHover || previous.pointSize !== updated.pointSize
             || previous.buildingHeightScale !== updated.buildingHeightScale

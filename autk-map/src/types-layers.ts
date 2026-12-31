@@ -76,6 +76,14 @@ export interface LayerRenderInfo {
     isColorMap?: boolean;
     /** Skips rendering work for this layer when `true`. */
     isSkip?: boolean;
+    /** Draws and picks this layer only inside the map's lens (`AutkMap.setLens`), and nowhere while the map has none. Buildings require an explicit lensMode. */
+    isLens?: boolean;
+    /** Name of the workspace lens. Use null to detach the layer. */
+    lensId?: string | null;
+    /** Vertical clipping or whole buildings. Required for buildings. */
+    lensMode?: 'clip' | 'feature';
+    /** Footprint rule for whole buildings. */
+    lensCriterion?: 'intersects' | 'centroid' | 'contains';
     /** Enables click and double-click picking for this layer when `true`. Only one layer is the click layer. */
     isClick?: boolean;
     /** Enables pointer hover for this layer when `true`. Only one layer is the hover layer. */

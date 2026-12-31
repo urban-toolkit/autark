@@ -20,6 +20,7 @@ import {
 import type { ColorRGB } from '@urban-toolkit/autk-core';
 
 import { Renderer } from './renderer';
+import lensSource from './shaders/lens.wgsl';
 
 const COLORMAP_HEIGHT = 1;
 
@@ -77,10 +78,20 @@ export abstract class Pipeline {
     protected _domainBuffer!: GPUBuffer;
 
     /** Render-state bind group shared by fragment shaders. */
-    protected _renderInfoBindGroup!: GPUBindGroup;
+    private renderGroup!: GPUBindGroup;
+    private boundMask?: GPUBuffer;
+    protected get _renderInfoBindGroup(): GPUBindGroup {
+        const buffer = this._renderer.maskFor(this.maskId);
+        if (buffer !== this.boundMask) this.bindRenderInfo(buffer);
+        return this.renderGroup;
+    }
 
     /** Render-state bind group layout. */
     protected _renderInfoBindGroupLayout!: GPUBindGroupLayout;
+    /** What the render-state bind group holds besides the lens. */
+    private _renderInfoEntries: GPUBindGroupEntry[] = [];
+    /** Whether the render-state bind group cuts the layer to the map's lens. */
+    private maskId?: string;
 
     /** Cached matrix uniform data to avoid per-frame allocations. */
     private _mviewData: Float32Array<ArrayBuffer> = new Float32Array(new ArrayBuffer(16 * Float32Array.BYTES_PER_ELEMENT));
@@ -283,50 +294,70 @@ export abstract class Pipeline {
                     visibility: GPUShaderStage.FRAGMENT,
                     buffer: {},
                 },
+                {
+                    binding: 9,
+                    visibility: GPUShaderStage.FRAGMENT,
+                    buffer: { type: 'read-only-storage' },
+                },
             ],
         });
 
-        this._renderInfoBindGroup = this._renderer.device.createBindGroup({
+        this._renderInfoEntries = [
+            {
+                binding: 0,
+                resource: { buffer: this._colorBuffer },
+            },
+            {
+                binding: 1,
+                resource: { buffer: this._highlightColorBuffer },
+            },
+            {
+                binding: 2,
+                resource: { buffer: this._useColorMap },
+            },
+            {
+                binding: 3,
+                resource: { buffer: this._useHighlight },
+            },
+            {
+                binding: 4,
+                resource: this._cMapTexture.createView(),
+            },
+            {
+                binding: 5,
+                resource: cMapSampler,
+            },
+            {
+                binding: 6,
+                resource: { buffer: this._opacity },
+            },
+            {
+                binding: 7,
+                resource: { buffer: this._domainBuffer },
+            },
+            {
+                binding: 8,
+                resource: { buffer: this._invalidValueColorBuffer },
+            },
+        ];
+        this.boundMask = undefined;
+    }
+
+    /** Binds the render state with the map's lens, which cuts the layer, or with a rectangle that holds everything. */
+    private bindRenderInfo(buffer: GPUBuffer): void {
+        this.boundMask = buffer;
+        this.renderGroup = this._renderer.device.createBindGroup({
             layout: this._renderInfoBindGroupLayout,
-            entries: [
-                {
-                    binding: 0,
-                    resource: { buffer: this._colorBuffer },
-                },
-                {
-                    binding: 1,
-                    resource: { buffer: this._highlightColorBuffer },
-                },
-                {
-                    binding: 2,
-                    resource: { buffer: this._useColorMap },
-                },
-                {
-                    binding: 3,
-                    resource: { buffer: this._useHighlight },
-                },
-                {
-                    binding: 4,
-                    resource: this._cMapTexture.createView(),
-                },
-                {
-                    binding: 5,
-                    resource: cMapSampler,
-                },
-                {
-                    binding: 6,
-                    resource: { buffer: this._opacity },
-                },
-                {
-                    binding: 7,
-                    resource: { buffer: this._domainBuffer },
-                },
-                {
-                    binding: 8,
-                    resource: { buffer: this._invalidValueColorBuffer },
-                },
-            ],
+            entries: [...this._renderInfoEntries, {
+                binding: 9,
+                resource: { buffer },
+            }],
         });
+    }
+
+    /** Compiles the fragment shader of a flat layer, with what it needs to stay inside the lens. */
+    protected createFlatFragment(code: string): GPUShaderModule {
+        return this._renderer.device.createShaderModule({ code: lensSource + code });
     }
 
     /**
@@ -348,6 +379,8 @@ export abstract class Pipeline {
      * @throws Never throws.
      */
     updateColorUniforms(layer: Layer): void {
+        this.maskId = layer.maskId;
+
         const { config, computedDomain } = layer.layerRenderInfo.colormap;
         const scale = config.interpolator ?? config;
 

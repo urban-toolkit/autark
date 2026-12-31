@@ -10,6 +10,7 @@
 
 /** Main map controller for rendering, interaction, and layer lifecycle. */
 export { AutkMap } from './map';
+export type { LensShape, LensOptions, LensState, LensChangeEvent, LensSnapshot } from './lens-geometry';
 
 /** Default point radius and generic polyline width in local planar units. */
 export { DEFAULT_POINT_SIZE, DEFAULT_LINE_WIDTH } from './types-layers';
@@ -135,6 +136,7 @@ export type {
     CameraEventData,
     CameraPhase,
     LayerVisibilityEventData,
+    LensEventData,
     MapClickEventData,
     MapEventData,
     MapSelectionInput,

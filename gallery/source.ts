@@ -13,6 +13,100 @@ export function exampleSource(id: string, state: Record<string, string>): string
     const provider = state['source-select'] || 'osmLight';
     const variant = state.variant;
     switch (id) {
+        case 'MAP19': {
+            const geometry = state.shape === 'circle' ? 'const center = lonLatToCrs(crs, -9.197, 38.732);'
+                : state.shape === 'polygon' ? `const points = [[-9.22, 38.72], [-9.2, 38.75], [-9.16, 38.74], [-9.17, 38.71], [-9.22, 38.72]]
+  .map(([x, y]) => lonLatToCrs(crs, x, y));`
+                : "const bounds = reprojectBounds([-9.215, 38.71, -9.135, 38.752], 'EPSG:4326', crs);";
+            return `import { ColorMapDomainStrategy, ColorMapInterpolator, ${geometry.includes('lonLatToCrs') ? 'lonLatToCrs, ' : ''}reprojectBounds } from '@urban-toolkit/autk-core';
+${DB_MAP.replace("const map = new AutkMap(document.querySelector('canvas')!);", `const crs = 'EPSG:32629';
+await db.setWorkspace('lisbon', { crs, precisionGrid: 0.01 });
+const map = new AutkMap(document.querySelector('canvas')!, { crs, showUi: false });`)}
+await db.loadOsm({
+  pbfFileUrl: '/data/lisbon-context.osm.pbf',
+  queryArea: { bbox: [-9.240416615, 38.669583380, -9.039583283, 38.820416713] },
+  autoLoadLayers: { layers: ['surface', 'parks', 'water', 'roads'] },
+});
+map.ui.setAttribution([{ text: '© OpenStreetMap contributors', url: 'https://www.openstreetmap.org/copyright' }]);
+const context = db.getLayersMetadata();
+for (const { name, type } of context) map.loadCollection(name, { type, collection: await db.getLayer(name) });
+await db.loadGeoTiff({ geotiffFileUrl: '/data/lisbon-population-2020.tif',
+  sourceCrs: 'EPSG:4326', outputTableName: 'population' });
+await db.loadGeoTiff({ geotiffFileUrl: '/data/lisbon-corine-2018-rgb.tif',
+  sourceCrs: 'EPSG:4326', outputTableName: 'land_cover', resampleMethod: 'nearest' });
+map.loadCollection('population', { collection: await db.getRaster('population'), type: 'raster', property: 'band_1' });
+map.updateColorMap('population', { colorMap: {
+  interpolator: ColorMapInterpolator.SEQ_YL_OR_RD,
+  domainSpec: { type: ColorMapDomainStrategy.PERCENTILE, params: [0, 98] },
+} });
+map.loadCollection('land_cover', {
+  collection: await db.getRaster('land_cover'), type: 'raster', property: ['band_1', 'band_2', 'band_3'],
+});
+await db.destroy();
+map.setLayerOrder([...context.map(layer => layer.name), 'population', 'land_cover']);
+map.updateRenderInfo('population', { isColorMap: true, opacity: ${Number(state.opacity ?? 0.8)} });
+map.updateRenderInfo('land_cover', { opacity: ${Number(state.opacity ?? 0.8)} });
+${geometry}
+${exampleCode(id, state)}
+map.fitBounds(reprojectBounds([-9.22, 38.693, -9.104, 38.772], 'EPSG:4326', crs));
+map.draw();
+window.addEventListener('pagehide', () => map.destroy(), { once: true });`;
+        }
+        case 'MAP20': return `import { ColorMap, ColorMapDomainStrategy, ColorMapInterpolator, ensureAutkIds, isFeatureCollection, reprojectBounds } from '@urban-toolkit/autk-core';
+import { AutkMap, createCogTileSource } from '@urban-toolkit/autk-map';
+const map = new AutkMap(document.querySelector('canvas')!, { showUi: false });
+await map.init();
+async function read(file: string) {
+  const data = await fetch('/data/' + file).then(r => r.json());
+  if (!isFeatureCollection(data)) throw new Error('Invalid GeoJSON in ' + file);
+  return data;
+}
+const sourceCrs = 'EPSG:4326';
+map.loadCollection('land', { collection: await read('nyc-boroughs.geojson'), type: 'surface', sourceCrs });
+const areas = ensureAutkIds(await read('taxi-context.geojson'));
+for (const type of ['parks', 'water'] as const) {
+  const features = areas.features.filter(f => f.properties?.layer === type);
+  map.loadCollection(type, { collection: { ...areas, features }, type, sourceCrs });
+}
+map.loadCollection('streets', { collection: await read('mnt_roads.geojson'), type: 'polylines', sourceCrs });
+map.updateRenderInfo('streets', { color: ColorMap.hexToRgb('#a4a9b2'), polylinesWidth: 14 });
+const image = await fetch('/data/manhattan-sentinel.tif');
+if (!image.ok) throw new Error('Could not load the Sentinel-2 image.');
+const url = URL.createObjectURL(await image.blob());
+window.addEventListener('pagehide', () => { map.destroy(); URL.revokeObjectURL(url); }, { once: true });
+for (const [id, band, west, strokeColor] of [
+  ['Red', 2, -73.985, '#075eae'], ['Near infrared', 3, -73.968, '#c94a00'],
+] as const) {
+  const source = await createCogTileSource({ url, bands: [band], attribution: [
+    'Contains modified Copernicus Sentinel data 2024', 'NYC Planning',
+    { text: '© OpenStreetMap contributors', url: 'https://www.openstreetmap.org/copyright' },
+  ] });
+  map.loadTiles(id, { source });
+  map.updateColorMap(id, { colorMap: {
+    interpolator: ColorMapInterpolator.SEQ_VIRIDIS,
+    domainSpec: { type: ColorMapDomainStrategy.USER, params: [0, 5500] },
+  } });
+  map.updateRenderInfo(id, { opacity: ${Number(state.opacity ?? 0.8)} });
+  const bounds = reprojectBounds([west, 40.774, west + 0.015, 40.79], sourceCrs, map.workspaceCrs);
+  ${exampleCode(id, state)}
+}
+map.setLayerOrder(['land', 'parks', 'water', 'streets', 'Red', 'Near infrared']);
+map.fitBounds(reprojectBounds([-73.99, 40.77, -73.948, 40.794], sourceCrs, map.workspaceCrs));
+map.draw();`;
+        case 'MAP21': return `import { reprojectBounds } from '@urban-toolkit/autk-core';
+${DB_MAP}
+await db.loadOsm({
+  pbfFileUrl: '/data/lower_mnt.osm.pbf',
+  queryArea: { bbox: [-74.019, 40.700, -74.003, 40.714] },
+  autoLoadLayers: { layers: ['buildings'] },
+});
+map.loadCollection('buildings', { collection: await db.getLayer('table_osm_buildings'), type: 'buildings' });
+await db.destroy();
+const bounds = reprojectBounds([-74.015,40.705,-74.007,40.709], 'EPSG:4326', map.workspaceCrs);
+${exampleCode(id, state)}
+map.setView({ center: { longitude: -74.011, latitude: 40.707 }, pitch: 42, zoom: 15.7 });
+map.draw();
+window.addEventListener('pagehide', () => map.destroy(), { once: true });`;
         case 'MAP16': return `import { ColorMapDomainStrategy, ColorMapInterpolator } from '@urban-toolkit/autk-core';
 import { AutkMap, createCogTileSource } from '@urban-toolkit/autk-map';
 

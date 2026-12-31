@@ -9,6 +9,7 @@
 struct VSOut {
     @builtin(position) position: vec4<f32>,
     @location(0) color: vec3<f32>,
+    @location(1) ground: vec2f,
  };
 
 @vertex
@@ -18,6 +19,7 @@ fn main(@location(0) inPosition: vec3f, @location(1) objectId: vec3<f32>) -> VSO
     let terrainZ = terrainHeight(inPosition.xy);
     vsOut.position = projection * modelView * vec4f(scaled.xy, scaled.z + terrainZ, 1);
     vsOut.color = objectId;
+    vsOut.ground = inPosition.xy;
 
     return vsOut;
 }

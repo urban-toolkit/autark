@@ -1,3 +1,4 @@
+import type { AutkMap } from '@urban-toolkit/autk-map';
 import { writeFile } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
@@ -7,7 +8,7 @@ import { expect, test } from '../test';
 // Exercise each module by default. A focused run can audit any catalog entry.
 const requested = process.env.AUTK_GALLERY_EXAMPLE?.trim().toUpperCase();
 const ids = requested === 'UI' ? examples.filter(e => e.modules[0] === 'autk-ui').map(e => e.id)
-    : requested ? [requested] : ['DB01', 'COMPUTE01', 'COMPUTE02', 'COMPUTE03', 'COMPUTE04', 'COMPUTE05', 'COMPUTE06', 'COMPUTE07', 'COMPUTE08', 'COMPUTE09', 'COMPUTE10', 'COMPUTE11', 'COMPUTE12', 'COMPUTE13', 'COMPUTE14', 'COMPUTE15', 'COMPUTE16', 'COMPUTE17', 'MAP01', 'PLOT03', 'UI01', 'UI02', 'UI05'];
+    : requested ? [requested] : ['DB01', 'COMPUTE01', 'COMPUTE02', 'COMPUTE03', 'COMPUTE04', 'COMPUTE05', 'COMPUTE06', 'COMPUTE07', 'COMPUTE08', 'COMPUTE09', 'COMPUTE10', 'COMPUTE11', 'COMPUTE12', 'COMPUTE13', 'COMPUTE14', 'COMPUTE15', 'COMPUTE16', 'COMPUTE17', 'MAP01', 'MAP19', 'MAP20', 'MAP21', 'PLOT03', 'UI01', 'UI02', 'UI05'];
 
 for (const id of ids) {
     test(`${id} runs the displayed TypeScript outside the Gallery`, async ({ page }, info) => {
@@ -59,7 +60,8 @@ for (const id of ids) {
         }
 
         const script = info.outputPath('example.ts');
-        await writeFile(script, source);
+        const lensMap = ['MAP19', 'MAP20', 'MAP21'].includes(id);
+        await writeFile(script, lensMap ? source + '\nexport { map };' : source);
         const program = ts.createProgram([script, resolve('gallery/src/vite-env.d.ts')], {
             strict: true, skipLibCheck: true, noEmit: true, target: ts.ScriptTarget.ES2022,
             module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
@@ -87,9 +89,22 @@ for (const id of ids) {
         const similarity = id === 'COMPUTE13' ? page.waitForEvent('console', message =>
             message.type() === 'log' && message.text().startsWith('11373 and 11225 vs 11205')) : undefined;
         const table = ['COMPUTE09', 'COMPUTE10', 'COMPUTE11', 'COMPUTE12', 'COMPUTE17'].includes(id) ? page.waitForEvent('console', message => message.type() === 'table') : undefined;
-        await page.evaluate(async () => {
-            await import(new URL('example.ts', location.href).href);
-        });
+        const comparison = await page.evaluate(async inspect => {
+            const program = await import(new URL('example.ts', location.href).href);
+            if (!inspect) return;
+            const map: AutkMap = program.map;
+            return { order: map.getLayerOrder(), lenses: map.lenses.list().map(lens => lens.id) };
+        }, lensMap);
+        if (id === 'MAP19') {
+            expect(comparison?.lenses).toEqual(['area']);
+            expect(comparison?.order.slice(-2)).toEqual(['population', 'land_cover']);
+            expect(comparison?.order.slice(0, -2)).toEqual(expect.arrayContaining(['table_osm_surface', 'table_osm_water', 'table_osm_roads']));
+        }
+        if (id === 'MAP20') {
+            expect(comparison?.lenses).toEqual(['Red', 'Near infrared']);
+            expect(comparison?.order).toEqual(['land', 'parks', 'water', 'streets', 'Red', 'Near infrared']);
+        }
+        if (id === 'MAP21') expect(comparison?.lenses).toEqual(['block']);
         if (liveToolbar) expect(await toolbarStyle()).toEqual(liveToolbar);
         if (id === 'UI06') {
             await expect(page.getByText('4,465 trips', { exact: true })).toBeVisible();

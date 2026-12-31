@@ -50,11 +50,16 @@ export class KeyEvents {
         if (canvas.tabIndex < 0) {
             canvas.tabIndex = 0;
         }
-        canvas.style.outline = 'none';
+        canvas.addEventListener('keydown', this.editLens);
 
         canvas.removeEventListener('keyup', this._onKeyUp, false);
         canvas.addEventListener('keyup', this._onKeyUp, false);
     }
+
+    private readonly editLens = (event: KeyboardEvent) => {
+        if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.defaultPrevented
+            && this._map.lensTool?.keyboard(event.key, event.shiftKey)) event.preventDefault();
+    };
 
     /**
      * Removes keyboard listeners registered by this controller.
@@ -65,6 +70,7 @@ export class KeyEvents {
      * @returns Nothing. Keyboard shortcuts handled by this controller are disabled.
      */
     destroyEvents(): void {
+        this._map.canvas.removeEventListener('keydown', this.editLens);
         this._map.canvas.removeEventListener('keyup', this._onKeyUp, false);
     }
 

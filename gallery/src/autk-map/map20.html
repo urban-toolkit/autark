@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MAP20 · Compare satellite bands with two lenses — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-map/">Map guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Imagery and terrain</p>
+            <h1 id="example-title">Compare satellite bands with two lenses</h1>
+            <p class="description">Swap red and near-infrared views of Central Park to compare the lawns with the reservoir.</p>
+        </section>
+        <div id="app">
+            <section class="map-panel" aria-labelledby="map-title">
+                <div class="panel-header">
+                    <h2 id="map-title">Manhattan · Sentinel-2 · Sep 3, 2024</h2>
+                    <p id="map-status" class="map-status" role="status" data-example-status data-hide-when-ready>Loading map…</p>
+                </div>
+                <div class="opacity-toolbar" role="group" aria-label="Lens controls">
+                    <button id="swap" type="button" disabled>Swap frames</button>
+                    <div class="opacity-slider">
+                        <label for="opacity">Raster opacity</label>
+                        <output id="opacity-value" for="opacity" aria-hidden="true">80%</output>
+                        <input id="opacity" type="range" min="0" max="1" step="0.01" value="0.8" disabled />
+                    </div>
+                    <button id="reset-lens" type="button" disabled>Reset lenses</button>
+                </div>
+                <div class="map-stage" aria-busy="true">
+                    <canvas aria-describedby="map-help keyboard" aria-labelledby="map-title"></canvas>
+                </div>
+                <div class="panel-footer">
+                    <span id="map-help">Blue frame · Red (B04)     /     Orange frame · Near infrared (B08)</span>
+                </div>
+                <p class="data-note">Both bands use the same purple-to-yellow scale, from 0 to 5,500 digital numbers. Near infrared appears on top where the frames overlap. <output id="lens-state" aria-live="polite"></output></p>
+            </section>
+        </div>
+        <p id="keyboard" class="example-note">Focus the map, choose a frame with [ or ] and press L to edit. Use arrows to move, + or − to resize, Enter to accept and Escape to cancel.</p>
+        <footer class="page-footer">
+            <a href="https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_18TWL_20240903_0_L2A">Contains modified Copernicus Sentinel data 2024</a> ·
+            <a href="https://data.cityofnewyork.us/d/gthc-hcne">NYC Planning</a> ·
+            <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
+        </footer>
+    </main>
+    <script type="module" src="./map20.ts"></script>
+</body>
+</html>

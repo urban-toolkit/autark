@@ -35,7 +35,8 @@ function fixture() {
         createTexture: vi.fn(() => ({ createView: () => ({}), destroy: vi.fn() })),
         queue: { writeBuffer: vi.fn((buffer, _offset, data) => uploads.push({ label: buffer.label, data: Array.from(data) })), writeTexture: vi.fn() },
     };
-    const renderer = { device, style: new MapStyle(), canvasFormat: 'bgra8unorm', sampleCount: 4 } as any;
+    const everywhere = { label: 'Everywhere' };
+    const renderer = { device, maskFor: () => everywhere, style: new MapStyle(), canvasFormat: 'bgra8unorm', sampleCount: 4 } as any;
     return { layer, device, renderer, uploads };
 }
 

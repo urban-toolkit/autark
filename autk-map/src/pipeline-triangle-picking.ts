@@ -12,6 +12,7 @@
 
 /// <reference types="@webgpu/types" />
 
+import picking3dSource from './shaders/picking-3d.frag.wgsl';
 import pickingVertexSource from './shaders/picking.vert.wgsl';
 import pickingFragmentSource from './shaders/picking.frag.wgsl';
 import picking3dTerrainVertexSource from './shaders/picking-3d-terrain.vert.wgsl';
@@ -120,12 +121,21 @@ export class PipelineTrianglePicking extends Pipeline {
      * component ranges.
      * @returns Prepares the pipeline for rendering picking passes for `mesh`.
      */
+    private lensLayout?: GPUBindGroupLayout;
+    private lensGroup?: GPUBindGroup;
+    private lensBuffer?: GPUBuffer;
+    private mesh?: VectorLayer;
+
     build(mesh: VectorLayer): void {
+        this.mesh = mesh;
         this.createShaders();
 
         this.createVertexBuffers(mesh);
         this.createCameraUniformBindGroup();
         if (this._dimension === 3) {
+            this.lensLayout = this._renderer.device.createBindGroupLayout({ entries: [
+                { binding: 9, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
+            ] });
             this.createTerrainHeightBindGroup();
         }
         this.updateVertexBuffers(mesh);
@@ -150,7 +160,7 @@ export class PipelineTrianglePicking extends Pipeline {
 
         // Fragment shader
         const fsmDesc = {
-            code: pickingFragmentSource,
+            code: this._dimension === 3 ? picking3dSource : pickingFragmentSource,
         };
         this._fragModule = this._renderer.device.createShaderModule(fsmDesc);
     }
@@ -391,7 +401,7 @@ export class PipelineTrianglePicking extends Pipeline {
         // Uniform Data
         const pipelineLayoutDesc = {
             bindGroupLayouts: this._dimension === 3
-                ? [this._cameraBindGroupLayout, this._terrainBindGroupLayout!]
+                ? [this._cameraBindGroupLayout, this._terrainBindGroupLayout!, this.lensLayout!]
                 : [this._cameraBindGroupLayout],
         };
 
@@ -465,6 +475,14 @@ export class PipelineTrianglePicking extends Pipeline {
         passEncoder.setBindGroup(0, this._cameraBindGroup);
         if (this._dimension === 3 && this._terrainBindGroup) {
             passEncoder.setBindGroup(1, this._terrainBindGroup);
+            const buffer = this._renderer.maskFor(this.mesh?.maskId);
+            if (buffer !== this.lensBuffer) {
+                this.lensBuffer = buffer;
+                this.lensGroup = this._renderer.device.createBindGroup({
+                    layout: this.lensLayout!, entries: [{ binding: 9, resource: { buffer } }],
+                });
+            }
+            passEncoder.setBindGroup(2, this.lensGroup!);
         }
 
         // draw command

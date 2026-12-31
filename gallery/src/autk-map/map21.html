@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MAP21 · Inspect buildings through a lens — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-map/">Map guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Basic map features</p>
+            <h1 id="example-title">Inspect buildings through a lens</h1>
+            <p class="description">Compare whole buildings with a vertical cut through Lower Manhattan.</p>
+        </section>
+        <div id="app">
+            <section class="map-panel" aria-labelledby="map-title">
+                <div class="panel-header">
+                    <h2 id="map-title">Lower Manhattan · Buildings</h2>
+                    <p id="map-status" class="map-status" role="status" data-example-status data-hide-when-ready>Loading map…</p>
+                </div>
+                <div class="opacity-toolbar" role="group" aria-label="Lens controls">
+                    <label>At the edge <select id="mode" disabled>
+                        <option value="intersects">Touching</option>
+                        <option value="contains">Fully inside</option>
+                        <option value="centroid">Center inside</option>
+                        <option value="clip">Vertical cut</option>
+                    </select></label>
+                    <button id="reset-lens" type="button" disabled>Reset lens</button>
+                </div>
+                <div class="map-stage" aria-busy="true">
+                    <canvas aria-describedby="map-help keyboard" aria-labelledby="map-title"></canvas>
+                </div>
+                <div class="panel-footer">
+                    <span id="map-help">Show the entire building if any part touches the frame.</span>
+                </div>
+                <p class="data-note">The whole-building rules use roof projections. A vertical cut clips walls and roofs without closing exposed surfaces. <output id="lens-state" aria-live="polite"></output></p>
+            </section>
+        </div>
+        <p id="keyboard" class="example-note">Focus the map and press L to edit. Use arrows to move, + or − to resize, Enter to accept and Escape to cancel.</p>
+        <footer class="page-footer"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></footer>
+    </main>
+    <script type="module" src="./map21.ts"></script>
+</body>
+</html>

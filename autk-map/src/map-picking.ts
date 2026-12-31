@@ -135,6 +135,9 @@ export class MapPickingController {
         private readonly requestRender: () => void = () => {},
         private readonly resolveHitGroup: (layer: PickableLayer, component: number) => number[] =
             (_layer, component) => [component],
+        /** Whether the map's lens leaves a layer out at a point of the canvas. Nothing of the layer is there to pick. */
+        private readonly isHidden: (layer: Layer, x: number, y: number) => boolean = () => false,
+        private readonly version: () => number = () => 0,
     ) {}
 
     /**
@@ -219,10 +222,13 @@ export class MapPickingController {
         }
 
         const revision = pendingPick.layer.pickingRevision;
+        // Flat layers test the sample on the ground. Building picks already include the cut in their depth pass.
+        const version = this.version();
+        const hidden = this.isHidden(pendingPick.layer, pendingPick.x, pendingPick.y);
         if (pendingPick.onHover) this.hoverInFlight = true;
         this.renderer.readPickingResults(pickReadbackSlot, 1).then((ids) => {
-            if (this.destroyed) return;
-            const id = ids[0] ?? -1;
+            if (this.destroyed || this.version() !== version) return;
+            const id = hidden ? -1 : ids[0] ?? -1;
             const { layer, pickableLayer, onHover } = pendingPick;
             if (this.layerManager.searchByLayerId(layer.layerInfo.id) !== layer || layer.pickingRevision !== revision) return;
             if (onHover) {
@@ -272,7 +278,7 @@ export class MapPickingController {
         if (this.destroyed || !pick) return;
         const { layer, gesture, onHover } = pick;
         const revision = layer.pickingRevision;
-        const at = layer.pickAt(camera, pick.x, pick.y);
+        const at = this.isHidden(layer, pick.x, pick.y) ? null : layer.pickAt(camera, pick.x, pick.y);
         const view = camera.getViewProjectionMatrix();
         queueMicrotask(() => {
             if (this.destroyed || layer.pickingRevision !== revision || !layer.supportsPicking || layer.layerRenderInfo.isSkip

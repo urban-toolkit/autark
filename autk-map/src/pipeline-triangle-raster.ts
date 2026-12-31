@@ -136,10 +136,7 @@ export class PipelineTriangleRaster extends Pipeline {
         this._vertModule = this._renderer.device.createShaderModule(vsmDesc);
 
         // Fragment shader
-        const fsmDesc = {
-            code: rasterFragmentSource,
-        };
-        this._fragModule = this._renderer.device.createShaderModule(fsmDesc);
+        this._fragModule = this.createFlatFragment(rasterFragmentSource);
     }
 
     /**

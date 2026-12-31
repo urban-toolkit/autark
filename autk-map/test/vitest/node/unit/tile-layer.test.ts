@@ -48,7 +48,8 @@ function fakeRenderer() {
     getHoverColor: () => ({ r: 0, g: 1, b: 0 }),
     getInvalidValueColor: () => ({ r: 0, g: 0, b: 0 }),
   };
-  const renderer = { device, canvasFormat: 'bgra8unorm', sampleCount: 4, style, cssWidth: 1600, cssHeight: 1000 } as unknown as Renderer;
+  const everywhere = { label: 'Everywhere' };
+  const renderer = { device, maskFor: () => everywhere, canvasFormat: 'bgra8unorm', sampleCount: 4, style, cssWidth: 1600, cssHeight: 1000 } as unknown as Renderer;
   return { renderer, textures, buffers, bindGroups, writes };
 }
 

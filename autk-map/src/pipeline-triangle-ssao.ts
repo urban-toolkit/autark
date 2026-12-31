@@ -270,10 +270,7 @@ export class PipelineBuildingSSAO extends Pipeline {
             label: 'Buildings ssao: vertex shader pass 01',
             code: buildingExpansionWGSL + buildingsVS01,
         });
-        this._fragModule01 = this._renderer.device.createShaderModule({
-            label: 'Buildings ssao: fragment shader pass 01',
-            code: buildingsFS01,
-        });
+        this._fragModule01 = this.createFlatFragment(buildingsFS01);
     }
 
     /**

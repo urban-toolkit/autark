@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MAP19 · Compare population and land cover — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-map/">Map guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Imagery and terrain</p>
+            <h1 id="example-title">Compare population and land cover</h1>
+            <p class="description">Move a lens over Lisbon to see where dense neighborhoods give way to wooded land.</p>
+        </section>
+        <div id="app">
+            <section class="map-panel" aria-labelledby="map-title">
+                <div class="panel-header">
+                    <h2 id="map-title">Lisbon · Population and land cover</h2>
+                    <p id="map-status" class="map-status" role="status" data-example-status data-hide-when-ready>Loading map…</p>
+                </div>
+                <div class="opacity-toolbar" role="group" aria-label="Lens controls">
+                    <label>Lens shape <select id="shape" disabled>
+                        <option value="rectangle">Rectangle</option>
+                        <option value="circle">Circle</option>
+                        <option value="polygon">Polygon</option>
+                    </select></label>
+                    <button id="draw" type="button" hidden disabled>Draw area</button>
+                    <div class="opacity-slider">
+                        <label for="opacity">Raster opacity</label>
+                        <output id="opacity-value" for="opacity" aria-hidden="true">80%</output>
+                        <input id="opacity" type="range" min="0" max="1" step="0.01" value="0.8" disabled />
+                    </div>
+                    <button id="reset-lens" type="button" disabled>Reset lens</button>
+                </div>
+                <div class="map-stage" aria-busy="true">
+                    <canvas aria-describedby="map-help keyboard" aria-labelledby="map-title"></canvas>
+                </div>
+                <div class="panel-footer">
+                    <span id="map-help">Drag the frame or resize it from an edge.</span>
+                </div>
+                <p class="data-note">Outside the lens, darker reds indicate more estimated residents per cell in 2020. Inside, red indicates urban fabric and pink indicates urban green space in 2018. <output id="lens-state" aria-live="polite"></output></p>
+            </section>
+        </div>
+        <p id="keyboard" class="example-note">Focus the map and press L to edit. Use arrows to move, + or − to resize, Enter to accept and Escape to cancel.</p>
+        <footer class="page-footer">
+            Data: <a href="https://hub.worldpop.org/Global1_2000-2020">WorldPop, Portugal 2020</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, cropped to Lisbon) ·
+            <a href="https://land.copernicus.eu/en/products/corine-land-cover/clc2018">Copernicus Land Monitoring Service / EEA: CORINE Land Cover 2018</a> (rendered class colors, cropped to Lisbon) · Main roads and shoreline from
+            <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
+        </footer>
+    </main>
+    <script type="module" src="./map19.ts"></script>
+</body>
+</html>

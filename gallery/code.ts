@@ -14,6 +14,21 @@ export function exampleCode(id: string, state: Record<string, string>): string {
     const lesson = uiExcerpt(id);
     if (lesson) return lesson;
     switch (id) {
+        case 'MAP19': {
+            const shape = state.shape === 'circle' ? "type: 'circle', center, radius: 1000"
+                : state.shape === 'polygon' ? "type: 'polygon', geometry: { type: 'Polygon', coordinates: [points] }"
+                : "type: 'rectangle', bounds";
+            return `map.lenses.set('area', { shape: { ${shape} } });
+map.updateRenderInfo('land_cover', { lensId: 'area' });`;
+        }
+        case 'MAP20': return `map.lenses.set(id, { shape: { type: 'rectangle', bounds }, style: { strokeColor } });
+  map.updateRenderInfo(id, { isColorMap: true, lensId: id });`;
+        case 'MAP21': {
+            const rule = state.mode === 'centroid' || state.mode === 'contains' ? state.mode : 'intersects';
+            const options = state.mode === 'clip' ? "lensMode: 'clip'" : `lensMode: 'feature', lensCriterion: '${rule}'`;
+            return `map.lenses.set('block', { shape: { type: 'rectangle', bounds } });
+map.updateRenderInfo('buildings', { lensId: 'block', ${options} });`;
+        }
         case 'MAP16': return `map.updateRasterBand(layer, { band: ${state['tile-band'] || '3'} });
 map.updateRenderInfo(layer, { opacity: ${state.opacity || '0.85'} });
 const values = await source.identify(-73.9665, 40.7812);`;

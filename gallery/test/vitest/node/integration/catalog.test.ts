@@ -49,3 +49,15 @@ it('omits the imagery checkbox on MAP10 and MAP12 and focuses MAP10 on loading t
     expect(exampleCode('MAP10', { 'source-select': 'osmDark' })).toBe(
         "map.loadTiles('imagery', { source: TILE_SOURCES.osmDark });");
 });
+
+it('keeps three lens lessons with the vector context below both raster comparisons', () => {
+    expect(examples.filter(item => item.topics?.includes('magic lens')).map(item => item.id)).toEqual(['MAP19', 'MAP20', 'MAP21']);
+    for (const id of ['MAP19', 'MAP20']) {
+        const copy = exampleSource(id, { opacity: '0.4' });
+        expect(copy).toContain(exampleCode(id, {}));
+        expect(copy).toContain('opacity: 0.4');
+        expect(copy).toContain(id === 'MAP19'
+            ? "map.setLayerOrder([...context.map(layer => layer.name), 'population', 'land_cover'])"
+            : "map.setLayerOrder(['land', 'parks', 'water', 'streets', 'Red', 'Near infrared'])");
+    }
+});

@@ -52,6 +52,8 @@ export class MapControlState {
         this.legendChanges.emit();
     }
 
+    get lenses() { return this.map.lenses; }
+
     readonly layers = {
         subscribe: this.layerChanges.subscribe,
         getState: () => this.map.layerManager.layers.map(layer => this.describe(layer)),
@@ -144,4 +146,4 @@ export class MapControlState {
     }
 }
 
-export type MapControls = Pick<MapControlState, 'layers' | 'legend' | 'selection'>;
+export type MapControls = Pick<MapControlState, 'layers' | 'legend' | 'selection' | 'lenses'>;

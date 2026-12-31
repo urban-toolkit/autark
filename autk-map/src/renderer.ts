@@ -15,6 +15,10 @@ import { Mipmaps } from './mipmaps';
 import { MapStyle } from './map-style';
 import { decodePickingColor } from './picking-color';
 
+/** Rectangles `[minX, minY, maxX, maxY]` that hold every point of the ground, and none. */
+const EVERYWHERE = new Float32Array([-1e30, -1e30, 1e30, 1e30, 0, 0, 0, 0]);
+const NOWHERE = new Float32Array([1, 1, -1, -1, 0, 0, 0, 0]);
+
 /**
  * WebGPU renderer responsible for canvas setup, render-target management, and
  * frame-level GPU resource lifecycle.
@@ -121,7 +125,6 @@ export class Renderer {
     private _terrainDepthWidth = 0;
     /** Current terrain depth texture height in pixels. */
     private _terrainDepthHeight = 0;
-
     /**
      * Creates a renderer bound to a canvas.
      *
@@ -260,6 +263,44 @@ export class Renderer {
         return this._overlayPickingTextureView;
     }
 
+    /** Shared buffers are retained only while the corresponding lens is in use. */
+    private readonly masks = new Map<string, { buffer: GPUBuffer; data: Float32Array<ArrayBuffer> }>();
+    private everywhere!: GPUBuffer;
+    private nowhere!: GPUBuffer;
+    localLens: (id: string) => import('./lens-geometry').LensShape | null = () => null;
+    lensData: (id: string) => Float32Array<ArrayBuffer> | undefined = () => undefined;
+
+    private createMask(label: string, data: Float32Array<ArrayBuffer>): GPUBuffer {
+        const buffer = this.device.createBuffer({ label, size: data.byteLength,
+            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+        this.device.queue.writeBuffer(buffer, 0, data);
+        return buffer;
+    }
+
+    /** Resolve lazily so picking-only frames and origin changes see the current mask too. */
+    maskFor(id?: string): GPUBuffer {
+        if (!id) return this.everywhere;
+        const data = this.lensData(id);
+        if (!data) return this.nowhere;
+        const mask = this.masks.get(id);
+        if (mask && mask.data.byteLength === data.byteLength) {
+            if (mask.data !== data) {
+                this.device.queue.writeBuffer(mask.buffer, 0, data);
+                mask.data = data;
+            }
+            return mask.buffer;
+        }
+        this.dropMask(id);
+        const buffer = this.createMask('Lens buffer', data);
+        this.masks.set(id, { buffer, data });
+        return buffer;
+    }
+
+    dropMask(id: string): void {
+        this.masks.get(id)?.buffer.destroy();
+        this.masks.delete(id);
+    }
+
     /**
      * Initializes WebGPU and creates all core render targets.
      *
@@ -273,6 +314,8 @@ export class Renderer {
             this.configureFrameBuffer();
             this.configureDepthBuffer();
             this.configurePickingBuffer();
+            this.everywhere = this.createMask('Everywhere', EVERYWHERE);
+            this.nowhere = this.createMask('Nowhere', NOWHERE);
             this._isInitialized = true;
         } else {
             this._isInitialized = false;
@@ -996,6 +1039,9 @@ export class Renderer {
         this._overlayPickingTexture?.destroy();
         this._overlayPickingDepthTexture?.destroy();
         this._terrainDepthTexture?.destroy();
+        this.everywhere?.destroy();
+        this.nowhere?.destroy();
+        for (const id of this.masks.keys()) this.dropMask(id);
         this._pickReadbackBuffers.forEach((slot) => slot.buffer?.destroy());
         this._context?.unconfigure();
 

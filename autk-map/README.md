@@ -90,6 +90,74 @@ drawer.setTool('polygon')
 
 Call `drawer.setBoundary(null)` to clear the outline. Canceling a drawing leaves the outline unchanged.
 
+### Look at another layer through a lens
+
+A lens is a rectangle on the ground that people drag over the map. The layers marked `isLens` are drawn inside it alone, over what is below them, so a second variable can be read in its place without a second map.
+
+```ts
+import { reprojectBounds } from '@urban-toolkit/autk-core'
+
+map.loadCollection('humidity', { collection, type: 'raster', property: 'humidity' })
+map.updateRenderInfo('humidity', { isLens: true })
+map.setLens(reprojectBounds([-42.74, -22.45, -42.35, -22.2], 'EPSG:4326', map.workspaceCrs))
+```
+
+Drag the inside of the lens to move it, and a side or a corner to resize it. Escape puts it back during a drag. Everywhere else the map pans as usual, and so it does when no side of the lens is in view. A click inside the lens still picks, a second finger ends the drag and starts a pinch, and a selection tool that is on keeps the pointer. The lens belongs to the ground: it stays in place as the view zooms, turns and tilts, and it follows terrain. Moving the rectangle redraws the flat layers without loading or triangulating them again.
+
+- `setLens(bounds)` takes workspace coordinates, as `fitBounds` does, and `setLens(null)` takes the lens away. `map.lens` returns where it is. Without a lens, its layers are not drawn.
+- Rasters, tiles, areas, lines and points can be in the lens. Buildings also need an explicit lensMode to choose how to cut the walls.
+- A layer in the lens is picked inside it alone. The layers below it are picked as before.
+- Where a raster in the lens has no value, the layers below show through. Put a plain area under it, marked `isLens` too, to tell the two apart.
+
+`MapEvent.LENS` carries `{ bounds, phase, source }`. The phase is `start`, `move` or `end`, as for the camera, and the source is `pointer` for a drag and `api` for `setLens`. Several maps share one lens by following the pointer.
+
+```ts
+for (const map of maps) {
+  map.events.on(MapEvent.LENS, ({ bounds, source }) => {
+    if (source === 'pointer') for (const other of maps) other.setLens(bounds)
+  })
+}
+```
+
+See [MAP19](../gallery/src/autk-map/map19.html) for land cover under a population map.
+
+### Compare named regions
+
+Use `map.lenses` for several regions. `map.controls.lenses` exposes the same operations and subscriptions even with the native UI hidden. A name identifies a region in this map. Feature identity stays with the data.
+
+```ts
+import { lonLatToCrs } from '@urban-toolkit/autk-core'
+import { MapEvent } from '@urban-toolkit/autk-map'
+
+// In a local metric workspace, such as EPSG:32629 for Lisbon.
+const center = lonLatToCrs(map.workspaceCrs, -9.19, 38.73)
+map.lenses.set('park', { shape: { type: 'circle', center, radius: 500 } })
+map.updateRenderInfo('land_cover', { lensId: 'park' })
+const initial = map.lenses.getState()
+map.lenses.setVisible('park', false)
+map.lenses.restore(initial)
+```
+
+- `set(id, options)` replaces one lens. A rectangle takes `bounds`, a circle takes `center` and a positive `radius` in workspace units, and a polygon takes a two-dimensional GeoJSON `Polygon` or `MultiPolygon` in the workspace CRS. Close every ring. Holes are transparent. Use simple rings without intersections. The boundary belongs to the lens.
+- Set `visible` or `editable` to false to hide or lock a lens. Set `style.strokeColor` to a CSS color or `style.showHandles` to false. In an overlap, `setOrder(ids)` gives the last lens priority for dragging. The map's layer order controls the painted result. Each layer can reference one lens. Use `lensId: null` to detach it. Removing or hiding a lens keeps its assigned layers hidden until it returns.
+- `get(id)` and `list()` return copies. Use `setActive(id)` for keyboard editing, `remove(id)` for one lens and `clear()` for all. `getState()` returns a versioned JSON snapshot of the lenses, order, active name and CRS. Save layer assignments with your application's layer configuration. Restore the snapshot in the same CRS. A different CRS or invalid shape is rejected before any lens changes.
+- Subscribe to changes with `const stop = map.controls.lenses.subscribe(refresh)`. Call `stop()` when the control goes away. To link two maps in the same workspace, listen for `MapEvent.LENS_CHANGE` and pass `event.lens` to `peer.lenses.set(event.id, event.lens)`, or call `peer.lenses.remove(event.id)` when it is null. Equal states do not trigger another update. Use the event's `phase` and `source` to distinguish editing from programmatic changes.
+- `setLens` and `isLens` use the rectangular lens named `default`. Its original `MapEvent.LENS` reports keyboard changes as API updates. The named event distinguishes `keyboard`, `pointer` and `api`.
+
+Focus the canvas and press **L** to edit. Arrow keys move the active lens. Hold Shift for larger steps. Use **+** and **−** to resize, **Enter** to accept and **Escape** to restore the starting shape. **[** and **]** switch lenses. Tab leaves the canvas. Drag a polygon vertex to reshape it. An edit that would cross another edge leaves the last valid shape in place.
+
+### Cut through a building or keep it whole
+
+```ts
+map.lenses.set('block', { shape: { type: 'rectangle', bounds } })
+map.updateRenderInfo('buildings', { lensId: 'block', lensMode: 'clip' })
+map.updateRenderInfo('buildings', { lensMode: 'feature', lensCriterion: 'intersects' })
+```
+
+`clip` cuts walls and roofs vertically at the lens outline. It leaves the section open. The depth, ambient occlusion and picking passes use the same cut. `feature` classifies the horizontal projections of upward-facing roof triangles, including all the parts of each identified building. `intersects` includes buildings touching the lens, `contains` requires the full projection inside it, and `centroid` tests the area-weighted center of those triangles. Overlapping roofs contribute independently to that center. Whole-building classification uses the CPU when the lens changes. Use vertical clipping for a continuous cut through dense scenes.
+
+See [MAP19](../gallery/src/autk-map/map19.ts) for rectangles, metric circles and drawn areas, [MAP20](../gallery/src/autk-map/map20.ts) for comparing two satellite bands and [MAP21](../gallery/src/autk-map/map21.ts) for buildings.
+
 ### Place the legend in an inspector
 
 When a scale would cover the map, give the built-in legend a separate container. It follows the active layer and fits the container's width. The default placement is over the lower-right corner of the map.
@@ -562,6 +630,7 @@ The new line path removes CPU polygon buffering/triangulation, but carries addit
 * `requestRender()`: Requests one on-demand frame after an unobserved change; does not mark CPU buffers or cached uniforms dirty.
 * `screenToLonLat(px, py)`, `lonLatToScreen(lon, lat)`: Convert between canvas pixels and longitude and latitude on the ground plane (elevation 0). `screenToLonLat` returns `null` above the horizon of a tilted view.
 * `showUi: { selection: true, selectionFlow: true }` enables the native selection toolbar. Supply `MapOptions.selectionDrawing` handlers to route completed shape or arrow gestures into an application query model. Register the resulting objects with `addNamedSelection()` so native editing and rendering use the same selections. `undoNamedSelection()` updates the active selection and removes flows attached to a removed region.
+* [`setLens(bounds)`, `lens`](#look-at-another-layer-through-a-lens): Put a rectangle on the ground that people drag and that the layers marked `isLens` are drawn in, or take it away with `null`, and read where it is. Dragging it emits `MapEvent.LENS`.
 * `new RegionDrawer(map, host, options?)`: A tool that draws polygons, rectangles, and arrows on the map and emits them in longitude and latitude (`region`, `arrow` events). Vertices stay on the ground while the map zooms, and clicks above the horizon are ignored. `setTool('none')` gives the pointer back to the map; `destroy()` removes the tool and its outlines.
 * `destroy()`: Releases event handlers and GPU resources.
 

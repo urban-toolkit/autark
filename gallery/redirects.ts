@@ -13,6 +13,9 @@ export function galleryRedirects(prefix = ''): Plugin {
         if (!paths.has(oldId)) redirects.set('src/autk-ui/' + oldId.toLowerCase() + '.html', paths.get(currentId)!);
     }
 
+    redirects.set('src/autk-map/map22.html', paths.get('MAP20')!);
+    redirects.set('src/autk-map/map23.html', paths.get('MAP21')!);
+
     return {
         name: 'gallery-redirects',
         // Only a saved parameter can distinguish a reused numeric URL from the new lesson.

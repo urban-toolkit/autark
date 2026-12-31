@@ -12,7 +12,8 @@ struct VSOut {
     @location(1) outThematic: f32,
     @location(2) outHighlighted: f32,
     @location(3) outThematicValid: f32,
-    @location(4) outSkipped: f32
+    @location(4) outSkipped: f32,
+    @location(5) ground: vec2f,
  };
 
 @vertex
@@ -28,6 +29,7 @@ fn main(@location(0) inPosition: vec3f, @location(1) inNormal: vec3f, @location(
     vsOut.outHighlighted = inHighlighted;
     vsOut.outThematicValid = inThematicValid;
     vsOut.outSkipped = inSkipped;
+    vsOut.ground = inPosition.xy;
 
     return vsOut;
 }

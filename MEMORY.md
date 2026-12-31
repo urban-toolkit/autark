@@ -121,6 +121,21 @@ canvas are controls, or empty ones that take the pointer.
 See [drawn shapes](autk-map/src/drawn-shapes.ts) and the
 [canvas test](autk-map/test/vitest/browser/rendering/region-drawer.webgpu.ts).
 
+### Keep lens rendering and picking together
+
+A [lens](autk-map/src/map-lens.ts) lives in workspace coordinates. Resolve its
+[GPU mask](autk-map/src/lens-geometry.ts) relative to the current origin so a
+lens can precede the data. Use the same horizontal cut for building depth and
+picking. A screen-space test at street level misses a roof in an oblique view.
+[Whole buildings](autk-map/src/lens-buildings.ts) instead share one decision
+across parts by session ID. See the [pixel and picking tests](autk-map/test/vitest/browser/rendering/lens.webgpu.ts)
+and [MAP21](gallery/src/autk-map/map21.ts). Keep shapes together in
+[MAP19](gallery/src/autk-map/map19.ts) and the two satellite bands together in
+[MAP20](gallery/src/autk-map/map20.ts). Put vectors below both rasters and
+[check the map at zero opacity](gallery/test/playwright/e2e/lens.spec.ts)
+so readers can locate the comparison. Regenerate the [Lisbon context](gallery/scripts/prepare-lisbon-context.sh)
+from the DB03 extract when it changes.
+
 ### Keep responsive layouts continuous
 
 Changing a selection or dragging a slider should keep nearby targets still.

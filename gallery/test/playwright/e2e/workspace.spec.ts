@@ -691,6 +691,7 @@ test('UI06 keeps the Midtown preset when a second region is drawn', async ({ pag
 test('UI06 reopens the previous UI08 taxi filter with its parameters intact', async ({ page }) => {
     await page.goto('/gallery/src/autk-ui/ui08.html?source=saved#endpoint=pickup&regions=Midtown');
     await expect(page).toHaveURL(/ui06\.html\?source=saved#.*endpoint=pickup/);
+    await expect(page.locator('[data-example-status]')).toHaveAttribute('data-state', 'ready', { timeout: 45000 });
     await expect(page.getByRole('button', { name: 'Pickups', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await page.goto('/gallery/src/autk-ui/ui07.html#endpoint=dropoff&regions=Midtown');
     await expect(page).toHaveURL(/ui06\.html#.*endpoint=dropoff/);

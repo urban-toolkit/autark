@@ -480,10 +480,14 @@ export abstract class VectorLayer extends Layer {
             this._skippedVertices[vertexIndex] = 1;
         });
 
-        this._visibleSkipIsDirty = true;
-        this._pickingSkipIsDirty = true;
+        this.invalidateVisibility();
         this.invalidatePicking();
         this.notifyChange();
+    }
+
+    protected invalidateVisibility(): void {
+        this._visibleSkipIsDirty = true;
+        this._pickingSkipIsDirty = true;
     }
 
     /**

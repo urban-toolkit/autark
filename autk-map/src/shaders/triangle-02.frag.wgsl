@@ -4,8 +4,8 @@
 @group(0) @binding(6) var<uniform> opacity : f32;
 
 @fragment
-fn main(@location(0) inSkipped: f32, @location(1) inInteraction: f32) -> @location(0) vec4f {
-    if (inSkipped > 0.0) {
+fn main(@location(0) inSkipped: f32, @location(1) inInteraction: f32, @location(2) inGround: vec2f) -> @location(0) vec4f {
+    if (inSkipped > 0.0 || isOutsideLens(inGround)) {
         discard;
     }
 

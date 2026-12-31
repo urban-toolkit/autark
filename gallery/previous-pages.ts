@@ -77,6 +77,7 @@ export const previousPages: Record<string, string> = {
     MAP16: 'src/autk-map/numeric-tiles.html',
     MAP17: 'src/autk-map/select-imagery.html',
     MAP18: 'src/autk-map/select-raster.html',
+    MAP19: 'src/autk-map/lens.html',
     PLOT13: 'src/autk-plot/touch-charts.html',
 };
 

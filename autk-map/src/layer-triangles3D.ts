@@ -17,6 +17,7 @@ import {
     LayerData
 } from './types-layers';
 
+import { buildingMask } from './lens-buildings';
 import { VectorLayer } from './layer-vector';
 
 import { Renderer } from './renderer';
@@ -72,6 +73,28 @@ export class Triangles3DLayer extends VectorLayer {
         this.computeNormals();
     }
 
+    private lensRenderer?: Renderer;
+    private featureMask?: Float32Array;
+
+    override get skippedVertices(): Float32Array {
+        if (this.layerRenderInfo.lensMode !== 'feature' || !this.lensId || !this.lensRenderer) return super.skippedVertices;
+        return this.featureMask ??= buildingMask(this, this.lensRenderer.localLens(this.lensId), super.skippedVertices);
+    }
+
+    override setSkipped(ids: number[]): void {
+        this.featureMask = undefined;
+        super.setSkipped(ids);
+    }
+
+    override lensChanged(): void {
+        super.lensChanged();
+        this.featureMask = undefined;
+        this.invalidateVisibility();
+    }
+
+    /** Buildings require an explicit cutting rule. */
+    override get usesGroundLens(): boolean { return false; }
+
     /**
      * Gets the derived per-vertex normal buffer.
      *
@@ -95,6 +118,7 @@ export class Triangles3DLayer extends VectorLayer {
      * @returns {void} The layer geometry is replaced and normals are marked dirty.
      */
     override loadGeometry(layerGeometry: LayerGeometry[], packed = false): void {
+        this.featureMask = undefined;
         super.loadGeometry(layerGeometry, packed);
         this._normalsAreDirty = true;
     }
@@ -110,6 +134,7 @@ export class Triangles3DLayer extends VectorLayer {
      * @returns {void} The layer pipelines are created and built against the current layer state.
      */
     override createPipeline(renderer: Renderer): void {
+        this.lensRenderer = renderer;
         const visible = new PipelineBuildingSSAO(renderer);
         this._pipeline = visible;
         visible.build(this);
