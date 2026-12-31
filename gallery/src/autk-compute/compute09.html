@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>COMPUTE09 · Discover urban mobility patterns — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="./study.css" />
+    <style>
+        .gallery-example #app.example-workspace { grid-template-columns: minmax(0, 1fr) minmax(420px, 1.08fr); }
+        #area { max-width: min(280px, 90vw); }
+        #app .choice-group { margin: 0; }
+        #app .map-stage { min-height: 420px; }
+        #app .details-panel { grid-template-columns: minmax(0, 1fr); }
+        .analysis { min-width: 0; overflow: hidden; }
+        .analysis svg { display: block; }
+        #chart .autk-series-legend { display: none; }
+        #chart circle.autkMark { cursor: pointer; }
+        #means { text-align: center; color: var(--muted); margin: 2px 0 14px; font-size: 12px; }
+        #results { padding: 12px 16px 4px; border-top: 1px solid var(--border); }
+        #results .summary { display: flex; justify-content: space-between; gap: 6px; align-items: baseline; margin-bottom: 8px; }
+        #scope { margin: 0; font-size: 13px; }
+        #size { color: var(--muted); font-size: 12px; white-space: nowrap; }
+        #profiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+        #profiles button { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 4px;
+            min-height: 36px; padding: 6px 9px; color: inherit; font-size: 12px; }
+        #profiles button[aria-pressed="true"] { background: color-mix(in srgb, var(--cluster) 7%, white); border-color: var(--cluster); }
+        #profiles b { font-weight: 600; }
+        #profiles i { background: var(--cluster); }
+        #profiles span { font-variant-numeric: tabular-nums; }
+        #app .panel-footer { justify-content: space-between; align-items: center; gap: 0 8px; }
+        #scale { display: flex; align-items: center; gap: 6px; }
+        #ramp { width: clamp(90px, 11vw, 150px); height: 10px; border-radius: 3px; }
+        #app .data-note { display: grid; align-content: center; line-height: 18px; white-space: normal; }
+        .credit a { color: var(--accent); }
+        @media (max-width: 900px) {
+            .gallery-example #app.example-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; gap: 20px; }
+            #app.example-workspace > .map-panel, #app.example-workspace > .details-panel { grid-row: auto; grid-template-rows: auto 1fr auto; margin-top: 0; }
+            #app .map-stage { min-height: clamp(340px, 100vw, 500px); }
+        }
+        @media (min-width: 901px) and (max-width: 1010px), (max-width: 494px) {
+            #profiles button { flex-direction: column; align-items: start; }
+        }
+        @media (max-width: 474px) {
+            #app .choice-group button { padding-inline: 7px; }
+            #app .panel-header { gap: 0 4px; }
+            #results { padding-inline: 10px; }
+            #app .panel-footer { flex-direction: column; justify-content: center; }
+            #ramp { width: 135px; }
+        }
+    </style>
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-compute/">Compute guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Analytics</p>
+            <h1 id="example-title">Discover urban mobility patterns</h1>
+            <p class="description">Cluster NYC taxi trips with K-means and explore when and where each profile appears.</p>
+        </section>
+        <div class="controls">
+            <label>Neighborhood <select id="area" disabled><option>All NYC</option></select></label>
+        </div>
+        <div id="app" class="example-workspace">
+            <section class="map-panel" aria-labelledby="map-title">
+                <div class="panel-header">
+                    <h2 id="map-title">Trip share</h2>
+                    <fieldset class="choice-group" aria-label="Map endpoint">
+                        <div>
+                            <button id="pickup" aria-pressed="true">Pickup</button>
+                            <button id="dropoff" aria-pressed="false">Drop-off</button>
+                        </div>
+                    </fieldset>
+                </div>
+                <div class="map-stage">
+                    <canvas id="locations" aria-label="Profile share by New York City neighborhood"></canvas>
+                    <div class="map-actions"><button id="reset">Reset view</button></div>
+                </div>
+                <div class="panel-footer">
+                    <span id="scale">0% <i id="ramp"></i> 100%</span>
+                    <span>Click a neighborhood to explore</span>
+                </div>
+            </section>
+            <section class="details-panel" aria-labelledby="plot-title">
+                <div class="panel-header">
+                    <h2 id="plot-title">Citywide trip profiles</h2>
+                    <span class="map-status" data-example-status role="status">Loading trips…</span>
+                </div>
+                <div class="analysis">
+                    <div id="parallel" aria-label="Citywide cluster means"></div>
+                    <p id="means" aria-live="polite"></p>
+                    <div id="results">
+                        <div class="summary"><h3 id="scope">All NYC</h3><span id="size"></span></div>
+                        <div id="profiles" role="group" aria-label="Choose a profile to map"></div>
+                    </div>
+                    <div id="chart" aria-label="Profile shares by pickup hour"></div>
+                </div>
+                <p class="data-note" id="hint"></p>
+            </section>
+        </div>
+        <p class="credit"><a href="https://github.com/ctsilva/taxivis-autark">TaxiVis</a> · January 2013 NYC taxi sample.
+            K-means groups trips by speed, duration and circuity (metered distance divided by straight-line distance in UTM 18N).
+            Inputs are log-transformed and standardized. Each hour shows the profile mix among trips starting in that hour.
+            Gray areas have fewer than 30 trips. Citywide totals include trips without a matched neighborhood.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./compute09.ts"></script>
+</body>
+</html>

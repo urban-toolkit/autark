@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PLOT09 · Link two charts to the map — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+</head>
+
+<body class="gallery-example gallery-chart">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-plot/">Chart guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Plots</p>
+            <h1 id="example-title">Link two charts to the map</h1>
+            <p class="description">Link selections across a scatterplot, a histogram and a map.</p>
+        </section>
+    <div id="app" class="example-workspace chart-workspace">
+
+        <section class="map-panel" aria-label="Two linked plots map area">
+            <div class="panel-header"><h2>Manhattan neighborhoods</h2><p id="map-status" class="map-status" role="status" data-example-status>Loading map…</p></div>
+            <div class="map-stage" aria-busy="true"><canvas aria-describedby="map-help" aria-label="Map of Manhattan neighborhoods"> </canvas></div>
+            <div class="panel-footer" id="map-help"><span>Drag to pan · Scroll to zoom</span></div>
+        </section>
+        <aside id="plot" class="details-panel" aria-labelledby="plot-title">
+            <div class="panel-header"><h2 id="plot-title">Area and perimeter</h2></div>
+            <div id="plotBody" class="linked-plots">
+                <div id="plotScatter" role="group" aria-label="Neighborhood area and perimeter"></div>
+                <div id="plotHistogram" role="group" aria-label="Neighborhoods by area"></div>
+            </div>
+            <p class="data-note">Drag over points or click a bar to select</p>
+        </aside>
+    </div>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+</body>
+<script type="module" src="./plot09.ts"></script>
+
+</html>

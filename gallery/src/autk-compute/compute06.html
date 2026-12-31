@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>COMPUTE06 · Measure street shade with shadow mapping — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="./study.css" />
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-compute/">Compute guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Analytics</p>
+            <h1 id="example-title">Measure street shade with shadow mapping</h1>
+            <p class="description">Compare total shade with the longest shaded interval in Lower Manhattan.</p>
+        </section>
+        <div class="controls">
+            <label>Sun path <select id="season" disabled><option>June solstice</option><option>Equinox</option><option>December solstice</option></select></label>
+            <label>Measure <select id="measure" disabled><option>Total shade</option><option>Longest stretch</option></select></label>
+        </div>
+        <div id="app" class="example-workspace">
+            <section class="map-panel" aria-label="Street samples">
+                <div class="panel-header"><h2>Street samples</h2></div>
+                <div class="map-stage"><canvas aria-label="Street samples"></canvas></div>
+                <div class="panel-footer"><span data-example-status role="status">Loading observations…</span></div>
+            </section>
+            <aside class="details-panel">
+                <div class="panel-header"><h2>Time in shade</h2></div>
+                <div>
+                    <div id="results" aria-live="polite"></div>
+                    <div class="reading" role="group" aria-label="Shade duration in minutes">
+                        <div id="shade-ramp" style="height: 9px; border-radius: 5px"></div>
+                        <div style="display: flex; justify-content: space-between; margin-top: 5px">
+                            <span>0 min</span><span>180 min</span><span>360 min</span>
+                        </div>
+                    </div>
+                </div>
+                <p class="reading">Gold marks full sun and dark blue marks six hours of shade. Each dot represents a point 1.5 m above flat ground, sampled every 15 minutes.</p>
+            </aside>
+        </div>
+        <p class="credit">© OpenStreetMap contributors · Local solar time, 9 am–3 pm. Approximate solar directions, 1 m depth bias and a limited building extent.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./compute06.ts"></script>
+</body>
+</html>

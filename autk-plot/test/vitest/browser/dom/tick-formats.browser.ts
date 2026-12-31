@@ -51,6 +51,30 @@ afterEach(() => {
     document.body.replaceChildren();
 });
 
+describe('Tooltip formatting', () => {
+    it('falls back to the bucket key for hidden bar ticks and keeps explicit labels', () => {
+        const bars: UnifiedPlotConfig = {
+            type: 'barchart', collection: years, attributes: { axis: ['year', 'count'] },
+            ticks: { x: { label: key => key === '2021' ? '' : 'FY ' + key } },
+        };
+        expect(ticks(bars, 'rect.autkMark title')).toEqual(['FY 2020: 1', '2021: 2', 'FY 2022: 3']);
+    });
+
+    it('uses explicit numeric axis formats for point tooltips and preserves the bubble size', () => {
+        const collection = featuresOf([{ minutes: 41.68333, fare: 38, size: 15 }]);
+        for (const type of ['scatterplot', 'bubble'] as const) {
+            const bubble = type === 'bubble';
+            const points: UnifiedPlotConfig = {
+                type, collection, attributes: { axis: bubble ? ['minutes', 'fare', 'size'] : ['minutes', 'fare'] },
+                ticks: { x: { format: '.1~f' }, y: { format: '$.2~f' } },
+            };
+            expect(ticks(points, 'circle.autkMark title')).toEqual([
+                'minutes: 41.7\nfare: $38' + (bubble ? '\nsize: 15' : ''),
+            ]);
+        }
+    });
+});
+
 describe('Tick labels without custom formats', () => {
     it('writes a bar chart\'s ticks under one as decimals', () => {
         const bars: UnifiedPlotConfig = { type: 'barchart', collection: fractions, attributes: { axis: ['share', 'rate'] } };
@@ -82,6 +106,24 @@ describe('Tick labels without custom formats', () => {
         // The share axis, then the rate axis.
         expect(ticks({ type: 'parallel-coordinates', collection: fractions, attributes: { axis: ['share', 'rate'] } }, '.autkBrush .tick text'))
             .toEqual(['0.3', '0.4', '0.5', '0.6', '0.7', '0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8']);
+    });
+
+    it('shows decimal point values below one in line and area tooltips', () => {
+        for (const type of ['linechart', 'areachart'] as const) {
+            expect(ticks({ type, collection: fractions, ...series }, 'circle.autkMark title'))
+                .toEqual(['2024-01: 0.2', '2024-02: 0.5', '2024-03: 0.8']);
+        }
+    });
+
+    it('formats each point from its bucket and value even when the axis hides the label', () => {
+        for (const type of ['linechart', 'areachart'] as const) {
+            const config: UnifiedPlotConfig = {
+                type, collection: fractions, ...series, ticks: { x: { label: () => '' } },
+                labels: { seriesPoint: ({ series, bucket, value }) => `${series ?? 'All'} · ${bucket} · ${value.toFixed(2)} min` },
+            };
+            expect(ticks(config, 'circle.autkMark title'))
+                .toEqual(['All · 2024-01 · 0.20 min', 'All · 2024-02 · 0.50 min', 'All · 2024-03 · 0.80 min']);
+        }
     });
 
     it('keeps SI prefixes from one up, on a bar chart and a line chart over thousands', () => {

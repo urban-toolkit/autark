@@ -35,6 +35,35 @@ const linechart = (resolution: 'month' | 'year' = 'month'): UnifiedPlotConfig =>
     events: [autkPlot.PlotEvent.CLICK],
 });
 
+test('the first local click replaces linked histogram highlights without expanding partial bins', () => {
+    const large = 2 ** 40 + 3;
+    const features = ([[large, '10:00'], [17, '12:00'], [0, '10:00'], [92, '12:00']] as const).map(([id, hour]) => ({
+        type: 'Feature' as const, geometry: null, autkId: fixtureId(id), properties: { hour },
+    }));
+    const { plot, div, partials } = mount({
+        type: 'barchart', collection: { type: 'FeatureCollection', features },
+        attributes: { axis: ['hour', '@transform'] }, transform: { preset: 'binning-1d' },
+        replaceLinkedSelectionOnClick: true,
+        events: [autkPlot.PlotEvent.CLICK],
+    });
+    const click = (hour: string) => {
+        const bar = [...div.querySelectorAll('rect.autkMark')].find(mark => mark.textContent?.startsWith(hour));
+        bar!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    };
+    plot.setSelection([fixtureId(0)]);
+    expect(partials()).toHaveLength(1);
+    click('12:00');
+    expect(new Set(plot.instance.selection)).toEqual(new Set([17, 92]));
+    click('10:00');
+    expect(new Set(plot.instance.selection)).toEqual(new Set([0, large, 17, 92]));
+    click('12:00');
+    expect(new Set(plot.instance.selection)).toEqual(new Set([0, large]));
+    plot.setSelection([fixtureId(large)]);
+    click('10:00');
+    expect(new Set(plot.instance.selection)).toEqual(new Set([0, large]));
+    plot.destroy();
+});
+
 describe('heatmatrix (N:1)', () => {
     const heatmatrix = (reducer: 'count' | 'avg' = 'count'): UnifiedPlotConfig => ({
         type: 'heatmatrix',

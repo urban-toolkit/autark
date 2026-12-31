@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PLOT10 · Annotate multiple series — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="./noise-rhythm.css" />
+</head>
+
+<body class="gallery-example gallery-chart noise-story">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-plot/">Chart guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Plots</p>
+            <h1 id="example-title">Annotate multiple series</h1>
+            <p class="description">Highlight overnight hours and the weekend peak in noise reports.</p>
+        </section>
+        <div id="app" class="example-workspace chart-workspace">
+            <section class="details-panel" aria-labelledby="timeline-heading">
+                <div class="panel-header"><h2 id="timeline-heading">Reports by hour</h2><p class="map-status" role="status" data-example-status>Loading charts…</p></div>
+                <div id="noiseTimeline" class="plot-body"></div>
+                <p class="data-note" id="hour-details">Click a point or drag to select hours</p>
+            </section>
+            <section class="details-panel" aria-labelledby="location-heading">
+                <div class="panel-header"><h2 id="location-heading">Reports by location</h2></div>
+                <div id="noiseLocations" class="plot-body"></div>
+                <p class="data-note">Click a cell to highlight its reports by hour</p>
+            </section>
+        </div>
+        <p class="noise-method"><a href="../../data/noise_manhattan_clean.csv">Download the March 2025 sample</a>. The dashed line shows the hourly average across all 31 days. The sample counts noise complaints, not sound levels.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./plot10.ts"></script>
+</body>
+</html>

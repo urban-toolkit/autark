@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>COMPUTE07 · Measure building pixel coverage — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="./study.css" />
+    <style>
+        @media (min-width: 851px) {
+            .gallery-example #app.example-workspace { grid-template-columns: minmax(0, 1fr) 360px; }
+        }
+        #results { height: clamp(400px, 58vh, 640px); display: flex; flex-direction: column; padding-bottom: 0; }
+        #results p { margin-bottom: 12px; }
+        .ranking-scroll { overflow-y: auto; scroll-padding-top: 42px; }
+        #ranking { width: 100%; border-spacing: 0; text-align: right; }
+        #ranking th { position: sticky; top: 0; background: #fff; color: var(--muted); font-weight: 600; }
+        #ranking :is(th, td) { padding: 0 5px; border-bottom: 1px solid var(--border); }
+        #ranking :is(th, td):first-child { text-align: left; }
+        #ranking button { min-height: 40px; padding: 6px 0; border: 0; background: transparent; font-weight: inherit; }
+        #ranking button:focus-visible { outline-offset: -2px; }
+        #ranking th button { white-space: nowrap; }
+        #ranking th button::after { content: ' ↕'; }
+        #ranking [aria-sort="descending"] button::after { content: ' ↓'; }
+        #ranking [aria-sort="ascending"] button::after { content: ' ↑'; }
+        #ranking td button { width: 100%; color: inherit; text-align: left; overflow-wrap: anywhere; }
+        #ranking tbody tr { cursor: pointer; }
+        #ranking tbody tr:hover { background: var(--surface); }
+        #ranking tr:has([aria-pressed="true"]) { background: #fff2e9; box-shadow: inset 3px 0 #ed7534; }
+        #scale { display: flex; gap: 2px; margin: 0 0 12px; font-size: 11px; color: var(--muted); }
+        #scale span { flex: 1; padding-top: 3px; border-top: 8px solid; text-align: center; white-space: nowrap; }
+        #hint { margin: auto; padding: 18px; max-width: 300px; text-align: center; line-height: 1.7; color: var(--muted); }
+        #hint b { display: block; margin-bottom: 6px; font-size: 15px; color: #3c3c43; }
+        #ranking i { margin-right: 5px; }
+        #ranking td + td { white-space: nowrap; }
+        .key { display: flex; gap: 12px; font-size: 12px; color: var(--muted); }
+        .key span::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; background: #1055c3; }
+        .key span + span::before { background: #ed7534; }
+        @media (max-width: 420px) {
+            #results { padding-inline: 9px; }
+            #ranking :is(th, td) { padding-inline: 3px; }
+            #ranking, #ranking button { font-size: 12px; }
+        }
+    </style>
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-compute/">Compute guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Analytics</p>
+            <h1 id="example-title">Measure building pixel coverage</h1>
+            <p class="description">Compare how often buildings appear and how much of the view they occupy.</p>
+        </section>
+        <div class="controls">
+            <label>Viewpoint
+                <select id="site" disabled>
+                    <option value="">Choose on map</option>
+                    <option>Bowling Green</option>
+                    <option>Battery Park</option>
+                    <option>Pier 11</option>
+                    <option value="map" hidden>Map point</option>
+                </select>
+            </label>
+            <label>Eye level <select id="level" disabled><option>2 m</option><option>20 m</option><option>50 m</option></select></label>
+        </div>
+        <div id="app" class="example-workspace">
+            <section class="map-panel" aria-label="Surrounding buildings">
+                <div class="panel-header">
+                    <h2>Surrounding buildings</h2>
+                    <span class="key"><span>Observer</span><span>Selected</span></span>
+                </div>
+                <div class="map-stage"><canvas aria-label="Surrounding buildings"></canvas></div>
+                <div class="panel-footer"><span data-example-status role="status">Loading observations…</span></div>
+            </section>
+            <aside class="details-panel">
+                <div class="panel-header"><h2>Building coverage</h2></div>
+                <div id="results">
+                    <div id="scale" role="group" aria-label="Share of pixels covered by each building"></div>
+                    <div aria-live="polite"><strong></strong><p></p></div>
+                    <div id="hint">
+                        <b>Choose a viewpoint</b>
+                        Click a street or park to see how much of the view each building covers.
+                        After you choose a point, buildings with no visible pixels stay gray.
+                    </div>
+                    <div class="ranking-scroll">
+                        <table id="ranking" aria-label="Visible buildings by pixel coverage and view count" hidden>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Building</th>
+                                    <th scope="col"><button id="coverage">Coverage</button></th>
+                                    <th scope="col"><button id="views">Views</button></th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+                <p class="data-note">Eight overlapping views per point</p>
+            </aside>
+        </div>
+        <p class="credit">© OpenStreetMap contributors · Lower Manhattan extract. Coverage includes background pixels across eight overlapping 90° views.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./compute07.ts"></script>
+</body>
+</html>

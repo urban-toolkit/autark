@@ -1,0 +1,18 @@
+{"type": "FeatureCollection", "features": [
+  {"type": "Feature", "geometry": null, "properties": {"airport": "JFK", "minutes": "0–15", "share": 0.0}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "JFK", "minutes": "15–30", "share": 0.19298245614035087}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "JFK", "minutes": "30–45", "share": 0.4848927875243665}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "JFK", "minutes": "45–60", "share": 0.25584795321637427}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "JFK", "minutes": "60–75", "share": 0.05214424951267056}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "JFK", "minutes": "75–90", "share": 0.01023391812865497}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "JFK", "minutes": "90–105", "share": 0.003898635477582846}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "JFK", "minutes": "105–120", "share": 0.0}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "LaGuardia", "minutes": "0–15", "share": 0.023744647722849357}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "LaGuardia", "minutes": "15–30", "share": 0.6808096535616972}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "LaGuardia", "minutes": "30–45", "share": 0.22226547294667184}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "LaGuardia", "minutes": "45–60", "share": 0.06111327364733359}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "LaGuardia", "minutes": "60–75", "share": 0.009342156481121059}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "LaGuardia", "minutes": "75–90", "share": 0.001946282600233554}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "LaGuardia", "minutes": "90–105", "share": 0.00038925652004671076}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "LaGuardia", "minutes": "105–120", "share": 0.00038925652004671076}}
+]}

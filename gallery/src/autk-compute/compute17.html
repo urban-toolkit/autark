@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>COMPUTE17 · Predict long taxi rides — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <style>
+        #main #app.example-workspace { grid-template-columns: minmax(0, 1fr) minmax(410px, 1fr); }
+        #main .controls label { flex-wrap: wrap; }
+        #app .details-panel { grid-template-columns: minmax(0, 1fr); }
+        #app .map-stage { min-height: 440px; overflow: hidden; }
+        #app .panel-header { flex-wrap: nowrap; gap: 6px; }
+        #app .map-status { flex-basis: auto; }
+        #app .panel-footer { justify-content: center; gap: 0 10px; }
+        #app select { min-width: 0; font-size: 12px; padding: 5px 29px 5px 9px; background-position: right 9px center; min-height: 32px; }
+        #area { width: 65%; text-overflow: ellipsis; }
+        #scale { width: clamp(90px, 15vw, 190px); height: 10px; border-radius: 3px; }
+        #analysis { min-width: 0; font-variant-numeric: tabular-nums; }
+        #results, #inspection { display: flex; justify-content: space-evenly; align-items: center; text-align: center; }
+        #results { padding: 14px 0 4px; }
+        #results div { flex: 1; }
+        #results div + div { border-left: 1px solid var(--border); }
+        #analysis span { color: var(--muted); font-size: 12px; }
+        #analysis strong { display: block; font-size: 18px; color: #15485b; letter-spacing: -.02em; font-weight: 650; }
+        #inspection { padding: 13px 0; border-top: 1px solid var(--border); }
+        #inspection b { display: block; font-size: 15px; font-weight: 600; }
+        .scatter { position: relative; }
+        #chart svg { display: block; }
+        #chart circle.autkMark { cursor: pointer; }
+        #reference { position: absolute; pointer-events: none; overflow: visible; }
+        #reference * { vector-effect: non-scaling-stroke; fill: none; }
+        #app .data-note { display: grid; align-content: center; line-height: 18px; white-space: normal; }
+        .example-note a { color: var(--accent); }
+        @media (max-width: 900px) {
+            #main #app.example-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; gap: 20px; }
+            #app.example-workspace > .map-panel, #app.example-workspace > .details-panel { grid-row: auto; grid-template-rows: auto 1fr auto; margin-top: 0; }
+            #app .map-stage { min-height: clamp(340px, 110vw, 500px); }
+        }
+        @media (max-width: 460px) {
+            #app .panel-header, #app .panel-footer, #app .data-note { padding-inline: 8px; }
+            #app .map-status, #app .panel-footer, #analysis span { font-size: 11px; }
+            #app .panel-footer { gap: 0 5px; }
+            #area { width: 57%; }
+            #app select { padding-left: 5px; font-size: 11px; }
+            #scale { width: 65px; }
+            #inspection b { font-size: 13px; }
+            #app .map-actions { left: 10px; right: auto; top: 10px; }
+        }
+    </style>
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-compute/">Compute guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html">← All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Analytics</p>
+            <h1 id="example-title">Predict long taxi rides</h1>
+            <p class="description">Compare predicted and observed rates of rides lasting at least 15 minutes.</p>
+        </section>
+        <div class="controls">
+            <label>Model <select id="model" disabled><option>Logistic</option><option>Ridge</option></select></label>
+            <label>Predictors <select id="predictors" disabled><option>Distance</option><option>Distance and peak hours</option></select></label>
+        </div>
+        <div id="app" class="example-workspace">
+            <section class="map-panel" aria-label="Prediction errors by pickup location">
+                <div class="panel-header">
+                    <select id="area" aria-label="Pickup neighborhood" disabled><option value="">All Manhattan</option></select>
+                    <span class="map-status" data-example-status role="status">Training model…</span>
+                </div>
+                <div class="map-stage">
+                    <canvas aria-label="Select a pickup neighborhood to inspect its calibration"></canvas>
+                    <div class="map-actions"><button id="reset">Reset view</button></div>
+                </div>
+                <div class="panel-footer"><span>Underestimate</span><i id="scale"></i><span>Overestimate</span></div>
+            </section>
+            <section class="details-panel" aria-labelledby="plot-title">
+                <div class="panel-header">
+                    <h2 id="plot-title">Calibration</h2>
+                    <span class="map-status" id="scope"></span>
+                </div>
+                <div id="analysis">
+                    <div id="results">
+                        <div><span>Manhattan Brier score</span><strong id="score"></strong></div>
+                        <div><span>Constant baseline</span><strong id="baseline"></strong></div>
+                    </div>
+                    <div class="scatter">
+                        <svg id="reference" viewBox="-6 -6 112 112" preserveAspectRatio="none" aria-hidden="true">
+                            <line x1="0" y1="100" x2="100" y2="0" stroke="#454858" stroke-dasharray="5 4" />
+                            <polyline id="city" stroke="#9ba3b5" stroke-width="2.5" />
+                        </svg>
+                        <div id="chart" aria-label="Mean predicted probability and observed share of long rides by probability range"></div>
+                    </div>
+                    <div id="inspection" aria-live="polite">
+                        <select id="range" aria-label="Predicted probability range" disabled><option>All ranges</option></select>
+                        <div><span>Rides</span><b id="size"></b></div>
+                        <div><span>Predicted</span><b id="predicted"></b></div>
+                        <div><span>Observed</span><b id="observed"></b></div>
+                    </div>
+                </div>
+                <p class="data-note" id="hint">Select a bubble to map trips or a neighborhood to compare rates.</p>
+            </section>
+        </div>
+        <p class="credit example-note"><a href="https://data.cityofnewyork.us/d/2yzn-sicd">NYC yellow taxis</a> · Manhattan, 2015.
+            Each pickup shows predicted probability minus the outcome (1 for a long ride, 0 otherwise). Pale points have smaller errors.
+            Larger bubbles represent more trips. The dashed line marks perfect calibration. The gray line shows Manhattan when a neighborhood is selected. Rates based on few trips can vary widely.</p>
+        <p class="credit example-note">Both models train on 12,000 trips using straight-line distance in UTM zone 18N. Peak hours run from 4 to 8 pm.
+            Ridge predictions are clipped to 0–100%. The Brier score averages squared errors across all 3,000 test rides. Lower is better.
+            The baseline predicts the training share of long rides. Boundaries from <a href="https://data.cityofnewyork.us/d/gthc-hcne">NYC Open Data</a> · Parks and water © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./compute17.ts"></script>
+</body>
+</html>

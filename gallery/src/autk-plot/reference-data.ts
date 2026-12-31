@@ -8,7 +8,6 @@ export const airports = [132, 138];
 export const origins = [237, 186, 79, 87, ...airports];
 export const destinations = [161, 162, 163, 164, 186, 230];
 export const hours = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, '0')}:00`);
-export const hourBuckets = hours.map(hour => `2000-01-01T${hour}:00Z`);
 
 export type TaxiTrip = { hour: number; weekend: boolean; minutes: number; fare: number };
 export type TaxiZone = { id: number; name: string; center: [number, number] };
@@ -36,16 +35,10 @@ export function chartCollection<T extends Record<string, unknown>>(rows: T[]): F
     })) };
 }
 
-/** Accessible zone selectors mirror the map and continue to work without WebGPU. */
-export function zoneOptions(select: HTMLSelectElement, ids: number[], zones: Map<number, TaxiZone>, value: number): void {
-    select.replaceChildren(...ids.map(id => new Option(zones.get(id)!.name, String(id))));
-    select.value = String(value);
-}
-
 export async function taxiMap(zoneData: TaxiZones, selectable: number[], pick: (id: number) => void, cityOnly = false) {
     const canvas = document.querySelector<HTMLCanvasElement>('#taxi-map')!;
     const status = document.querySelector<HTMLElement>('#taxi-map-status')!;
-    const map = new AutkMap(canvas, { crs: 'EPSG:3857', showUi: false });
+    const map = new AutkMap(canvas, { crs: 'EPSG:3857', showUi: false, pickOn: 'click' });
     const features = zoneData.features.filter(feature => selectable.includes(feature.properties.id));
     const zones = new Map(zoneData.features.map(feature => [feature.properties.id, feature.properties]));
     const byId = indexFeatures({ ...zoneData, features });
@@ -67,9 +60,9 @@ export async function taxiMap(zoneData: TaxiZones, selectable: number[], pick: (
         map.updateRenderInfo('choices', { isClick: true, showBorders: true });
         frame(compactView);
         map.draw();
-        status.textContent = 'Double-click a taxi zone';
+        status.textContent = cityOnly ? 'Click a pickup zone' : 'Click a Midtown zone';
     } catch {
-        status.textContent = 'Map unavailable. Use the zone selectors.';
+        status.textContent = 'Map unavailable · Use the arrows';
         canvas.hidden = true;
         map.destroy();
         return undefined;
@@ -103,7 +96,7 @@ export async function taxiMap(zoneData: TaxiZones, selectable: number[], pick: (
                 map.updateThematic('links', { collection: links, property: 'properties.route' });
                 map.updateRenderInfo('links', { isColorMap: true, opacity: 1, polylinesWidth: 220 });
             } else {
-                map.updateRenderInfo('links', { color: { r: 173, g: 0, b: 92, alpha: 1 }, opacity: 1, polylinesWidth: compact ? 45 : 100 });
+                map.updateRenderInfo('links', { color: { r: 52, g: 81, b: 178, alpha: 1 }, opacity: 1, polylinesWidth: compact ? 45 : 100 });
             }
             hasLinks = true;
             map.setSelection('choices', active);

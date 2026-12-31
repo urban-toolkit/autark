@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>COMPUTE05 · Where can you see One World Trade Center? — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <style>
+        #profile { display: block; width: 100%; max-width: 380px; margin: 16px auto; fill: #525966; font-size: 11px; }
+        #app .metric-list { margin: 0 0 14px; border-bottom: 1px solid var(--border); }
+        #obstruction { margin: 0; overflow-wrap: anywhere; }
+        .key { display: flex; flex-wrap: wrap; gap: 0 16px; }
+        .key span { display: inline-flex; align-items: center; gap: 5px; }
+        .key span::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #138464; }
+        .key span:nth-child(2)::before { background: #e77b14; }
+        .key span:nth-child(3)::before { background: #7b8796; }
+        .key b { font-weight: 600; color: #3c3c43; }
+        #map-help { justify-content: space-between; }
+        @media (max-width: 420px) {
+            #map-help { height: auto; max-height: none; gap: 5px; }
+        }
+    </style>
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-compute/">Compute guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">autk-compute</p>
+            <h1 id="example-title">Where can you see One World Trade Center?</h1>
+            <p class="description">Explore landmark visibility from the streets of Manhattan.</p>
+        </section>
+        <div id="app" class="example-workspace">
+            <section class="map-panel" aria-label="Street visibility map">
+                <div class="panel-header">
+                    <h2>Street visibility</h2>
+                    <p class="map-status" data-example-status role="status">Loading map…</p>
+                </div>
+                <div class="map-stage" aria-busy="true">
+                    <canvas aria-label="Visibility from Lower Manhattan" aria-describedby="map-help"></canvas>
+                </div>
+                <div class="panel-footer" id="map-help">
+                    <span>Click a point to trace the view</span>
+                    <span class="key">
+                        <span>Both <b id="both"></b></span>
+                        <span>Antenna only <b id="antenna"></b></span>
+                        <span>Neither <b id="neither"></b></span>
+                    </span>
+                </div>
+            </section>
+            <aside class="details-panel" aria-labelledby="profile-title">
+                <div class="panel-header"><h2 id="profile-title">Sight line profile</h2></div>
+                <div class="details-body" aria-live="polite">
+                    <p class="selection-label">Street viewpoint · 1.5 m</p>
+                    <h3 id="street">Loading…</h3>
+                    <svg id="profile" viewBox="0 0 258 192" role="img" aria-label="Street to tower"></svg>
+                    <dl class="metric-list">
+                        <div><dt>Roof · 417 m</dt><dd id="roof">—</dd></div>
+                        <div><dt>Antenna · 541 m</dt><dd id="tip">—</dd></div>
+                    </dl>
+                    <p class="selection-label">First obstruction</p>
+                    <p id="obstruction">—</p>
+                </div>
+                <p class="data-note">UTM 18N · Distances along each ray</p>
+            </aside>
+        </div>
+        <p class="selection-help">Orange buildings block the view. The model assumes flat ground along named roads, including bridges and tunnels. It skips buildings without usable heights.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./compute05.ts"></script>
+</body>
+</html>

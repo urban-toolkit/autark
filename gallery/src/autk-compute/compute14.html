@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>COMPUTE14 · Measure spatial autocorrelation — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <style>
+        #main #app.example-workspace { grid-template-columns: minmax(0, 1fr) minmax(410px, 1fr); }
+        #app .details-panel { grid-template-columns: minmax(0, 1fr); }
+        #main .controls label { flex-wrap: wrap; }
+        #app .map-stage { min-height: 445px; overflow: hidden; }
+        #app .map-status { flex-basis: auto; }
+        #app .panel-header { flex-wrap: nowrap; gap: 6px; }
+        #app .panel-footer { justify-content: center; gap: 0 10px; }
+        #scale { height: 10px; width: clamp(125px, 16vw, 195px); border-radius: 3px; }
+        #outlines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+        #outlines polygon { fill: none; stroke: #592382; stroke-width: 2.5; stroke-linejoin: round; filter: drop-shadow(0 0 1px white); }
+        #analysis { min-width: 0; font-variant-numeric: tabular-nums; }
+        #results, #inspection dl { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; }
+        #results { padding: 16px 8px 12px; }
+        #results > * + *, #inspection dl div + div { border-left: 1px solid var(--border); }
+        #results span, #analysis dt { color: var(--muted); font-size: 12px; }
+        #analysis strong, #analysis dd { display: block; margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.02em; }
+        #results strong { color: #15485b; }
+        #chart svg { display: block; }
+        #chart circle.autkMark { cursor: pointer; stroke: white; stroke-width: .6px; }
+        #inspection { border-top: 1px solid var(--border); padding: 13px 12px 17px; }
+        #inspection header { display: flex; justify-content: space-between; align-items: center; margin: 0 6px 11px; }
+        #inspection dl { margin: 0; }
+        #inspection dd { font-size: 16px; }
+        #clear { min-height: 28px; font-size: 12px; padding: 4px 9px; }
+        #app .data-note { display: grid; align-content: center; line-height: 18px; white-space: normal; }
+        .example-note a { color: var(--accent); }
+        @media (max-width: 900px) {
+            #main #app.example-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; gap: 20px; }
+            #app.example-workspace > .map-panel, #app.example-workspace > .details-panel { grid-row: auto; grid-template-rows: auto 1fr auto; margin-top: 0; }
+            #app .map-stage { min-height: clamp(350px, 110vw, 520px); }
+        }
+        @media (max-width: 460px) {
+            #app .panel-header, #app .panel-footer, #app .data-note { padding-inline: 10px; }
+            #app .map-status, #analysis dt, #results span { font-size: 11px; }
+            #app .map-actions { left: 10px; right: auto; top: 10px; }
+            #analysis dd { font-size: 14px; }
+            #inspection header { font-size: 12px; }
+            #inspection { padding-inline: 6px; }
+        }
+    </style>
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-compute/">Compute guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Analytics</p>
+            <h1 id="example-title">Measure spatial autocorrelation</h1>
+            <p class="description">Use Moran’s I to compare taxi fares and trip durations across neighboring areas.</p>
+        </section>
+        <div class="controls">
+            <label>Measure <select id="measure" disabled><option>Fare</option><option>Duration</option></select></label>
+            <label>Neighbors <select id="links" disabled><option>Edges only</option><option>Edges and corners</option></select></label>
+        </div>
+        <div id="app" class="example-workspace">
+            <section class="map-panel" aria-labelledby="map-title">
+                <div class="panel-header">
+                    <h2 id="map-title">Mean fare by pickup cell</h2>
+                    <span class="map-status" data-example-status role="status">Loading trips…</span>
+                </div>
+                <div class="map-stage">
+                    <canvas aria-label="Select a Manhattan pickup cell to see its neighbors"></canvas>
+                    <svg id="outlines" aria-hidden="true"></svg>
+                    <div class="map-actions"><button id="reset">Reset view</button></div>
+                </div>
+                <div class="panel-footer"><span id="low"></span><i id="scale"></i><span id="high"></span></div>
+            </section>
+            <section class="details-panel" aria-labelledby="plot-title">
+                <div class="panel-header">
+                    <h2 id="plot-title">Cell vs. neighbors</h2>
+                    <span id="plotted" class="map-status"></span>
+                </div>
+                <div id="analysis">
+                    <div id="results" aria-live="polite">
+                        <div><span>Global Moran’s I</span><strong id="index"></strong></div>
+                        <div><span>Upper-tail p</span><strong id="probability"></strong></div>
+                        <div><span>Expected I</span><strong id="expected"></strong></div>
+                    </div>
+                    <div id="chart" aria-label="Cell mean versus the mean of adjacent cells"></div>
+                    <div id="inspection">
+                        <header><div><b id="cell">Hover or select a cell</b><span id="neighbors"></span></div>
+                            <button id="clear" aria-label="Clear selection" disabled>Clear</button>
+                        </header>
+                        <dl aria-live="polite">
+                            <div><dt>Trips</dt><dd id="trips">—</dd></div>
+                            <div><dt>Cell mean</dt><dd id="mean">—</dd></div>
+                            <div><dt>Neighbor mean</dt><dd id="nearby">—</dd></div>
+                        </dl>
+                    </div>
+                </div>
+                <p class="data-note" id="hint">Click a cell or dot to outline neighboring cells.</p>
+            </section>
+        </div>
+        <p class="credit example-note"><a href="https://data.cityofnewyork.us/d/2yzn-sicd">NYC Open Data</a> · Manhattan yellow taxi trips, 2015.
+            Each 0.005° × 0.004° cell has at least 10 positive-fare trips. Each dot compares one cell with the mean of its neighbors.
+            Isolated cells stay in the test with zero spatial lag and have no dot. The test shuffles cell means 999 times with seed 73.
+            The smallest possible p-value is 0.001.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./compute14.ts"></script>
+</body>
+</html>

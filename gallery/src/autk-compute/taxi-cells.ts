@@ -19,11 +19,18 @@ export function taxiCells(csv: string) {
     const features = [...cells]
         .filter(([, cell]) => cell.trips >= 10)
         .sort(([a], [b]) => a - b)
-        .map(([cell,  { trips, fare, minutes }]) => ({
-            type: 'Feature' as const,
-            geometry: null,
-            properties: { cell, trips, fare: fare / trips, minutes: minutes / trips },
-        }));
+        .map(([cell, { trips, fare, minutes }]) => {
+            const x = (cell - 1) % 100, y = Math.floor((cell - 1) / 100);
+            const west = (500 * x - 7402000) / 100000, east = (500 * (x + 1) - 7402000) / 100000;
+            const south = (400 * y + 4070000) / 100000, north = (400 * (y + 1) + 4070000) / 100000;
+            return {
+                type: 'Feature' as const,
+                geometry: { type: 'Polygon' as const, coordinates: [[
+                    [west, south], [east, south], [east, north], [west, north], [west, south],
+                ]] },
+                properties: { cell, x, y, trips, fare: fare / trips, minutes: minutes / trips },
+            };
+        });
     return ensureAutkIds({ type: 'FeatureCollection', features });
 }
 

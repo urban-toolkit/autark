@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UI12 · Compare a proposed building height — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="./ui-gallery.css" />
+</head>
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-map/">Map guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">autk-ui</p>
+            <h1 id="example-title">Compare a proposed building height</h1>
+            <p class="description">Preview a taller hospital in Lower Manhattan and compare its height with the estimate from eight floors.</p>
+        </section>
+        <div id="study" class="autk-ui-root">
+            <section class="autk-ui-root autk-panel" data-fit-content="true" aria-labelledby="map-title">
+                <div class="autk-panel-header">
+                    <h2 class="autk-panel-title" id="map-title">Lower Manhattan</h2>
+                    <p id="map-status" class="autk-note" role="status" data-example-status>Loading map…</p>
+                </div>
+                <div class="map-stage" aria-busy="true">
+                    <canvas aria-label="Interactive map of Lower Manhattan buildings" aria-describedby="map-help"></canvas>
+                </div>
+                <div class="autk-panel-footer" id="map-help"><span>Click to inspect a building · Scroll to zoom</span></div>
+            </section>
+            <aside class="autk-panel" data-fit-content="true" aria-labelledby="proposal-title">
+                <div class="autk-panel-header"><h2 class="autk-panel-title" id="proposal-title">Height proposal</h2></div>
+                <div class="autk-panel-body" id="proposal">Pick a building to inspect its tallest part.</div>
+                <div class="autk-panel-footer"><span>Changes are temporary.</span></div>
+            </aside>
+        </div>
+        <footer class="page-footer"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></footer>
+    </main>
+    <script type="module" src="./ui12.ts"></script>
+</body>
+</html>

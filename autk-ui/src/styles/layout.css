@@ -308,15 +308,41 @@
   box-shadow: var(--autk-shadow-float);
 }
 
-.autk-panel-header {
+.autk-panel-header, .autk-panel-footer {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--autk-space-sm);
   padding: var(--autk-space-md) var(--autk-panel-inset);
-  border-bottom: 1px solid var(--autk-border);
 }
+
+.autk-panel-header { border-bottom: 1px solid var(--autk-border); }
+
+/* Reserve a standard control's height even when a bar contains only text. */
+:where(.autk-panel) > :is(.autk-panel-header, .autk-panel-footer) {
+  min-height: calc(var(--autk-control-md) + 2 * var(--autk-space-sm) + 1px);
+  padding-block: var(--autk-space-sm);
+  font: 500 var(--autk-text-sm)/1.35 var(--autk-font-sans);
+  color: var(--autk-ink);
+  overflow-wrap: anywhere;
+}
+
+.autk-panel > .autk-panel-header > .autk-panel-title,
+.autk-panel > .autk-panel-header > .autk-panel-title-group > :is(.autk-panel-title, .autk-panel-subtitle),
+.autk-panel > :is(.autk-panel-header, .autk-panel-footer) > .autk-note {
+  font: inherit;
+}
+
+.autk-panel-footer {
+  margin: auto 0 0;
+  border-top: 1px solid var(--autk-border);
+}
+
+.autk-panel-footer:empty, .autk-panel-footer[hidden] { display: none; }
+.autk-panel-footer > :is(.autk-cell-grid, .autk-stack, .autk-row):only-child { width: 100%; }
+
+.autk-panel-footer > .autk-cell-grid:only-child { align-items: center; }
 
 .autk-panel-header:has(> .autk-tablist) {
   padding-bottom: 0;
@@ -426,6 +452,10 @@
 [data-autk-region='topLeft'] { grid-area: 1 / 1; justify-self: start; }
 [data-autk-region='topCenter'] { grid-area: 1 / 2 / 2 / 4; }
 [data-autk-region='topRight'] { grid-area: 1 / 4; justify-self: end; }
+/* A lone centered toolbar can use the space on both sides before wrapping. */
+[data-avoid-overlap='true']:not(:has(> :is([data-autk-region='topLeft'], [data-autk-region='topRight']):not(:empty, [hidden]))) > [data-autk-region='topCenter'] {
+  grid-column: 1 / -1;
+}
 [data-autk-region='banner'] { grid-area: 3 / 1 / 4 / -1; }
 [data-autk-region='left'] { grid-area: 4 / 1 / 5 / 3; justify-self: start; }
 [data-autk-region='right'] { grid-area: 4 / 3 / 5 / -1; justify-self: end; }

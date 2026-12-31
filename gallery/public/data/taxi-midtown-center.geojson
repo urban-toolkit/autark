@@ -1,0 +1,18 @@
+{"type": "FeatureCollection", "features": [
+  {"type": "Feature", "geometry": null, "properties": {"airport": "JFK", "minutes": "0–15", "share": 0.0}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "JFK", "minutes": "15–30", "share": 0.07295960428689201}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "JFK", "minutes": "30–45", "share": 0.4229183841714757}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "JFK", "minutes": "45–60", "share": 0.3965375103050289}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "JFK", "minutes": "60–75", "share": 0.07831821929101401}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "JFK", "minutes": "75–90", "share": 0.01978565539983512}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "JFK", "minutes": "90–105", "share": 0.007007419620774938}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "JFK", "minutes": "105–120", "share": 0.00247320692497939}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "LaGuardia", "minutes": "0–15", "share": 0.0003069367710251688}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "LaGuardia", "minutes": "15–30", "share": 0.49386126457949664}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "LaGuardia", "minutes": "30–45", "share": 0.38735420503376305}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "LaGuardia", "minutes": "45–60", "share": 0.10282381829343155}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "LaGuardia", "minutes": "60–75", "share": 0.012584407612031922}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "LaGuardia", "minutes": "75–90", "share": 0.001534683855125844}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "LaGuardia", "minutes": "90–105", "share": 0.0012277470841006752}},
+  {"type": "Feature", "geometry": null, "properties": {"airport": "LaGuardia", "minutes": "105–120", "share": 0.0003069367710251688}}
+]}

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>COMPUTE16 · Find the nearest pharmacy — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <style>
+        #main #app.example-workspace { grid-template-columns: minmax(0, 1fr) minmax(344px, 34%); }
+        #app .map-stage { min-height: 496px; overflow: hidden; }
+        #app .map-stage canvas { width: 100%; }
+        #app .details-panel { grid-template-columns: minmax(0, 1fr); }
+        #app .panel-header { flex-wrap: nowrap; gap: 6px; }
+        #app .map-status { flex-basis: auto; }
+        #app .panel-footer { justify-content: center; gap: 0 9px; }
+        #scale { width: clamp(100px, 20vw, 230px); height: 10px; border-radius: 3px; }
+        #overlay { fill: none; stroke-linecap: round; stroke-linejoin: round; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+        #crossing { stroke: #314d5e; stroke-width: 4; }
+        #crossing.closed { stroke: #b72336; stroke-dasharray: 3 6; }
+        #path { stroke: #e85114; stroke-width: 4; }
+        #halo { stroke: white; stroke-width: 7; }
+        .pharmacy, #origin { position: absolute; pointer-events: none; box-shadow: 0 1px 4px #0005; }
+        .pharmacy { padding: 4px 8px; font-size: 12px; font-weight: 650; background: white; color: #095e4d;
+            border-radius: 6px; transform: translate(-12px, -50%); }
+        .pharmacy::before { content: '+'; font-size: 16px; line-height: 14px; margin-right: 5px; vertical-align: middle; }
+        #origin { width: 14px; height: 14px; background: #e85114; transform: translate(-50%, -50%); border: 2px solid white; border-radius: 50%; }
+        #results { display: grid; align-content: space-evenly; padding: 0 20px; font-variant-numeric: tabular-nums; }
+        #results p { color: var(--muted); margin: 2px 0 0; font-size: 12px; }
+        #totals { display: grid; grid-template-columns: 1fr 1fr; margin-top: 13px; }
+        #totals div + div { border-left: 1px solid var(--border); padding-left: 18px; }
+        #totals b { display: block; font-size: 26px; color: #15485b; line-height: 1.25; }
+        #totals span, #rows span { color: var(--muted); font-size: 12px; }
+        #next { margin-top: 20px; width: 100%; min-height: 34px; font-size: 12px; font-weight: 600; }
+        #results section + section { border-top: 1px solid var(--border); padding-top: 18px; }
+        #results header { display: flex; align-items: center; justify-content: space-between; height: 30px; }
+        #clear { font-size: 12px; min-height: 28px; padding: 4px 9px; }
+        #rows > div { display: grid; grid-template-columns: 1fr auto; column-gap: 6px; margin-top: 10px;
+            padding: 9px 12px; border-radius: 7px; background: var(--surface); }
+        #rows span { grid-column: span 2; }
+        #rows b { font-weight: 550; }
+        #rows .active { background: #fff1e9; color: #9c3e12; }
+        #app .data-note { display: grid; align-content: center; white-space: normal; line-height: 18px; }
+        .example-note a { color: var(--accent); }
+        @media (max-width: 900px) {
+            #main #app.example-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; gap: 20px; }
+            #app.example-workspace > .map-panel, #app.example-workspace > .details-panel { grid-row: auto; grid-template-rows: auto 1fr auto; margin-top: 0; }
+            #app .map-stage { min-height: clamp(350px, 100vw, 510px); }
+            #results { padding: 18px; gap: 18px; }
+        }
+        @media (max-width: 460px) {
+            #app .panel-header, #app .panel-footer, #app .data-note { padding-inline: 10px; }
+            #app .panel-footer { gap: 0 5px; font-size: 11px; }
+            #app .map-status, .pharmacy { font-size: 11px; }
+            #app .map-actions { top: 8px; right: 8px; }
+            #results { padding: 14px; }
+            #totals div + div { padding-left: 8px; }
+            #rows > div { padding-inline: 8px; font-size: 12px; }
+        }
+    </style>
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-compute/">Compute guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Analytics</p>
+            <h1 id="example-title">Find the nearest pharmacy</h1>
+            <p class="description">Explore how a bridge closure changes shortest paths through Salzburg.</p>
+        </section>
+        <div class="controls">
+            <label>Marko-Feingold-Steg <select id="bridge" disabled><option>Open</option><option>Closed</option></select></label>
+        </div>
+        <div id="app" class="example-workspace">
+            <section class="map-panel" aria-labelledby="map-title">
+                <div class="panel-header">
+                    <h2 id="map-title">Walking distance</h2>
+                    <span class="map-status" data-example-status role="status">Loading streets…</span>
+                </div>
+                <div class="map-stage">
+                    <canvas aria-label="Click a Salzburg junction to trace its route to the nearer of two pharmacies"></canvas>
+                    <svg id="overlay" aria-hidden="true">
+                        <polyline id="crossing"></polyline>
+                        <defs><polyline id="route" fill="none"></polyline></defs>
+                        <use id="halo" href="#route"></use>
+                        <use id="path" href="#route"></use>
+                    </svg>
+                    <span id="origin" hidden></span>
+                    <div class="map-actions"><button id="reset">Reset view</button></div>
+                </div>
+                <div class="panel-footer"><span>Distance</span><span>0 m</span><i id="scale"></i><span>2,000 m</span></div>
+            </section>
+            <section class="details-panel" aria-labelledby="summary">
+                <div class="panel-header"><h2 id="summary">Pharmacy access</h2><span class="map-status">Salzburg</span></div>
+                <div id="results">
+                    <section>
+                        <b>Simulated bridge closure</b>
+                        <div id="totals">
+                            <div><b id="longer">—</b><span>Longer routes</span></div>
+                            <div><b id="changed">—</b><span>Different pharmacy</span></div>
+                        </div>
+                        <button id="next" disabled>Show a changed route</button>
+                    </section>
+                    <section aria-live="polite">
+                        <header><b id="scope">Nearest pharmacy</b><button id="clear" hidden>Clear</button></header>
+                        <p id="note"></p>
+                        <div id="rows"></div>
+                    </section>
+                </div>
+                <p class="data-note">Click a junction to trace its route. Switch the bridge to compare.</p>
+            </section>
+        </div>
+        <p class="credit example-note">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · Salzburg, Austria.
+            Distances use a simplified, bidirectional network in UTM zone 33N. The two pharmacies are represented by their nearest network points.
+            The closure of <a href="https://www.openstreetmap.org/way/28481471">Marko-Feingold-Steg</a> is hypothetical.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./compute16.ts"></script>
+</body>
+</html>

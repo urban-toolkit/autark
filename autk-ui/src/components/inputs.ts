@@ -1,3 +1,4 @@
+import { reserveOptions, reserveReadout } from '../layout/label-width';
 import { fieldGroup } from '../layout/composition';
 import type { Choices, Fields, Values } from '../state/choices';
 import type { Choice, ChoiceList, Codec, Interval } from '../state/codecs';
@@ -53,6 +54,7 @@ function choiceSelect<T extends string>(
     option.textContent = options.text?.(value) ?? value;
     element.append(option);
   }
+  if (!multiple) reserveOptions(element);
   return element;
 }
 
@@ -224,6 +226,7 @@ export function rangeInterval<K extends string, F extends Fields & Record<K, Cod
   const readout = document.createElement('span');
   element.append(legend, lower, upper, readout);
   const format = options.format ?? String;
+  reserveReadout(lower, readout, format, true);
   const dispose = bindField(view, key, {
     ...options,
     element,

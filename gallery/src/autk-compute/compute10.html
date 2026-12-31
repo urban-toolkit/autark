@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>COMPUTE10 · Map taxi fare prediction errors — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <style>
+        #main #app.example-workspace { grid-template-columns: minmax(0, 1fr) minmax(420px, 1fr); }
+        #app .map-stage { min-height: 440px; overflow: hidden; }
+        #app .details-panel { grid-template-columns: minmax(0, 1fr); }
+        #area { max-width: min(240px, 86vw); }
+        #app .panel-footer { justify-content: center; align-items: center; gap: 0 8px; }
+        .gallery-example .controls label { flex-wrap: wrap; }
+        .airport { position: absolute; pointer-events: none; transform: translate(-50%, -50%);
+            font-size: 11px; font-weight: 700; color: #20283a; -webkit-text-stroke: 2.5px white; paint-order: stroke fill; }
+        #scale { width: clamp(90px, 12vw, 152px); height: 10px; border-radius: 3px; }
+        .analysis { min-width: 0; }
+        .scatter { position: relative; }
+        #chart svg { display: block; }
+        #chart circle.autkMark { fill-opacity: .42; }
+        #chart circle.autkMark:hover { fill-opacity: 1; }
+        #parity { position: absolute; pointer-events: none; }
+        #results { border-top: 1px solid var(--border); padding: 12px 16px; font-variant-numeric: tabular-nums; }
+        #results h3 { font-size: 12px; margin: 0 0 8px; }
+        #models { display: grid; gap: 5px; }
+        #models button { display: grid; grid-template-columns: 72px 1fr 54px; align-items: center; gap: 8px;
+            padding: 6px 10px; min-height: 32px; font-size: 12px; text-align: left; color: inherit; }
+        #models button[aria-pressed="true"] { border-color: var(--accent); background: #f1f4ff; color: var(--accent); }
+        #models b { text-align: right; font-weight: 600; }
+        #models i { border-radius: 2px; height: 6px; background: #97a6c3; margin: 0; }
+        #models [aria-pressed="true"] i { background: var(--accent); }
+        #results p { margin: 9px 0 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
+        #app .data-note { display: grid; align-content: center; white-space: normal; }
+        .credit a { color: var(--accent); }
+        @media (max-width: 900px) {
+            #main #app.example-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; gap: 20px; }
+            #app.example-workspace > .map-panel, #app.example-workspace > .details-panel { grid-row: auto; grid-template-rows: auto 1fr auto; margin-top: 0; }
+            #app .map-stage { min-height: clamp(320px, 90vw, 500px); }
+        }
+        @media (max-width: 450px) {
+            #app .panel-header { gap: 0 6px; }
+            #app .panel-footer { padding-inline: 6px; font-size: 11px; gap: 0 5px; }
+            #scale { width: 70px; }
+            #results { padding-inline: 10px; }
+        }
+    </style>
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-compute/">Compute guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Analytics</p>
+            <h1 id="example-title">Map taxi fare prediction errors</h1>
+            <p class="description">Train three linear models and compare where they overestimate or underestimate fares.</p>
+        </section>
+        <div class="controls">
+            <label>Drop-off area <select id="area" disabled><option value="">All destinations</option></select></label>
+        </div>
+        <div id="app" class="example-workspace">
+            <section class="map-panel" aria-labelledby="map-title">
+                <div class="panel-header">
+                    <h2 id="map-title">Mean prediction bias</h2>
+                    <span class="map-status" data-example-status role="status">Training models…</span>
+                </div>
+                <div class="map-stage">
+                    <canvas id="locations" aria-label="Mean predicted minus recorded fare by drop-off area"></canvas>
+                    <div class="map-actions"><button id="reset">Reset view</button></div>
+                </div>
+                <div class="panel-footer">
+                    <span>−$2 or less</span><i id="scale"></i><span>+$2 or more</span>
+                </div>
+            </section>
+            <section class="details-panel" aria-labelledby="scope">
+                <div class="panel-header">
+                    <h2 id="scope">All destinations</h2>
+                    <span id="size" class="map-status"></span>
+                </div>
+                <div class="analysis">
+                    <div class="scatter">
+                        <div id="chart" aria-label="Predicted and recorded test fares"></div>
+                        <svg id="parity" aria-hidden="true">
+                            <line x1="0" y1="100%" x2="100%" y2="0" stroke="#343948" stroke-dasharray="5 4" />
+                        </svg>
+                    </div>
+                    <div id="results">
+                        <h3>Mean absolute error · Select a model</h3>
+                        <div id="models" role="group" aria-label="Regression predictors"></div>
+                        <p id="baseline"></p>
+                    </div>
+                </div>
+                <p class="data-note" id="hint" aria-live="polite"></p>
+            </section>
+        </div>
+        <p class="credit example-note"><a href="https://github.com/ctsilva/taxivis-autark">TaxiVis</a> · January 2013 NYC taxi sample.
+            Models use the distance and duration of completed trips. Blue indicates underestimates and orange indicates overestimates. Each dot is a test ride. The dashed line marks an exact prediction.
+            Select a drop-off area to compare the same models locally. Gray areas have fewer than 30 test rides.
+            Mean bias averages predicted minus recorded fares. Opposite errors can cancel out. The map uses purple for the selected area.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./compute10.ts"></script>
+</body>
+</html>

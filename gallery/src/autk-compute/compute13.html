@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>COMPUTE13 · Map similar parking complaint patterns — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <style>
+        #main #app.example-workspace { grid-template-columns: minmax(0, 1fr) minmax(410px, 1fr); }
+        #app .map-stage { min-height: 440px; overflow: hidden; }
+        #app .details-panel { grid-template-columns: minmax(0, 1fr); }
+        #app .panel-header { flex-wrap: nowrap; }
+        #app .map-status { flex-basis: auto; text-align: right; }
+        #app .panel-footer { justify-content: center; gap: 0 8px; }
+        #app .data-note { display: grid; align-content: center; white-space: normal; line-height: 18px; }
+        #lookup { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; }
+        #lookup input, #lookup button { min-height: 32px; font: inherit; color: inherit; border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; }
+        #lookup input { width: 66px; background: white; font-variant-numeric: tabular-nums; }
+        #lookup button { background: var(--surface); }
+        #scale { width: clamp(92px, 13vw, 164px); height: 10px; border-radius: 3px; }
+        .marker { position: absolute; transform: translate(-50%, -50%); pointer-events: none;
+            border: 2px solid white; box-shadow: 0 1px 4px #0007; border-radius: 50%; width: 15px; height: 15px; }
+        #analysis { min-width: 0; }
+        #chart svg { display: block; }
+        #score { font-size: 16px; color: #15485b; font-variant-numeric: tabular-nums; }
+        #ranking { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; border-top: 1px solid var(--border); padding: 13px 18px 16px; }
+        #ranking h3 { margin: 0 0 7px; font-size: 12px; }
+        #ranking button { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 32px;
+            padding: 5px 9px; margin-top: 4px; font-size: 12px; color: inherit; font-variant-numeric: tabular-nums; }
+        #ranking button[aria-pressed="true"] { background: #fff3ec; border-color: #bd4922; color: #973811; }
+        .example-note a { color: var(--accent); }
+        @media (max-width: 900px) {
+            #main #app.example-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; gap: 20px; }
+            #app.example-workspace > .map-panel, #app.example-workspace > .details-panel { grid-row: auto; grid-template-rows: auto 1fr auto; margin-top: 0; }
+            #app .map-stage { min-height: clamp(310px, 92vw, 510px); }
+        }
+        @media (max-width: 460px) {
+            #ranking { padding: 10px; gap: 10px; }
+            #app .panel-header { gap: 0 5px; padding-inline: 10px; }
+            #app .map-status { font-size: 11px; }
+            #app .map-actions { left: 10px; right: auto; top: 10px; }
+            #lookup { font-size: 12px; gap: 4px; }
+            #lookup input { width: 56px; padding-inline: 6px; }
+            #app .panel-footer { gap: 4px; }
+        }
+    </style>
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-compute/">Compute guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">Analytics</p>
+            <h1 id="example-title">Map similar parking complaint patterns</h1>
+            <p class="description">Click a ZIP code to compare hourly patterns in NYC 311 illegal parking reports using cosine similarity.</p>
+        </section>
+        <div id="app" class="example-workspace">
+            <section class="map-panel" aria-label="Similarity by ZIP code">
+                <div class="panel-header">
+                    <form id="lookup">
+                        <label for="zip">Reference ZIP</label>
+                        <input id="zip" value="11205" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" required disabled />
+                        <button disabled>Go</button>
+                    </form>
+                    <span class="map-status" data-example-status role="status">Loading…</span>
+                </div>
+                <div class="map-stage">
+                    <canvas aria-label="Select a colored ZIP area to set the reference"></canvas>
+                    <span class="marker" id="reference" hidden></span>
+                    <span class="marker" id="comparison" hidden></span>
+                    <div class="map-actions"><button id="reset">Reset view</button></div>
+                </div>
+                <div class="panel-footer"><span>Similarity</span><span>0</span><i id="scale"></i><span>1</span></div>
+            </section>
+            <section class="details-panel" aria-label="Hourly comparison">
+                <div class="panel-header">
+                    <h2>Hourly profiles</h2>
+                    <span class="map-status" aria-live="polite">Cosine similarity <strong id="score"></strong></span>
+                </div>
+                <div id="analysis">
+                    <div id="chart" aria-label="Percentage of reports by local hour"></div>
+                    <div id="ranking">
+                        <section><h3>Most similar</h3><div id="most"></div></section>
+                        <section><h3>Least similar</h3><div id="least"></div></section>
+                    </div>
+                </div>
+                <p class="data-note" id="counts" aria-live="polite"></p>
+            </section>
+        </div>
+        <p class="credit example-note">NYC 311 · January 1–10, 2025 · <span id="total"></span> reports.
+            Select a ranked ZIP code to compare hourly shares. A score of 1 means identical proportions.
+            Gray areas have fewer than 50 reports. <a href="https://data.cityofnewyork.us/d/35j5-n34v">Census areas from NYC Open Data</a> approximate ZIP codes.
+            Complaints reflect reporting behavior as well as street conditions.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+    </main>
+    <script type="module" src="./compute13.ts"></script>
+</body>
+</html>

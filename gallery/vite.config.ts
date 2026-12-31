@@ -1,3 +1,4 @@
+import { galleryRedirects } from './redirects.ts';
 import { autarkDbAssets } from '@urban-toolkit/autk-db/vite';
 import { readdirSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
@@ -36,6 +37,7 @@ export function pluginWatchNodeModules(modules: string[]) {
 export default defineConfig({
   plugins: [
     autarkDbAssets(),
+    galleryRedirects(),
     pluginWatchNodeModules([
       '@urban-toolkit/autk-core',
       '@urban-toolkit/autk-map',

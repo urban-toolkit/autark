@@ -4,7 +4,7 @@
  * `noise_manhattan_clean.csv` (Autark gallery, March 2025) holds one complaint
  * per row with latitude, longitude, and local date. Each complaint is placed in
  * the region that contains it, at the nested path used by
- * `gallery/src/autk-plot/temporal-events-click.ts` (`sjoin.collect.noise`).
+ * `gallery/src/autk-plot/plot07.ts` (`sjoin.collect.noise`).
  * The gallery builds the same attribute with an autk-db spatial join; here it
  * is a point-in-polygon test, so the case study needs no database. The
  * complaints per day of each region are also kept as a numeric series

@@ -160,7 +160,7 @@ make gallery
 make usecases
 
 # Run the gallery with a specific example
-make dev APP=gallery OPEN=/src/autk-plot/map-d3-table.html
+make dev APP=gallery OPEN=/src/autk-plot/plot05.html
 
 # Run the usecases workspace (case studies)
 make dev APP=usecases OPEN=/src/urbane/main.html

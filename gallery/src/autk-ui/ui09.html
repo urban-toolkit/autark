@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UI09 · Retry a failed map request — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="./ui-gallery.css" />
+</head>
+
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header">
+        <nav class="navigation" aria-label="Main navigation">
+            <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-map/">Map guide <span aria-hidden="true">↗</span></a>
+        </nav>
+    </header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
+        <section class="introduction" aria-labelledby="example-title">
+            <p class="eyebrow">autk-ui</p>
+            <h1 id="example-title">Retry a failed map request</h1>
+            <p class="description">Simulate a slow connection or a failed request while loading Manhattan neighborhoods.</p>
+        </section>
+        <section class="autk-ui-root autk-panel" data-fit-content="true" aria-label="Direct GeoJSON rendering map area">
+            <div class="autk-panel-header">
+                <h2 class="autk-panel-title" id="map-title">Neighborhood polygons</h2>
+                <p id="map-status" class="autk-note" role="status" data-example-status data-hide-when-ready>Loading map…</p>
+                <div id="tools"></div>
+            </div>
+            <div class="map-stage" aria-busy="true"><canvas aria-describedby="map-help" aria-label="Direct GeoJSON rendering map"> </canvas></div>
+            <div class="autk-panel-footer" id="map-help"><span>Drag to pan · Shift-drag to tilt · Scroll to zoom</span></div>
+        </section>
+        <footer class="page-footer"><a href="https://data.cityofnewyork.us/d/gthc-hcne">NYC Planning · 2020 Neighborhood Tabulation Areas</a></footer>
+    </main>
+</body>
+<script type="module" src="./ui09.ts"></script>
+
+</html>

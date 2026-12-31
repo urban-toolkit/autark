@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MAP18 · Select numeric raster tiles — Autark</title>
+    <link rel="stylesheet" href="../../example.css" />
+    <style>
+        #legend { position: absolute; top: 12px; right: 12px; pointer-events: none; background: white; border-radius: 10px; box-shadow: 0 4px 16px rgb(0 0 0 / 15%); }
+        #bands { min-width: 0; margin: 18px 0 0; padding: 0; border: 0; }
+        #bands legend { padding: 0 0 6px; font-size: 12px; color: var(--muted); }
+        #bands label { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 9px; align-items: center; padding: 11px 0; cursor: pointer; }
+        #bands input { min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
+        #bands strong { font-variant-numeric: tabular-nums; font-weight: 600; }
+        #bands label::after { content: ''; grid-column: 2 / -1; height: 5px; border-radius: 3px; background: linear-gradient(to right, #a0adc9 var(--share), #edf0f6 var(--share)); }
+        #bands label:has(:checked) { color: var(--accent); font-weight: 600; }
+        #bands label:has(:checked)::after { background: linear-gradient(to right, var(--accent) var(--share), #edf0f6 var(--share)); }
+        .opacity-slider { margin-top: 16px; }
+        .opacity-slider input { min-height: 22px; }
+        .details-panel .details-body .selection-actions button { flex: 1; padding-inline: 4px; }
+        .gallery-example .panel-footer { justify-content: space-between; }
+        .panel-footer:has(#grid-hint:not([hidden])) #map-help { display: none; }
+        .panel-footer .opacity-border { min-height: 18px; }
+    </style>
+</head>
+<body class="gallery-example">
+    <a class="skip-link" href="#main">Skip to example</a>
+    <header class="site-header"><nav class="navigation" aria-label="Main navigation">
+        <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
+        <a class="guide-link" href="https://autarkjs.org/autk-map/">Map guide ↗</a>
+    </nav></header>
+    <main id="main" class="example-main">
+        <a class="back-link" href="../../index.html">← All examples</a>
+        <section class="introduction">
+            <p class="eyebrow">Imagery and terrain</p>
+            <h1>Select numeric raster tiles</h1>
+            <p class="description">Compare red and near-infrared light over the same part of Central Park.</p>
+        </section>
+        <div class="workspace">
+            <section class="map-panel" aria-labelledby="map-title">
+                <div class="panel-header">
+                    <h2 id="map-title">Manhattan · Sentinel-2 · Sep 3, 2024</h2>
+                    <p id="map-status" class="map-status" role="status" data-example-status>Loading map…</p>
+                </div>
+                <div class="map-stage" aria-busy="true">
+                    <canvas aria-label="Select Sentinel-2 tiles over Central Park" aria-describedby="map-help grid-hint"></canvas>
+                    <div id="legend"></div>
+                </div>
+                <div class="panel-footer">
+                    <span id="map-help">Click to add or remove tiles</span>
+                    <label class="opacity-border"><input type="checkbox" id="show-grid" checked disabled />Show selection grid</label>
+                    <span id="grid-hint" hidden>Zoom in to see the grid.</span>
+                </div>
+            </section>
+            <aside class="details-panel" aria-labelledby="region-title">
+                <div class="panel-header"><h2 id="region-title">Band comparison</h2></div>
+                <div class="details-body">
+                    <h3><output id="tile-count">Whole image</output></h3>
+                    <p class="selection-help" id="pixels">Loading pixel counts…</p>
+                    <div class="opacity-slider">
+                        <label for="opacity">Image opacity</label>
+                        <output id="opacity-value" for="opacity" aria-hidden="true">85%</output>
+                        <input id="opacity" type="range" min="0" max="1" step="0.01" value="0.85" disabled />
+                    </div>
+                    <fieldset id="bands" disabled>
+                        <legend>Map band · Mean digital number (DN)</legend>
+                        <label><input type="radio" name="band" value="0" />B02 · Blue<strong></strong></label>
+                        <label><input type="radio" name="band" value="1" />B03 · Green<strong></strong></label>
+                        <label><input type="radio" name="band" value="2" />B04 · Red<strong></strong></label>
+                        <label><input type="radio" name="band" value="3" checked />B08 · Near infrared<strong></strong></label>
+                    </fieldset>
+                    <p class="selection-help">Choose a band to map. The bars and map share a scale of 0 to 5,500 DN.</p>
+                    <div class="selection-actions">
+                        <div>
+                            <button id="clear-tiles" disabled>Clear selection</button>
+                            <button id="restore-tiles" disabled>Restore selection</button>
+                        </div>
+                    </div>
+                </div>
+                <p class="data-note data-note-centered">10 m pixel centers · XYZ zoom 14</p>
+            </aside>
+        </div>
+        <footer class="page-footer">
+            <a href="https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_18TWL_20240903_0_L2A">Contains modified Copernicus Sentinel data 2024</a> ·
+            <a href="https://data.cityofnewyork.us/d/gthc-hcne">NYC Planning</a> ·
+            <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
+        </footer>
+    </main>
+    <script type="module" src="./map18.ts"></script>
+</body>
+</html>
