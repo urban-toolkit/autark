@@ -15,6 +15,10 @@ import { Mipmaps } from './mipmaps';
 import { MapStyle } from './map-style';
 import { decodePickingColor } from './picking-color';
 
+/** Rectangles `[minX, minY, maxX, maxY]` that hold every point of the ground, and none. */
+const EVERYWHERE = new Float32Array([-1e30, -1e30, 1e30, 1e30]);
+const NOWHERE = new Float32Array([1, 1, -1, -1]);
+
 /**
  * WebGPU renderer responsible for canvas setup, render-target management, and
  * frame-level GPU resource lifecycle.
@@ -121,6 +125,14 @@ export class Renderer {
     private _terrainDepthWidth = 0;
     /** Current terrain depth texture height in pixels. */
     private _terrainDepthHeight = 0;
+    /** Where the layers of the map's lens are drawn, for their fragment shaders. */
+    private _lensBuffer?: GPUBuffer;
+    /** Where every other layer is drawn: a rectangle that holds everything. */
+    private _everywhereBuffer?: GPUBuffer;
+    /** What the lens buffer holds, so a frame uploads it only after a change. */
+    private _uploadedLens: Float32Array<ArrayBuffer> = NOWHERE;
+    /** Where the map's lens is, as `[minX, minY, maxX, maxY]` from the map's origin, or `null` without one. Every frame asks. */
+    lens: () => readonly [number, number, number, number] | null = () => null;
 
     /**
      * Creates a renderer bound to a canvas.
@@ -260,6 +272,38 @@ export class Renderer {
         return this._overlayPickingTextureView;
     }
 
+    /** Where the layers of the map's lens are drawn, for their fragment shaders. */
+    get lensBuffer(): GPUBuffer {
+        return this._lensBuffer!;
+    }
+
+    /** Where the layers that are not in the lens are drawn. */
+    get everywhereBuffer(): GPUBuffer {
+        return this._everywhereBuffer!;
+    }
+
+    /** Creates the two rectangles that the fragment shaders of flat layers read. */
+    private createLensBuffers(): void {
+        const create = (label: string, bounds: Float32Array<ArrayBuffer>) => {
+            const buffer = this._device.createBuffer({
+                label, size: bounds.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+            });
+            this._device.queue.writeBuffer(buffer, 0, bounds);
+            return buffer;
+        };
+        this._lensBuffer = create('Lens buffer', this._uploadedLens);
+        this._everywhereBuffer = create('Everywhere buffer', EVERYWHERE);
+    }
+
+    /** Uploads the lens for this frame if it moved. */
+    private updateLens(): void {
+        const bounds = this.lens();
+        const next = bounds ? new Float32Array(bounds) : NOWHERE;
+        if (next.every((value, i) => value === this._uploadedLens[i])) return;
+        this._uploadedLens = next;
+        this._device.queue.writeBuffer(this.lensBuffer, 0, next);
+    }
+
     /**
      * Initializes WebGPU and creates all core render targets.
      *
@@ -273,6 +317,7 @@ export class Renderer {
             this.configureFrameBuffer();
             this.configureDepthBuffer();
             this.configurePickingBuffer();
+            this.createLensBuffers();
             this._isInitialized = true;
         } else {
             this._isInitialized = false;
@@ -532,6 +577,7 @@ export class Renderer {
         } catch {
             return;
         }
+        this.updateLens();
 
         // Configure the frame buffer
         this._frameBuffer.loadOp = 'clear';
@@ -996,6 +1042,8 @@ export class Renderer {
         this._overlayPickingTexture?.destroy();
         this._overlayPickingDepthTexture?.destroy();
         this._terrainDepthTexture?.destroy();
+        this._lensBuffer?.destroy();
+        this._everywhereBuffer?.destroy();
         this._pickReadbackBuffers.forEach((slot) => slot.buffer?.destroy());
         this._context?.unconfigure();
 

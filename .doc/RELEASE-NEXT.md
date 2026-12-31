@@ -214,6 +214,12 @@ Double-click remains the default for picking. Use `pickOn: 'click'` for a single
 
 `map.controls.layers`, `legend` and `selection` expose state, commands and subscriptions even with `showUi: false`. Native controls and custom panels can share a model. `RegionDrawer.setBoundary` keeps a completed area visible while drawing its replacement. On flat maps, `boundaryPlacement: 'ground'` puts its dashed outline and vertices below buildings. [Map guide](../autk-map/README.md)
 
+### Look at another layer through a lens
+
+`map.setLens(bounds)` puts a rectangle on the ground that people drag and resize. The layers marked `isLens` are drawn inside it alone, over the map around it. Any layer that lies flat can be in the lens: rasters, tiles, areas, lines and points. Moving the lens computes nothing, on flat maps and on terrain. Maps side by side share one lens by following `MapEvent.LENS`. [Map guide](../autk-map/README.md#look-at-another-layer-through-a-lens) · [I04](../gallery/src/autk-map/lens.ts)
+
+An outline that runs behind the camera of a tilted map, such as one kept by `RegionDrawer.setBoundary`, is now drawn up to there. In 5.0.0 the whole edge was missing.
+
 ### Select imagery and numeric tiles
 
 Use `pickZoom` with `loadTiles` to select a fixed grid through camera and style changes.

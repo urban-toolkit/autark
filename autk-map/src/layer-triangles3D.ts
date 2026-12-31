@@ -72,6 +72,9 @@ export class Triangles3DLayer extends VectorLayer {
         this.computeNormals();
     }
 
+    /** The lens cuts what lies flat on the ground. */
+    override get supportsLens(): boolean { return false; }
+
     /**
      * Gets the derived per-vertex normal buffer.
      *

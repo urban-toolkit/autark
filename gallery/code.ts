@@ -75,6 +75,8 @@ const step = () => {
   requestAnimationFrame(step);
 };
 requestAnimationFrame(step);`;
+        case 'I04': return `map.updateRenderInfo('land_cover', { isLens: true }); // drawn in the lens alone
+map.setLens(reprojectBounds([-9.215, 38.698, -9.125, 38.745], 'EPSG:4326', map.workspaceCrs));`;
         case 'S01': return variant === 'category'
             ? `// Explicit color per category, in domain order.
 map.updateColorMap('ortsteile', { colorMap: {

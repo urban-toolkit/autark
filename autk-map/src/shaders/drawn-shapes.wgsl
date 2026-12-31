@@ -1,9 +1,11 @@
 // Projected points and distances are in the canvas's CSS pixels, independent of device scale.
-// Kinds of instances, as in drawn-shapes.ts: a boundary and an area are dashed lines, the boundary with a white halo.
-const BOUNDARY = 0.0;
+// Kinds of instances, as in drawn-shapes.ts: a boundary and an area are dashed lines and the lens a solid one, the
+// boundary and the lens with a white halo.
+const AREA = 1.0;
 const ARROW = 2.0;
 const MARKER = 3.0;
 const FILL = 4.0;
+const LENS = 5.0;
 
 struct Vertex {
     @builtin(position) position: vec4f,
@@ -62,10 +64,10 @@ struct Vertex {
         return vec4f(color, alpha * (1.0 - smoothstep(1.0, 2.0, away)));
     }
     // Continuous five-pixel dashes with four-pixel gaps, including across corners.
-    if ((in.local.x + in.kindPhase.y) % 9.0 >= 5.0) { discard; }
+    if (kind != LENS && (in.local.x + in.kindPhase.y) % 9.0 >= 5.0) { discard; }
     let away = abs(in.local.y);
     let halo = smoothstep(0.5, 1.5, away);
-    if (kind != BOUNDARY) { return vec4f(color, alpha * (1.0 - halo)); }
+    if (kind == AREA) { return vec4f(color, alpha * (1.0 - halo)); }
     // The halo, at 85%, also lies under the line.
     let line = alpha * (1.0 - halo);
     return vec4f(mix(white, color, line), mix(0.85, 1.0, line) * (1.0 - smoothstep(1.5, 2.5, away)));
