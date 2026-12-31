@@ -25,7 +25,8 @@ fn colorAt(value: f32) -> vec4f {
 }
 
 @fragment
-fn main(@location(0) uv: vec2f) -> @location(0) vec4f {
+fn main(@location(0) uv: vec2f, @location(1) ground: vec2f) -> @location(0) vec4f {
+    if isOutsideLens(ground) { discard; }
     if style.count == 0u || style.band >= textureNumLayers(bands) { return vec4f(0.0); }
     let size = vec2f(textureDimensions(bands));
     let value = textureLoad(bands, vec2u(clamp(uv * size, vec2f(0.0), size - 1.0)), style.band, 0).r;

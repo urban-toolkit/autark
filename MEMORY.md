@@ -110,6 +110,16 @@ canvas are controls, or empty ones that take the pointer.
 See [drawn shapes](autk-map/src/drawn-shapes.ts) and the
 [canvas test](autk-map/test/vitest/browser/rendering/region-drawer.webgpu.ts).
 
+### Cut a layer on the ground
+
+The [lens](autk-map/src/map-lens.ts) is a rectangle in workspace units, and the
+fragment shaders of flat layers compare it with the ground they draw. A cut in
+canvas pixels would slip as soon as the map tilts, and would miss the terrain
+overlay, which has a camera of its own. The renderer uploads the lens when a frame
+starts, so a move leaves every layer clean and a lens can be set before the first
+layer brings the map's origin. A new flat pipeline has to pass the ground position
+to its fragment shader. See the [pixel checks](autk-map/test/vitest/browser/rendering/lens.webgpu.ts).
+
 ### Keep responsive layouts continuous
 
 Moving a chart or a control when space runs out should preserve its instance,

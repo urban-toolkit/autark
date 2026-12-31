@@ -59,7 +59,7 @@ export class PipelineSprite extends Pipeline {
 
     createShaders(): void {
         this._vertModule = this._renderer.device.createShaderModule({ code: TriangulatorPoints.expansionWGSL + spriteVertexSource });
-        this._fragModule = this._renderer.device.createShaderModule({ code: spriteFragmentSource });
+        this._fragModule = this.createFlatFragment(spriteFragmentSource);
     }
 
     createVertexBuffers(layer: SpriteLayer): void {
