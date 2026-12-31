@@ -5,17 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>UI01 · Share a satellite view — Autark</title>
     <link rel="stylesheet" href="../../example.css" />
-    <style>
-        #legend { position: absolute; top: 12px; right: 12px; pointer-events: none; background: white; border-radius: 10px; box-shadow: 0 4px 16px rgb(0 0 0 / 15%); }
-        #sample-values { font-variant-numeric: tabular-nums; }
-        #sample-values strong { color: var(--accent); }
-        .opacity-toolbar select { margin-left: 6px; }
-        .opacity-toolbar input { min-height: 22px; }
-        @media (max-width: 600px) {
-            .opacity-toolbar label:has(select) { display: grid; gap: 4px; }
-            .opacity-toolbar select { margin: 0; }
-        }
-    </style>
     <link rel="stylesheet" href="./ui-gallery.css" />
 </head>
 <body class="gallery-example">
@@ -29,30 +18,20 @@
         <section class="introduction">
             <p class="eyebrow">autk-ui</p>
             <h1>Share a satellite view</h1>
-            <p class="description">Bookmark the band, palette and camera for a Sentinel-2 view of Central Park.</p>
+            <p class="description">Share the band, palette, opacity and camera position of a Sentinel-2 view of Central Park.</p>
         </section>
-        <div id="tools" class="autk-ui-root ui-tools"></div>
-        <section class="map-panel" aria-label="Manhattan satellite image">
-            <div class="panel-header">
-                <h2>Manhattan · Sentinel-2 · Sep 3, 2024</h2>
-                <p id="map-status" class="map-status" role="status" data-example-status>Loading map…</p>
+        <section class="autk-ui-root autk-panel" data-fit-content="true" aria-label="Manhattan satellite image">
+            <div class="autk-panel-header">
+                <h2 class="autk-panel-title">Manhattan · Sentinel-2 · Sep 3, 2024</h2>
+                <p id="map-status" class="autk-note" role="status" data-example-status>Loading map…</p>
             </div>
-            <div class="opacity-toolbar" role="group" aria-label="Satellite image controls">
-
-                <div class="opacity-slider">
-                    <label for="opacity">Image opacity</label>
-                    <output id="opacity-value" for="opacity" aria-hidden="true">85%</output>
-                    <input id="opacity" type="range" min="0" max="1" step="0.01" value="0.85" disabled />
-                </div>
-                <button id="sample-center" disabled>Read map center</button>
-            </div>
-            <div class="map-stage" aria-busy="true">
+            <div class="map-stage map-viewport" aria-busy="true">
                 <canvas aria-label="Satellite bands over Manhattan" aria-describedby="map-help sample-values"></canvas>
                 <div id="legend"></div>
             </div>
-            <output id="sample-values" class="panel-footer">Reading the center pixel…</output>
+            <output id="sample-values" class="autk-panel-footer">Reading the center pixel…</output>
         </section>
-        <p id="map-help" class="example-note">Click a 10 m pixel to read digital numbers (DN). The display range is 0–5,500.</p>
+        <p id="map-help" class="example-note">Click a 10 m pixel to read its coordinates and digital number (DN). The display range is 0–5,500.</p>
         <footer class="page-footer">
             <a href="https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_18TWL_20240903_0_L2A">Contains modified Copernicus Sentinel data 2024</a> ·
             <a href="https://data.cityofnewyork.us/d/gthc-hcne">NYC Planning</a> ·

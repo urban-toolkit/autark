@@ -1,7 +1,7 @@
+import linked from '../autk-plot/linked-charts.ts?raw';
 import camera from '../../../usecases/src/shared/camera-param.ts?raw';
 import selection from './brush-state.ts?raw';
 import statistics from './district-rows.ts?raw';
-import layers from '../autk-map/neighborhood-layers.ts?raw';
 
 const lessons = import.meta.glob<string>('./ui??.ts', { eager: true, query: '?raw', import: 'default' });
 const lesson = (id: string) => lessons['./' + id.toLowerCase() + '.ts'];
@@ -34,33 +34,11 @@ canvas.style.cssText = 'display:block;width:100%;height:360px;min-width:0';
 const map = new AutkMap(canvas, { pickOn: 'both', showUi: false });
 onExampleDispose(() => map.destroy());`;
 
-const charts = `const scatter = document.createElement('div');
-const histogram = document.createElement('div');
-${canvas}
-arrange(host, canvas, scatter, histogram);
-await map.init();
-map.loadCollection('neighborhoods', { collection });
-map.fitBounds();
-map.draw();
-const points = new AutkPlot(scatter, {
-    type: 'scatterplot', collection, width: 'auto', height: 260, preserveBrushOnResize: true,
-    attributes: { axis: ['area', 'perimeter'] }, labels: { axis: ['Area (km²)', 'Perimeter (km)'] },
-    events: [PlotEvent.BRUSH],
-});
-const bars = new AutkPlot(histogram, {
-    type: 'barchart', collection, width: 'auto', height: 280,
-    attributes: { axis: ['area', '@transform'] }, labels: { axis: ['Area (km²)', 'Neighborhoods'] },
-    transform: { preset: 'binning-1d', options: { bins: 10 } },
-});
-points.events.on(PlotEvent.BRUSH, ({ selection }) => {
-    bars.setSelection(selection);
-    map.setSelection('neighborhoods', selection);
-});
-onExampleDispose(() => { points.destroy(); bars.destroy(); });`;
-
 const scatterplot = `${canvas.replace('showUi: false', 'showUi: { menu: true }')}
-const chart = document.createElement('div');
-host.after(canvas, chart);
+const panel = ui.panel({ title: 'Area and perimeter', fitContent: true });
+const chart = panel.body;
+host.append(canvas, panel.element);
+onExampleDispose(panel.dispose);
 await map.init();
 map.loadCollection('neighborhoods', { collection });
 map.updateRenderInfo('neighborhoods', { isClick: true });
@@ -76,16 +54,11 @@ onExampleDispose(() => plot.destroy());`;
 const sample = `import { createCogTileSource } from '@urban-toolkit/autk-map';
 const image = await createCogTileSource({ url: '/data/manhattan-sentinel.tif', attribution: ['Contains modified Copernicus Sentinel data 2024'] });
 const values = await image.identify(-73.9665, 40.7812);
-const sample = document.createElement('output');
-for (const [i, band] of ['Blue', 'Green', 'Red', 'Near infrared'].entries()) {
-    const item = document.createElement('span');
-    item.textContent = band + ' ' + (values?.[i] ?? 'NoData') + ' DN ';
-    sample.append(item);
-}
-const stage = document.createElement('div');
-stage.style.cssText = 'position:relative;height:420px;overflow:hidden';
-host.after(stage);
-stage.append(sample);`;
+const output = document.createElement('output');
+host.after(output);
+inspect(host, () => values, band => {
+    output.value = bands[band] + ' · ' + (values?.[band] ?? 'No data') + ' DN';
+});`;
 
 const zones = `import { csvParse } from 'd3-dsv';
 const routes = csvParse(await fetch('/data/taxi-gallery-trips.csv').then(r => r.text()));
@@ -95,8 +68,13 @@ const zones: Zone[] = data.features.flatMap(({ properties: { id, name } }: { pro
     return count ? [{ id, name, count }] : [];
 });
 const output = document.createElement('output');
+host.style.height = '400px';
 host.after(output);
-picker(host, zones, id => {
+const layout = ui.floatingLayout({ stage: document.createElement('div') });
+host.append(layout.element);
+onExampleDispose(layout.dispose);
+const highlight = picker(layout.slots.topLeft, zones, id => {
+    highlight(id);
     const zone = zones.find(item => item.id === id)!;
     output.value = zone.name + ' · ' + zone.count + ' airport trips';
 });`;
@@ -124,77 +102,81 @@ host.after(output);
 function report() { output.value = location.pathname + '#' + state.params().toString(); }
 report();
 onExampleDispose(state.onChange(report));`;
-        case 'UI02': return [neighborhoods, scatterplot, 'link(host, map, plot);'].join('\n');
-        case 'UI03': return `${sql}
-const db = await start();
-onExampleDispose(() => void db.destroy());
-const requests = latest(host);
-const output = document.createElement('output');
-host.after(output);
-for (const hour of [8, 18]) {
-    const button = ui.button({ label: hour + ':00', onClick: () => requests.query(
-        () => db.rawQuery({ query: 'SELECT count(*) AS trips FROM trips WHERE hour = ' + hour,
-            output: { type: 'RETURN_OBJECT' } }) as Promise<{ trips: number }[]>,
-        rows => { output.value = hour + ':00 · ' + rows[0].trips + ' trips'; },
-    ) });
-    host.append(button.element);
-    onExampleDispose(button.dispose);
-}`;
-        case 'UI04': return `${statistics}
-const rows = districtRows(await fetch('/data/mnt_neighs_proj.geojson').then(r => r.json()));
-host.style.height = '400px';
-host.append(document.createElement('div'));
-const show = pin(host, rows);
-const choose = ui.button({ label: 'Central Park', onClick: () => show('MN64') });
-host.before(choose.element);
-onExampleDispose(choose.dispose);`;
-        case 'UI05': case 'UI06': case 'UI17': case 'UI19': case 'UI22':
-            return `import { AutkMap } from '@urban-toolkit/autk-map';
-import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
-${neighborhoods}
-${charts}`;
-        case 'UI07': return `${sample}
-const result = document.createElement('output');
-host.before(result);
-inspect(host, stage, sample, opacity => { result.value = 'Image opacity ' + Math.round(opacity * 100) + '%'; });`;
-        case 'UI08': return [
+        case 'UI02': return [
             camera.replace("import type { AutkMap } from '@urban-toolkit/autk-map';", ''), selection,
-            neighborhoods, scatterplot, 'link(host, map, plot, collection);',
+            neighborhoods, scatterplot, 'link(panel.header!, map, plot, collection);',
         ].join('\n');
-        case 'UI09': case 'UI14': case 'UI18': return (id === 'UI14' ? `host.innerHTML = '<input id="district-opacity"><output id="district-opacity-value"></output>' +
-    '<input id="opacity"><output id="opacity-value"></output>';\n` : '') + `const output = document.createElement('output');
+        case 'UI03': case 'UI04':
+            return [linked.replace("import { onExampleDispose } from '../example';", '').replace('import.meta.env.BASE_URL', "'/'"),
+                `const canvas = document.createElement('canvas');
+canvas.style.cssText = 'display:block;width:100%;height:100%;min-width:0';
+const scatter = document.createElement('div');
+const histogram = document.createElement('div');
+const reading = document.createElement('output');
+const panel = ui.panel({ title: 'Manhattan neighborhoods', fitContent: true, flush: true, footer: reading });
+const viewport = document.createElement('div');
+panel.body.append(viewport);
+host.append(panel.element);
+onExampleDispose(panel.dispose);
+arrange(viewport, canvas, scatter, histogram, panel.header!);
+await linkedCharts(canvas, scatter, histogram, reading, ${id === 'UI03'});`].join('\n');
+        case 'UI05': return sample;
+        case 'UI10': return `const output = document.createElement('output');
 host.after(output);
 controls(host, style => {
-    output.value = 'Buildings ' + style.buildings + '% · Districts ' + (style.visible
-        ? style.opacity + '% ' + style.color + (style.borders ? ' with borders' : '') : 'hidden');
+    output.value = 'Districts ' + (style.visible
+        ? style.opacity + '% ' + style.color + (style.borders ? ' with borders' : '') : 'hidden')
+        + ' · Buildings ' + style.buildings + '%';
 });`;
-        case 'UI10': return `const view = filters(host);
-const output = document.createElement('output');
-host.after(output);
-function report() {
-    const { endpoint, hours, regions } = view.value;
-    output.value = endpoint + ' · ' + regions.join(', ') + ' · ' + hours.join('–') + ' h';
-}
-report();
-onExampleDispose(view.onChange(report));`;
-        case 'UI11': return `${statistics}
+        case 'UI06': return `${sql}
+const db = await workspace(start);
+if (db) {
+    const requests = latest(host);
+    const view = filters(host);
+    const output = document.createElement('output');
+    host.after(output);
+    const boxes = {
+        Midtown: [-73.994, 40.746, -73.968, 40.766],
+        'Lower Manhattan': [-74.015, 40.703, -73.988, 40.728],
+    };
+    function report() {
+        const { endpoint, hours, regions } = view.value;
+        const ends = endpoint === 'either' ? ['pickup', 'dropoff'] : [endpoint];
+        const areas = regions.flatMap(region => {
+            const [west, south, east, north] = boxes[region];
+            return ends.map(end => '(' + end + '_lon BETWEEN ' + west + ' AND ' + east +
+                ' AND ' + end + '_lat BETWEEN ' + south + ' AND ' + north + ')');
+        });
+        const where = '(' + (areas.join(' OR ') || 'TRUE') + ') AND hour >= ' + hours[0] + ' AND hour < ' + hours[1];
+        return requests.query(
+            () => db!.rawQuery({ query: 'SELECT count(*) AS trips FROM trips WHERE ' + where,
+                output: { type: 'RETURN_OBJECT' } }) as Promise<{ trips: number }[]>,
+            rows => { output.value = Number(rows[0].trips).toLocaleString('en-US') + ' trips'; },
+        );
+    }
+    onExampleDispose(view.onChange(() => { void report(); }));
+    await report();
+}`;
+        case 'UI07': return `${statistics}
 const rows = districtRows(await fetch('/data/mnt_neighs_proj.geojson').then(r => r.json()));
 compare(host, rows, ids => console.log('Highlighted neighborhoods', ids));`;
-        case 'UI12': case 'UI16': return zones;
-        case 'UI13': return `${layers}
-const stage = document.createElement('div');
+        case 'UI08': return zones;
+        case 'UI09': return `const stage = document.createElement('div');
 stage.style.cssText = 'position:relative;height:260px';
 host.after(stage);
-await requests(host, stage, async (key, signal) => {
-    const response = await fetch('/data/' + datasets[key].file, { signal });
+await requests(host, stage, async signal => {
+    const response = await fetch('/data/mnt_neighs_proj.geojson', { signal });
     if (!response.ok) throw new Error('HTTP ' + response.status);
     return (await response.json()).features.length;
 });`;
-        case 'UI15': return sample + '\nbindInspector(host, stage, sample);';
-        case 'UI20': return `import { ColorMapInterpolator } from '@urban-toolkit/autk-core';
-${canvas}
-host.style.height = '560px';
-workspace(host, map, canvas);
+        case 'UI11': return `import { ColorMapInterpolator } from '@urban-toolkit/autk-core';
+const canvas = document.createElement('canvas');
+canvas.style.cssText = 'display:block;width:100%;height:100%';
+host.style.height = '500px';
+const tools = document.createElement('div');
+host.before(tools);
+const map = workspace(host, canvas, tools);
+onExampleDispose(() => map.destroy());
 await map.init();
 const collection = await fetch('/data/berlin-ortsteile.geojson').then(r => r.json());
 map.loadCollection('Area (km²)', { collection, sourceCrs: 'EPSG:4326', property: 'properties.area_km2' });
@@ -202,10 +184,11 @@ map.updateColorMap('Area (km²)', { colorMap: { interpolator: ColorMapInterpolat
 map.updateRenderInfo('Area (km²)', { isColorMap: true });
 map.fitBounds();
 map.draw();`;
-        case 'UI21': return `// Use autarkDbAssets() from @urban-toolkit/autk-db/vite.
+        case 'UI12': return `// Use autarkDbAssets() from @urban-toolkit/autk-db/vite.
 import { AutkDb } from '@urban-toolkit/autk-db';
 import { duckdbBundles } from 'virtual:autark-db-assets';
-import { resolveBuildingParts } from '@urban-toolkit/autk-core';
+import { resolveBuildingParts, computeGeometryCentroid, crsToLonLat } from '@urban-toolkit/autk-core';
+import { AutkMap } from '@urban-toolkit/autk-map';
 const db = new AutkDb();
 onExampleDispose(() => void db.destroy());
 await db.init({ duckdbBundles });
@@ -213,30 +196,30 @@ await db.loadOsm({ pbfFileUrl: '/data/lower_mnt.osm.pbf',
     queryArea: { bbox: [-74.019, 40.700, -74.003, 40.714] }, autoLoadLayers: { layers: ['buildings'] } });
 const buildings = await db.getLayer('table_osm_buildings');
 for (const feature of buildings.features) {
-    const parts = resolveBuildingParts(feature).filter(part => part.wall.status === 'valid');
-    if (parts.length !== 1 || parts[0].wall.status !== 'valid') continue;
-    const { topMeters, topTag } = parts[0].wall;
-    onExampleDispose(proposal(host, 'Building ' + feature.id, topMeters, topTag === 'levels' || topTag === 'building:levels'));
+    if (!feature.properties?.name?.includes('Lower Manhattan Hospital')) continue;
+    const parts = resolveBuildingParts(feature);
+    const walls = parts.map(part => part.wall).filter(wall => wall.status === 'valid');
+    if (!walls.length) continue;
+    const { topMeters, topTag } = walls.reduce((a, b) => a.topMeters > b.topMeters ? a : b);
+    const center = computeGeometryCentroid(feature.geometry);
+    if (!center) continue;
+    const canvas = document.createElement('canvas');
+    canvas.style.cssText = 'width:100%;height:360px';
+    host.before(canvas);
+    const map = new AutkMap(canvas, { showUi: false });
+    onExampleDispose(() => map.destroy());
+    await map.init();
+    map.loadCollection('Proposal', { type: 'buildings', collection: { type: 'FeatureCollection', features: [feature] } });
+    const [longitude, latitude] = crsToLonLat(map.workspaceCrs, center[0], center[1]);
+    map.setView({ center: { longitude, latitude }, pitch: 42, zoom: 17.5 });
+    map.draw();
+    onExampleDispose(proposal(host, feature.properties?.name || 'Building ' + feature.id, topMeters,
+        topTag === 'levels' || topTag === 'building:levels', value => {
+            map.updateRenderInfo('Proposal', { buildingHeightScale: (value ?? topMeters) / topMeters });
+            map.draw();
+        }));
     break;
 }`;
-        case 'UI23': return `${sql}
-const result = document.createElement('output');
-host.after(result);
-const open = workspace(host, start, db => {
-    result.value = 'Ready to query ' + db.getTablesMetadata().length + ' tables';
-}, () => { result.value = ''; });
-await open();`;
-        case 'UI24': return `const view = studyAreas();
-const midtown: [number, number][] = [
-    [-73.994, 40.746], [-73.968, 40.746], [-73.968, 40.766], [-73.994, 40.766], [-73.994, 40.746],
-];
-const save = ui.button({ label: 'Save Midtown', onClick: () => view.set('area', midtown, { history: 'push' }) });
-const output = document.createElement('output');
-host.append(save.element, output);
-function report() { output.value = view.value.area ? view.params().toString() : 'No saved area'; }
-report();
-onExampleDispose(view.onChange(report));
-onExampleDispose(save.dispose);`;
         default: throw new Error('Unknown UI example ' + id);
     }
 }

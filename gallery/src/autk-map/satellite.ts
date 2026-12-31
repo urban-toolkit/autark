@@ -9,7 +9,10 @@ const center = { longitude: -73.9665, latitude: 40.7812 };
 const zoom = 13.5;
 const names = ['Blue', 'Green', 'Red', 'Near infrared'];
 
-export async function satellite(settings?: () => { band: string; palette: string }) {
+export async function satellite(
+    settings?: () => { band: string; palette: string },
+    formatPixel?: (point: [number, number], value: number | null) => string,
+) {
     const canvas = document.querySelector('canvas')!;
     const map = new AutkMap(canvas, {
         showUi: { legend: true }, legendContainer: document.getElementById('legend')!,
@@ -36,13 +39,18 @@ export async function satellite(settings?: () => { band: string; palette: string
     const palette = document.querySelector<HTMLSelectElement>('#tile-palette')!;
     const band = document.querySelector<HTMLSelectElement>('#tile-band')!;
     const output = document.querySelector<HTMLOutputElement>('#sample-values')!;
-    const readCenter = document.querySelector<HTMLButtonElement>('#sample-center')!;
-    let values: (number | null)[] | null = null;
+    const readCenter = document.querySelector<HTMLButtonElement>('#sample-center');
+    let pixel: { point: [number, number]; values: (number | null)[] } | null = null;
 
     function showValues() {
-        if (!values) return;
-        output.replaceChildren(...values.map((value, i) => {
-            const item = document.createElement(i === Number(settings?.().band ?? band.value) ? 'strong' : 'span');
+        if (!pixel) return;
+        const active = Number(settings?.().band ?? band.value);
+        if (formatPixel) {
+            output.value = formatPixel(pixel.point, pixel.values[active]);
+            return;
+        }
+        output.replaceChildren(...pixel.values.map((value, i) => {
+            const item = document.createElement(i === active ? 'strong' : 'span');
             item.textContent = `${names[i]} ${value ?? 'NoData'}`;
             return item;
         }));
@@ -60,7 +68,7 @@ export async function satellite(settings?: () => { band: string; palette: string
     applyPalette();
     map.updateRenderInfo(layer, { isColorMap: true });
     applyBand();
-    const opacity = document.getElementById('opacity') ? imageOpacity(map, layer) : undefined;
+    const opacity = !settings && document.getElementById('opacity') ? imageOpacity(map, layer) : undefined;
     if (!settings) {
         band.onchange = applyBand;
         palette.onchange = applyPalette;
@@ -68,15 +76,15 @@ export async function satellite(settings?: () => { band: string; palette: string
 
     // Point radii use map units. Keep the sample visible without covering a larger area on zoom.
     function sizeMarker() {
-        if (!values) return;
+        if (!pixel) return;
         const pointSize = 72 * 2 ** (zoom - (map.getView()?.zoom ?? zoom));
         map.updateRenderInfo('sample', { pointSize, color: ColorMap.hexToRgb('#ff493d') });
     }
     map.events.on(MapEvent.CAMERA, sizeMarker);
     async function sample(point: [number, number] | null) {
         query?.abort();
-        if (values) map.removeLayer('sample');
-        values = null;
+        if (pixel) map.removeLayer('sample');
+        pixel = null;
         if (!point) { output.value = 'Outside the ground plane'; return; }
         output.value = 'Reading pixel…';
         query = new AbortController();
@@ -89,14 +97,14 @@ export async function satellite(settings?: () => { band: string; palette: string
                 type: 'FeatureCollection',
                 features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: point }, properties: {} }],
             } });
-            values = result;
+            pixel = { point, values: result };
             sizeMarker();
             showValues();
         } catch {
             if (!request.aborted) output.value = 'Could not read this pixel.';
         }
     }
-    readCenter.onclick = () => void sample(map.screenToLonLat(canvas.clientWidth / 2, canvas.clientHeight / 2));
+    if (readCenter) readCenter.onclick = () => void sample(map.screenToLonLat(canvas.clientWidth / 2, canvas.clientHeight / 2));
     // Observe taps before Map consumes the pointer events for navigation.
     let press: PointerEvent | undefined;
     const options = { capture: true, signal };
@@ -127,5 +135,5 @@ export async function satellite(settings?: () => { band: string; palette: string
     }
     signal.throwIfAborted();
     for (const control of [band, palette, opacity, readCenter]) if (control) control.disabled = false;
-    return { map, layer, applyBand, applyPalette, output };
+    return { map, layer, applyBand, applyPalette, readSample: () => pixel?.values ?? null };
 }

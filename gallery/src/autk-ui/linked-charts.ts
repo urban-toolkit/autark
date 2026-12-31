@@ -1,9 +1,9 @@
 import { linkedCharts } from '../autk-plot/linked-charts';
 
-type Arrange = (host: HTMLElement, canvas: HTMLCanvasElement, scatter: HTMLElement, histogram: HTMLElement) => void;
+type Arrange = (host: HTMLElement, canvas: HTMLCanvasElement, scatter: HTMLElement, histogram: HTMLElement, header: HTMLElement) => void;
 
-/** Keep all five layouts on the same PLOT09 marks, bins and selection events. */
-export function mountCharts(arrange: Arrange) {
+/** Keep both layouts on the same PLOT09 marks, bins and selection events. */
+export function mountCharts(arrange: Arrange, fitHeight = false) {
     const host = document.getElementById('grid-host')!;
     const canvas = document.createElement('canvas');
     canvas.setAttribute('aria-label', 'Manhattan neighborhoods');
@@ -11,6 +11,6 @@ export function mountCharts(arrange: Arrange) {
     const histogram = document.createElement('div');
     scatter.id = 'plotScatter';
     histogram.id = 'plotHistogram';
-    arrange(host, canvas, scatter, histogram);
-    return linkedCharts(canvas, scatter, histogram, document.getElementById('reading')!);
+    arrange(host, canvas, scatter, histogram, document.getElementById('chart-header')!);
+    return linkedCharts(canvas, scatter, histogram, document.getElementById('reading')!, fitHeight);
 }

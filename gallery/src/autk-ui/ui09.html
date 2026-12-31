@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>UI09 · Edit district visibility and color — Autark</title>
+    <title>UI09 · Retry a failed map request — Autark</title>
     <link rel="stylesheet" href="../../example.css" />
     <link rel="stylesheet" href="./ui-gallery.css" />
 </head>
@@ -21,21 +21,19 @@
         <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
         <section class="introduction" aria-labelledby="example-title">
             <p class="eyebrow">autk-ui</p>
-            <h1 id="example-title">Edit district visibility and color</h1>
-            <p class="description">Bring out Salzburg’s district borders without obscuring the buildings underneath.</p>
+            <h1 id="example-title">Retry a failed map request</h1>
+            <p class="description">Simulate a slow connection or a failed request while loading Manhattan neighborhoods.</p>
         </section>
-        <section class="map-panel" aria-label="Layer opacity map area">
-            <div class="panel-header"><h2>Salzburg</h2><p id="map-status" class="map-status" role="status" data-example-status>Loading map…</p></div>
-            <div id="tools" class="autk-ui-root ui-tools"></div>
-            <div class="map-stage" aria-busy="true">
-                <canvas aria-describedby="map-help" aria-label="Salzburg map with adjustable layer opacity and district borders"></canvas>
+        <section class="autk-ui-root autk-panel" data-fit-content="true" aria-label="Direct GeoJSON rendering map area">
+            <div class="autk-panel-header">
+                <h2 class="autk-panel-title" id="map-title">Neighborhood polygons</h2>
+                <p id="map-status" class="autk-note" role="status" data-example-status data-hide-when-ready>Loading map…</p>
+                <div id="tools"></div>
             </div>
-            <div class="panel-footer" id="map-help"><span>Drag to pan · Shift-drag to tilt · Scroll to zoom</span></div>
+            <div class="map-stage" aria-busy="true"><canvas aria-describedby="map-help" aria-label="Direct GeoJSON rendering map"> </canvas></div>
+            <div class="autk-panel-footer" id="map-help"><span>Drag to pan · Shift-drag to tilt · Scroll to zoom</span></div>
         </section>
-        <footer class="page-footer">
-            Made with Autark · District boundaries: <a href="https://data.stadt-salzburg.at/geodaten/wfs">Stadt Salzburg</a>
-            (<a href="https://creativecommons.org/licenses/by/3.0/at/">CC BY 3.0 AT</a>, grouped and cropped)
-        </footer>
+        <footer class="page-footer"><a href="https://data.cityofnewyork.us/d/gthc-hcne">NYC Planning · 2020 Neighborhood Tabulation Areas</a></footer>
     </main>
 </body>
 <script type="module" src="./ui09.ts"></script>

@@ -1,54 +1,98 @@
 import '@urban-toolkit/autk-ui/styles.css';
 import * as ui from '@urban-toolkit/autk-ui/dom';
 import { onExampleDispose, runExample } from '../example';
-import { choice, choices, interval, list } from '@urban-toolkit/autk-ui';
-
-function filters(host: HTMLElement) {
+import { choice, choices, integer, flag, text } from '@urban-toolkit/autk-ui';
+import { ColorMap } from '@urban-toolkit/autk-core';
+type Render = (style: { opacity: number; buildings: number; borders: boolean; visible: boolean; color: string }) => void;
+const percent = (fallback: number) => integer({ min: 0, max: 100, fallback });
+function controls(host: HTMLElement, render: Render, sizing = host, corner = host) {
     const view = choices({
-        endpoint: choice(['pickup', 'dropoff'], 'pickup'),
-        regions: list(choice(['Midtown', 'Lower Manhattan'], 'Midtown'), ['Midtown']),
-        hours: interval({ min: 0, max: 24, fallback: [0, 24] }),
+        opacity: percent(30), buildings: percent(75), borders: flag(), visible: flag(), color: text({ fallback: '#6794d8' }),
+        active: choice(['Districts', 'Buildings'], 'Districts'),
     });
-    const label = (value: string) => value === 'pickup' ? 'Pickups' : 'Drop-offs';
-    const endpoint = ui.radioGroup(view, 'endpoint', { label: 'Endpoint', text: label });
-    const regions = ui.toggles(view, 'regions', { label: 'Regions', text: value => value });
+    view.update({ visible: true, borders: true });
+    const visible = ui.switchControl(view, 'visible', { label: 'Visible' });
+    const color = ui.colorInput(view, 'color', { label: 'District color', disabled: state => !state.visible });
+    const style = ui.row([visible, color.input], { align: 'between' });
+    const layers = ui.segmented(view, 'active', { label: 'Layer', text: value => value });
+    const borders = ui.button({ label: 'Toggle district borders', onClick: () => view.set('borders', !view.value.borders) });
+    const reset = ui.button({ label: 'Reset opacity', onClick: () => view.update({ opacity: 30, buildings: 75 }) });
+    const tools = ui.row([layers, borders, reset]);
+    const options = { min: 0, max: 100, format: (v: number) => v + '%' };
+    const districts = ui.rangeSlider(view, 'opacity', { ...options, label: 'District opacity' });
+    const buildings = ui.rangeSlider(view, 'buildings', { ...options, label: 'Building opacity' });
+    const width = document.createElement('input');
+    const readout = document.createElement('output');
+    const label = document.createElement('label');
+    label.textContent = 'Toolbar width';
+    width.id = label.htmlFor = 'toolbar-width';
+    const preview = ui.controlRow({ leading: label, content: width, value: readout });
+    const toolbar = ui.panel({ floating: true, fitContent: true });
+    toolbar.body.append(ui.stack([tools, style, districts, buildings]).element);
+    const sizer = ui.panel({ floating: true, fitContent: true });
+    sizer.body.append(preview.element);
+    sizing.append(sizer.element);
+    corner.append(toolbar.element);
+    // Keep the compact selector and the overflow trigger side by side.
+    const min = 230;
+    // Keep the preferred width independent of layer edits and temporary viewport constraints.
+    const size = choices({ width: integer({ min, fallback: min }) });
+    const stop = ui.bindRange(size, 'width', {
+        label: 'Toolbar width', input: width, readout, min, max: Math.max(min, host.clientWidth),
+        step: 1, format: value => value + ' px',
+    });
+    function resize() {
+        // Leave the top-left map menu and the right inset free.
+        const available = Math.max(0, host.clientWidth - (corner === host ? 0 : 72));
+        if (!available) return;
+        sizer.element.style.width = Math.min(320, host.clientWidth - 24) + 'px';
+        width.min = String(Math.min(min, available));
+        width.max = String(available);
+        width.value = String(Math.min(available, size.value.width));
+        width.disabled = available <= min;
+        toolbar.element.style.width = width.value + 'px';
+        readout.value = width.value + ' px';
+    }
+    resize();
+    onExampleDispose(size.onChange(resize));
+    const measure = ui.bindResponsive(host, resize);
     // Example focus
-    const hours = ui.rangeInterval(view, 'hours', {
-        label: 'Pickup hours (end excluded)', min: 0, max: 24, commit: 'change',
+    const compact = ui.bindCompactSelection(layers.element, {
+        label: 'Layer', container: toolbar.element, below: 400,
     });
     // End focus
-    const mode = ui.select(view, 'endpoint', { label: 'Trip end', text: label });
-    const areas = ui.multiSelect(view, 'regions', { label: 'Study areas' });
-    const panes = ui.split({ collapseBelow: 630, children: [
-        ui.section({ title: 'Trip filters', content: ui.stack([endpoint, regions, hours]) }),
-        ui.section({ title: 'Compact controls', content: ui.row([
-            ui.field({ label: 'Trip end', input: mode.element }), ui.field({ label: 'Study areas', input: areas.element }),
-        ]) }),
-    ] });
-    host.append(panes.element);
-    onExampleDispose(() => { for (const item of [endpoint, regions, hours, mode, areas, panes]) item.dispose(); });
-    return view;
+    const overflow = ui.bindOverflow(tools.element, {
+        items: [{ element: layers.element, priority: 1 }, borders, reset],
+    });
+    function update() {
+        buildings.element.hidden = view.value.active !== 'Buildings';
+        style.element.hidden = districts.element.hidden = !buildings.element.hidden;
+        districts.input.disabled = borders.element.disabled = !view.value.visible;
+        render(view.value);
+    }
+    update();
+    onExampleDispose(view.onChange(update));
+    onExampleDispose(() => {
+        stop();
+        measure();
+        overflow();
+        compact();
+        layers.dispose();
+        for (const item of [visible, color, borders, reset, districts, buildings, toolbar, sizer]) item.dispose();
+    });
 }
 
 // Gallery
-import { INITIAL_MIDTOWN, INITIAL_LOWER_MANHATTAN, startDatabase, clearAreas, taxiMap, taxiStudy } from '../autk-db/taxi-flows';
+import { mapLayout } from './map-layout';
+import { salzburgMap, BUILDINGS, DISTRICTS } from '../autk-map/salzburg';
 void runExample(async () => {
-    const db = await startDatabase();
-    onExampleDispose(() => { void db.destroy(); });
-    const map = await taxiMap(false);
-    const study = await taxiStudy(map, db);
-    onExampleDispose(study.dispose);
-    const view = filters(document.getElementById('tools')!);
-    const refresh = () => {
-        const { regions, endpoint, hours } = view.value;
-        clearAreas(map);
-        for (const name of regions) {
-            map.createNamedSelection(name).addPlace({ kind: 'region',
-                ring: name === 'Midtown' ? INITIAL_MIDTOWN : INITIAL_LOWER_MANHATTAN });
-        }
-        map.draw();
-        return study.refresh(map.namedSelections, { endpoint, hours });
-    };
-    onExampleDispose(view.onChange(refresh));
-    await refresh();
+    const layout = mapLayout();
+    layout.setBottomRightOffset(30);
+    const map = await salzburgMap();
+    controls(layout.element, ({ opacity, buildings, borders, visible, color }) => {
+        map.updateRenderInfo(BUILDINGS, { opacity: buildings / 100 });
+        map.updateRenderInfo(DISTRICTS, { opacity: opacity / 100, showBorders: borders, isSkip: !visible,
+            color: ColorMap.hexToRgb(color as `#${string}`) });
+    }, layout.slots.bottomRight, layout.slots.topRight);
+    map.draw();
 });

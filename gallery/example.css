@@ -80,16 +80,16 @@ h1 { margin: 0; font-size: clamp(28px, 4vw, 38px); font-weight: 750; line-height
     .panel-header, .panel-footer { padding-left: 14px; padding-right: 14px; }
 }
 
-/* Shared controls and legacy layouts retain their original IDs and event bindings. */
-button, input, select { font: inherit; }
-.gallery-example button, .gallery-example select, .gallery-example input:not([type="range"]):not([type="checkbox"]) { min-height: 40px; padding: 9px 13px; border: 1px solid var(--border); border-radius: 7px; background: #fff; color: var(--accent); font-size: 13px; }
-.gallery-example select { appearance: none; padding-right: 40px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%233451b2' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; background-size: 12px 8px; }
-@media (forced-colors: active) { .gallery-example select { appearance: auto; background-image: none; } }
-.gallery-example button { cursor: pointer; }
-.gallery-example button:hover:not(:disabled) { background: var(--surface); }
-.gallery-example button:disabled { opacity: .45; cursor: default; }
-.gallery-example button:focus-visible, .gallery-example input:focus-visible, .gallery-example select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.gallery-example input[type="range"] { accent-color: var(--accent); max-width: 100%; }
+/* Keep the Gallery fallback controls outside the Autark UI component tree. */
+:is(button, input, select):not(:where(.autk-ui-root *)) { font: inherit; }
+.gallery-example button:not(:where(.autk-ui-root *)), .gallery-example select:not(:where(.autk-ui-root *)), .gallery-example input:not(:where(.autk-ui-root *)):not([type="range"]):not([type="checkbox"]) { min-height: 40px; padding: 9px 13px; border: 1px solid var(--border); border-radius: 7px; background: #fff; color: var(--accent); font-size: 13px; }
+.gallery-example select:not(:where(.autk-ui-root *)) { appearance: none; padding-right: 40px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%233451b2' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; background-size: 12px 8px; }
+@media (forced-colors: active) { .gallery-example select:not(:where(.autk-ui-root *)) { appearance: auto; background-image: none; } }
+.gallery-example button:not(:where(.autk-ui-root *)) { cursor: pointer; }
+.gallery-example button:not(:where(.autk-ui-root *)):hover:not(:disabled) { background: var(--surface); }
+.gallery-example button:not(:where(.autk-ui-root *)):disabled { opacity: .45; cursor: default; }
+.gallery-example button:not(:where(.autk-ui-root *)):focus-visible, .gallery-example input:not(:where(.autk-ui-root *)):focus-visible, .gallery-example select:not(:where(.autk-ui-root *)):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.gallery-example input:not(:where(.autk-ui-root *))[type="range"] { accent-color: var(--accent); max-width: 100%; }
 .gallery-example #app { position: relative; display: block; margin: 0; width: 100%; min-height: 0; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
 .gallery-example #app canvas { width: 100%; margin: 0; }
 .gallery-example #app > label, .gallery-example #app > p, .gallery-example #app > select { margin: 14px 20px; font-size: 13px; }
@@ -399,7 +399,7 @@ button, input, select { font: inherit; }
 .gallery-example #district-details,
 .gallery-example #join-description,
 .gallery-example #matrix-details,
-.gallery-example #neighborhood-details { display: grid; align-content: center; line-height: 18px; }
+.gallery-example #neighborhood-details:not(:where(.autk-ui-root *)) { display: grid; align-content: center; line-height: 18px; }
 .gallery-example #neighborhood-name { overflow: hidden; text-overflow: ellipsis; }
 /* Panel actions follow the choice-group layout: small label, then buttons. */
 .gallery-example .selection-actions { margin: 20px 0 0; }

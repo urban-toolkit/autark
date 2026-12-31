@@ -1,4 +1,5 @@
 import { examples, modules, sections, externalServices } from './catalog';
+import { previousNumericUi, previousUi } from './previous-pages';
 
 const search = document.querySelector<HTMLInputElement>('#example-search')!;
 const filters = document.querySelector<HTMLElement>('.filters')!;
@@ -60,7 +61,13 @@ for (const section of sections) {
 const buttons = filters.querySelectorAll<HTMLButtonElement>('[data-filter]');
 
 function updateExamples(): void {
-    const terms = search.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+    const terms = search.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().split(/\s+/).filter(Boolean)
+        .map(term => {
+            const id = term.toUpperCase();
+            if (examples.some(example => example.id === id)) return term;
+            const target = /^U\d{2}$/.test(id) ? previousUi['UI' + id.slice(1)] : previousNumericUi[id];
+            return target?.toLowerCase() ?? term;
+        });
     let visible = 0;
     for (const example of examples) {
         const text = `${example.title} ${example.description} ${example.tryIt} ${example.topics ?? ''} ${example.modules.join(' ')}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();

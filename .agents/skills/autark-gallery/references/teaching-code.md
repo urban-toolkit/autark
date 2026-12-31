@@ -6,6 +6,26 @@
 | API in focus | Which public call matters? | The call and its essential arguments, assuming inputs exist |
 | Minimal runnable example | How do I try it? | Public imports, real inputs, required setup, the operation and an observable result |
 
+## Choose a UI lesson
+
+Start from a working analysis that runs without Autark UI. Keep its data,
+question and visualizations. Name the new action and the visible difference
+it makes. Link the original first through `baseId`.
+
+- **Keep a separate ID** when the reader can complete a distinct task.
+  [UI03](../../../../gallery/src/autk-ui/ui03.ts) moves a tabbed view while
+  preserving a brush. [UI04](../../../../gallery/src/autk-ui/ui04.ts) keeps
+  both charts visible while the reader resizes their shared column.
+- **Combine variants** when the task, evidence and outcome coincide. Teach
+  bound controls together on one real filter. A different input widget or
+  another setting saved to the URL rarely warrants a new page. Before
+  removing a page, account for its useful behavior and
+  [published links](repository-map.md#review-ui-coverage).
+- **Use the guide** for supporting APIs that would add an unrelated action.
+  [UI08](../../../../gallery/src/autk-ui/ui08.ts) needs one destination menu.
+  The [district inspector](../../../../autk-ui/README.md#build-a-district-inspector)
+  gives an icon button and tooltip a purpose of their own.
+
 ## Choose the call
 
 Aim for one to four lines in the focus. Let the call determine its length.
@@ -41,9 +61,12 @@ bar shares actually change.
   out of both excerpts. Use literal options. A bare canvas, a chart host
   created by the program and native map or chart events are legitimate.
   DB06 runs both joins directly. MAP05 restores features without a page button.
-- For UI, include the control being taught and the smallest host it needs.
-  Verify keyboard interaction and cleanup. Keep application-specific styling
-  and unrelated state out of the lesson.
+- For UI, place the reusable control before `// Gallery` and mark up to four
+  lines with `// Example focus` and `// End focus`. The
+  [source generator](../../../../gallery/src/autk-ui/example-source.ts)
+  extracts those lines and builds the copy from the same control. Supply
+  its smallest working host and inputs in the matching case. Verify the
+  action, keyboard path and cleanup outside the Gallery shell.
 - Show observable output. A value logged on a cell click works for PLOT04.
   Include the click in the test. For a rendered result, assert a data value,
   changed mark or selection as well as successful startup.

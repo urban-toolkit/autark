@@ -7,23 +7,9 @@
     <link rel="stylesheet" href="../../example.css" />
     <style>
         [data-example-status][data-state="ready"] { display: none; }
-        #touch-charts { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        #touch-charts .autk-bar { grid-column: 1 / -1; position: sticky; top: 0; z-index: 2; flex-wrap: wrap; padding: 10px; border-radius: 12px; }
-        #touch-charts output { display: flex; flex: 1 1 290px; gap: 12px; justify-content: space-between; font-size: 13px; font-variant-numeric: tabular-nums; }
-        #touch-charts output strong { color: var(--accent); }
         #touch-charts canvas { height: calc(390px - 2 * var(--panel-bar-height)); touch-action: none; }
-        #touch-charts .panel-header { gap: 6px; padding-inline: 10px; }
-        #touch-charts .panel-header h2 { margin-right: auto; }
-        #touch-charts .panel-footer { margin: 0; }
         @media (max-width: 760px) {
-            #touch-charts { grid-template-columns: minmax(0, 1fr); }
             #touch-charts canvas { height: 300px; }
-            #touch-charts output { flex-basis: 100%; font-size: 12px; }
-        }
-        @media (max-width: 360px) {
-            #touch-charts .autk-bar { gap: 5px; padding: 8px; }
-            #touch-charts button { padding-inline: 7px; }
-            #touch-charts .axis-label { font-size: 11px; }
         }
     </style>
 </head>
@@ -44,10 +30,10 @@
         </section>
         <p class="example-note" data-example-status role="status"></p>
         <div id="touch-charts" class="autk-ui-root">
-            <section class="map-panel" aria-label="Manhattan neighborhoods">
-                <div class="panel-header"><h2>Manhattan</h2></div>
+            <section class="autk-panel" data-fit-content="true" aria-label="Manhattan neighborhoods">
+                <div class="autk-panel-header"><h2 class="autk-panel-title">Manhattan</h2></div>
                 <canvas aria-label="Tap a Manhattan neighborhood to inspect its shape"></canvas>
-                <p class="panel-footer" id="shape-detail"></p>
+                <p class="autk-panel-footer" id="shape-detail"></p>
             </section>
         </div>
         <p class="example-note">Follow the piers and separate waterfront parcels at the southern tip. Each adds boundary length.</p>

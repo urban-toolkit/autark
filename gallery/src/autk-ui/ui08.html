@@ -1,15 +1,14 @@
 <!doctype html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>UI08 · Reopen a saved neighborhood brush — Autark</title>
+    <title>UI08 · Choose a destination by keyboard — Autark</title>
     <link rel="stylesheet" href="../../example.css" />
+    <link rel="stylesheet" href="../autk-plot/taxi-gallery.css" />
     <link rel="stylesheet" href="./ui-gallery.css" />
 </head>
-
-<body class="gallery-example gallery-chart">
+<body class="gallery-example gallery-chart taxi-study taxi-airports">
     <a class="skip-link" href="#main">Skip to example</a>
     <header class="site-header">
         <nav class="navigation" aria-label="Main navigation">
@@ -21,29 +20,35 @@
         <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
         <section class="introduction" aria-labelledby="example-title">
             <p class="eyebrow">autk-ui</p>
-            <h1 id="example-title">Reopen a saved neighborhood brush</h1>
-            <p class="description">Restore a Manhattan selection, its brush rectangle and map visibility from a shared link.</p>
+            <h1 id="example-title">Choose a destination by keyboard</h1>
+            <p class="description">Compare travel times from JFK and LaGuardia without leaving the keyboard.</p>
         </section>
-        <div id="tools" class="autk-ui-root ui-tools"></div>
-        <div id="app" class="example-workspace chart-workspace">
-
-        <section class="map-panel" aria-label="Manhattan neighborhoods map area">
-            <div class="panel-header"><h2>Manhattan neighborhoods</h2><p id="map-status" class="map-status" role="status" data-example-status>Loading map…</p></div>
-            <div class="map-stage" aria-busy="true"><canvas aria-describedby="map-help" aria-label="Manhattan neighborhoods map"> </canvas></div>
-            <div class="panel-footer" id="map-help"><span>Drag to pan · Scroll to zoom</span></div>
-        </section>
-        <aside id="plot" class="details-panel" aria-labelledby="plot-title">
-            <div class="panel-header"><h2 id="plot-title">Area and perimeter</h2></div>
-            <div id="plotBody"></div>
-            <p class="data-note" id="neighborhood-details">
-                <span id="neighborhood-name"></span>
-                <span id="neighborhood-measures">Brush to select · Linked to map</span>
-            </p>
-        </aside>
-    </div>
-        <footer class="page-footer"><a href="https://data.cityofnewyork.us/d/gthc-hcne">NYC Planning · 2020 Neighborhood Tabulation Areas</a></footer>
+        <div id="study" class="autk-ui-root">
+            <section class="autk-ui-root autk-panel" data-fit-content="true" aria-labelledby="taxi-map-title">
+                <div class="autk-panel-header"><h2 class="autk-panel-title" id="taxi-map-title">Drop-off zone</h2><p id="taxi-map-status" class="autk-note" role="status">Loading map…</p></div>
+                <div id="tools" class="map-stage map-viewport trip-map">
+                    <canvas id="taxi-map" aria-label="New York City taxi zones and airport-to-destination links"></canvas>
+                </div>
+                <div class="autk-panel-footer" id="zone-navigation">
+                    <button class="autk-btn" type="button" id="previous-zone" aria-label="Previous drop-off zone">←</button>
+                    <span id="taxi-destination" role="status"></span>
+                    <button class="autk-btn" type="button" id="next-zone" aria-label="Next drop-off zone">→</button>
+                </div>
+            </section>
+            <section class="autk-panel" data-fit-content="true" aria-labelledby="taxi-time-title">
+                <div class="autk-panel-header"><h2 class="autk-panel-title" id="taxi-time-title">Median trip time</h2><p id="taxi-route-status" class="autk-note" role="status" data-example-status>Loading taxi trips…</p></div>
+                <div id="taxi-timeline" class="autk-panel-body"></div>
+                <p id="taxi-point-status" class="autk-panel-footer">Click a point or drag to select hours</p>
+            </section>
+            <section class="autk-panel" data-fit-content="true" aria-labelledby="taxi-dist-title">
+                <div class="autk-panel-header"><h2 class="autk-panel-title" id="taxi-dist-title">Trip duration by airport</h2></div>
+                <div id="taxi-distribution" class="autk-panel-body"></div>
+                <p id="taxi-hours-status" class="autk-panel-footer" role="status">All pickup hours</p>
+            </section>
+        </div>
+        <p class="taxi-method">January 2024 yellow taxi trips from <a href="https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page">NYC TLC</a>, filtered to this demo’s zones and trips of 1–120 minutes with a metered fare above $0 and at most $300. Lines connect taxi zones, not GPS routes. Inspired by <a href="https://visualdslab.com/papers/TaxiVis/">TaxiVis</a>.</p>
+        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
     </main>
+    <script type="module" src="./ui08.ts"></script>
 </body>
-<script type="module" src="./ui08.ts"></script>
-
 </html>

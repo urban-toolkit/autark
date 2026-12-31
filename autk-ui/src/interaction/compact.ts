@@ -1,3 +1,4 @@
+import { reserveOptions } from '../layout/label-width';
 import { observeContainer, validateSize } from '../layout/responsive';
 
 export interface CompactSelectionOptions {
@@ -32,6 +33,7 @@ export function bindCompactSelection(element: HTMLElement, options: CompactSelec
       if (button.getAttribute('aria-pressed') === 'true' || button.getAttribute('aria-current') === 'step')
         selected = index;
     });
+    reserveOptions(select);
     select.selectedIndex = selected;
     select.disabled = buttons.every((button) => button.disabled || button.hidden);
   }

@@ -184,6 +184,8 @@ export interface PanelOptions extends PanelSizing {
   subtitle?: string;
   /** Optional element placed on the right side of the panel header. */
   toolbar?: HTMLElement;
+  /** Text or an existing control or layout below the scrolling body. */
+  footer?: string | LayoutChild;
   /** Remove inner body padding (ideal for full-bleed map canvases or plots). */
   flush?: boolean;
   /** Use the natural body height, shrinking to fit the available space. */
@@ -193,7 +195,7 @@ export interface PanelOptions extends PanelSizing {
 }
 
 /**
- * Reusable panel container with optional header (`title`, `subtitle`, `toolbar`) and `body`.
+ * Reusable panel container with optional header (`title`, `subtitle`, `toolbar`), a `body` and an optional `footer`.
  * Works inside `gridLayout()` slots, `floatingLayout()` corner slots (`floating: true`), or standalone.
  */
 export function panel(options: PanelOptions = {}) {
@@ -237,10 +239,19 @@ export function panel(options: PanelOptions = {}) {
 
   element.append(body);
 
+  let footer: HTMLElement | null = null;
+  if (options.footer !== undefined) {
+    footer = document.createElement('footer');
+    footer.className = 'autk-panel-footer';
+    footer.append(typeof options.footer === 'string' ? options.footer : node(options.footer));
+    element.append(footer);
+  }
+
   return {
     element,
     header,
     body,
+    footer,
     setTitle(title: string) {
       if (titleEl) {
         titleEl.textContent = title;

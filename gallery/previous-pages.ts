@@ -79,3 +79,34 @@ export const previousPages: Record<string, string> = {
     MAP18: 'src/autk-map/select-raster.html',
     PLOT13: 'src/autk-plot/touch-charts.html',
 };
+
+/** Map the original Uxx identifiers and named URLs to the current lessons. */
+export const previousUi: Record<string, string> = {
+    UI01: 'UI01',
+    UI02: 'UI02',
+    UI03: 'UI06',
+    UI04: 'UI07',
+    UI05: 'UI03',
+    UI06: 'UI04',
+    UI07: 'UI05',
+    UI08: 'UI02',
+    UI09: 'UI10',
+    UI10: 'UI06',
+    UI11: 'UI07',
+    UI12: 'UI08',
+    UI13: 'UI09',
+    UI14: 'UI10',
+    UI15: 'UI05',
+    UI16: 'UI08',
+    UI17: 'UI04',
+    UI18: 'UI10',
+    UI19: 'UI03',
+    UI20: 'UI11',
+    UI21: 'UI12',
+    UI22: 'UI04',
+    UI23: 'UI06',
+    UI24: 'UI06',
+};
+
+/** UI13 and UI14 last showed the building proposal. U14 and its named URL still mean layer controls. */
+export const previousNumericUi: Record<string, string> = { ...previousUi, UI13: 'UI12', UI14: 'UI12' };

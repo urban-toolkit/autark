@@ -196,6 +196,10 @@ export function exampleChoices(label: string, choices: Record<string, string>, p
 export function setExampleState(state: 'loading' | 'ready' | 'error', message?: string): void {
     document.querySelectorAll<HTMLElement>('[data-example-status]').forEach(status => {
         status.dataset.state = state;
+        if (status.hasAttribute('data-hide-when-ready')) {
+            status.hidden = state === 'ready';
+            if (status.hidden) return status.replaceChildren();
+        }
         if (message !== undefined) status.textContent = message;
     });
     document.querySelectorAll<HTMLElement>('.map-stage').forEach(stage => stage.setAttribute('aria-busy', String(state === 'loading')));

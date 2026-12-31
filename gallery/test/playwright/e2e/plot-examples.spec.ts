@@ -194,8 +194,10 @@ test('PLOT08 fills the chart panel and links district area summaries to neighbor
     for (const [width, height] of [[1200, 900], [1440, 1160], [320, 844]]) {
         await page.setViewportSize({ width, height });
         await expect.poll(() => chart.evaluate(svg => {
+            // The height observer replaces the SVG during a viewport change.
+            if (!svg.isConnected || !svg.parentElement) return false;
             const bounds = svg.getBoundingClientRect();
-            const host = svg.parentElement!.getBoundingClientRect();
+            const host = svg.parentElement.getBoundingClientRect();
             const axis = svg.querySelector('.y.axis')!.getBoundingClientRect();
             return bounds.right <= innerWidth && Math.abs(bounds.height - host.height) < 1
                 && axis.height > host.height * 0.75

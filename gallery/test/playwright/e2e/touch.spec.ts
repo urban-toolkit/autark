@@ -5,8 +5,8 @@ import { test, expect, mapPixels } from '../test';
 
 test.use({ hasTouch: true });
 
-test('UI06 records a two-finger turn with a stationary center and constant distance', async ({ page }) => {
-    await page.goto('/gallery/src/autk-ui/ui06.html');
+test('UI04 records a two-finger turn with a stationary center and constant distance', async ({ page }) => {
+    await page.goto('/gallery/src/autk-ui/ui04.html');
     await expect(page.locator('#grid-host .autkBrush').first()).toBeAttached();
     const canvas = page.locator('#grid-host canvas').first();
     await canvas.scrollIntoViewIfNeeded();
@@ -53,7 +53,10 @@ test('PLOT13 taps inspect each highlighted shape and only explicit framing moves
     await expect.poll(highlighted).toEqual([true, true]);
     await expect(detail).toContainText('13.81 km');
     await expect(detail).toContainText('6.85 km');
-    await expect(detail).toHaveCSS('height', '56px');
+    await expect(detail).toHaveClass(/autk-panel-footer/);
+    const header = root.locator('.autk-panel-header').first();
+    expect((await detail.boundingBox())!.height).toBe((await header.boundingBox())!.height);
+    expect((await detail.boundingBox())!.height).toBe(61); // 44 px touch control, two 8 px insets and a divider.
     expect(await detail.evaluate(node => node.scrollHeight <= node.clientHeight)).toBe(true);
     await canvas.tap({ position: { x: 227, y: 70 } });
     await expect(detail).toHaveText('East Village · 1.76 km² · 6.85 km perimeter');
@@ -91,8 +94,8 @@ test('PLOT13 keeps the same Manhattan selection through Scroll, resize and Clear
     const landmarks: Point[] = [[162, 129], [20, 129]];
     const before = await mapPixels(canvas, landmarks);
     expect(before[0]).not.toEqual(before[1]);
-    await chart.evaluate(node => node.scrollIntoView({ block: 'center' }));
     await page.getByRole('button', { name: 'Brush', exact: true }).tap();
+    await chart.evaluate(node => node.scrollIntoView({ block: 'center' }));
     const start = await page.evaluate(() => scrollY);
     await swipe(page, chart);
     // Central Park falls just short of 10 km. Lenox Hill falls just short of 2 km².
@@ -103,6 +106,7 @@ test('PLOT13 keeps the same Manhattan selection through Scroll, resize and Clear
     await expect(rectangle).toBeVisible();
     expect(await page.evaluate(() => scrollY)).toBe(start);
     await page.getByRole('button', { name: 'Scroll', exact: true }).tap();
+    await chart.evaluate(node => node.scrollIntoView({ block: 'center' }));
     await swipe(page, chart, [0.25, 0.9], [0.25, 0.1]);
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(start);
     await expect(selected).toHaveText(expected);
@@ -131,7 +135,7 @@ test('PLOT13 links area bins and compactness brushes back to neighborhood points
     const base = await points.first().evaluate(point => getComputedStyle(point).fill);
     const selected = () => points.evaluateAll((nodes, fill) =>
         nodes.filter(node => getComputedStyle(node).fill !== fill).length, base);
-    const area = root.locator('.autk-panel').nth(1).locator('.overlay');
+    const area = root.locator('.autk-panel').filter({ hasText: 'Neighborhoods by area' }).locator('.overlay');
     await area.evaluate(node => node.scrollIntoView({ block: 'center' }));
     await swipe(page, area, [0.235, 0.5], [0.355, 0.5]);
     await expect(root.locator('output strong')).toHaveText('17 of 38 selected');

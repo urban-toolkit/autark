@@ -1,62 +1,46 @@
 import '@urban-toolkit/autk-ui/styles.css';
 import * as ui from '@urban-toolkit/autk-ui/dom';
 import { onExampleDispose, runExample } from '../example';
-import { Latest } from '@urban-toolkit/autk-ui';
+import { choice, choices } from '@urban-toolkit/autk-ui';
 
-function latest(host: HTMLElement) {
-    const queries = new Latest();
-    const error = document.createElement('output');
-    const banner = ui.progressBanner();
-    host.append(banner.element, error);
-    function clear() {
-        queries.cancel();
-        banner.hide();
-        error.value = '';
+function arrange(host: HTMLElement, canvas: HTMLCanvasElement, scatter: HTMLElement, histogram: HTMLElement, header: HTMLElement) {
+    const view = choices({ chart: choice(['scatter', 'histogram'], 'scatter') });
+    const labels = { scatter: 'Area and perimeter', histogram: 'Area distribution' };
+    // Example focus
+    const chartTabs = ui.tabs(view, 'chart', {
+        label: 'Chart views', text: key => labels[key],
+    });
+    // End focus
+    chartTabs.panels.scatter.append(scatter);
+    chartTabs.panels.histogram.append(histogram);
+    const charts = ui.grid({ columns: 1, children: [chartTabs] });
+    for (const slot of [scatter, histogram]) {
+        slot.style.cssText = 'flex:1;min-height:0;min-width:0;contain:size';
     }
-    onExampleDispose(() => { clear(); banner.dispose(); });
-    async function query<T>(loadTrips: () => Promise<T>, renderTrips: (rows: T) => void) {
-        error.value = '';
-        banner.show('Finding trips…');
-        // Example focus
-        const current = queries.start();
-        const show = (trips: T) => { if (current()) renderTrips(trips); };
-        // End focus
-        try {
-            show(await loadTrips());
-        } catch (cause) {
-            if (current()) error.value = String(cause);
-        } finally {
-            if (current()) banner.hide();
-        }
-    }
-    return { query, clear };
+    const layout = ui.bindWorkspace(host, {
+        panels: {
+            map: { content: canvas, desktop: 'background', mobile: 'background' },
+            charts: { content: charts, label: 'Charts', desktop: 'bottom', mobile: 'inspector',
+                movable: { desktop: ['right', 'bottom'] } },
+        },
+        desktop: {
+            right: { resizable: true, label: 'Chart width', initialSize: 440, minSize: 360, maxSize: 500 },
+            bottom: { resizable: true, label: 'Chart height', initialSize: 370, minSize: 360, maxSize: 410 },
+        },
+        mobile: { below: 740, inspector: { title: 'Charts', behavior: 'dock', initiallyCollapsed: false, initialSize: 390, minSize: 388 } },
+    });
+    const initial = layout.getState();
+    const restore = ui.button({ label: 'Restore layout', onClick: () => layout.restore(initial) });
+    header.append(restore.element);
+    const measure = ui.bindResponsive(host, ({ width }) => {
+        host.style.height = width < 740 ? '680px' : '640px';
+    });
+    onExampleDispose(() => { measure(); restore.dispose(); layout.dispose(); charts.dispose(); chartTabs.dispose(); });
 }
 
 // Gallery
-import { startDatabase, taxiMap, taxiStudy, clearAreas, seedFlow } from '../autk-db/taxi-flows';
+import { mountCharts } from './linked-charts';
+
 void runExample(async () => {
-    const db = await startDatabase();
-    onExampleDispose(() => { void db.destroy(); });
-    const map = await taxiMap(false);
-    const host = document.getElementById('tools')!;
-    const latestQuery = latest(host);
-    const study = await taxiStudy(map, db, latestQuery.query);
-    onExampleDispose(study.dispose);
-    const direction = document.createElement('output');
-    let reverse = false;
-    function run() {
-        seedFlow(map, reverse);
-        direction.value = reverse ? 'Lower Manhattan → Midtown' : 'Midtown → Lower Manhattan';
-        return study.refresh(map.namedSelections);
-    }
-    const flip = ui.button({ label: 'Reverse flow', onClick() { reverse = !reverse; void run(); } });
-    const clear = ui.button({ label: 'Clear', onClick() {
-        latestQuery.clear();
-        clearAreas(map);
-        direction.value = 'All Manhattan trips';
-        void study.refresh([]);
-    } });
-    host.prepend(flip.element, clear.element, direction);
-    onExampleDispose(() => { flip.dispose(); clear.dispose(); });
-    await run();
+    await mountCharts(arrange, true);
 });

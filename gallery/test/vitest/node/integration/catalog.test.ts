@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { examples } from '../../../../catalog';
 import { exampleCode } from '../../../../code';
 import { exampleSource } from '../../../../source';
-import { previousPages } from '../../../../previous-pages';
+import { previousPages, previousUi } from '../../../../previous-pages';
 
 it('resolves each Gallery code to a matching page, module and both code panels', () => {
     const paths = new Set(examples.map(example => example.path));
@@ -21,7 +21,7 @@ it('resolves each Gallery code to a matching page, module and both code panels',
         expect(exampleSource(id, {}).trim(), id).not.toBe('');
     }
     for (const [id, previous] of Object.entries(previousPages)) {
-        expect(examples.some(entry => entry.id === id), id).toBe(true);
+        expect(examples.some(entry => entry.id === (previousUi[id] ?? id)), id).toBe(true);
         expect(paths.has(previous), previous).toBe(false);
     }
 });

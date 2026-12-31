@@ -3,52 +3,43 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>UI12 · Choose a destination by keyboard — Autark</title>
+    <title>UI12 · Compare a proposed building height — Autark</title>
     <link rel="stylesheet" href="../../example.css" />
-    <link rel="stylesheet" href="../autk-plot/taxi-gallery.css" />
     <link rel="stylesheet" href="./ui-gallery.css" />
 </head>
-<body class="gallery-example gallery-chart taxi-study taxi-airports taxi-comparison">
+<body class="gallery-example">
     <a class="skip-link" href="#main">Skip to example</a>
     <header class="site-header">
         <nav class="navigation" aria-label="Main navigation">
             <a class="wordmark" href="../../index.html">Autark<span>Gallery</span></a>
-            <a class="guide-link" href="https://autarkjs.org/autk-plot/">Chart guide <span aria-hidden="true">↗</span></a>
+            <a class="guide-link" href="https://autarkjs.org/autk-map/">Map guide <span aria-hidden="true">↗</span></a>
         </nav>
     </header>
     <main id="main" class="example-main">
         <a class="back-link" href="../../index.html"><span aria-hidden="true">←</span> All examples</a>
         <section class="introduction" aria-labelledby="example-title">
             <p class="eyebrow">autk-ui</p>
-            <h1 id="example-title">Choose a destination by keyboard</h1>
-            <p class="description">Compare travel times from JFK and LaGuardia without leaving the keyboard.</p>
+            <h1 id="example-title">Compare a proposed building height</h1>
+            <p class="description">Preview a taller hospital in Lower Manhattan and compare its height with the estimate from eight floors.</p>
         </section>
-        <div id="tools" class="autk-ui-root ui-tools"></div>
-        <div id="app" class="example-workspace chart-workspace taxi-workspace">
-            <section class="map-panel" aria-labelledby="taxi-map-title">
-                <div class="panel-header"><h2 id="taxi-map-title">Drop-off zone</h2><p id="taxi-map-status" class="map-status" role="status">Loading map…</p></div>
-                <div class="map-stage"><canvas id="taxi-map" aria-label="New York City taxi zones and airport-to-destination links"></canvas></div>
-                <div class="panel-footer">
-                    <button type="button" id="previous-zone" aria-label="Previous drop-off zone">←</button>
-                    <span id="taxi-destination" role="status"></span>
-                    <button type="button" id="next-zone" aria-label="Next drop-off zone">→</button>
+        <div id="study" class="autk-ui-root">
+            <section class="autk-ui-root autk-panel" data-fit-content="true" aria-labelledby="map-title">
+                <div class="autk-panel-header">
+                    <h2 class="autk-panel-title" id="map-title">Lower Manhattan</h2>
+                    <p id="map-status" class="autk-note" role="status" data-example-status>Loading map…</p>
                 </div>
+                <div class="map-stage" aria-busy="true">
+                    <canvas aria-label="Interactive map of Lower Manhattan buildings" aria-describedby="map-help"></canvas>
+                </div>
+                <div class="autk-panel-footer" id="map-help"><span>Click to inspect a building · Scroll to zoom</span></div>
             </section>
-            <div class="taxi-analysis">
-                <section class="details-panel" aria-labelledby="taxi-time-title">
-                    <div class="panel-header"><h2 id="taxi-time-title">Median trip time</h2><p id="taxi-route-status" class="map-status" role="status" data-example-status>Loading taxi trips…</p></div>
-                    <div id="taxi-timeline" class="plot-body"></div>
-                    <p id="taxi-point-status" class="data-note">Click a point or drag to select hours</p>
-                </section>
-                <section class="details-panel" aria-labelledby="taxi-dist-title">
-                    <div class="panel-header"><h2 id="taxi-dist-title">Trip duration by airport</h2></div>
-                    <div id="taxi-distribution" class="plot-body"></div>
-                    <p id="taxi-hours-status" class="data-note" role="status">All pickup hours</p>
-                </section>
-            </div>
+            <aside class="autk-panel" data-fit-content="true" aria-labelledby="proposal-title">
+                <div class="autk-panel-header"><h2 class="autk-panel-title" id="proposal-title">Height proposal</h2></div>
+                <div class="autk-panel-body" id="proposal">Pick a building to inspect its tallest part.</div>
+                <div class="autk-panel-footer"><span>Changes are temporary.</span></div>
+            </aside>
         </div>
-        <p class="taxi-method">January 2024 yellow taxi trips from <a href="https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page">NYC TLC</a>, filtered to this demo’s zones and trips of 1–120 minutes with a metered fare above $0 and at most $300. Lines connect taxi zones, not GPS routes. Inspired by <a href="https://visualdslab.com/papers/TaxiVis/">TaxiVis</a>.</p>
-        <footer class="page-footer">Made with Autark · Rendered in your browser</footer>
+        <footer class="page-footer"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></footer>
     </main>
     <script type="module" src="./ui12.ts"></script>
 </body>

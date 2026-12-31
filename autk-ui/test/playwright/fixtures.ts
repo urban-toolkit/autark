@@ -105,7 +105,9 @@ function catalog() {
     tabs,
     ui.accordion([{ title: 'Other districts', open: true, content: ui.menu({ label: 'More', items: actions }) }]),
   ]);
-  const panel = ui.panel({ title: 'Districts', minHeight: 120, maxHeight: 540, overflow: 'auto' });
+  const panel = ui.panel({
+    title: 'Districts', footer: 'Choose a district to compare scores.', minHeight: 120, maxHeight: 540, overflow: 'auto',
+  });
   panel.body.append(navigation.element);
   const layout = ui.gridLayout({
     areas: ['summary filters'],

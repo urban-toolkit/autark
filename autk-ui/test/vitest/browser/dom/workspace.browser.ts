@@ -1,5 +1,6 @@
 import { expect, it, onTestFinished } from 'vitest';
 import { bindDrawer, bindWorkspace, type WorkspaceOptions } from '../../../../src/dom';
+import '../../../../src/styles.css';
 
 function workspace() {
   const host = document.createElement('main');
@@ -23,6 +24,38 @@ function workspace() {
   onTestFinished(() => layout.dispose());
   return { layout, host, field, map };
 }
+
+it('centers a standalone resize grip in the gap on both axes without covering the content', () => {
+  const host = document.createElement('main');
+  host.style.cssText = 'width:1100px;height:640px';
+  document.body.append(host);
+  onTestFinished(() => host.remove());
+  const map = document.createElement('div');
+  const layout = bindWorkspace(host, {
+    panels: {
+      map: { content: map, desktop: 'background' },
+      chart: { content: document.createElement('div'), desktop: 'bottom', movable: { desktop: ['right', 'bottom'] } },
+    },
+    desktop: { right: { resizable: true }, bottom: { resizable: true } },
+  });
+  onTestFinished(() => layout.dispose());
+  for (const side of ['bottom', 'right'] as const) {
+    layout.move('chart', side);
+    const handle = host.querySelector<HTMLElement>('[role="separator"]')!;
+    const grip = getComputedStyle(handle, '::before');
+    const vertical = side === 'right';
+    expect([grip.width, grip.height]).toEqual(vertical ? ['4px', '40px'] : ['40px', '4px']);
+    expect(getComputedStyle(handle.parentElement!).boxShadow).toBe('none');
+    const pane = host.querySelector('[data-workspace-region="' + side + '"]')!.getBoundingClientRect();
+    const box = handle.getBoundingClientRect();
+    const start = vertical ? 'left' : 'top';
+    const end = vertical ? 'right' : 'bottom';
+    const gap = box[start] - map.getBoundingClientRect()[end];
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeCloseTo(pane[start] - box[end], 0);
+    expect(box[vertical ? 'width' : 'height']).toBeGreaterThanOrEqual(24);
+  }
+});
 
 it('keeps the same panel controller after relocation and returns original nodes on disposal', () => {
   const { layout, field, host, map } = workspace();

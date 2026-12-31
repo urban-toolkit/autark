@@ -138,6 +138,7 @@ button.autk-btn.autk-row-action {
 }
 
 /* ─── Segmented & Toggle Button Groups ──────────────────────────────────────── */
+/* Keep the same font metrics as the selection moves between buttons or tabs. */
 .autk-segmented,
 .autk-toggles {
   display: inline-flex;
@@ -176,7 +177,6 @@ button.autk-btn.autk-row-action {
 .autk-toggles > button[aria-pressed='true'] {
   background: var(--autk-surface);
   color: var(--autk-ink);
-  font-weight: 600;
   box-shadow: var(--autk-shadow-sm);
 }
 
@@ -256,7 +256,6 @@ button:is([aria-pressed='true'], [aria-current='step']) .autk-step-badge {
 .autk-tablist > .autk-tab[aria-selected='true'] {
   background: transparent;
   color: var(--autk-accent);
-  font-weight: 600;
   border-bottom-color: var(--autk-accent);
 }
 
@@ -288,6 +287,7 @@ button:is([aria-pressed='true'], [aria-current='step']) .autk-step-badge {
 }
 
 .autk-range-value {
+  text-align: end;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--autk-ink);
@@ -302,6 +302,17 @@ button:is([aria-pressed='true'], [aria-current='step']) .autk-step-badge {
 }
 
 .autk-range input[type='range'] { height: 4px; }
+
+/* Keep the native thumb inside the toolbar, even on its own wrapped line. */
+.autk-bar > .autk-range {
+  gap: var(--autk-space-xs);
+  padding-inline: var(--autk-space-xs);
+}
+
+.autk-bar > .autk-range input[type='range'] {
+  height: auto;
+  min-height: 1rem;
+}
 
 /* ─── Loading Overlay (top-anchored spinner) ────────────────────────────────── */
 .autk-loading-overlay,
@@ -636,11 +647,32 @@ button:is([aria-pressed='true'], [aria-current='step']) .autk-step-badge {
   cursor: not-allowed;
 }
 
+/* Measure the widest label without changing the visible text or adding height. */
+[data-autk-labels]::before {
+  content: attr(data-autk-labels);
+  display: block;
+  white-space: pre;
+  visibility: hidden;
+  block-size: 0;
+  overflow: clip;
+}
+
 /* Keep the picker in the page's coordinate system, even in scaled mobile previews. */
 @supports (appearance: base-select) and selector(select::picker(select)) {
   :is(select.autk-select, .autk-field > select):not([multiple], [size]:not([size='1'])) {
     appearance: base-select;
     align-items: center;
+
+    /* base-select otherwise sizes the closed control to the current option. */
+    &[data-autk-labels]:not([hidden]) {
+      display: inline-grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-rows: auto 0;
+      row-gap: 0;
+
+      &::before { grid-area: 2 / 1; }
+      &::picker-icon { grid-area: 1 / 2; }
+    }
 
     &::picker(select) {
       appearance: base-select;
@@ -682,6 +714,8 @@ button:is([aria-pressed='true'], [aria-current='step']) .autk-step-badge {
   align-items: center;
   gap: var(--autk-space-sm);
 }
+
+.autk-interval > [data-autk-labels] { font-variant-numeric: tabular-nums; }
 
 .autk-interval {
   min-inline-size: 0;

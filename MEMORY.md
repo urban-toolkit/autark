@@ -123,6 +123,10 @@ See [drawn shapes](autk-map/src/drawn-shapes.ts) and the
 
 ### Keep responsive layouts continuous
 
+Changing a selection or dragging a slider should keep nearby targets still.
+[Reserve label widths](autk-ui/src/layout/label-width.ts) in the control's font
+so a new value does not resize a toolbar. Check [wrapped and wide layouts](autk-ui/test/vitest/browser/dom/ui-composition.browser.ts).
+
 Moving a chart or a control when space runs out should preserve its instance,
 focus, selection and pending work. Recreating it can lose an interaction or
 register the same event twice. Check keyboard focus after resizing and after
@@ -338,7 +342,10 @@ separates analytical correctness, authoring effort and runtime cost.
 ## Gallery
 
 Use [autark-gallery](.agents/skills/autark-gallery/SKILL.md) to plan coverage,
-create a lesson or review an example. The [focused browser check](gallery/test/playwright/e2e/lesson.spec.ts)
+consolidate overlapping tasks, create a lesson or refine a layout. Use the
+[transition checks](.agents/skills/autark-gallery/references/visual-design.md#inspect-transitions)
+when reviewing a rendered example. A working control can still move adjacent
+panels or stretch the map. The [focused browser check](gallery/test/playwright/e2e/lesson.spec.ts)
 runs the displayed program independently because a working page can hide
 a missing import or a dependency on a page control.
 
@@ -377,19 +384,56 @@ Use the default Map style and load the study footprint as `surface` below
 gives background and surface the same color. See [COMPUTE16](gallery/src/autk-compute/compute16.ts)
 and its [rendered color check](gallery/test/playwright/e2e/compute.spec.ts).
 
-### Keep UI variants independently runnable
+### Consolidate UI variants by task
 
-Give each UI variant its own code, page, focus and standalone program. Keep the
-[catalog](gallery/catalog.ts) in numeric order so readers can find a lesson by
-ID. Use `baseId` to put the original analysis first in [Related examples](gallery/src/example.ts).
-For example, UI05, UI06, UI17, UI19 and UI22 reuse the [same PLOT09 charts](gallery/src/autk-plot/linked-charts.ts).
-The [browser tests](gallery/test/playwright/e2e/workspace.spec.ts) check that
-changing the layout preserves the brush. The [standalone checks](gallery/test/vitest/node/integration/ui-examples.test.ts)
-track direct calls to the root and DOM exports separately.
+Keep one independently runnable page per distinct reader task. Integrate related
+controls in that page when they support the same analysis. UI02 clears and
+restores a brush. UI03 switches and moves charts, while UI04 arranges and
+resizes both charts at once. [UI06](gallery/src/autk-ui/ui06.ts) shares the trip
+filter across controls and accepts only current results. Keep its quick choices
+in one row, the interval in a popover and Clear areas with the map. Use a
+native grid gap to separate filters from the views. Use library components for
+[anchored help](gallery/src/autk-ui/ui04.ts), [summary navigation](gallery/src/autk-ui/ui07.ts)
+and [destination menus](gallery/src/autk-ui/ui08.ts). Keep their lower-level equivalents in the guide. Keep the [catalog](gallery/catalog.ts) in numeric
+order and link the original analysis first. Map the earlier U01–U24 codes in
+[previous pages](gallery/previous-pages.ts) so named links and search still
+reach the combined lesson. Reused numeric URLs follow the new UI01–UI12
+sequence unless a [saved parameter](gallery/redirects.ts) identifies the
+original analysis. The [browser tests](gallery/test/playwright/e2e/workspace.spec.ts)
+exercise migrated interactions. The [UI contract test](gallery/test/vitest/node/integration/ui-examples.test.ts)
+checks public calls in the lessons, shared layout and [guide](autk-ui/README.md#connect-existing-dialogs-and-popovers)
+separately. See the [coverage study](.doc/AUTK-UI-COVERAGE.md) for the current scope. Keep form inputs and bindings for existing dialogs in the guide so
+[UI05](gallery/src/autk-ui/ui05.ts) can show a panel for direct edits and a separate modal for comparison.
+
+Use [native layouts and default styles](.agents/skills/autark-gallery/references/visual-design.md#show-the-default-autark-ui-design)
+in every Gallery example using Autark UI, including PLOT13. Mount map tools in
+[floating slots](gallery/src/autk-ui/map-layout.ts) and scope Gallery fallbacks
+outside UI roots so readers see the same components as in the standalone code.
+[UI10](gallery/src/autk-ui/ui10.ts) starts compact. Place its width control in a
+separate map slot so it stays accessible while the toolbar changes size.
+Use [`data-hide-when-ready`](gallery/src/example.ts) in headers that already have
+controls to keep loading and error messages without a redundant ready label.
+The centered toolbar can use the [full row](autk-ui/src/styles/layout.css) when both top corners are empty.
+Place actions in their panel header or a toolbar. Use the [panel footer](autk-ui/src/layout/workspace.ts)
+for hints and readouts so [both bars](autk-ui/src/styles/layout.css) align with or without controls. Use the linked views themselves
+for selection feedback, as in [UI02](gallery/src/autk-ui/ui02.ts).
+
+Enable resizing per destination in [UI03](gallery/src/autk-ui/ui03.ts). A standalone
+[grip](autk-ui/src/styles/responsive.css) leaves the whole separator draggable.
+In [UI04](gallery/src/autk-ui/ui04.ts), make the two charts one resizable grid
+region so the separator spans the stack and stays clear of both plots.
+Contain the map body's intrinsic size so the canvas aspect ratio cannot
+[stretch the row](gallery/test/playwright/e2e/workspace.spec.ts) as its width changes.
+Use the visible tab's dimensions for [both charts](gallery/src/autk-plot/linked-charts.ts).
+Plot handles width automatically. When height changes, replay the normalized
+brush with the selected IDs so docking the panel preserves the comparison.
+For [UI12](gallery/src/autk-ui/ui12.ts), scale the selected building in a
+temporary layer under its existing ID. Hiding the original during the preview
+keeps its geometry intact and makes Reset reversible.
 
 ### Preserve the original lesson
 
-MAP01 loads GeoJSON layers. UI13 adds loading feedback and a retry action to
+MAP01 loads GeoJSON layers. UI09 adds loading feedback and a retry action to
 that same task. Retrying must request the same geometry. MAP01 should still work
 without the addition. UI02 similarly adds a way to clear a linked selection
 on the original scatterplot.

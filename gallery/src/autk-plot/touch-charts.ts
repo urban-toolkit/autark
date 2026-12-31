@@ -2,7 +2,7 @@ import { indexFeatures, resolveCollectionBounds, type AutkId } from '@urban-tool
 import { MapEvent, type AutkMap } from '@urban-toolkit/autk-map';
 import { AutkPlot, PlotEvent, type UnifiedPlotConfig } from '@urban-toolkit/autk-plot';
 import { choice, choices } from '@urban-toolkit/autk-ui';
-import { button, panel, segmented, toolbar } from '@urban-toolkit/autk-ui/dom';
+import { button, grid, panel, row, segmented, stack, toolbar } from '@urban-toolkit/autk-ui/dom';
 import '@urban-toolkit/autk-ui/styles.css';
 import type { FeatureCollection, Geometry } from 'geojson';
 
@@ -50,7 +50,9 @@ export function mountTouchCharts(host: HTMLElement, collection: Neighborhoods, m
     }
     const fitAll = button({ label: 'Fit all', onClick: () => map?.fitBounds() });
     const fitSelection = button({ label: 'Fit selection', onClick: () => fit(plots[0].selection) });
-    host.querySelector('.panel-header')?.append(fitAll.element, fitSelection.element);
+    const mapPanel = host.querySelector<HTMLElement>('[aria-label="Manhattan neighborhoods"]');
+    const framing = row([fitAll, fitSelection]);
+    mapPanel?.querySelector('.autk-panel-header')?.append(framing.element);
 
     function select(ids: AutkId[], source?: AutkPlot | AutkMap) {
         const next = new Set(ids);
@@ -90,8 +92,9 @@ export function mountTouchCharts(host: HTMLElement, collection: Neighborhoods, m
         panel({ title: 'Neighborhoods by area', fitContent: true }),
         panel({ title: 'How compact is each shape?', fitContent: true }),
     ];
-    host.prepend(controls.element);
-    host.append(...charts.map(chart => chart.element));
+    const views = grid({ columns: 2, collapseBelow: 720, children: mapPanel ? [mapPanel, ...charts] : charts });
+    const content = stack([controls, views]);
+    host.append(content.element);
 
     function chart(target: HTMLElement, config: Omit<UnifiedPlotConfig, 'collection'>,
                    brush: PlotEvent.BRUSH | PlotEvent.BRUSH_X | PlotEvent.BRUSH_Y) {
@@ -162,15 +165,16 @@ export function mountTouchCharts(host: HTMLElement, collection: Neighborhoods, m
         stop();
         plots.forEach(plot => plot.destroy());
         charts.forEach(chart => chart.dispose());
+        views.dispose();
+        framing.dispose();
         controls.dispose();
         mode.dispose();
         clear.dispose();
         compare.dispose();
         fitAll.dispose();
         fitSelection.dispose();
-        fitAll.element.remove();
-        fitSelection.element.remove();
-        controls.element.remove();
-        charts.forEach(chart => chart.element.remove());
+        framing.element.remove();
+        if (mapPanel) host.append(mapPanel);
+        content.element.remove();
     };
 }

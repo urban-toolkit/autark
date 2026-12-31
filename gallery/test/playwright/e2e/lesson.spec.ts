@@ -7,7 +7,7 @@ import { expect, test } from '../test';
 // Exercise each module by default. A focused run can audit any catalog entry.
 const requested = process.env.AUTK_GALLERY_EXAMPLE?.trim().toUpperCase();
 const ids = requested === 'UI' ? examples.filter(e => e.modules[0] === 'autk-ui').map(e => e.id)
-    : requested ? [requested] : ['DB01', 'COMPUTE01', 'COMPUTE02', 'COMPUTE03', 'COMPUTE04', 'COMPUTE05', 'COMPUTE06', 'COMPUTE07', 'COMPUTE08', 'COMPUTE09', 'COMPUTE10', 'COMPUTE11', 'COMPUTE12', 'COMPUTE13', 'COMPUTE14', 'COMPUTE15', 'COMPUTE16', 'COMPUTE17', 'MAP01', 'PLOT03', 'UI02'];
+    : requested ? [requested] : ['DB01', 'COMPUTE01', 'COMPUTE02', 'COMPUTE03', 'COMPUTE04', 'COMPUTE05', 'COMPUTE06', 'COMPUTE07', 'COMPUTE08', 'COMPUTE09', 'COMPUTE10', 'COMPUTE11', 'COMPUTE12', 'COMPUTE13', 'COMPUTE14', 'COMPUTE15', 'COMPUTE16', 'COMPUTE17', 'MAP01', 'PLOT03', 'UI01', 'UI02', 'UI05'];
 
 for (const id of ids) {
     test(`${id} runs the displayed TypeScript outside the Gallery`, async ({ page }, info) => {
@@ -26,12 +26,25 @@ for (const id of ids) {
         for (const width of [1200, 390]) {
             await page.setViewportSize({ width, height: 900 });
             await expect.soft.poll(() => page.evaluate(() => {
-                const panels = document.querySelectorAll('#app .panel-header, #app .panel-footer, #app .data-note');
+                const panels = document.querySelectorAll('#app .panel-header, #app .panel-footer, #app .data-note, .autk-ui-root .autk-panel-header, .autk-ui-root .autk-panel-footer');
                 const clipped = [...panels].filter(el => el.scrollWidth > el.clientWidth + 1 ||
                     el.scrollHeight > el.clientHeight + 1 || el.getBoundingClientRect().right > innerWidth + 1);
                 return clipped.map(el => el.textContent?.trim());
             }), { message: `Clipped panel text at ${width}px` }).toEqual([]);
         }
+        if (example.modules.includes('autk-ui')) {
+            const controls = page.locator('.autk-ui-root :is(button, input, select):visible');
+            const loose = await controls.evaluateAll(items => items.filter(item =>
+                !item.closest('.autk-panel, .autk-bar, .autk-workspace-panel, .autk-drawer, .autk-grid-layout'),
+            ).map(item => item.getAttribute('aria-label') ?? item.textContent));
+            expect(loose).toEqual([]);
+        }
+        // The standalone page loads the UI package without either Gallery stylesheet.
+        const toolbarStyle = () => page.locator('.autk-bar').first().evaluate(element => {
+            const style = getComputedStyle(element);
+            return [style.backgroundColor, style.border, style.borderRadius, style.boxShadow, style.padding, style.gap];
+        });
+        const liveToolbar = id === 'UI01' || id === 'UI05' ? await toolbarStyle() : undefined;
         const focus = await page.locator('.task-code').innerText();
         expect(focus.trim()).not.toBe('');
         const summary = page.locator('details.example-source summary');
@@ -77,6 +90,12 @@ for (const id of ids) {
         await page.evaluate(async () => {
             await import(new URL('example.ts', location.href).href);
         });
+        if (liveToolbar) expect(await toolbarStyle()).toEqual(liveToolbar);
+        if (id === 'UI06') {
+            await expect(page.getByText('4,465 trips', { exact: true })).toBeVisible();
+            await page.getByRole('button', { name: 'Drop-offs' }).click();
+            await expect(page.getByText('4,474 trips', { exact: true })).toBeVisible();
+        }
         if (table && id === 'COMPUTE17') {
             expect(focus).toContain("algorithm: 'logistic-regression'");
             expect(focus).toContain("output: 'probability'");

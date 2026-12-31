@@ -45,9 +45,9 @@
   }
 }
 
-/* Let panel headers share a line whenever their intrinsic sizes fit. */
-.autk-panel-header { flex-wrap: wrap; }
-.autk-panel-header > * { min-width: 0; max-width: 100%; }
+/* Let panel controls wrap when their intrinsic sizes no longer fit. */
+.autk-panel-header, .autk-panel-footer { flex-wrap: wrap; }
+:is(.autk-panel-header, .autk-panel-footer) > * { min-width: 0; max-width: 100%; }
 .autk-panel-title-group { flex-wrap: wrap; overflow-wrap: anywhere; }
 .autk-panel-header > .autk-tablist { overflow-x: auto; }
 .autk-panel-body { min-width: 0; }
@@ -203,6 +203,23 @@
 }
 .autk-grid-rail > .autk-resize-handle[data-edge='bottom'] { cursor: ns-resize; }
 .autk-grid-rail > .autk-resize-handle[data-edge='bottom']::before { width: 42px; height: 4px; }
+/* A standalone separator keeps its full hit area while only the grip is visible. */
+.autk-grid-rail:has(> .autk-resize-handle:only-child) {
+  background: transparent;
+  box-shadow: none;
+
+  & > .autk-resize-handle::before {
+    width: 40px;
+    height: 4px;
+    background: var(--autk-ink-secondary);
+  }
+  &:is([data-edge='left'], [data-edge='right']) > .autk-resize-handle::before {
+    width: 4px;
+    height: 40px;
+  }
+  & > .autk-resize-handle:is(:hover, :focus-visible, :active)::before { background: var(--autk-accent); }
+}
+
 .autk-grid-rail button.autk-grid-toggle {
   min-width: 0;
   min-height: 0;

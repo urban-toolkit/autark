@@ -1,64 +1,46 @@
 import '@urban-toolkit/autk-ui/styles.css';
 import * as ui from '@urban-toolkit/autk-ui/dom';
 import { onExampleDispose, runExample } from '../example';
-import { AutkMap, MapEvent } from '@urban-toolkit/autk-map';
-import { AutkPlot, PlotEvent } from '@urban-toolkit/autk-plot';
-import { choices, numbers, flag, bindUrl } from '@urban-toolkit/autk-ui';
-import { applyCameraPose, cameraParam, readCameraPose } from './camera-param';
-import { neighborhoodSelection, savedBrushExtent } from './brush-state';
-function link(host: HTMLElement, map: AutkMap, plot: AutkPlot, collection: import('geojson').FeatureCollection) {
+
+type Zone = { id: number; name: string; count: number };
+function picker(host: HTMLElement, zones: Zone[], choose: (id: number) => void) {
+    const ranked = [...zones].sort((a, b) => b.count - a.count);
     // Example focus
-    const saved = neighborhoodSelection(collection);
-    const view = choices({ cam: cameraParam(), brushed: saved.brushed, sel: saved.selected,
-        box: numbers(4, { digits: 8 }), brush: numbers(4, { digits: 0 }), hideLayer: flag() });
-    onExampleDispose(bindUrl(view, { part: 'hash' }));
+    const destinations = ui.dropdownButton({ label: 'Destination', placement: 'bottom-start', flip: false,
+        items: ranked.map(zone => ({ label: zone.name, title: zone.count.toLocaleString('en-US') + ' trips',
+            onClick: () => choose(zone.id) })),
+    });
     // End focus
-    const reset = ui.button({ label: 'Reset view', onClick: () => view.update({
-        cam: null, brushed: null, sel: [], box: null, brush: null, hideLayer: false,
-    }, { history: 'push' }) });
-    const status = document.createElement('output');
-    host.append(reset.element, status);
-    onExampleDispose(reset.dispose);
-    function restore(camera: boolean) {
-        const { brushed, box, brush, sel, hideLayer, cam } = view.value;
-        map.updateRenderInfo('neighborhoods', { isSkip: hideLayer });
-        if (camera) {
-            if (cam) applyCameraPose(map, cam);
-            else map.fitBounds();
-        }
-        if (brushed !== null && box) plot.setBrushExtent(savedBrushExtent(box), { selection: [...brushed] });
-        else if (brush) plot.setBrushExtent({ pixels: { x: [brush[0], brush[2]], y: [brush[1], brush[3]] } });
-        else plot.setSelection([...(brushed ?? sel)]);
-        map.setSelection('neighborhoods', plot.selection);
-        status.value = plot.selection.length + ' selected';
+    const tools = ui.toolbar({ label: 'Drop-off zone', items: [destinations] });
+    host.append(tools.element);
+    function highlight(id: number) {
+        destinations.menu.buttons.forEach((button, index) => {
+            button.setAttribute('aria-current', String(ranked[index].id === id));
+        });
     }
-    restore(true);
-    map.events.on(MapEvent.CAMERA, e => {
-        if (e.phase === 'end' && e.source === 'pointer') view.set('cam', readCameraPose(map), { source: 'camera', history: 'replace' });
+    highlight(161);
+    onExampleDispose(() => {
+        destinations.dispose();
+        tools.dispose();
     });
-    map.events.on(MapEvent.LAYER_VISIBILITY, ({ layerId, visible }) => {
-        if (layerId === 'neighborhoods') view.set('hideLayer', !visible, { history: 'push', source: 'layer' });
-    });
-    map.events.on(MapEvent.CLICK, e => {
-        if (e.kind === 'feature') view.update({ sel: e.selection, brushed: null, brush: null, box: null }, { source: 'map', history: 'push' });
-    });
-    plot.events.on(PlotEvent.BRUSH, e => {
-        map.setSelection('neighborhoods', e.selection);
-        status.value = e.selection.length + ' selected';
-        if (e.phase !== 'end') return;
-        const { x, y } = e.extent?.normalized ?? {};
-        view.update({ brushed: e.extent ? e.selection : null, box: x && y ? [x[0], y[0], x[1], y[1]] : null,
-            brush: null, sel: [] }, { source: 'plot', history: 'push' });
-    });
-    onExampleDispose(view.onChange((_, __, { source }) => {
-        if (source === 'plot' || source === 'camera' || source === 'layer') return;
-        restore(source !== 'map');
-    }));
+    return highlight;
 }
 
 // Gallery
-import { neighborhoodPlot } from '../autk-plot/neighborhood-plot';
+import { pairedViews } from './paired-views';
+import { mapLayout } from './map-layout';
+import { airportTrips } from '../autk-plot/airport-trips';
 void runExample(async () => {
-    const { map, plot, collection } = await neighborhoodPlot(true);
-    link(document.getElementById('tools')!, map, plot, collection);
-});
+    pairedViews([5, 7]);
+    const footer = document.getElementById('zone-navigation')!;
+    const navigation = ui.grid({
+        columns: ['auto', 'minmax(0, 1fr)', 'auto'], children: Array.from(footer.children) as HTMLElement[],
+    });
+    footer.append(navigation.element);
+    onExampleDispose(navigation.dispose);
+    const layout = mapLayout();
+    let highlight: ((id: number) => void) | undefined;
+    const trips = await airportTrips(id => highlight?.(id));
+    onExampleDispose(trips.dispose);
+    highlight = picker(layout.slots.topLeft, trips.options, trips.chooseDestination);
+}, true);

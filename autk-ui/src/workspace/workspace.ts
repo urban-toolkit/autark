@@ -1,3 +1,4 @@
+import { reserveOptions } from '../layout/label-width';
 import { bar } from '../layout/workspace';
 import { node, type LayoutChild } from '../layout/composition';
 import { bindResponsive } from '../layout/responsive';
@@ -87,6 +88,7 @@ export function bindWorkspace(host: HTMLElement, options: WorkspaceOptions) {
           return option;
         }),
       );
+      reserveOptions(menu);
       menu.value = state[mode].panels[id];
       menu.parentElement!.hidden = places.length === 1;
     }

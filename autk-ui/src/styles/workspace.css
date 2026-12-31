@@ -32,6 +32,15 @@
   min-width: 0;
   min-height: 0;
 }
+/* Center the grip between the two docked panels, including the grid gap. */
+.autk-workspace > .autk-grid-rail:has(> .autk-resize-handle:only-child) {
+  --half-gap: calc(var(--autk-layout-gap, var(--autk-space-md)) / 2);
+  &[data-edge='top'] { translate: 0 calc(-1 * var(--half-gap)); }
+  &[data-edge='bottom'] { translate: 0 var(--half-gap); }
+  &[data-edge='left'] { translate: calc(-1 * var(--half-gap)) 0; }
+  &[data-edge='right'] { translate: var(--half-gap) 0; }
+}
+
 .autk-workspace-panel > .autk-panel-header { justify-content: space-between; flex-wrap: wrap; }
 .autk-workspace-panel > :last-child { flex: 1 0 auto; }
 .autk-workspace-overlays {

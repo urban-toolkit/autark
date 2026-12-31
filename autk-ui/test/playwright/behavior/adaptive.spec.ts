@@ -88,7 +88,10 @@ test('adaptive selection preserves the model, disabled choices and focus', async
   await host.evaluate((el) => (el.style.width = '300px'));
   const select = page.getByRole('combobox', { name: 'Scenario' });
   await expect(select).toBeFocused();
+  await page.evaluate(() => document.fonts.ready);
+  const bounds = await select.boundingBox();
   await select.selectOption({ label: 'Proposed' });
+  await expect.poll(() => select.boundingBox()).toEqual(bounds);
   await expect(select.getByText('Existing')).toBeDisabled();
   await host.evaluate((el) => (el.style.width = '600px'));
   await expect(page.getByRole('button', { name: 'Proposed' })).toBeFocused();

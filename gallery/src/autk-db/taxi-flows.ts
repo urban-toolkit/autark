@@ -158,7 +158,7 @@ export function seedFlow(map: AutkMap, reverse = false) {
 
 type Query = (load: () => Promise<MatchedTrip[]>, render: (rows: MatchedTrip[]) => void) => Promise<void>;
 export interface TripFilter {
-    endpoint: 'pickup' | 'dropoff';
+    endpoint: 'pickup' | 'dropoff' | 'either';
     hours: readonly [number, number];
 }
 
@@ -312,7 +312,8 @@ export async function taxiStudy(map: AutkMap, db: AutkDb, query?: Query, signal?
             0,
         );
 
-        if (!filter && flowCount === 0 && regionCount === 0) {
+        const allHours = !filter || (filter.hours[0] === 0 && filter.hours[1] === 24);
+        if (allHours && flowCount === 0 && regionCount === 0) {
             setText('sql-preview', 'No map selection');
             activeSelectionMode = 'none';
             currentSelectedTrips = null;
@@ -327,10 +328,10 @@ export async function taxiStudy(map: AutkMap, db: AutkDb, query?: Query, signal?
         const mode: 'regions' | 'flow' = flowCount > 0 ? 'flow' : 'regions';
         const clauses = mode === 'flow'
             ? flowSelections.map((selection) => selectionSql(selection, TRIPS_LAYOUT, { flow: ['pickup', 'dropoff'] }))
-            : regionSelections.map((selection) => selectionSql(selection, TRIPS_LAYOUT, { at: filter ? [filter.endpoint] : ['pickup', 'dropoff'] }));
+            : regionSelections.map((selection) => selectionSql(selection, TRIPS_LAYOUT, { at: filter && filter.endpoint !== 'either' ? [filter.endpoint] : ['pickup', 'dropoff'] }));
         const union = clauses.length === 1 ? clauses[0] : clauses.map(c => '(' + c + ')').join(' OR ');
         const where = filter
-            ? '(' + (union || 'FALSE') + ') AND hour >= ' + filter.hours[0] + ' AND hour < ' + filter.hours[1]
+            ? '(' + (union || 'TRUE') + ') AND hour >= ' + filter.hours[0] + ' AND hour < ' + filter.hours[1]
             : union;
         setText('sql-preview', where);
 
@@ -341,7 +342,8 @@ export async function taxiStudy(map: AutkMap, db: AutkDb, query?: Query, signal?
         const render = (rows: MatchedTrip[]) => {
             if (ticket !== queryTicket) return;
 
-            activeSelectionMode = filter?.endpoint ?? mode;
+            activeSelectionMode = !clauses.length ? 'none'
+                : mode === 'flow' || !filter || filter.endpoint === 'either' ? mode : filter.endpoint;
             currentSelectedTrips = rows.map((r) => ({
                 pickup_lon: Number(r.pickup_lon),
                 pickup_lat: Number(r.pickup_lat),
@@ -355,7 +357,7 @@ export async function taxiStudy(map: AutkMap, db: AutkDb, query?: Query, signal?
 
             selectedHourSelection = buildSubsetSelection(countByHour(currentSelectedTrips), hourly.features);
             const pct = totalTrips > 0 ? ((currentSelectedTrips.length / totalTrips) * 100).toFixed(1) : '0.0';
-            const scopeLabel = mode === 'flow'
+            const scopeLabel = !clauses.length ? 'All Manhattan' : mode === 'flow'
                 ? `${flowCount} flow${flowCount === 1 ? '' : 's'}`
                 : `${regionCount} region${regionCount === 1 ? '' : 's'}`;
             setText('trip-summary', `${currentSelectedTrips.length.toLocaleString('en-US')} trips (${pct}%) · ${scopeLabel}`);

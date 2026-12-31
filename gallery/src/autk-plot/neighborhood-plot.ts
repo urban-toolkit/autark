@@ -15,12 +15,12 @@ export async function neighborhoodPlot(menu = false) {
     }
 
     const neighborhoods = indexFeatures(collection);
-    const name = document.querySelector<HTMLElement>('#neighborhood-name')!;
+    const name = document.querySelector<HTMLElement>('#neighborhood-name');
     const measures = document.querySelector<HTMLElement>('#neighborhood-measures')!;
     const hint = measures.textContent;
     function describe([id]: readonly AutkId[]): void {
         const p = neighborhoods.get(id)?.properties;
-        name.textContent = p?.ntaname ?? '';
+        if (name) name.textContent = p?.ntaname ?? '';
         measures.textContent = p ? `${p.areaKm2.toFixed(2)} km² · ${p.perimeterKm.toFixed(2)} km` : hint;
     }
 

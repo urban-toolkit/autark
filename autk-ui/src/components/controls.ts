@@ -1,3 +1,4 @@
+import { reserveReadout } from '../layout/label-width';
 import { bindCompactSelection, type CompactSelectionOptions } from '../interaction/compact';
 import type { Choice, ChoiceList, Codec } from '../state/codecs';
 import type { Choices, Fields, HistoryMode, Values } from '../state/choices';
@@ -209,5 +210,6 @@ export function rangeSlider<K extends string, F extends Fields & Record<K, Codec
   input.id = inputId;
   element.append(head, input);
   const dispose = bindRange(settings, key, { ...options, input, readout });
+  reserveReadout(input, readout, options.format);
   return { element, input, readout, dispose };
 }
