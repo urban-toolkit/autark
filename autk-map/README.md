@@ -90,6 +90,37 @@ drawer.setTool('polygon')
 
 Call `drawer.setBoundary(null)` to clear the outline. Canceling a drawing leaves the outline unchanged.
 
+### Look at another layer through a lens
+
+A lens is a rectangle on the ground that people drag over the map. The layers marked `isLens` are drawn inside it alone, over what is below them, so a second variable can be read in its place without a second map.
+
+```ts
+import { reprojectBounds } from '@urban-toolkit/autk-core'
+
+map.loadCollection('humidity', { collection, type: 'raster', property: 'humidity' })
+map.updateRenderInfo('humidity', { isLens: true })
+map.setLens(reprojectBounds([-42.74, -22.45, -42.35, -22.2], 'EPSG:4326', map.workspaceCrs))
+```
+
+Drag the inside of the lens to move it, and a side or a corner to resize it. Escape puts it back during a drag. Everywhere else the map pans as usual, and so it does when no side of the lens is in view. A click inside the lens still picks, a second finger ends the drag and starts a pinch, and a selection tool that is on keeps the pointer. The lens belongs to the ground: it stays in place as the view zooms, turns and tilts, and it follows terrain. Moving it draws the map again and computes nothing.
+
+- `setLens(bounds)` takes workspace coordinates, as `fitBounds` does, and `setLens(null)` takes the lens away. `map.lens` returns where it is. Without a lens, its layers are not drawn.
+- Rasters, tiles, areas, lines and points can be in the lens. Buildings cannot, since a rectangle on the ground does not say where to cut what stands on it.
+- A layer in the lens is picked inside it alone. The layers below it are picked as before.
+- Where a raster in the lens has no value, the layers below show through. Put a plain area under it, marked `isLens` too, to tell the two apart.
+
+`MapEvent.LENS` carries `{ bounds, phase, source }`. The phase is `start`, `move` or `end`, as for the camera, and the source is `pointer` for a drag and `api` for `setLens`. Several maps share one lens by following the pointer.
+
+```ts
+for (const map of maps) {
+  map.events.on(MapEvent.LENS, ({ bounds, source }) => {
+    if (source === 'pointer') for (const other of maps) other.setLens(bounds)
+  })
+}
+```
+
+See [I04](../gallery/src/autk-map/lens.html) for land cover under a population map.
+
 ### Place the legend in an inspector
 
 When a scale would cover the map, give the built-in legend a separate container. It follows the active layer and fits the container's width. The default placement is over the lower-right corner of the map.
@@ -556,6 +587,7 @@ The new line path removes CPU polygon buffering/triangulation, but carries addit
 * `requestRender()`: Requests one on-demand frame after an unobserved change; does not mark CPU buffers or cached uniforms dirty.
 * `screenToLonLat(px, py)`, `lonLatToScreen(lon, lat)`: Convert between canvas pixels and longitude and latitude on the ground plane (elevation 0). `screenToLonLat` returns `null` above the horizon of a tilted view.
 * `showUi: { selection: true, selectionFlow: true }` enables the native selection toolbar. Supply `MapOptions.selectionDrawing` handlers to route completed shape or arrow gestures into an application query model. Register the resulting objects with `addNamedSelection()` so native editing and rendering use the same selections. `undoNamedSelection()` updates the active selection and removes flows attached to a removed region.
+* [`setLens(bounds)`, `lens`](#look-at-another-layer-through-a-lens): Put a rectangle on the ground that people drag and that the layers marked `isLens` are drawn in, or take it away with `null`, and read where it is. Dragging it emits `MapEvent.LENS`.
 * `new RegionDrawer(map, host, options?)`: A tool that draws polygons, rectangles, and arrows on the map and emits them in longitude and latitude (`region`, `arrow` events). Vertices stay on the ground while the map zooms, and clicks above the horizon are ignored. `setTool('none')` gives the pointer back to the map; `destroy()` removes the tool and its outlines.
 * `destroy()`: Releases event handlers and GPU resources.
 

@@ -96,7 +96,7 @@ import { Renderer } from './renderer';
 
 import { Layer } from './layer';
 import { LayerManager } from './layer-manager';
-import { groundLonLat, initialTileView, validateTileView, zoomAtDistance } from './tile-view';
+import { groundPoint, initialTileView, localToLonLat, validateTileView, zoomAtDistance } from './tile-view';
 import { crsToLonLat, isSupportedCrs, lonLatToCrs } from '@urban-toolkit/autk-core';
 import { FrameStats } from './frame-stats';
 import type { FrameStatsSnapshot } from './frame-stats';
@@ -118,6 +118,7 @@ import type { SelectionTool } from './selection-overlay';
 import { MapStyle, parseCssColorToRgb, resolveDrawingColor } from './map-style';
 import { DrawnShapes, type DrawnShape } from './drawn-shapes';
 import { MapCamera } from './map-camera';
+import { MapLens } from './map-lens';
 import { FlatMapRenderPath } from './map-flat';
 import { PipelineBuildingSSAO } from './pipeline-triangle-ssao';
 import { featureIdsForComponents, MapPickingController, type PickableLayer } from './map-picking';
@@ -210,6 +211,8 @@ export class AutkMap {
     /** Flow arrows among the selection layers, by color: their ends in workspace units and the zoom they are sized for. */
     private _selectionArrows: { layer: PolylineLayer; ends: [from: [number, number], to: [number, number]][]; unitsPerPx: number }[] = [];
     private readonly _drawnShapes = new DrawnShapes();
+    /** @internal The lens, as pointer events move it. Everyone else uses {@link setLens}. */
+    readonly lensTool: MapLens = new MapLens(this);
     private _selectionLayersDirty = false;
     private _selectionTool: SelectionTool = 'none';
     private _nextSelectionIndex = 0;
@@ -267,6 +270,7 @@ export class AutkMap {
             this.requestRender();
         });
         this._renderer = new Renderer(canvas, this._style);
+        this._renderer.lens = () => this.lensTool.local;
 
         this._camera = new MapCamera(() => {
             this.resetHover()
@@ -279,7 +283,8 @@ export class AutkMap {
         this._resizeEvents = new ResizeEvents(this);
         this._mapEvents = new EventEmitter<MapEventRecord>();
         this._picking = new MapPickingController(this._renderer, this._layerManager, this._mapEvents, () => this.requestPickingFrame(),
-            (layer, component) => this.componentsForFeatureIds(layer, featureIdsForComponents(layer, [component])));
+            (layer, component) => this.componentsForFeatureIds(layer, featureIdsForComponents(layer, [component])),
+            (layer, x, y) => this.lensTool.hides(layer.layerRenderInfo.isLens, x, y));
         this._flatRenderPath = new FlatMapRenderPath(
             this._renderer,
             this._camera,
@@ -481,26 +486,24 @@ export class AutkMap {
      * });
      */
     screenToLonLat(px: number, py: number): [number, number] | null {
-        if (!this._layerManager.hasOrigin) return null;
         const rect = this._canvas.getBoundingClientRect();
         if (!rect.width || !rect.height) return null;
-        const x = px / rect.width, y = 1 - py / rect.height;
+        const at = this.groundAt(px / rect.width, 1 - py / rect.height);
+        return at && localToLonLat(at, this._layerManager.origin, this._workspaceCrs);
+    }
 
+    /**
+     * @internal The point of the terrain, or of the ground plane, under a point of the canvas, normalized from its bottom
+     * left. In workspace units from the map's origin, or `null` where the view ray misses the ground.
+     */
+    groundAt(x: number, y: number): [number, number] | null {
+        if (!this._layerManager.hasOrigin) return null;
         if (this._terrainRenderPath) {
             const { origin, direction, maxDistance } = this._camera.getWorldRay(x, y);
-            const [ox, oy] = this._layerManager.origin;
             const hit = this._terrainRenderPath.raycast(origin, direction, maxDistance);
-            if (hit) {
-                try {
-                    const lonLat = crsToLonLat(this._workspaceCrs, hit[0] + ox, hit[1] + oy);
-                    if (lonLat.every(Number.isFinite)) return lonLat;
-                } catch {
-                    return null;
-                }
-            }
+            if (hit) return [hit[0], hit[1]];
         }
-
-        return groundLonLat(this._camera, x, y, this._layerManager.origin, this._workspaceCrs);
+        return groundPoint(this._camera, x, y);
     }
 
     /**
@@ -767,6 +770,30 @@ export class AutkMap {
             selections: this._namedSelections,
             changed,
         });
+    }
+
+    /** Where the lens is, as `[minX, minY, maxX, maxY]` in the workspace CRS, or `null` when the map has none. */
+    get lens(): MapBounds | null {
+        return this.lensTool.bounds;
+    }
+
+    /**
+     * Puts a lens on the map: a rectangle on the ground that shows other layers than the map around it.
+     *
+     * The layers whose render state has `isLens` are drawn inside the lens alone, over the layers below them. Without a
+     * lens they are not drawn. People drag the lens by its inside, and resize it by a side or a corner. Moving it draws
+     * the map again and computes nothing. Several maps share a lens through `MapEvent.LENS`.
+     *
+     * @param bounds Rectangle `[minX, minY, maxX, maxY]` in the workspace CRS, as for {@link fitBounds}, or `null` to take
+     * the lens away.
+     * @throws If the rectangle is empty or lies outside the workspace CRS.
+     * @example
+     * map.loadCollection('humidity', { collection, type: 'raster', property: 'humidity' });
+     * map.updateRenderInfo('humidity', { isLens: true });
+     * map.setLens(reprojectBounds([-42.74, -22.45, -42.35, -22.2], 'EPSG:4326', map.workspaceCrs));
+     */
+    setLens(bounds: MapBounds | null): void {
+        if (!this._isDestroyed) this.lensTool.set(bounds);
     }
 
     /** @internal What a drawing tool shows. The map asks for it at every frame, until it is `null`. */

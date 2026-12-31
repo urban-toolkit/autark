@@ -78,7 +78,7 @@ export class PipelineTiles extends Pipeline {
     build(layer: Layer): void {
         const device = this._renderer.device;
         this._vertModule = device.createShaderModule({ code: rasterVertexSource });
-        this._fragModule = device.createShaderModule({ code: this.colorStyle ? bandsFragmentSource : rasterFragmentSource });
+        this._fragModule = this.createFlatFragment(this.colorStyle ? bandsFragmentSource : rasterFragmentSource);
 
         this.createColorUniformBindGroup();
         this.createCameraUniformBindGroup();

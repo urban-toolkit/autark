@@ -203,6 +203,20 @@ map.updateThematic('ortsteile', { collection: ortsteile, property: 'properties.a
 map.updateRenderInfo('ortsteile', { isColorMap: true });
 map.fitBounds();
 map.draw();`;
+        case 'I04': return `${DB_MAP.replace("import { AutkMap }", "import { reprojectBounds } from '@urban-toolkit/autk-core';\nimport { AutkMap }")}
+await db.loadGeoTiff({ geotiffFileUrl: '/data/lisbon-population-2020.tif',
+  sourceCrs: 'EPSG:4326', outputTableName: 'population' });
+await db.loadGeoTiff({ geotiffFileUrl: '/data/lisbon-corine-2018-rgb.tif',
+  sourceCrs: 'EPSG:4326', outputTableName: 'land_cover', resampleMethod: 'nearest' });
+map.loadCollection('population', {
+  collection: await db.getRaster('population'), type: 'raster', property: 'band_1',
+});
+map.loadCollection('land_cover', {
+  collection: await db.getRaster('land_cover'), type: 'raster', property: ['band_1', 'band_2', 'band_3'],
+});
+${exampleCode(id, state)}
+map.fitBounds();
+map.draw();`;
         case 'S03': return `import { AutkDb } from '@urban-toolkit/autk-db';
 // In vite.config.ts, add autarkDbAssets() from '@urban-toolkit/autk-db/vite' to plugins.
 import { duckdbBundles } from 'virtual:autark-db-assets';
